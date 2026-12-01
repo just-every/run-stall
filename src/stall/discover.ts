@@ -32,7 +32,11 @@ function relevance(entry: Entry, alternative: string, name: string): number {
  const tokens = alternative.split(' ')
  let total = 0
  for (const token of tokens) {
-  const score = Math.max(...Object.entries({ name: [10, 8], sku: [9, 7], facet: [5, 5], desc: [2, 2] }).map(([field, [exact, prefix]]) => Math.max(0, ...entry.words[field as keyof Entry['words']].map(word => word === token ? exact : word.startsWith(token) ? prefix : 0))))
+  const score = Math.max(...Object.entries({ name: [10, 8], sku: [9, 7], facet: [5, 5], desc: [2, 2] }).map(([field, [exact, prefix]]) => {
+   const candidates = entry.words[field as keyof Entry['words']]
+   if (exact > prefix && candidates.includes(token)) return exact
+   return candidates.some(word => word.startsWith(token)) ? prefix : 0
+  }))
   if (!score) return 0
   total += score
  }
@@ -73,16 +77,16 @@ function passes(entry: Entry, f: Filters, skip = ''): boolean {
 const tally = (values: string[]) => [...values.reduce((map, value) => map.set(value, (map.get(value) ?? 0) + 1), new Map<string, number>())].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
 export function discover(source: Source, f: Filters) {
  const published = source.collections.map(entry => entry.value).filter(entry => entry.published)
+ const alts = alternatives(f.q, source.config.synonyms), rule = source.config.pins.find(pin => alts.includes(pin.query))
  const entries: Entry[] = source.products.flatMap(product => {
   const items = source.items.filter(item => product.skus.includes(item.sku)).map(item => ({ sku: item.sku, cents: item.unitCents, stocked: Number(item.available) > 0, options: item.variant?.options ?? {} }))
   if (!items.length) return []
   const facets = [...(product.categories ?? []), ...(product.tags ?? []), ...(product.attributes?.flatMap(attribute => [attribute.name, attribute.value]) ?? []), ...items.flatMap(item => Object.values(item.options))]
-  const facts = product.customFields?.flatMap(field => [field.label, customFieldValue(field)]) ?? []
+  const facts = alts.length ? product.customFields?.flatMap(field => [field.label, customFieldValue(field)]) ?? [] : []
   const entry: Entry = { product, items, words: { name: words(product.name), sku: words(product.sku, ...items.map(item => item.sku)), facet: words(...facets), desc: words(product.description, ...facts) }, from: Math.min(...items.map(item => item.cents)), collections: new Set() }
   for (const collection of published) if (inCollection(entry, collection)) entry.collections.add(collection.handle)
   return [entry]
  })
- const alts = alternatives(f.q, source.config.synonyms), rule = source.config.pins.find(pin => alts.includes(pin.query))
  const scores = new Map<string, number>(), pinned = rule?.pinned ?? []
  for (const entry of entries) {
   const best = Math.max(0, ...alts.map(alt => relevance(entry, alt, terms(entry.product.name))))

@@ -268,7 +268,7 @@
       "executable": false
     },
     "docs/EXTEND-YOUR-SHOP.md": {
-      "sha256": "3c3d33ae52629433f77a6b5b28fb414cf0926f4475cd310f46c180dd3414c887",
+      "sha256": "304668a31f195d3f92b33fd76bc21394488a37faa4eb1081662977ec52fc50d0",
       "executable": false
     },
     "docs/GETTING-STARTED.md": {
@@ -296,7 +296,7 @@
       "executable": false
     },
     "docs/PRODUCTS.md": {
-      "sha256": "7749edee807ed755bddbe592c07fde8ae76ff01677de94298a9dd74ec8959d04",
+      "sha256": "95320236e76ec81982c43b4493ff6efca2acd7e3bc61cd76290db2757ac872ee",
       "executable": false
     },
     "docs/README.md": {
@@ -3208,7 +3208,7 @@
       "executable": false
     },
     "src/stall/discover.ts": {
-      "sha256": "a0585ad56f7b85cc32bf9ada97196adcba856f0468266e1254e22bdf8026ee93",
+      "sha256": "8b43cd220b5a36da3f2f69cee021e1b62b5f9df0923059c4c965ded39eec6b30",
       "executable": false
     },
     "src/stall/erasure.ts": {
