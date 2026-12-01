@@ -71,6 +71,7 @@ export function statusLine(order: Order) {
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
     : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.'
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'
+    : order.status === 'reserved' && order.stockMode === 'untracked' ? 'Payment confirmed. Prepare shipping for approval.'
     : order.status === 'reserved' ? 'Stock reserved. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping here for a person to review.'
-    : order.status === 'shipped' ? 'Shipping has been confirmed by Pier.' : 'Review the recorded provider state below.'
+    : order.status === 'shipped' ? (order.stockMode === 'untracked' ? 'Shipment recorded in Stall.' : 'Shipping has been confirmed by Pier.') : 'Review the recorded provider state below.'
 }

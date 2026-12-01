@@ -6,7 +6,10 @@ export type Option = { name: string; values: string[] }
 export type Variant = {
  sku: string; options: Record<string, string>; unitCents?: number; compareAtCents?: number; costCents?: number; weightGrams?: number
  dimensionsMm?: { length: number; width: number; height: number }; hsCode?: string; countryOfOrigin?: string; customsDescription?: string; mediaId?: string; archived?: boolean
+ stockMode?: 'pier' | 'untracked'; productionLeadDays?: number
 }
+export const maxProductionLeadDays = 365
+export const productionLeadTime = (days: number) => `Production lead time: ${days} ${days === 1 ? 'day' : 'days'}`
 export const fileKinds = { png: 'image/png', jpg: 'image/jpeg', pdf: 'application/pdf' } as const
 export type FileKind = keyof typeof fileKinds
 export type PersonalizationField = { key: string; label: string; required?: boolean; addOnCents?: number } & (
@@ -79,7 +82,7 @@ export function listingFields(value: Record<string, unknown>): Listing {
  if (value.variants !== undefined) {
   const options = result.options ?? [], skus = new Set<string>(), combinations = new Set<string>()
   const items = list(value.variants, 'Variants', 100).map((input): Variant => {
-   const entry = strictObject(input, ['sku', 'options', 'unitCents', 'compareAtCents', 'costCents', 'weightGrams', 'dimensionsMm', 'hsCode', 'countryOfOrigin', 'customsDescription', 'mediaId', 'archived'], 'Variant')
+   const entry = strictObject(input, ['sku', 'options', 'unitCents', 'compareAtCents', 'costCents', 'weightGrams', 'dimensionsMm', 'hsCode', 'countryOfOrigin', 'customsDescription', 'mediaId', 'archived', 'stockMode', 'productionLeadDays'], 'Variant')
    const sku = text(entry.sku, 'Variant SKU', 100), chosen = strictObject(entry.options, options.map(option => option.name), 'Variant options')
    if (skus.has(sku)) fail('PRODUCT_DETAILS', 'Variant SKUs must be unique.', 400)
    skus.add(sku)
@@ -93,6 +96,12 @@ export function listingFields(value: Record<string, unknown>): Listing {
    if (combinations.has(combination)) fail('PRODUCT_DETAILS', 'Each option combination may have only one variant.', 400)
    combinations.add(combination)
    const variant: Variant = { sku, options: picked }
+   if (entry.stockMode !== undefined && entry.stockMode !== 'pier' && entry.stockMode !== 'untracked') fail('PRODUCT_DETAILS', 'Choose Pier-tracked or untracked stock.', 400)
+   if (entry.stockMode === 'untracked') variant.stockMode = 'untracked'
+   if (entry.productionLeadDays !== undefined) {
+    if (variant.stockMode !== 'untracked') fail('PRODUCT_DETAILS', 'Production lead time is available for untracked variants.', 400)
+    variant.productionLeadDays = integer(entry.productionLeadDays, 'Production lead time in days', 1, maxProductionLeadDays)
+   }
    if (entry.unitCents !== undefined) variant.unitCents = integer(entry.unitCents, 'Variant unit cents', 1)
    if (entry.compareAtCents !== undefined) variant.compareAtCents = integer(entry.compareAtCents, 'Variant compare-at cents', 1)
    if (entry.costCents !== undefined) variant.costCents = costCents(entry.costCents)

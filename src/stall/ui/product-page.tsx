@@ -1,6 +1,7 @@
 import { recordAnalytics } from './analytics-events'
 // One product's own page: gallery, option choice, personalization, and add to basket.
 import { useEffect, useState } from 'react'
+import { productionLeadTime } from '../listing'
 import { ProductReviews } from './product-reviews'
 import { useLoaderData, useParams } from '@tanstack/react-router'
 import { HydrationUnit } from '../../base/hydration/unit'
@@ -28,7 +29,7 @@ export function ProductPage() {
   useEffect(() => { const media = item?.variant?.mediaId && product?.media?.findIndex(entry => entry.id === item.variant!.mediaId); if (typeof media === 'number' && media >= 0) setShown(media) }, [item?.sku])
   useEffect(()=>{if(!item?.sku)return;const record=()=>void recordAnalytics('product_view',item.sku);record();addEventListener('stall-analytics-consented',record);return ()=>removeEventListener('stall-analytics-consented',record)},[item?.sku])
   const fields = product?.personalization ?? [], addOn = fields.reduce((sum, field) => sum + (answers[field.key]?.value ? field.addOnCents ?? 0 : 0), 0)
-  const unit = item ? item.unitCents + addOn : 0, count = Number(quantity), tooLong = fields.some(field => field.type === 'text' && [...(answers[field.key]?.value ?? '')].length > field.maxLength!), ready = !tooLong && !!item && Number(item.available) > 0 && Number.isSafeInteger(count) && count >= 1 && count <= Number(item.available)
+  const unit = item ? item.unitCents + addOn : 0, count = Number(quantity), tooLong = fields.some(field => field.type === 'text' && [...(answers[field.key]?.value ?? '')].length > field.maxLength!), ready = !tooLong && !!item && Number.isSafeInteger(count) && count >= 1 && count <= 1000 && (item.available === null || count <= Number(item.available))
   async function add() {
     if (!item || busy) return
     setBusy(true); setError(''); setAdded('')
@@ -56,11 +57,12 @@ export function ProductPage() {
         return <button type="button" key={value} className="st-option" aria-pressed={picked[option.name] === value} disabled={!offered} onClick={() => { setPicked(current => ({ ...current, [option.name]: value })); setAdded('') }}>{value}{!offered && <span className="st-sr-only"> unavailable</span>}</button>
       })}</div></fieldset>)}
       {options.length > 0 && Object.keys(picked).length === options.length && !item && <Notice error>This combination is not available. Choose another.</Notice>}
-      {item && <p className="st-small">{Number(item.available) > 0 ? `${item.available} available` : 'Sold out'}{item.variant ? ` · ${item.sku}` : ''}</p>}
+      {item && <p className="st-small">{item.available === null ? (item.productionLeadDays ? 'Made to order' : 'Available') : Number(item.available) > 0 ? `${item.available} available` : 'Sold out'}{item.variant ? ` · ${item.sku}` : ''}</p>}
+      {item?.productionLeadDays && <p className="st-small">{productionLeadTime(item.productionLeadDays)}</p>}
       <CustomFields fields={product.customFields} />
       {product.attributes?.length ? <dl className="st-attributes">{product.attributes.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}</dl> : null}
       {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={busy} />}
-      <label>Quantity<input type="number" min="1" step="1" inputMode="numeric" value={quantity} onChange={event => { setQuantity(event.target.value); setAdded('') }} /></label>
+      <label>Quantity<input type="number" min="1" max={item?.available ? Math.min(1000, Math.floor(Number(item.available))) : 1000} step="1" inputMode="numeric" value={quantity} onChange={event => { setQuantity(event.target.value); setAdded('') }} /></label>
       {error && <Notice error>{error}</Notice>}
       {added && <Notice>{added} <a href="/shop">Review your basket and check out</a>.</Notice>}
       <div className="st-actions"><button type="button" disabled={busy || !ready} onClick={() => void add()}>{busy ? 'Checking…' : item ? `Add to basket · ${money(unit * (count || 1))}` : 'Add to basket'}</button><a className="st-secondary st-button" href="/shop">Back to the shop</a></div>

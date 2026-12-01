@@ -23,7 +23,7 @@ export async function matches(env:Bindings,value:RuleValue,zone:string,at:number
  if(value.trigger==='low_stock') {
   const stock=await catalogue(env),out:Match[]=[]
   for(const item of stock.items) {
-   if(c.sku&&c.sku!==item.sku) continue
+   if(item.available===null||(c.sku&&c.sku!==item.sku)) continue
    let eventKey=`stock:${item.sku}:${item.available}`
    if(observe) {
     const row=await env.DB.prepare(`INSERT INTO st_workflow_sources(id,fingerprint,event_key,observed_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET fingerprint=excluded.fingerprint,event_key=CASE WHEN fingerprint=excluded.fingerprint THEN event_key ELSE excluded.event_key END,observed_at=excluded.observed_at RETURNING event_key`).bind('stock:'+item.sku,item.available,crypto.randomUUID(),stamp).first<{event_key:string}>()

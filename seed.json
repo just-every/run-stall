@@ -8,7 +8,7 @@
     "id": "foundation",
     "record": "Paid order, reservation, shipment and refund history"
   },
-  "description": "An owned online shop with Stripe Checkout, Pier stock, recorded shipping/refund approvals and reversible Shopify listing move-in.",
+  "description": "An owned online shop with Stripe Checkout, untracked made-to-order variants, optional Pier stock, shipping and refund approvals, and reversible Shopify listing move-in.",
   "capabilities": [
     {
       "id": "http-dispatch",
@@ -36,8 +36,8 @@
     },
     {
       "id": "pier",
-      "required": true,
-      "why": "Stock catalogue, reservations and shipping dispatch",
+      "required": false,
+      "why": "Availability, reservations and dispatch for Pier-tracked items",
       "data": [
         "SKU quantities",
         "Opaque order references"

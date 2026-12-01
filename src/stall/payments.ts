@@ -34,8 +34,12 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  if(!order.payment) fail('PAYMENT','The order has no verified payment.')
  if(order.shipment?.status==='shipped') return order
  requireQuotedDestination(order)
- assertOriginalPier(env,order)
  if(actor) await live(env,actor)
+ if(order.stockMode==='untracked') {
+  if(order.status==='reserved') return order
+  return saveOrder(env,{...order,status:'reserved'},'stock.untracked_ready',actor)
+ }
+ assertOriginalPier(env,order)
  order=await observeShipment(env,actor,order)
  if(order.shipment?.status==='shipped'||order.shipment?.status==='partial') return order
  let result:any

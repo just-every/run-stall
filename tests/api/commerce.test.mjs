@@ -9,6 +9,85 @@ import { volumeStock } from './volume-stock.mjs';
 import { readCsv } from './csv-reader.mjs';
 const state=h=>h.api('/api/stall/state');
 const order=async(h,id)=>(await state(h)).orders.find(o=>o.id===id);
+test('STOCK-003: sell a made-to-order variant and record one manual shipment with Pier unset',async()=>{
+ const edge=stripeEdge(),secret=randomBytes(32).toString('hex'),outbound=[],descriptions=[];
+ const h=await installation({bindings:{STRIPE_SECRET_KEY:'test-stock-003',STRIPE_WEBHOOK_SECRET:secret},outboundService:async request=>{
+  const url=new URL(request.url);
+  outbound.push(url.hostname);
+  if(url.hostname!=='api.stripe.com')return new Response(null,{status:503});
+  if(request.method==='POST'&&url.pathname==='/v1/checkout/sessions'){
+   const form=new URLSearchParams(await request.clone().text());
+   descriptions.push(form.get('line_items[0][price_data][product_data][description]'));
+  }
+  return edge.handle(request);
+ }});
+ try {
+  assert.equal((await state(h)).connections.pier,false);
+  const sku='MUG-MADE',variantSku='MUG-MADE-COBALT';
+  const variant={sku:variantSku,options:{Glaze:'Cobalt'}};
+  const listing={sku,name:'Wheel-thrown mug',description:'Thrown and glazed in our studio.',unitCents:3200,active:true};
+  const prepare=(variant,revision)=>h.command('product.prepare',{...listing,revision,details:{options:[{name:'Glaze',values:['Cobalt']}],variants:[variant]}});
+  const tracked=await prepare(variant);
+  await h.command('product.approve',{sku,revision:tracked.revision},{status:503});
+  await h.command('product.prepare',{...listing,revision:tracked.revision,details:{options:[{name:'Glaze',values:['Cobalt']}],variants:[{...variant,productionLeadDays:7}]}},{status:400});
+  const draft=await prepare({...variant,stockMode:'untracked',productionLeadDays:7},tracked.revision);
+  assert.deepEqual((await h.api('/api/stall/catalogue',undefined,{as:''})).items,[]);
+  const published=await h.command('product.approve',{sku,revision:draft.revision});
+  const catalogue=await h.api('/api/stall/catalogue',undefined,{as:''});
+  assert.equal(catalogue.checkoutReady,true);
+  const [item]=catalogue.items;
+  assert.equal(item.sku,variantSku);
+  assert.equal(item.stockMode,'untracked');
+  assert.equal(item.available,null);
+  assert.equal(item.productionLeadDays,7);
+  assert.equal(item.itemId,undefined);
+  assert.deepEqual((await h.api('/api/stall/discover?available=1',undefined,{as:''})).order,[sku]);
+  assert.equal((await h.api('/api/stall/catalogue/validate',{sku:variantSku,quantity:2},{as:''})).productionLeadDays,7);
+
+  const input={idempotencyKey:randomUUID(),customerEmail:'mug-buyer@example.test',lines:[{sku:variantSku,quantity:2}],expectedTotalCents:6400};
+  const checkout=await h.api('/api/stall/checkout',input,{as:''});
+  assert.equal((await h.api('/api/stall/checkout',input,{as:''})).orderId,checkout.orderId);
+  assert.equal(edge.sessions.size,1);
+  assert.deepEqual(descriptions,['Production lead time: 7 days']);
+  const {orderId}=checkout;
+  const awaiting=await order(h,orderId);
+  const tracking={carrier:'USPS',service:'Ground Advantage',trackingNumber:'94001234'};
+  const shipment={orderId,reference:'Studio shipment 1',tracking};
+  await h.command('shipment.prepare',{...shipment,revision:awaiting.revision},{status:409});
+  const session=[...edge.sessions.values()][0];
+  const paid=edge.pay(session.id),event=await deliverWebhook(h,secret,paid);
+  assert.equal(event.response.status,200);
+  assert.equal((await deliverWebhook(h,secret,paid,{id:event.id})).value.replayed,true);
+  const ready=await order(h,orderId);
+  assert.equal(ready.status,'reserved');
+  assert.equal(ready.stockMode,'untracked');
+  assert.equal(ready.reservation,undefined);
+  assert.equal(ready.pierOrigin,undefined);
+  assert.equal(ready.lines[0].productionLeadDays,7);
+
+  const revised=await prepare({...variant,stockMode:'untracked',productionLeadDays:12},published.revision);
+  await h.command('product.approve',{sku,revision:revised.revision});
+  const prepared=await h.command('shipment.prepare',{...shipment,revision:ready.revision});
+  await h.command('shipment.approve',{orderId,revision:ready.revision},{status:409});
+  await h.command('shipment.approve',{orderId,revision:prepared.revision},{as:'',status:401});
+  const approve=()=>h.command('shipment.approve',{orderId,revision:prepared.revision});
+  const [shipped,replayed]=await Promise.all([approve(),approve()]);
+  assert.deepEqual(replayed.shipment,shipped.shipment);
+  assert.equal(shipped.status,'shipped');
+  assert.equal(shipped.shipment.id,prepared.shipment.id);
+  assert.equal(shipped.shipment.approval.revision,prepared.revision);
+  assert.deepEqual(shipped.shipment.tracking,tracking);
+  assert.equal(shipped.shipment.pierShipmentId,undefined);
+  assert.equal(shipped.shipment.dispatches.length,1);
+  assert.equal(shipped.shipment.dispatches[0].tracking[0].trackingCode,tracking.trackingNumber);
+  assert.deepEqual((await approve()).shipment,shipped.shipment);
+  assert.deepEqual((await h.command('order.reconcile',{orderId})).shipment,shipped.shipment);
+  const desk=await state(h);
+  assert.equal(desk.orders.find(o=>o.id===orderId).lines[0].productionLeadDays,7);
+  assert.equal(desk.audit.filter(event=>event.subject===orderId&&event.action==='shipment.shipped').length,1);
+  assert.deepEqual([...new Set(outbound)],['api.stripe.com']);
+ } finally {await h.close()}
+});
 test('free shipping promotions reserve real checkout budgets atomically and redeem only verified paid orders',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex'),received=[];
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-801',STRIPE_WEBHOOK_SECRET:secret},outboundService:async request=>{

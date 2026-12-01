@@ -6,8 +6,21 @@ import { humanLabel, shortId } from './presentation'
 
 export function ShipForm({ order, busy, run, initial = '', onCancel }: { order: Order; busy: boolean; run: Run; initial?: string; onCancel?: () => void }) {
   const [reference, setReference] = useState(initial)
-  async function prepare(event: FormEvent) { event.preventDefault(); if (await run('shipment.prepare', { orderId: order.id, reference, revision: order.revision })) onCancel?.() }
-  return <form className="st-ship-form" onSubmit={event => void prepare(event)}><label>Shipping reference<input required maxLength={200} value={reference} disabled={busy} placeholder="Carrier and tracking number" onChange={event => setReference(event.target.value)} /></label><div className="st-actions"><button disabled={busy}>Prepare shipping for approval</button>{onCancel && <button type="button" className="st-secondary" disabled={busy} onClick={onCancel}>Cancel</button>}</div></form>
+  const [tracking, setTracking] = useState(order.shipment?.tracking ?? { carrier: '', service: '', trackingNumber: '' })
+  const hasTracking = Object.values(tracking).some(value => value.trim())
+  async function prepare(event: FormEvent) {
+    event.preventDefault()
+    if (await run('shipment.prepare', { orderId: order.id, reference, revision: order.revision, ...(hasTracking ? { tracking } : {}) })) onCancel?.()
+  }
+  return <form className="st-ship-form" onSubmit={event => void prepare(event)}>
+    <label>Shipping reference<input required maxLength={160} value={reference} disabled={busy} placeholder={order.stockMode === 'untracked' ? 'Your shipment reference' : 'Carrier and tracking number'} onChange={event => setReference(event.target.value)} /></label>
+    {order.stockMode === 'untracked' && <fieldset className="st-editor-grid" disabled={busy}><legend>Carrier tracking (optional)</legend>
+      <label>Carrier<input required={hasTracking} maxLength={100} value={tracking.carrier} onChange={event => setTracking({ ...tracking, carrier: event.target.value })} /></label>
+      <label>Carrier service<input required={hasTracking} maxLength={100} value={tracking.service} onChange={event => setTracking({ ...tracking, service: event.target.value })} /></label>
+      <label>Tracking number<input required={hasTracking} maxLength={160} value={tracking.trackingNumber} onChange={event => setTracking({ ...tracking, trackingNumber: event.target.value })} /></label>
+    </fieldset>}
+    <div className="st-actions"><button disabled={busy}>Prepare shipping for approval</button>{onCancel && <button type="button" className="st-secondary" disabled={busy} onClick={onCancel}>Cancel</button>}</div>
+  </form>
 }
 
 export function RecoverForm({ order, busy, run }: { order: Order; busy: boolean; run: Run }) {

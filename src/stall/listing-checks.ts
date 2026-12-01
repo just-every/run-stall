@@ -28,4 +28,4 @@ export async function checkListing(db: D1Database, draft: Omit<ProductValue, 'dr
   if (media.some(id => !found.includes(id))) fail('LISTING_MEDIA', 'Upload each image or video again: one of this product’s media files is missing.', 409)
  }
 }
-export const liveSkus = (value: Omit<ProductValue, 'draft'>) => sellables(value).map(entry => entry.sku)
+export const pierSkus = (value: Omit<ProductValue, 'draft'>) => sellables(value).filter(entry => entry.variant?.stockMode !== 'untracked').map(entry => entry.sku)

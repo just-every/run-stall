@@ -2,7 +2,7 @@
 
 ![Stall](public/brand/mark.svg)
 
-Your stall never closes. Stall is a free, open source online shop for US makers and small shops whose stock lives in [Pier](https://github.com/just-every/run-pier). Today it publishes products, takes payment in US dollars through your own Stripe Checkout, reserves stock in Pier, ships and makes partial refunds, with a recorded approval at each step. The [product contract](CONTRACT.md) is the Shopify replacement it is being built towards; [first-release scope](ACCEPTANCE.md) is what runs now. MIT licensed.
+Your stall never closes. Stall is a free, open source online shop for US makers and small shops. It publishes products and takes payment in US dollars through your own Stripe Checkout. Sell made-to-order variants with a published production lead time and record their shipments in Stall, or track stock and dispatch through [Pier](https://github.com/just-every/run-pier). Stall records shipment and partial refund approvals. The [product contract](CONTRACT.md) is the Shopify replacement it is being built towards; [first-release scope](ACCEPTANCE.md) is what runs now. MIT licensed.
 
 [Read the owner guides](docs/README.md): [getting started](docs/GETTING-STARTED.md), [products](docs/PRODUCTS.md), [orders, shipping and refunds](docs/ORDERS.md), [Shopify move-in](docs/MOVE-IN.md), and [backup and restore](docs/BACKUP-RESTORE.md).
 
@@ -31,6 +31,8 @@ To claim the install with your own mailbox, run `npx -y @runeditrun/rer setup ju
 A fresh installation contains no invented stock, products, orders or payment provider. The desk shows which connections are missing. Your local app works without a domain or paid provider account; a purchase needs the real connections below. Tests exercise the whole purchase flow with fakes only at external network edges.
 
 ## First shop journey
+
+For made-to-order sales, connect Stripe and set the variant’s stock mode to **Untracked** in **Products → Options and variants**. Approve the listing, then prepare and approve the paid order’s shipment in **Orders**. The steps below cover the Pier-tracked workflow.
 
 1. [Connect Pier and Stripe](docs/CONNECTIONS.md). In Pier, have two stocked, sellable SKUs and one customer representing the online shop. Pier remains the stock authority; Stall never copies inventory balances.
 2. In **Move in**, paste or upload your [Shopify product CSV](docs/MOVE-IN.md). Use the [documented-shape synthetic fixture](fixtures/shopify-products.csv) to understand the columns; its SKUs must exist in your Pier installation before publication. Preview, inspect the rows and fingerprint, then explicitly apply. Imported listings stay unpublished. Open the import journal to inspect or undo untouched work.

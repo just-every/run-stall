@@ -5,7 +5,8 @@ import { canonicalJson, sha256, planD1Import,
 import type { Actor, ProductValue } from '../model'
 import { strictObject } from '../facts'
 import { collectionValue } from '../collections'
-import { checkListing, liveSkus } from '../listing-checks'
+import { checkListing, pierSkus } from '../listing-checks'
+import { sellables } from '../listing'
 import { pierState } from '../pier'
 import { parseCSV, productImportDestination } from './csv'
 import { authorizeProductImport, importAuthority, productImportPrincipal } from './context'
@@ -26,7 +27,7 @@ export function catalogContext(db: D1Database, actor: Actor, namespace: string, 
 export function catalogProduct(input: unknown, id: string): Omit<ProductValue, 'draft' | 'approval'> {
  const p = strictObject(input, ['sku', 'name', 'description', 'unitCents', 'details', 'publication', 'publishAt', 'stockMode'], 'Catalog product')
  if (p.sku !== id) importError('CATALOG_SKU', 'The product SKU must match its row ID.')
- if (p.stockMode !== 'pier') importError('CATALOG_STOCK', 'Only Pier-tracked stock is available. Quantity changes belong to the stock authority.')
+ if (p.stockMode !== 'pier') importError('CATALOG_STOCK', 'Use pier as the product default. Set untracked stock on individual variants.')
  const plain = validateProductValue({ sku: id, name: p.name, description: p.description, unitCents: p.unitCents, active: false, ...(p.details === undefined ? {} : { details: p.details }) }, true)
  if (!['draft', 'published', 'scheduled', 'archived'].includes(p.publication as string)) importError('CATALOG_PUBLICATION', 'Choose draft, published, scheduled or archived.')
  const active = p.publication === 'published' || p.publication === 'scheduled'
@@ -53,7 +54,7 @@ function source(input: CatalogInput): SourceBundle {
   catch { payload = { rejection: 'Value must be a JSON object.', kind, id } }
   return { namespace, kind: catalogMapping, sourceId, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact, row } }
  })
- return { records, diagnostics: [{ severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Native catalog rows replace complete records, including prepared revisions. Publication is approved by this exact apply after current Pier validation. Tax and customs fields are merchant facts, not provider verification. Only Pier-tracked stock is supported; no quantities change.' }],
+ return { records, diagnostics: [{ severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Native catalog rows replace complete records, including prepared revisions. Publication is approved by this exact apply after any required Pier validation. Tax and customs fields are merchant facts, not provider verification. Stock mode can be set per variant; no quantities change.' }],
   artifacts: [{ name: artifact, sha256: hash, size: Buffer.byteLength(csv), original: { status: 'available', base64: Buffer.from(csv).toString('base64') } }] }
 }
 async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {
@@ -68,9 +69,12 @@ async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {
    const product = effect.value as unknown as ProductValue
    await checkListing(env.DB, product, combined)
    if (product.active) {
-    stock ??= await pierState(env)
-    const needed = liveSkus(product)
-    if (!needed.length || needed.some(sku => !stock.items?.some((item: any) => item.sku === sku && !item.archived))) importError('CATALOG_STOCK', `${effect.targetId}: every live variant must be active in Pier before publication.`)
+    if (!sellables(product).length) importError('CATALOG_STOCK', `${effect.targetId}: keep at least one variant that is not archived.`)
+    const needed = pierSkus(product)
+    if (needed.length) {
+     stock ??= await pierState(env)
+     if (needed.some(sku => !stock.items?.some((item: any) => item.sku === sku && !item.archived))) importError('CATALOG_STOCK', `${effect.targetId}: each Pier-tracked variant must be active in Pier before publication.`)
+    }
    }
   } else collectionValue(effect.value, new Set(combined.map(p => p.id)))
  }

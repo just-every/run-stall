@@ -75,7 +75,7 @@ export function BulkProducts({ products, collections = [], reload, close }: { pr
     setCollectionRows(collectionRows.map((row, at) => at === index ? { ...row, value: { ...row.value, ...patch } } : row)); invalidate()
   }
   return <Section title="Bulk edit staged products">
-    <p>Review up to 200 selected product and collection records together. Basic edits stage names, descriptions and USD prices on unpublished products. Complete catalog edits also carry variants, optional details, collection membership and publication. Applying complete catalog changes approves the exact reviewed values; published variants must exist in Pier.</p>
+    <p>Review up to 200 selected product and collection records together. Basic edits stage names, descriptions and USD prices on unpublished products. Complete catalog edits also carry variants, optional details, collection membership and publication. Applying complete catalog changes approves the exact reviewed values; Pier-tracked variants must be active in Pier before publication.</p>
     <p className="st-small">Original rows, before-images and outcomes stay in the Move in journal. Resume or undo there after leaving this editor. Later native edits and purchases protect their records from undo.</p>
     <label className="st-checkbox"><input type="checkbox" checked={native} disabled={busy || !!job} onChange={event => { setNative(event.target.checked); invalidate() }} />Edit complete catalog fields</label>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}

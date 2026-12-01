@@ -1,3 +1,4 @@
+import { productionLeadTime } from './listing'
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { readOrder, saveOrder } from './store'
@@ -5,6 +6,7 @@ import { shopCurrency, type Line, type Order } from './model'
 
 const usd = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: shopCurrency.toUpperCase() }).format(cents / 100)
 export const lineDetail = (line: Line) => [...(line.variant ? [Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')] : []),
+ ...(line.productionLeadDays ? [productionLeadTime(line.productionLeadDays)] : []),
  ...(line.personalization ?? []).map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${usd(answer.addOnCents)} each)` : ''}`)]
 /** One plain-text confirmation once payment is verified. Durable outbox, delivery and bounce evidence belong to MAIL-001. */
 export function confirmationText(order: Order) {

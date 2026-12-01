@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Listing, Media } from '../listing'
+import { productionLeadTime, type Listing, type Media } from '../listing'
 import type { ProductDetails } from '../product-details'
 import { money } from './api'
 import { MediaEditor } from './media-editor'
@@ -63,7 +63,7 @@ export function ListingView({ details }: { details?: ProductDetails }) {
       {details.attributes?.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}
       {details.media && <div><dt>Media</dt><dd>{details.media.map((item, index) => <span key={item.id}>{index ? ' · ' : ''}{item.kind} {index + 1}: {item.alt}</span>)}</dd></div>}
     </dl>
-    {details.variants && <table><caption>Variants</caption><thead><tr><th scope="col">SKU</th><th scope="col">Options</th><th scope="col">Price</th><th scope="col">State</th></tr></thead><tbody>{details.variants.map(variant => <tr key={variant.sku}><td>{variant.sku}</td><td>{Object.values(variant.options).join(' / ')}</td><td>{variant.unitCents === undefined ? 'Product price' : money(variant.unitCents)}</td><td>{variant.archived ? 'Archived' : 'On sale'}</td></tr>)}</tbody></table>}
+    {details.variants && <table><caption>Variants</caption><thead><tr><th scope="col">SKU</th><th scope="col">Options</th><th scope="col">Price</th><th scope="col">Stock mode</th><th scope="col">State</th></tr></thead><tbody>{details.variants.map(variant => <tr key={variant.sku}><td>{variant.sku}</td><td>{Object.values(variant.options).join(' / ')}</td><td>{variant.unitCents === undefined ? 'Product price' : money(variant.unitCents)}</td><td>{variant.stockMode === 'untracked' ? 'Untracked' : 'Pier-tracked'}{variant.productionLeadDays && <small className="st-line-detail">{productionLeadTime(variant.productionLeadDays)}</small>}</td><td>{variant.archived ? 'Archived' : 'On sale'}</td></tr>)}</tbody></table>}
     {details.personalization && <ul>{details.personalization.map(field => <li key={field.key}>{field.label} · {field.type}{field.type === 'text' ? ` up to ${field.maxLength} characters` : field.type === 'choice' ? `: ${field.choices.join(', ')}` : ` ${field.fileTypes.join('/')} up to ${Math.floor(field.maxBytes / 1000)} KB`}{field.required ? ' · required' : ''}{field.addOnCents ? ` · +${money(field.addOnCents)}` : ''}</li>)}</ul>}
   </div>
 }

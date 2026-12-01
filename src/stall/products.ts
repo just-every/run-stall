@@ -3,7 +3,8 @@ import { audit,changed,commit } from './access'
 import { products } from './store'
 import { productDetails } from './product-details'
 import { pierState } from './pier'
-import { checkListing,liveSkus } from './listing-checks'
+import { checkListing,pierSkus } from './listing-checks'
+import { sellables } from './listing'
 import { approval,fail,integer,requirePerson,text,type Actor,type ProductValue } from './model'
 export async function productCommand(env:Bindings,actor:Actor,type:string,p:any) {
  const sku=text(p.sku,'SKU',100)
@@ -26,10 +27,13 @@ export async function productCommand(env:Bindings,actor:Actor,type:string,p:any)
   if(!prior?.value.draft||p.revision!==prior.revision) fail('CHANGED','Approve the exact prepared product revision.')
   await checkListing(env.DB,prior.value.draft,await products(env.DB))
   if(prior.value.draft.active) {
-   const stock=await pierState(env),needed=liveSkus(prior.value.draft)
-   if(!needed.length) fail('LISTING_VARIANTS','Keep at least one variant that is not archived.',400)
-   const missing=needed.find(need=>!Array.isArray(stock.items)||!stock.items.some((item:any)=>item.sku===need&&!item.archived))
-   if(missing) fail('PIER_SKU',`${missing} must exist and be active in Pier before publication.`)
+   if(!sellables(prior.value.draft).length) fail('LISTING_VARIANTS','Keep at least one variant that is not archived.',400)
+   const needed=pierSkus(prior.value.draft)
+   if(needed.length) {
+    const stock=await pierState(env)
+    const missing=needed.find(need=>!Array.isArray(stock.items)||!stock.items.some((item:any)=>item.sku===need&&!item.archived))
+    if(missing) fail('PIER_SKU',`${missing} must exist and be active in Pier before publication.`)
+   }
   }
   value={...prior.value.draft,approval:approval(actor,prior.revision)}
  }

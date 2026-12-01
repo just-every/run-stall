@@ -8,7 +8,7 @@ export async function orders(db:D1Database):Promise<Order[]> { const rows=await 
 export type OrderWriteContext={before:D1PreparedStatement[];after?:(next:Order)=>D1PreparedStatement[]}
 export async function saveOrder(env:Bindings,order:Order,action:string,actor?:Actor,source='stripe',context?:OrderWriteContext):Promise<Order> {
  const next={...order,revision:crypto.randomUUID()}
- const statements=[...(context?.before??[]),env.DB.prepare('UPDATE st_orders SET value_json=?,revision=? WHERE id=? AND revision=?'+(action==='shipment.approved'?` AND NOT ${riskBlock()}`:'')).bind(JSON.stringify(next),next.revision,next.id,order.revision),changed(env.DB),...(context?.after?.(next)??[]),actor?audit(env.DB,actor,next.id,action):systemAudit(env.DB,next.id,action,source)]
+ const statements=[...(context?.before??[]),env.DB.prepare('UPDATE st_orders SET value_json=?,revision=? WHERE id=? AND revision=?'+((action==='shipment.approved'||(action==='shipment.shipped'&&order.stockMode==='untracked'))?` AND NOT ${riskBlock()}`:'')).bind(JSON.stringify(next),next.revision,next.id,order.revision),changed(env.DB),...(context?.after?.(next)??[]),actor?audit(env.DB,actor,next.id,action):systemAudit(env.DB,next.id,action,source)]
  if(actor) await commit(env.DB,actor,statements)
  else await env.DB.batch([...statements,env.DB.prepare('DELETE FROM st_guard')])
  return next

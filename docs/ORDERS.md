@@ -13,12 +13,16 @@ Customers select products at `/shop`, enter their email, select **Review order**
 | **checkout pending** or **awaiting payment** | Payment is not confirmed. Use **Reconcile** to check the existing Stripe operation. |
 | **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. |
 | **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier, then reconcile this order. |
-| **reserved** | The paid order's stock is reserved in Pier. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping in Stall. |
-| **shipped** | Pier has confirmed dispatch. Review shipping or prepare a partial refund. |
+| **reserved** | The paid order is ready for fulfillment. Prepare shipping in Stall for untracked items. Pier-tracked stock is reserved and can be dispatched through Pier. |
+| **shipped** | The shipment was recorded in Stall or confirmed by Pier. Review shipping or prepare a partial refund. |
 
 Stall checks the verified payment's session, amount and currency before recording money and reserving stock. A paid shortfall can happen if stock changes while the customer pays. Keep working on the same order when resolving it.
 
-## Ship a reserved order
+## Ship an untracked order
+
+After payment is verified, open the order in **Orders**, add your **Shipping reference**, and enter the carrier, service and tracking number if you have them. Select **Prepare shipping for approval**, review the saved details and approve that revision. Stall records one completed shipment. Repeating approval opens the same shipment.
+
+## Ship a Pier-tracked order
 
 Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, pick, pack and dispatch the order there. In Stall select **Refresh shop**: the order moves to **Shipped** once all purchased units have dispatched, with Pier's shipment references, dispatch times, carrier tracking links and delivery status when Pier supplies them. The open desk also checks every minute. A partial dispatch stays unfulfilled and says **Partly shipped**; finish the remaining lines in Pier. Stall never sends another dispatch just to refresh this information.
 

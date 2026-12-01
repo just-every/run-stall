@@ -1,10 +1,10 @@
-import type { Media, Option, Variant } from '../listing'
+import { maxProductionLeadDays, type Media, type Option, type Variant } from '../listing'
 import { money } from './api'
 
-export type VariantRow = { sku: string; options: Record<string, string>; price: string; compare: string; cost: string; weight: string; length: string; width: string; height: string; hsCode: string; origin: string; customs: string; mediaId: string; archived: boolean }
+export type VariantRow = { sku: string; options: Record<string, string>; price: string; compare: string; cost: string; weight: string; length: string; width: string; height: string; hsCode: string; origin: string; customs: string; mediaId: string; archived: boolean; stockMode: 'pier' | 'untracked'; productionLeadDays: string }
 export type OptionRow = { name: string; values: string }
 const cents = (value: string, name: string) => { if (!/^\d+(\.\d{1,2})?$/.test(value)) throw new Error(`${name} must be dollars and cents.`); return Math.round(Number(value) * 100) }
-export const rowOf = (variant: Variant): VariantRow => ({ sku: variant.sku, options: variant.options, price: variant.unitCents === undefined ? '' : (variant.unitCents / 100).toFixed(2), compare: variant.compareAtCents === undefined ? '' : (variant.compareAtCents / 100).toFixed(2), cost: variant.costCents === undefined ? '' : (variant.costCents / 100).toFixed(2), weight: String(variant.weightGrams ?? ''), length: String(variant.dimensionsMm?.length ?? ''), width: String(variant.dimensionsMm?.width ?? ''), height: String(variant.dimensionsMm?.height ?? ''), hsCode: variant.hsCode ?? '', origin: variant.countryOfOrigin ?? '', customs: variant.customsDescription ?? '', mediaId: variant.mediaId ?? '', archived: !!variant.archived })
+export const rowOf = (variant: Variant): VariantRow => ({ sku: variant.sku, options: variant.options, price: variant.unitCents === undefined ? '' : (variant.unitCents / 100).toFixed(2), compare: variant.compareAtCents === undefined ? '' : (variant.compareAtCents / 100).toFixed(2), cost: variant.costCents === undefined ? '' : (variant.costCents / 100).toFixed(2), weight: String(variant.weightGrams ?? ''), length: String(variant.dimensionsMm?.length ?? ''), width: String(variant.dimensionsMm?.width ?? ''), height: String(variant.dimensionsMm?.height ?? ''), hsCode: variant.hsCode ?? '', origin: variant.countryOfOrigin ?? '', customs: variant.customsDescription ?? '', mediaId: variant.mediaId ?? '', archived: !!variant.archived, stockMode: variant.stockMode ?? 'pier', productionLeadDays: String(variant.productionLeadDays ?? '') })
 export function readOptions(rows: OptionRow[]): Option[] { return rows.filter(row => row.name.trim()).map(row => ({ name: row.name.trim(), values: row.values.split(',').map(value => value.trim()).filter(Boolean) })) }
 export function readVariants(rows: VariantRow[]): Variant[] {
   return rows.map(row => {
@@ -22,6 +22,10 @@ export function readVariants(rows: VariantRow[]): Variant[] {
     if (row.origin.trim()) variant.countryOfOrigin = row.origin.trim().toUpperCase()
     if (row.customs.trim()) variant.customsDescription = row.customs.trim()
     if (row.mediaId) variant.mediaId = row.mediaId
+    if (row.stockMode === 'untracked') {
+      variant.stockMode = 'untracked'
+      if (row.productionLeadDays) variant.productionLeadDays = Number(row.productionLeadDays)
+    }
     if (row.archived) variant.archived = true
     return variant
   })
@@ -35,12 +39,12 @@ export function VariantsEditor({ sku, options, setOptions, variants, setVariants
     const declared = readOptions(options)
     const made = combinations(declared).map((chosen): VariantRow => {
       const kept = variants.find(row => declared.every(option => row.options[option.name] === chosen[option.name]))
-      return kept ?? { sku: `${sku.trim() || 'SKU'}-${declared.map(option => slug(chosen[option.name])).join('-')}`, options: chosen, price: '', compare: '', cost: '', weight: '', length: '', width: '', height: '', hsCode: '', origin: '', customs: '', mediaId: '', archived: false }
+      return kept ?? { sku: `${sku.trim() || 'SKU'}-${declared.map(option => slug(chosen[option.name])).join('-')}`, options: chosen, price: '', compare: '', cost: '', weight: '', length: '', width: '', height: '', hsCode: '', origin: '', customs: '', mediaId: '', archived: false, stockMode: 'pier', productionLeadDays: '' }
     })
     setVariants(made)
   }
   return <fieldset className="st-stack" disabled={busy}><legend>Options and variants</legend>
-    <p className="st-small">Each variant is its own SKU and must exist in Pier before publication. Leave a price blank to use the product price.</p>
+    <p className="st-small">Pier-tracked variants need an active SKU in Pier. Use untracked stock for made-to-order or unlimited variants. Leave a price blank to use the product price.</p>
     {options.map((option, index) => <div className="st-editor-grid" key={index}>
       <label>Option {index + 1} name<input maxLength={40} value={option.name} placeholder="Size" onChange={event => setOptions(options.map((row, at) => at === index ? { ...row, name: event.target.value } : row))} /></label>
       <label>Option {index + 1} values (comma separated)<input value={option.values} placeholder="S, M, L" onChange={event => setOptions(options.map((row, at) => at === index ? { ...row, values: event.target.value } : row))} /></label>
@@ -57,6 +61,10 @@ export function VariantsEditor({ sku, options, setOptions, variants, setVariants
         {(['length', 'width', 'height'] as const).map(name => <label key={name}>Variant {index + 1} {name} · mm<input type="number" min="1" step="1" value={row[name]} onChange={event => change(index, { [name]: event.target.value })} /></label>)}
         <label>Variant {index + 1} HS code<input inputMode="numeric" value={row.hsCode} onChange={event => change(index, { hsCode: event.target.value })} /></label>
         <label>Variant {index + 1} country of origin<input maxLength={2} value={row.origin} onChange={event => change(index, { origin: event.target.value.toUpperCase() })} /></label>
+      </div>
+      <div className="st-editor-grid">
+        <label>Variant {index + 1} stock mode<select value={row.stockMode} onChange={event => change(index, { stockMode: event.target.value === 'untracked' ? 'untracked' : 'pier' })}><option value="pier">Pier-tracked</option><option value="untracked">Untracked</option></select></label>
+        {row.stockMode === 'untracked' && <label>Variant {index + 1} production lead time (days)<input type="number" min={1} max={maxProductionLeadDays} step={1} value={row.productionLeadDays} onChange={event => change(index, { productionLeadDays: event.target.value })} /></label>}
       </div>
       <label>Variant {index + 1} customs description<input maxLength={200} value={row.customs} onChange={event => change(index, { customs: event.target.value })} /></label>
       <label>Variant {index + 1} image<select value={row.mediaId} onChange={event => change(index, { mediaId: event.target.value })}><option value="">Product gallery</option>{media.filter(item => item.kind === 'image').map((item, at) => <option key={item.id} value={item.id}>Image {at + 1}{item.alt ? `: ${item.alt}` : ''}</option>)}</select></label>

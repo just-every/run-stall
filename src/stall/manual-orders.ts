@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { audit,commit,digest } from './access'
 import { actorLabel,email,fail,integer,requirePerson,requireSupplier,shopCurrency,text,type Order,type ManualPayment } from './model'
 import { businessTimeZone } from './preferences'
-import { pierOrigin } from './pier'
+import { orderStock } from './pier'
 import { priceSelection,selectLines } from './order-selection'
 import { readOrder } from './store'
 import { staffPaymentLabel } from './payment-labels'
@@ -43,7 +43,7 @@ export async function createManualOrder(env:Bindings,actor:import('./model').Act
   const priced=await priceSelection(env,selection,expectedTotalCents,{...(p.shipping&&typeof p.shipping==='object'?p.shipping:{}),postalCode:shippingDetails.address.postal_code}),at=new Date().toISOString()
   if(priced.lines.some(line=>line.personalization?.some(answer=>answer.fileId))) fail('PERSONALIZATION','A file upload can be attached only through the shop’s own checkout.',400)
   const manualPayment:ManualPayment={label:staffPaymentLabel,method:p.method,amountCents,receivedOn,...(reference?{reference}:{}),by:actorLabel(actor),at}
-  order={id:crypto.randomUUID(),revision:crypto.randomUUID(),channel:'manual',customerEmail,shippingDetails,...priced,currency:shopCurrency,status:'paid',createdAt:at,requestDigest,checkoutKey,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,payment:{source:'staff',label:staffPaymentLabel,paidAt:at},manualPayment,taxTreatment:'no_tax_recorded',refunds:[]}
+  order={id:crypto.randomUUID(),revision:crypto.randomUUID(),channel:'manual',customerEmail,shippingDetails,...priced,currency:shopCurrency,status:'paid',createdAt:at,requestDigest,checkoutKey,...orderStock(env,priced.lines),payment:{source:'staff',label:staffPaymentLabel,paidAt:at},manualPayment,taxTreatment:'no_tax_recorded',refunds:[]}
   try { await commit(env.DB,actor,[env.DB.prepare('INSERT INTO st_orders VALUES(?,?,?)').bind(order.id,JSON.stringify(order),order.revision),audit(env.DB,actor,order.id,'order.manual-created'),audit(env.DB,actor,order.id,'payment.staff-recorded')]) }
   catch(error) {
    const winner=await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<{id:string}>()
