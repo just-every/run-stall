@@ -9,7 +9,7 @@ export function ProductReviews({reviews}:{reviews:PublicReview[]}) {
   <p className="st-small">{reviewPolicy} <a href="/order">Review a purchase from your order history</a>.</p>
   <div className="st-stack">{reviews.map(review=><article className="st-panel st-stack" key={review.id}>
    <h3>{review.title||`${review.rating} of 5 stars`}</h3>
-   <p>{review.title&&`${review.rating} of 5 stars · `}{review.reviewerName} · <time dateTime={review.date}>{review.date.slice(0,10)}</time></p>
+   <p>{review.title&&`${review.rating} of 5 stars · `}{review.reviewerName} · <time dateTime={review.date}>{review.verifiedPurchase?review.date.slice(0,10):review.date}</time></p>
    <p>{review.verifiedPurchase?<Badge value="Verified purchase"/>:review.imported?`Imported from ${sources[review.source]??review.source}`:'Merchant-entered review'}{review.sourceVerified?` · Verified by ${sources[review.source]??review.source}`:''}</p>
    <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{review.body}</p>
    {review.reply&&<blockquote><strong>Merchant reply</strong><p>{review.reply}</p></blockquote>}

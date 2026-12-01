@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { readCsv } from './csv-reader.mjs'
 import { archive, installation, restore } from './harness.mjs'
 import { deliverWebhook, purchase, stripeEdge } from './network.mjs'
 import { volumeStock } from './volume-stock.mjs'
@@ -50,6 +51,10 @@ test('REVIEWS-001: only a fulfilled line’s shopper can submit once, and publis
   for(const lines of await Promise.all([history(),history()])) {
    assert.deepEqual(lines,[{sku:'MUG-BLUE',name:'Studio mug — Blue',status:'eligible'}])
   }
+  const partial=(await h.api('/api/stall/exports/records')).orders.find(order=>order.id===bought.orderId)
+  assert.deepEqual(partial.shipment.fulfilledSkus,['MUG-BLUE'])
+  const shipmentCsv=readCsv(await (await h.request('/api/stall/exports/shipments')).text())
+  assert.deepEqual(JSON.parse(shipmentCsv.find(row=>row.orderId===bought.orderId).fulfilledSkus),['MUG-BLUE'])
   const {reviewerName,...firstLine}=input
   const green={...firstLine,sku:'MUG-GREEN',rating:1,body:'Private second-line review.'}
   assert.equal((await submit(green,{status:409})).error.code,'REVIEW_FULFILLMENT')

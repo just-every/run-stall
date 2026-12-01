@@ -1,6 +1,6 @@
 # Backup, restore and customer details
 
-Stall archives contain business records and customer information. Store them privately. Products, orders, recorded approvals, provider references and import custody travel with an archive. Authentication records, sessions, sign-in links, agent credentials and private configuration do not. A destination keeps its own owner and authentication records.
+Stall archives contain business records and customer information. Store them privately. Products, orders, recorded approvals, provider references, import custody and product reviews with their moderation state travel with an archive. Authentication records, sessions, sign-in links, agent credentials and private configuration do not. A destination keeps its own owner and authentication records.
 
 ## Download a backup from the desk
 

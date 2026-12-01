@@ -5,8 +5,10 @@ import { fail } from '../model'
 import { decode, fileHeaders } from '../files'
 
 import type { PublicReview } from './model'
-import { publicReviewFilter, purchaseSource } from './purchase-store'
+import { purchaseSource } from './purchase-store'
 export { aggregateReviews } from './model'
+const publicReviewFilter = `(source <> '${purchaseSource}' OR json_extract(value_json,'$.status') = 'approved')
+ AND COALESCE(json_extract(value_json,'$.sourceModeration.published'),1)=1`
 export async function productReviews(db:D1Database,productId:string):Promise<PublicReview[]> {
  const rows=await db.prepare(`SELECT id,source,value_json,import_id FROM st_reviews WHERE product_id=? AND ${publicReviewFilter} ORDER BY json_extract(value_json,'$.date') DESC,id`).bind(productId).all<{id:string;source:string;value_json:string;import_id:string|null}>()
  return rows.results.map(row=>{

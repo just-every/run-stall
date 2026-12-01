@@ -11,7 +11,7 @@ export function reviewOwner(actor:Actor) {
 }
 export async function reviewPlan(env:Bindings,actor:Actor,input:ReviewInput) {
  reviewOwner(actor)
- const parsed=parseReviews(input.csv,input.source)
+ const {reviews:parsed,ignoredColumns,omittedReplyRows}=parseReviews(input.csv,input.source)
  if(parsed.length>100)fail('REVIEW_LIMIT','Import at most 100 reviews per reviewed file.',400)
  const mappings=input.mappings??{}
  if(!mappings||typeof mappings!=='object'||Array.isArray(mappings)||Object.entries(mappings).some(([key,value])=>!parsed.some(row=>String(row.row)===key)||typeof value!=='string'))fail('REVIEW_MAPPING','Mappings must name a source row and an existing product.',400)
@@ -38,8 +38,9 @@ export async function reviewPlan(env:Bindings,actor:Actor,input:ReviewInput) {
  const counts={total:rows.length,mapped:rows.filter(row=>row.status==='ready').length,orphans:rows.filter(row=>row.status==='orphan').length,duplicates:rows.filter(row=>row.status==='duplicate').length}
  const fingerprint=await digest(canonicalJson({source:input.source,csv:input.csv,mappings,rows,revision:state!.revision,catalogue}))
  await commit(env.DB,actor,[])
- return {rows,counts,fingerprint,revision:state!.revision,catalogue}
+ return {rows,counts,fingerprint,revision:state!.revision,catalogue,ignoredColumns,omittedReplyRows}
 }
 export function publicPlan(plan:Awaited<ReturnType<typeof reviewPlan>>) {
- return {fingerprint:plan.fingerprint,counts:plan.counts,rows:plan.rows.map(({review,emailHash,references,...row})=>({...row,body:review.body,reply:review.reply,media:review.media}))}
+ return {fingerprint:plan.fingerprint,counts:plan.counts,ignoredColumns:plan.ignoredColumns,omittedReplyRows:plan.omittedReplyRows,
+  rows:plan.rows.map(({review,emailHash,references,...row})=>({...row,body:review.body,reply:review.reply,media:review.media,sourceModeration:review.sourceModeration}))}
 }

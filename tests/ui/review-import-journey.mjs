@@ -198,6 +198,8 @@ try {
       await expect(row(item.lead).locator('time')).toHaveAttribute('datetime', item.date)
       await expect(row(item.second).getByText('Needs a product', { exact: true })).toBeVisible()
       await expect(row(item.orphan).getByText('Needs a product', { exact: true })).toBeVisible()
+      await expect(row(item.orphan).getByText('Kept private', { exact: false })).toBeVisible()
+      await expect(desk.getByText('Columns that will be skipped', { exact: false })).toBeVisible()
       await expect(definitions('Orphans')).toHaveText('2')
     })
     const secondRow = preview.rows.find(entry => entry.title === item.second).row
@@ -357,6 +359,7 @@ try {
   await page.getByLabel('Star rating', { exact: true }).selectOption('5')
   await page.getByLabel('Public display name (optional)', { exact: true }).fill(input.reviewerName)
   await page.getByLabel('Written review', { exact: true }).fill(input.body)
+  await capture('REVIEWS-001-order-history', page.getByRole('article', { name: `Order ${order.id}` }))
   await page.getByRole('button', { name: 'Submit review', exact: true }).click()
   await expect(page.getByText('Review submitted and awaiting moderation.', { exact: false })).toBeVisible()
   const duplicate = await request('/api/stall/account/reviews', { body: input })
@@ -384,6 +387,8 @@ try {
   await capture('REVIEWS-001-verified-review', verified, async () => {
     await expect(verified.getByText('Verified purchase', { exact: true })).toBeVisible()
   })
+  await page.goto(origin + '/order')
+  await expect(page.getByText('Your review is approved.', { exact: false })).toBeVisible()
   assert.deepEqual(errors, [])
   console.log('PASS MIGRATE-007: emitted Worker, native sessions and public uploads, both CSV dry runs, explicit remap and orphan exclusion, reviewed apply, original dates and replies, source claims without native purchase verification, public Product, Review and AggregateRating data, duplicate rerun and scoped undo at 1440 and 390. Browser CSV uploads omit source photos; API coverage proves media copying after source retirement.')
   console.log('PASS REVIEWS-001: order history submission, private pending review, staff approval, verified purchase badge and updated Product JSON-LD at 1440 and 390.')
