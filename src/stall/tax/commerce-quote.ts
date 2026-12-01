@@ -99,5 +99,19 @@ export async function checkoutTax(env:Bindings,p:any,lines:Line[],shippingCents:
 }
 /** Added to the order INSERT batch so a calculation can fund only one payment. */
 export function claimTaxQuote(env:Bindings,order:Order) {
- return order.tax?[env.DB.prepare('UPDATE st_tax_quotes SET order_id=? WHERE id=? AND order_id IS NULL AND restored=0 AND EXISTS(SELECT 1 FROM st_tax_commerce WHERE id=1 AND enabled=1 AND restored=0 AND revision=st_tax_quotes.commerce_revision) AND EXISTS(SELECT 1 FROM st_tax_configuration WHERE id=1 AND revision=st_tax_quotes.config_revision)').bind(order.id,order.tax.quoteId),env.DB.prepare('INSERT INTO st_guard(value) VALUES(changes())')]:[]
+ const credit=order.payment?.source==='store_credit',tax=order.tax,db=env.DB
+ if(!tax)return credit?[db.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN NOT EXISTS(
+  SELECT 1 FROM st_tax_commerce WHERE id=1 AND (enabled=1 OR restored=1)
+ ) THEN 1 ELSE 0 END`)]:[]
+ const claim=db.prepare('UPDATE st_tax_quotes SET order_id=? WHERE id=? AND order_id IS NULL AND restored=0 AND EXISTS(SELECT 1 FROM st_tax_commerce WHERE id=1 AND enabled=1 AND restored=0 AND revision=st_tax_quotes.commerce_revision) AND EXISTS(SELECT 1 FROM st_tax_configuration WHERE id=1 AND revision=st_tax_quotes.config_revision)').bind(order.id,tax.quoteId)
+ const statements=[claim,db.prepare('INSERT INTO st_guard(value) VALUES(changes())')]
+ if(credit) {
+  // Credit settles in this batch, so its final tax checks happen at this boundary.
+  statements.push(db.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN ?>unixepoch() THEN 1 ELSE 0 END').bind(tax.expiresAt))
+  if(tax.exemption)statements.push(db.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(
+   SELECT 1 FROM st_tax_exemptions WHERE id=? AND revision=? AND customer_email=? AND state=?
+   AND restored=0 AND revoked=0 AND expires_on>=date('now')
+  ) THEN 1 ELSE 0 END`).bind(tax.exemption.id,tax.exemption.revision,order.customerEmail,tax.destination.state))
+ }
+ return statements
 }

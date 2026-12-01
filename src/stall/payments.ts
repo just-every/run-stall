@@ -12,7 +12,9 @@ import { observeShipment } from './shipment-sync'
 import { observedStripeWork } from './integration-work'
 import { lineDetail,sendConfirmation } from './order-mail'
 import { pickupSummary } from './pickup'
+import { customerCommit } from './customers/account'
 import { fail,Problem,type Actor,type Order } from './model'
+export const paidCheckoutResult=(order:Order)=>({orderId:order.id,url:'/order?checkout=success&orderId='+encodeURIComponent(order.id),status:order.status})
 export async function paidSession(env:Bindings,order:Order,id:string,actor?:Actor) {
  if(actor) await live(env,actor)
  const session=await checkoutSession(env,id)
@@ -102,9 +104,15 @@ export async function confirmFromStripe(env:Bindings,order:Order):Promise<Order>
  return session.payment_status==='paid'?paidSession(env,order,session.id):order
 }
 /** The customer's return from Stripe: confirm the payment by asking Stripe. */
-export async function confirmReturn(env:Bindings,orderId:string) {
+export async function confirmReturn(env:Bindings,orderId:string,customer?:()=>Promise<Actor>) {
  let order=await readOrder(env.DB,orderId)
  if(order.payment?.source==='staff') fail('NOT_FOUND','This is not a storefront checkout.',404)
+ if(order.payment?.source==='store_credit') {
+  if(!customer||order.erasedAt)fail('NOT_FOUND','Order not found.',404)
+  const actor=await customer()
+  if(order.customerEmail!==actor.email.toLowerCase())fail('NOT_FOUND','Order not found.',404)
+  await customerCommit(env,actor)
+ }
  try { order=await confirmFromStripe(env,order) }
  catch(error) {
   // Payment may be recorded while Pier is unreachable; the order then waits for Reconcile.
@@ -112,7 +120,7 @@ export async function confirmReturn(env:Bindings,orderId:string) {
   order=await readOrder(env.DB,orderId)
   if(!order.payment) throw error
  }
- return {status:order.payment?'paid':'awaiting_payment',summary:{lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line)})),shippingCents:order.shippingCents??0,...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents,pickup:pickupSummary(order)}}
+ return {status:order.payment?'paid':'awaiting_payment',summary:{lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line)})),shippingCents:order.shippingCents??0,...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
 }
 /** The scheduled check (every minute, also under rer dev): orders still awaiting
  * payment from the last day, while their Checkout Sessions can still be paid. */

@@ -12,7 +12,8 @@ export const lineDetail = (line: Line) => [...(line.variant ? [Object.entries(li
 /** One plain-text confirmation once payment is verified. Durable outbox, delivery and bounce evidence belong to MAIL-001. */
 export function confirmationText(order: Order) {
  return ['Thank you. Your payment is confirmed.', '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${usd(line.quantity * line.unitCents)}`, ...lineDetail(line).map(detail => `   ${detail}`)]),
-  '', `Shipping: ${usd(order.shippingCents ?? 0)}`, `Total: ${usd(order.totalCents)}`].join('\n')
+  '', `Shipping: ${usd(order.shippingCents ?? 0)}`, `Total: ${usd(order.totalCents)}`,
+  ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${usd(order.totalCents)}`, `Store credit remaining after purchase: ${usd(order.payment.remainingCreditCents)}`] : [])].join('\n')
 }
 /** The successful ready transition owns this attempt. Uncertain sends stay visible on the desk. */
 export async function sendPickupReady(env: Bindings, order: Order) {

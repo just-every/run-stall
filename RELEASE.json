@@ -57,6 +57,7 @@
     "0053_analytics_reports.sql",
     "0054_discount_campaigns.sql",
     "0054_native_catalog.sql",
+    "0055_store_credit.sql",
     "0055_storefront_themes.sql"
   ],
   "breaking": false,

@@ -21,7 +21,7 @@ import { cartResponse } from './customers/cart'
 import { guestOrderResponse } from './customers/guest-orders'
 import { privacyResponse } from './customers/privacy'
 import { customerResponse } from './customers'
-import { customerCommit,requireProvenEmail } from './customers/account'
+import { customerActor,customerCommit,requireProvenEmail } from './customers/account'
 import { workflowResponse,runWorkflows } from './workflows'
 import { returnsResponse } from './returns'
 import { caseResponse } from './returns/cases'
@@ -69,9 +69,11 @@ import { orderHistory,searchOrders } from './order-search'
 import { eraseCustomer } from './erasure'
 import { connectionCommand,connectionDetails,withConnections } from './connections'
 // Agent/connector readers retain commerce draft context, without staff annotations or staff-as-provider payment evidence.
-function agentRecord({notes,tags,manualPayment,...record}:any) { return {...record,...(manualPayment?{manualPayment:{...manualPayment,reference:undefined},payment:undefined}:{})} }
-function privateOrder(actor:import('./model').Actor,{requestDigest,checkoutKey,checkout,analytics,...rest}:any) {
- const record={...rest,...(analytics&&!actor.agent&&!actor.staffRole?{analytics:analyticsLabels(analytics)}:{})}
+const withoutCreditBalance=(payment:import('./model').Payment|undefined)=>payment?.source==='store_credit'?{source:payment.source,paidAt:payment.paidAt}:payment
+function agentRecord({notes,tags,manualPayment,payment,...record}:any) { return {...record,payment:withoutCreditBalance(payment),...(manualPayment?{manualPayment:{...manualPayment,reference:undefined},payment:undefined}:{})} }
+function privateOrder(actor:import('./model').Actor,{requestDigest,checkoutKey,checkout,analytics,payment,...rest}:any) {
+ const mayReadBalance=!actor.agent&&['owner','admin'].includes(actor.role)
+ const record={...rest,payment:mayReadBalance?payment:withoutCreditBalance(payment),...(analytics&&!actor.agent&&!actor.staffRole?{analytics:analyticsLabels(analytics)}:{})}
  if(actor.agent)return agentRecord(record)
  if(permits(actor,'support'))return record
  const {notes,tags,manualPayment,...visible}=record
@@ -163,7 +165,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   }
   if(path==='/api/stall/checkout/confirm'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own order page.',403)
-   return json(await confirmReturn(env,text((await body(request)).orderId,'Order')))
+   return json(await confirmReturn(env,text((await body(request)).orderId,'Order'),()=>customerActor(request,env)))
   }
   const actor=await current(request,env)
   if(path==='/api/stall/customer/orders'&&request.method==='GET') { requirePerson(actor);await requireProvenEmail(env,actor.sessionId!,actor.id);return json({orders:(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail===actor.email).map(({id,createdAt,status,lines,totalCents,currency})=>({id,createdAt,status,lines:lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),totalCents,currency}))}) }

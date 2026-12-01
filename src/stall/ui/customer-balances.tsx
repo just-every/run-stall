@@ -3,17 +3,18 @@ import { request,errorMessage,money } from './api'
 import { Notice,Section } from './primitives'
 import { When } from './presentation'
 
-type BalanceEntry={id:string;kind:'gift'|'credit';action:'issue'|'adjust';amountCents:number;createdAt:string;reason:string|null}
-type Balances={email:string;currency:'usd';revision:string;giftCents:number;creditCents:number;ledger:BalanceEntry[];redemption:'not_available'}
+type BalanceEntry={id:string;kind:'gift'|'credit';action:'issue'|'adjust'|'redeem'|'refund';amountCents:number;createdAt:string;reason:string|null}
+type Balances={email:string;currency:'usd';revision:string;giftCents:number;creditCents:number;ledger:BalanceEntry[];redemption:'store_credit_full'}
 type Reviewed={commandId:string;type:'issue'|'adjust';email:string;kind:'gift'|'credit';amountCents:number;revision:string;reason:string;currency:'usd';confirmed:true}
+const actionLabels={issue:'Issued',adjust:'Approved reduction',redeem:'Paid for an order',refund:'Order refund'}
 const kindLabel=(kind:'gift'|'credit')=>kind==='gift'?'Gift balance':'Goodwill credit'
 
 function BalanceHistory({data}:{data:Balances}) {
  return <div className="st-stack">
   <dl className="st-definition"><div><dt>Gift balance · USD</dt><dd>{money(data.giftCents)}</dd></div><div><dt>Goodwill credit · USD</dt><dd>{money(data.creditCents)}</dd></div></dl>
-  <p className="st-small">These balances belong only to {data.email}. Checkout redemption is not connected. Balance entries do not send an email, refund a payment or pay out cash.</p>
+  <p className="st-small">These balances belong only to {data.email}. Use goodwill credit in the shop when it covers your full order total.</p>
   {!data.ledger.length&&<p>No gift balance or goodwill credit has been recorded for this mailbox.</p>}
-  {!!data.ledger.length&&<ol className="st-stack" aria-label="Balance history">{data.ledger.map(entry=><li key={entry.id}><p><strong>{kindLabel(entry.kind)} · {entry.amountCents>0?'+':''}{money(entry.amountCents)}</strong> · {entry.action==='issue'?'Issued':'Approved reduction'} · <When at={entry.createdAt}/></p>{entry.reason&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{entry.reason}</p>}</li>)}</ol>}
+  {!!data.ledger.length&&<ol className="st-stack" aria-label="Balance history">{data.ledger.map(entry=><li key={entry.id}><p><strong>{kindLabel(entry.kind)} · {entry.amountCents>0?'+':''}{money(entry.amountCents)}</strong> · {actionLabels[entry.action]} · <When at={entry.createdAt}/></p>{entry.reason&&<p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{entry.reason}</p>}</li>)}</ol>}
  </div>
 }
 
@@ -28,7 +29,7 @@ export function CustomerBalances() {
 function BalanceEditor({data,busy,apply}:{data:Balances;busy:boolean;apply:(body:Reviewed)=>Promise<boolean>}) {
  const [type,setType]=useState<'issue'|'adjust'>('issue'),[kind,setKind]=useState<'gift'|'credit'>('gift'),[cents,setCents]=useState(''),[reason,setReason]=useState(''),[review,setReview]=useState<Reviewed>(),[confirmed,setConfirmed]=useState(false),[error,setError]=useState('')
  function clearReview(){setReview(undefined);setConfirmed(false);setError('')}
- function inspect(event:FormEvent){event.preventDefault();const amount=Number(cents);if(!Number.isSafeInteger(amount)||amount<=0||amount>100000000){setError('Enter positive whole cents.');return}const delta=type==='issue'?amount:-amount,current=kind==='gift'?data.giftCents:data.creditCents;if(current+delta<0||current+delta>100000000){setError('The reviewed change must leave a supported nonnegative balance.');return}setError('');setConfirmed(false);setReview({commandId:crypto.randomUUID(),type,email:data.email,kind,amountCents:delta,revision:data.revision,reason:reason.trim(),currency:'usd',confirmed:true})}
+ function inspect(event:FormEvent){event.preventDefault();const amount=Number(cents);if(!Number.isSafeInteger(amount)||amount<=0||amount>100000000){setError('Enter positive whole cents.');return}const delta=type==='issue'?amount:-amount,current=kind==='gift'?data.giftCents:data.creditCents;if(current+delta<0||(type==='issue'&&current+delta>100000000)){setError('The reviewed change must leave a supported nonnegative balance.');return}setError('');setConfirmed(false);setReview({commandId:crypto.randomUUID(),type,email:data.email,kind,amountCents:delta,revision:data.revision,reason:reason.trim(),currency:'usd',confirmed:true})}
  return <div className="st-stack">
   <form className="st-stack" aria-label="Review balance change" onSubmit={inspect} onChange={clearReview}>
    <div className="st-form-grid"><label>Balance action<select aria-label="Balance action" value={type} disabled={busy} onChange={event=>setType(event.target.value as 'issue'|'adjust')}><option value="issue">Issue balance</option><option value="adjust">Reduce balance</option></select></label><label>Balance kind<select aria-label="Balance kind" value={kind} disabled={busy} onChange={event=>setKind(event.target.value as 'gift'|'credit')}><option value="gift">Gift balance</option><option value="credit">Goodwill credit</option></select></label><label>Amount · whole USD cents<input required type="number" min="1" max="100000000" step="1" value={cents} disabled={busy} onChange={event=>setCents(event.target.value)}/></label></div>

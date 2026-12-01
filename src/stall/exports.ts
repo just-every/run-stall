@@ -1,5 +1,6 @@
 import { analyticsLabels } from './analytics/model'
 import { businessExtensions } from './business-extensions'
+import { staffPaymentLabel,staffRefundLabel,storeCreditRefundLabel } from './payment-labels'
 import { fail, shopCurrency, type Approval, type Order, type ProductValue, type ShipmentLine } from './model'
 import { orders, products } from './store'
 import { productDetails } from './product-details'
@@ -47,7 +48,9 @@ function commercialOrder(order: Order) {
   createdAt: utc(order.createdAt), erasedAt: utc(order.erasedAt),
   shippingDetails: shipping ? { name: shipping.name, address: fields(shipping.address, ['line1', 'line2', 'city', 'state', 'postal_code', 'country']) } : undefined,
   checkout: order.checkout ? fields(order.checkout, ['id']) : undefined,
-  payment: order.payment ? { ...fields(order.payment, ['source', 'sessionId', 'intentId']), ...(order.manualPayment?{method:order.manualPayment.method,receivedOn:order.manualPayment.receivedOn,reference:order.manualPayment.reference,recordedBy:order.manualPayment.by,label:'Payment recorded by staff, not confirmed by a payment provider'}:{source:'stripe'}), paidAt: utc(order.payment.paidAt) } : undefined,
+  payment: order.payment ? { ...fields(order.payment, ['sessionId', 'intentId', 'remainingCreditCents']), source: order.payment.source ?? 'stripe',
+   ...(order.manualPayment ? {method:order.manualPayment.method,receivedOn:order.manualPayment.receivedOn,reference:order.manualPayment.reference,recordedBy:order.manualPayment.by,label:staffPaymentLabel} : {}),
+   paidAt: utc(order.payment.paidAt) } : undefined,
   lines: order.lines.map(line => ({ ...fields(line, ['sku', 'productSku', 'name', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents']), ...(line.variant ? { variant: line.variant } : {}), ...(line.personalization ? { personalization: line.personalization.map(answer => fields(answer, ['key', 'label', 'type', 'value', 'addOnCents'])) } : {}) })),
   reservation: order.reservation ? { ...fields(order.reservation, ['id', 'reference']),
    lines: order.reservation.lines.map(line => fields(line, ['id', 'itemId', 'quantity', 'price', 'reserved', 'cancelled', 'dispatched'])) } : undefined,
@@ -60,8 +63,12 @@ function commercialOrder(order: Order) {
    dispatches: shipment.dispatches?.map(dispatch => ({ ...fields(dispatch, ['id', 'reference', 'deliveryStatus']), shippedAt: utc(dispatch.shippedAt),
     lines: parcelLines(dispatch.lines), parcel: dispatch.parcel ? { ...fields(dispatch.parcel, ['id', 'preparedBy']), approval: approved(dispatch.parcel.approval) } : undefined,
     tracking: dispatch.tracking.map(tracking => fields(tracking, ['carton', 'trackingCode', 'trackingUrl'])) })) } : undefined,
-  refunds: order.refunds.map(refund => ({ ...fields(refund, ['id', 'kind', 'returnCaseId', 'taxTreatment', 'accountingCategory', 'amountCents', 'reason', 'status', 'preparedBy', 'stripeId', 'source']),
-   ...(refund.source==='staff'?{label:'Refund recorded by staff; Stall moved no money'}:{}), approval: approved(refund.approval), startedAt: utc(refund.startedAt), lines: refund.lines.map(line => fields(line, ['sku', 'quantity'])) })),
+  refunds: order.refunds.map(refund => {
+   const source=refund.source??(order.payment?.source==='store_credit'&&refund.status==='succeeded'?'store_credit':undefined)
+   return { ...fields(refund, ['id', 'kind', 'returnCaseId', 'taxTreatment', 'accountingCategory', 'amountCents', 'reason', 'status', 'preparedBy', 'stripeId']), source,
+    ...(source ? {label:source==='staff'?staffRefundLabel:storeCreditRefundLabel} : {}),
+    approval: approved(refund.approval), startedAt: utc(refund.startedAt), lines: refund.lines.map(line => fields(line, ['sku', 'quantity'])) }
+  }),
  }
 }
 function customers(history: Order[]): Row[] {
@@ -95,7 +102,7 @@ const columns: Record<string, string[]> = {
  customers: ['email', 'orderCount', 'firstOrderAt', 'lastOrderAt', 'orderIds', 'currency', 'paidCents', 'refundedCents'],
  orders: ['analyticsExcluded','analytics','shopper','notes', 'tags', 'channel', 'manualPayment', 'taxTreatment', 'assignments', 'id', 'revision', 'draftId', 'customerEmail', 'status', 'createdAt', 'erasedAt', 'totalCents', 'shippingCents', 'shipping', 'currency', 'shippingDetails', 'checkout', 'payment', 'reservation', 'shipment', 'refunds', 'pickup'],
  lines: ['orderId', 'lineNumber', 'sku', 'productSku', 'name', 'variant', 'personalization', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents', 'lineTotalCents', 'currency'],
- payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'currency'],
+ payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'currency', 'remainingCreditCents'],
  refunds: ['source', 'label', 'orderId', 'id', 'kind', 'returnCaseId', 'taxTreatment', 'accountingCategory', 'amountCents', 'currency', 'reason', 'status', 'preparedBy', 'approval', 'startedAt', 'stripeId', 'lines'],
  shipments: ['orderId', 'id', 'reference', 'status', 'preparedBy', 'approval', 'pierShipmentId', 'dispatches', 'fulfilledSkus', 'batchId', 'lines'],
  'pier-work': [...pierWorkFields],

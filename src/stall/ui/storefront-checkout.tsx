@@ -84,6 +84,15 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
   const [canSignInForReminder, setCanSignInForReminder] = useState(false)
   const [reminderSaved, setReminderSaved] = useState('')
   const accountEmail = basket.state?.accountEmail
+  const [creditCents, setCreditCents] = useState(0)
+  useEffect(() => {
+    let active = true
+    setCreditCents(0)
+    if (accountEmail) void request<{ creditCents: number }>('/api/stall/cart/store-credit').then(result => {
+      if (active) setCreditCents(result.creditCents)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [accountEmail])
   const reminderLines = JSON.stringify(cart.value.lines)
   useEffect(() => {
     let active = true
@@ -149,6 +158,16 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
     finally { setWorking(false) }
   }
 
+  async function useStoreCredit() {
+    if (busy || !accountEmail || !creditCents) return
+    setWorking(true)
+    changed()
+    try {
+      const saved = await basket.save({ ...cart.value, shopper: details(), shipping, promotionCode: promotionCode || undefined, paymentMethod: 'store_credit' })
+      if (saved) location.assign('/shop?creditCart=' + encodeURIComponent(saved.id))
+    } finally { setWorking(false) }
+  }
+
   async function reviewOrder(event: FormEvent) {
     event.preventDefault()
     if (busy || !questions.definition || (us && (!shipping || !zip || tax.blocked || promotion.blocked))) return
@@ -209,6 +228,7 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
         {reminderLines === reminderSaved && <p role="status">Reminder requested for this basket.</p>}
         {reminder.pending && <button type="button" className="st-secondary" disabled={busy} onClick={() => void cancelReminder()}>Cancel pending basket reminder</button>}
       </div>}
+      {!!creditCents && <button type="button" className="st-secondary" disabled={busy} onClick={() => void useStoreCredit()}>Use store credit · {money(creditCents)} available</button>}
       <button disabled={busy || !questions.definition || !!questions.problem || (us && (!checkoutReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
     </form>}
     {review && <>
@@ -263,6 +283,11 @@ function LockedCheckout({ basket, cart }: { basket: Basket; cart: Cart }) {
     try { await openPayment(cart, token) }
     catch (error) { setProblem(errorMessage(error)); setBusy(false) }
   }
+  if (cart.orderId && cart.value.paymentMethod === 'store_credit') return <>
+    <p>This basket has been paid with store credit.</p>
+    <a href={'/order?checkout=success&orderId=' + encodeURIComponent(cart.orderId)}>View receipt</a>
+    <button type="button" className="st-secondary" disabled={busy || basket.busy} onClick={() => void basket.start()}>Start a new basket</button>
+  </>
   return <>
     {problem && <Notice error>{problem}</Notice>}
     {token ? <>

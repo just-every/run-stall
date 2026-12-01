@@ -1,3 +1,5 @@
+import { ReorderCart } from './reorder-cart'
+import type { Cart } from './customer-types'
 import { RecoveryLink } from './recovery-link'
 import { useLoaderData } from '@tanstack/react-router'
 import { previewHref, type StorefrontTheme } from '../theme'
@@ -23,6 +25,7 @@ const plain = (product: ShopProduct) => !product.options?.length && !product.per
 export function Shop() {
  const published = useLoaderData({ from: '/shop' })
  const [buy, setBuy] = useState('')
+ const [creditId, setCreditId] = useState('')
  const [recovery, setRecovery] = useState<{ token: string; unsubscribe: boolean } | { cartId: string }>()
  useEffect(() => {
    const url = new URL(location.href)
@@ -36,12 +39,43 @@ export function Shop() {
    } else if (cartId) {
      setRecovery({ cartId })
    } else {
+     setCreditId(url.searchParams.get('creditCart') ?? '')
      setBuy(url.searchParams.get('buy') ?? '')
    }
  }, [])
  if (recovery) return <RecoveryLink {...recovery} close={() => { history.replaceState(history.state, '', '/shop'); setRecovery(undefined) }} />
+ if (creditId) return <ThemedStorefront published={published}>{() => <CreditCheckout id={creditId} close={() => {
+   history.replaceState(history.state, '', '/shop')
+   setCreditId('')
+ }} />}</ThemedStorefront>
  return buy?<BuyLink id={buy} close={()=>{history.replaceState(null,'','/shop');setBuy('')}}/>:<ThemedStorefront published={published}>{(theme, preview) => <ShopBrowse theme={theme} preview={preview} />}</ThemedStorefront>
 }
+function CreditCheckout({ id, close }: { id: string; close: () => void }) {
+  const [cart, setCart] = useState<Cart>()
+  const [problem, setProblem] = useState('')
+  async function recover() {
+    setProblem('')
+    try {
+      const { cart } = await request<{ cart: Cart }>('/api/stall/cart?cartId=' + encodeURIComponent(id))
+      if (cart.value.paymentMethod !== 'store_credit') throw Error('Store credit checkout could not be found.')
+      if (cart.locked && cart.orderId) {
+        location.replace('/order?checkout=success&orderId=' + encodeURIComponent(cart.orderId))
+        return
+      }
+      if (cart.locked) throw Error('This cart can no longer be paid. Return to the shop to start a new order.')
+      setCart(cart)
+    } catch (error) { setProblem(errorMessage(error)) }
+  }
+  useEffect(() => { void recover() }, [id])
+  return cart ? <ReorderCart initial={cart} close={close} /> : <Section title="Store credit checkout">
+    {problem ? <>
+      <Notice error>{problem}</Notice>
+      <button type="button" onClick={() => void recover()}>Retry</button>
+      <button type="button" className="st-secondary" onClick={close}>Back to the shop</button>
+    </> : <p role="status">Loading your store credit checkout…</p>}
+  </Section>
+}
+
 function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: string }) {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null)
   const [error, setError] = useState(''), [loading, setLoading] = useState(true)
