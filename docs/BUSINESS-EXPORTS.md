@@ -18,11 +18,11 @@ Supported kinds:
 | `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity and prices. |
 | `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. |
 | `refunds` | Every refund including drafts, pending, failed and canceled attempts, with line quantities, refund kind, explicit tax treatment/accounting category and approval evidence. Shipping and goodwill refunds have empty line arrays. |
-| `shipments` | Every locally recorded draft or shipment, including observed partial dispatches and retained tracking. |
+| `shipments` | One row per order with a shipment record. Active parcels keep their selected `lines` and approval. Each entry in `dispatches` keeps its observed lines, tracking and any matching Stall parcel approval. Lines carry the original Pier order line ID, item ID and exact decimal quantity as a string. Older records can lack line or parcel details. |
 | `reconciliation` | Per-order local payment/refund totals and checkout, intent, reservation and shipment references/status. |
 | `stripe-work` | Retained Stripe operation/order references, kind, claimed-write count, prepared/uncertain/response-observed status, timestamps, safe error code and observed provider ID. No intent hash or payload. |
-| `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. No intent fingerprint, payload or credential. |
-| `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` attempt/observation history; order lines/payments/refunds/shipments are nested under each order. |
+| `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. A `superseded` parcel attempt was overtaken by a confirmed warehouse dispatch that used stock required by the approved parcel. No intent fingerprint, payload or credential. |
+| `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` and `pierWork` attempt/observation history. Order lines, payments, refunds and shipments are nested under each order. |
 
 There is no row limit or pagination truncation. Export reads all current product
 and order rows using the store readers. It is a current local read, not a
