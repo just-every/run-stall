@@ -9,7 +9,8 @@ export const lineDetail = (line: Line) => [...(line.variant ? [Object.entries(li
 /** One plain-text confirmation once payment is verified. Durable outbox, delivery and bounce evidence belong to MAIL-001. */
 export function confirmationText(order: Order) {
  return ['Thank you. Your payment is confirmed.', '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${usd(line.quantity * line.unitCents)}`, ...lineDetail(line).map(detail => `   ${detail}`)]),
-  '', `Shipping: ${usd(order.shippingCents ?? 0)}`, `Total: ${usd(order.totalCents)}`].join('\n')
+  '', `Shipping: ${usd(order.shippingCents ?? 0)}`, `Total: ${usd(order.totalCents)}`,
+  ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${usd(order.totalCents)}`, `Store credit remaining after purchase: ${usd(order.payment.remainingCreditCents)}`] : [])].join('\n')
 }
 export async function sendConfirmation(env: Bindings, order: Order): Promise<Order> {
  if (order.confirmation?.status === 'sent' || order.erasedAt || !order.customerEmail) return order

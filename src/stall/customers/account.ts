@@ -20,7 +20,15 @@ export async function requireProvenEmail(env:Bindings,sessionId:string,operatorI
 /** Customer authority is independent of merchant/staff permissions. Rechecked
  * in the write transaction, including native session expiry/revocation. */
 export async function customerCommit(env:Bindings,a:Actor,statements:D1PreparedStatement[]=[]) {
- await env.DB.batch([env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND lower(o.email)=? AND o.status='active' AND s.revoked_at IS NULL AND s.expires_at>?) THEN 1 ELSE 0 END`).bind(a.sessionId!,a.id,a.version,a.email.toLowerCase(),Date.now()),...statements,env.DB.prepare('DELETE FROM st_guard')])
+ await env.DB.batch([customerSessionGuard(env.DB,a),...statements,env.DB.prepare('DELETE FROM st_guard')])
+}
+export function customerSessionGuard(db:D1Database,a:Actor) {
+ return db.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(
+ SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=?
+ AND s.operator_version=o.version AND lower(o.email)=? AND o.status='active' AND s.revoked_at IS NULL AND s.expires_at>?
+ AND (NOT EXISTS(SELECT 1 FROM st_email_changes WHERE operator_id=o.id)
+      OR EXISTS(SELECT 1 FROM st_email_link_sessions WHERE session_id=s.id))
+ ) THEN 1 ELSE 0 END`).bind(a.sessionId!,a.id,a.version,a.email.toLowerCase(),Date.now())
 }
 export function customerOrder(o:Order) {
  return {shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,

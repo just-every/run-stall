@@ -12,6 +12,8 @@ import { FooterMenu } from './menus'
 import { readBasket, writeBasket, type BasketLine } from './basket'
 import { ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
 import { PromotionCode, usePromotionCode } from './promotion-code'
+import { ReorderCart } from './reorder-cart'
+import type { Cart } from './customer-types'
 export interface Media { id: string; kind: 'image' | 'video'; alt: string; url: string }
 export interface PersonalizationField { key: string; label: string; required?: boolean; addOnCents?: number; type: 'text' | 'choice' | 'file'; maxLength?: number; choices?: string[]; fileTypes?: string[]; maxBytes?: number }
 export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available: string; active?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
@@ -29,10 +31,14 @@ function ShopBrowse() {
   const [quantities, setQuantities] = useState<Record<string, string>>({}), [extras, setExtras] = useState<Extras>({}), [stored, setStored] = useState(false)
   const [email, setEmail] = useState(''), [review, setReview] = useState(false), [zip, setZip] = useState('')
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
+  const [creditCents,setCreditCents]=useState(0),[creditCart,setCreditCart]=useState<Cart>()
   const key = useRef(''), lock = useRef(false)
   const browse = useDiscovery()
   async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
   useEffect(() => { void load() }, [])
+  useEffect(() => {
+    void request<{creditCents:number}>('/api/stall/account/balances').then(result=>setCreditCents(result.creditCents)).catch(()=>{})
+  }, [])
   useEffect(() => {
     const lines = readBasket()
     setQuantities(Object.fromEntries(lines.map(line => [line.sku, String(line.quantity)])))
@@ -56,6 +62,15 @@ function ShopBrowse() {
   useEffect(()=>{setReview(false);key.current=''},[tax.quote?.quoteId])
   const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > Number(item.available)))
   function changed() { setReview(false); key.current = ''; setError('') }
+  async function useStoreCredit() {
+    if(lock.current||!chosen.length||invalid)return
+    lock.current=true;setBusy(true);setError('')
+    try {
+      const result=await request<{cart:Cart}>('/api/stall/cart',{lines,paymentMethod:'store_credit',...(promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})})
+      setCreditCart(result.cart)
+    } catch(error) {setError(errorMessage(error))}
+    finally {lock.current=false;setBusy(false)}
+  }
   async function checkout(event: FormEvent) {
     event.preventDefault()
     if (lock.current || !chosen.length || invalid || !service || promotion.blocked || tax.blocked) return
@@ -69,6 +84,7 @@ function ShopBrowse() {
       window.location.assign(url.href)
     } catch (error) { setError(errorMessage(error)); lock.current = false; setBusy(false) }
   }
+  if(creditCart)return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><ReorderCart initial={creditCart} close={()=>setCreditCart(undefined)} onPaid={()=>writeBasket([])} /></main></div>
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
     <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>
     <Section title="Products" className="st-store-panel"><div className="st-row"><p>Stock is checked again when you continue to payment.</p><button className="st-secondary" onClick={() => void load()} disabled={loading || busy}>Refresh availability</button></div>
@@ -78,7 +94,7 @@ function ShopBrowse() {
       <p role="status" hidden={!loading}>Checking available products with Pier…</p>
       {error && <Notice error>{error}</Notice>}
       {!loading && !catalogue && <Empty><h3>The shop is not ready for orders</h3><p>Live stock and payment connections need to be available before checkout can open. Please try again later.</p></Empty>}
-      {catalogue && !catalogue.checkoutReady && <Notice>Payments are not available yet. The shop owner needs to connect Stripe checkout before orders can be accepted.</Notice>}
+      {catalogue && !catalogue.checkoutReady && <Notice>Card payments are unavailable. The shop owner needs to connect Stripe checkout.</Notice>}
       {catalogue && browse.result && browse.result.total === 0 && items.length > 0 && <NoResults result={browse.result} go={browse.go} />}
       {catalogue && !items.length && <Empty><h3>No products available yet</h3><p>The owner is preparing the catalog. Check back soon.</p></Empty>}
       {!loading && (!catalogue || !catalogue.checkoutReady || !items.length) && <ProviderLinks />}
@@ -105,6 +121,7 @@ function ShopBrowse() {
           <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div><p className="st-small">This total includes the products and the shipping option you chose. Payment opens on Stripe’s secure hosted checkout. Your order is confirmed after payment is verified.</p>
           {review && <Notice>Check these quantities, your email and the exact total before continuing.</Notice>}
           <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(total)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
+          {creditCents>0&&<div className="st-actions"><button type="button" className="st-secondary" disabled={busy||loading||!chosen.length||invalid} onClick={()=>void useStoreCredit()}>Use store credit · {money(creditCents)} available</button></div>}
         </div>
       </form>}
     </Section>

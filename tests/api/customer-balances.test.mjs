@@ -2,6 +2,71 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { installation,archive,restore } from './harness.mjs';
+import { publish } from './network.mjs';
+import { volumeStock } from './volume-stock.mjs';
+
+test('PROMO-002: two $12 credit checkouts against $20 pay once and refund once',async()=>{
+ const stock=volumeStock(['MUG-BLUE']);
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop'},outboundService:stock.forward});
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',1200);
+  await h.command('shipping.configure',{shippingCents:0});
+  const email='synthetic-stall-1511@example.test',buyer=await h.signIn(email),foreign=await h.signIn('synthetic-stall-1512@example.test');
+  const base='/api/stall/cart',own='/api/stall/account/balances',receipt='/api/stall/checkout/confirm';
+  const mine=()=>h.api(own,undefined,{as:buyer});
+  await h.api('/api/stall/customer-balances',{commandId:randomUUID(),type:'issue',email,kind:'credit',amountCents:2000,currency:'usd',revision:(await mine()).revision,reason:'Goodwill for delayed delivery',confirmed:true});
+  const input={lines:[{sku:'MUG-BLUE',quantity:1}],paymentMethod:'store_credit',shopper:{address:{name:'Trade Buyer',line1:'10 Main Street',city:'Portland',state:'OR',postal_code:'97201',country:'US'}}};
+  await h.api(base,{...input,customerEmail:email},{as:'',status:403});
+  await h.api(base,{...input,customerEmail:email},{as:foreign,status:403});
+  await h.api('/api/stall/checkout',{...input,customerEmail:email,idempotencyKey:randomUUID()},{as:buyer,status:400});
+  const carts=await Promise.all([h.api(base,input,{as:buyer}),h.api(base,input,{as:buyer})]);
+  const reviewed=await Promise.all(carts.map(({cart})=>h.api(base+'/review',{cartId:cart.id,revision:cart.revision},{as:buyer})));
+  const purchases=reviewed.map(({review,reviewToken,id,revision})=>{
+   assert.equal(review.totalCents,1200);
+   assert.equal(review.payableCents,0);
+   assert.deepEqual(review.storeCredit,{appliedCents:1200,remainingCents:800});
+   return {cartId:id,revision,reviewToken};
+  });
+  await h.api(base+'/checkout',purchases[0],{as:foreign,status:404});
+  const race=await Promise.all(purchases.map(async purchase=>{
+   const result=await h.request(base+'/checkout',{as:buyer,method:'POST',body:purchase});
+   return {status:result.status,body:await result.json(),purchase};
+  }));
+  assert.deepEqual(race.map(result=>result.status).sort(),[200,409],JSON.stringify(race));
+  const winner=race.find(result=>result.status===200),loser=race.find(result=>result.status===409);
+  const {orderId}=winner.body;
+  assert.equal((await h.api(base+'/checkout',winner.purchase,{as:buyer})).orderId,orderId);
+  assert.equal((await h.api(base+'?cartId='+loser.purchase.cartId,undefined,{as:buyer})).cart.locked,false);
+  assert.equal((await mine()).creditCents,800);
+  assert.equal((await h.api(receipt,{orderId},{as:buyer})).status,'paid');
+  assert.deepEqual((await h.api(receipt,{orderId},{as:buyer})).summary.storeCredit,{appliedCents:1200,remainingCents:800});
+  await h.api(receipt,{orderId},{as:'',status:401});
+  await h.api(receipt,{orderId},{as:foreign,status:404});
+  const {orders}=await h.api('/api/stall/state');
+  assert.equal(orders.length,1);
+  assert.equal(orders[0].payment.source,'store_credit');
+  assert.equal(orders[0].status,'reserved');
+  assert.equal(stock.orders.size,1);
+  assert.equal(stock.payments.size,0);
+  let order=await h.command('shipment.prepare',{orderId,revision:orders[0].revision,reference:'Store credit order'});
+  order=await h.command('shipment.approve',{orderId,revision:order.revision});
+  order=await h.command('refund.prepare',{orderId,revision:order.revision,lines:[{sku:'MUG-BLUE',quantity:1}],reason:'Refund the purchase to the original credit'});
+  const approval={orderId,revision:order.revision,refundId:order.refunds.at(-1).id};
+  await h.command('refund.approve',approval,{as:buyer,status:403});
+  for(let attempt=0;attempt<2;attempt++) {
+   const refunded=await h.command('refund.approve',approval);
+   assert.equal(refunded.refunds.at(-1).status,'succeeded');
+   assert.equal(refunded.refunds.at(-1).label,'Refunded to store credit');
+   const balance=await mine();
+   assert.equal(balance.creditCents,2000);
+   assert.deepEqual(Object.fromEntries(balance.ledger.map(entry=>[entry.action,entry.amountCents])),{issue:2000,redeem:-1200,refund:1200});
+   assert.equal(balance.ledger.length,3);
+  }
+  assert.deepEqual((await h.api(receipt,{orderId},{as:buyer})).summary.storeCredit,{appliedCents:1200,remainingCents:800});
+  // The losing cart can be reviewed again after the balance has been restored.
+  assert.equal((await h.api(base+'/review',loser.purchase,{as:buyer})).review.totalCents,1200);
+ }finally{await h.close()}
+});
 
 test('reviewed native balance commands are exact, replay-safe and visible only to the independently proven mailbox',async()=>{
  const h=await installation(),base='/api/stall/customer-balances',own='/api/stall/account/balances';

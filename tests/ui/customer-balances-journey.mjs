@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
 import { startJourney } from './journey-kit.mjs'
+import { publish } from '../api/network.mjs'
 
 let journey,journeyError
 try {
- journey=await startJourney({name:'customer-balances',skus:[]})
+ journey=await startJourney({name:'customer-balances',skus:['MUG-BLUE']})
  const {h,page,context,ready}=journey
+ await publish(h,'MUG-BLUE','Blue ceramic mug',500)
+ await h.command('shipping.configure',{shippingCents:0})
  let as=h.cookie
  // Transport the built native UI to the real migrated commerce Worker.
  await context.route('**/api/stall/**',async route=>{
@@ -90,6 +93,25 @@ try {
   assert.deepEqual((await h.api(own,undefined,{as:other})).ledger,[])
   await screenshot('CUSTOMER-001-balance-other-account',account)
 
+  as=member;await page.goto(ready.url+'/shop')
+  await page.getByLabel('Quantity for Blue ceramic mug').fill('1')
+  await page.getByRole('button',{name:'Use store credit · $7.50 available',exact:true}).click()
+  await page.getByRole('heading',{name:'Pay with store credit',exact:true}).waitFor()
+  await page.getByLabel('Recipient',{exact:true}).fill(name)
+  await page.getByLabel('Address line 1',{exact:true}).fill('10 Main Street')
+  await page.getByLabel('City',{exact:true}).fill('Portland')
+  await page.getByLabel('State or province',{exact:true}).fill('OR')
+  await page.getByLabel('Postal code',{exact:true}).fill('97201')
+  await page.getByRole('button',{name:'Review current total',exact:true}).click()
+  const totals=page.locator('[aria-label="Current order totals"]')
+  await totals.getByText('Store credit remaining after payment',{exact:true}).locator('..').getByText('$2.50',{exact:true}).waitFor()
+  await screenshot('PROMO-002-store-credit-review',totals)
+  await page.getByRole('button',{name:'Pay $5.00 with store credit',exact:true}).click()
+  const receipt=page.getByRole('region',{name:'Your order',exact:true})
+  await receipt.getByText('Store credit remaining after purchase',{exact:true}).locator('..').getByText('$2.50',{exact:true}).waitFor()
+  await screenshot('PROMO-002-store-credit-receipt',receipt)
+  assert.equal((await h.api(own,undefined,{as:member})).creditCents,250)
+
   await h.command('customer.erase',{email,confirm:'ERASE'})
   await h.api(base,issue,{status:409})
   as=member;await page.goto(ready.url+'/order')
@@ -103,7 +125,7 @@ try {
  }
  assert.deepEqual(journey.errors,[])
  await journey.dev.assertRunning()
- console.log('PASS CUSTOMER-001 reviewed gift and goodwill balances, exact native reduction, mailbox isolation and erasure at 1440 and 390')
+ console.log('PASS CUSTOMER-001 balance custody and PROMO-002 storefront store credit receipt at 1440 and 390')
 } catch(error) {
  journeyError=error
  if(journey?.page){await journey.page.screenshot({path:resolve(process.env.STALL_SCREENSHOTS??'./test-results/customer-balances','failure.png'),fullPage:true});if(await journey.page.locator('main').count())console.log('Visible failure:',(await journey.page.locator('main').innerText()).slice(0,4000))}

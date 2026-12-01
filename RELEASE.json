@@ -56,7 +56,8 @@
     "0052_analytics_capture.sql",
     "0053_analytics_reports.sql",
     "0054_discount_campaigns.sql",
-    "0054_native_catalog.sql"
+    "0054_native_catalog.sql",
+    "0055_store_credit.sql"
   ],
   "breaking": false,
   "agentUpdateInstructions": "Use the pinned rer toolchain. Review OPERATIONS.md and retain private configuration and data before updating.",

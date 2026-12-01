@@ -18,7 +18,7 @@ import { cartResponse } from './customers/cart'
 import { guestOrderResponse } from './customers/guest-orders'
 import { privacyResponse } from './customers/privacy'
 import { customerResponse } from './customers'
-import { customerCommit,requireProvenEmail } from './customers/account'
+import { customerActor,customerCommit,requireProvenEmail } from './customers/account'
 import { workflowResponse,runWorkflows } from './workflows'
 import { returnsResponse } from './returns'
 import { caseResponse } from './returns/cases'
@@ -149,7 +149,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   }
   if(path==='/api/stall/checkout/confirm'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own order page.',403)
-   return json(await confirmReturn(env,text((await body(request)).orderId,'Order')))
+   return json(await confirmReturn(env,text((await body(request)).orderId,'Order'),()=>customerActor(request,env)))
   }
   const actor=await current(request,env)
   if(path==='/api/stall/customer/orders'&&request.method==='GET') { requirePerson(actor);await requireProvenEmail(env,actor.sessionId!,actor.id);return json({orders:(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail===actor.email).map(({id,createdAt,status,lines,totalCents,currency})=>({id,createdAt,status,lines:lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),totalCents,currency}))}) }

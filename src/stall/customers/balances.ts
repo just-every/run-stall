@@ -6,14 +6,51 @@ import { customerActor,customerCommit,requireProvenEmail } from './account'
 import { directoryAuthority } from './directory'
 
 type BalanceAccount={id:string;email:string|null;revision:string;erased_at:string|null}
+type BalanceAction='issue'|'adjust'|'redeem'|'refund'
+export type CreditBalance={accountId:string;revision:string;creditCents:number}
 type BalanceCommand={commandId:string;type:'issue'|'adjust';email:string;kind:'gift'|'credit';amountCents:number;currency:'usd';revision:string;reason:string;confirmed:true}
 const json=(value:unknown)=>Response.json(value,{headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
 const accountFor=(db:D1Database,address:string)=>db.prepare('SELECT id,email,revision,erased_at FROM st_customer_balance_accounts WHERE email=?').bind(address).first<BalanceAccount>()
 
 async function balances(db:D1Database,address:string) {
  const account=await accountFor(db,address)
- const ledger=account?(await db.prepare(`SELECT l.id,l.command_id AS commandId,l.kind,l.action,l.amount_cents AS amountCents,l.currency,l.created_at AS createdAt,d.reason FROM st_customer_balance_ledger l LEFT JOIN st_customer_balance_details d ON d.entry_id=l.id WHERE l.account_id=? ORDER BY l.created_at,l.id`).bind(account.id).all<{id:string;commandId:string;kind:'gift'|'credit';action:'issue'|'adjust';amountCents:number;currency:string;createdAt:string;reason:string|null}>()).results:[]
- return {email:address,currency:'usd' as const,revision:account?.revision??'initial',giftCents:ledger.filter(r=>r.kind==='gift').reduce((n,r)=>n+r.amountCents,0),creditCents:ledger.filter(r=>r.kind==='credit').reduce((n,r)=>n+r.amountCents,0),ledger,redemption:'not_available' as const}
+ const ledger=account?(await db.prepare(`SELECT l.id,l.command_id AS commandId,l.kind,l.action,l.amount_cents AS amountCents,l.currency,l.created_at AS createdAt,d.reason FROM st_customer_balance_ledger l LEFT JOIN st_customer_balance_details d ON d.entry_id=l.id WHERE l.account_id=? ORDER BY l.created_at,l.id`).bind(account.id).all<{id:string;commandId:string;kind:'gift'|'credit';action:BalanceAction;amountCents:number;currency:string;createdAt:string;reason:string|null}>()).results:[]
+ return {email:address,currency:'usd' as const,revision:account?.revision??'initial',giftCents:ledger.filter(r=>r.kind==='gift').reduce((n,r)=>n+r.amountCents,0),creditCents:ledger.filter(r=>r.kind==='credit').reduce((n,r)=>n+r.amountCents,0),ledger,redemption:'store_credit_full' as const}
+}
+
+export function creditBalance(db:D1Database,address:string) {
+ return db.prepare(`SELECT a.id AS accountId,a.revision,COALESCE(SUM(l.amount_cents),0) AS creditCents
+  FROM st_customer_balance_accounts a LEFT JOIN st_customer_balance_ledger l ON l.account_id=a.id AND l.kind='credit'
+  WHERE a.email=? AND a.erased_at IS NULL GROUP BY a.id`).bind(address).first<CreditBalance>()
+}
+
+const redemptionId=(orderId:string)=>'checkout:'+orderId
+
+/** Run in the same batch as the paid order and cart lock. The reviewed revision
+ * fences issuance, reductions, refunds, other checkouts, and mailbox erasure. */
+export function redeemCredit(db:D1Database,balance:CreditBalance,address:string,orderId:string,cents:number,actorId:string,at:string) {
+ const revision=crypto.randomUUID()
+ return [
+  db.prepare(`UPDATE st_customer_balance_accounts SET revision=? WHERE id=? AND revision=? AND email=? AND erased_at IS NULL
+   AND (SELECT SUM(amount_cents) FROM st_customer_balance_ledger WHERE account_id=? AND kind='credit')>=?`)
+   .bind(revision,balance.accountId,balance.revision,address,balance.accountId,cents),changed(db),
+  db.prepare("INSERT INTO st_customer_balance_ledger VALUES(?,?,?,'credit','redeem',?,'usd',?,?,?,?)")
+   .bind(crypto.randomUUID(),balance.accountId,redemptionId(orderId),-cents,balance.revision,revision,actorId,at)
+ ]
+}
+
+/** Use the account that paid, even if its mailbox was later erased or reused. */
+export function refundCredit(db:D1Database,orderId:string,refundId:string,cents:number,actorId:string,at:string) {
+ const reference='refund:'+refundId,revision=crypto.randomUUID()
+ return [
+  db.prepare(`INSERT INTO st_customer_balance_ledger
+   SELECT ?,a.id,?,'credit','refund',?,'usd',a.revision,?,?,?
+   FROM st_customer_balance_ledger debit JOIN st_customer_balance_accounts a ON a.id=debit.account_id
+   WHERE debit.command_id=? AND debit.action='redeem'`)
+   .bind(crypto.randomUUID(),reference,cents,revision,actorId,at,redemptionId(orderId)),changed(db),
+  db.prepare('UPDATE st_customer_balance_accounts SET revision=? WHERE id=(SELECT account_id FROM st_customer_balance_ledger WHERE command_id=?)')
+   .bind(revision,reference),changed(db)
+ ]
 }
 
 /** Only a separately proven native mailbox may read its balance journal. */
@@ -49,7 +86,7 @@ export async function balanceCommand(env:Bindings,a:Actor,payload:unknown) {
  const before=await balances(env.DB,p.email)
  if(before.revision!==p.revision)fail('BALANCE_CHANGED','The balance changed. Refresh and review the exact amount again.')
  const total=(p.kind==='gift'?before.giftCents:before.creditCents)+p.amountCents
- if(total<0||total>100000000)fail('BALANCE_AMOUNT','An adjustment must leave a nonnegative balance within the supported cents range.',400)
+ if(total<0||(p.type==='issue'&&total>100000000))fail('BALANCE_AMOUNT','Keep a nonnegative balance and issue only within the supported cents range.',400)
  const existing=await accountFor(env.DB,p.email),accountId=existing?.id??crypto.randomUUID(),entryId=crypto.randomUUID(),revision=crypto.randomUUID(),at=new Date().toISOString()
  const statements:D1PreparedStatement[]=[]
  if(!existing)statements.push(env.DB.prepare("INSERT INTO st_customer_balance_accounts(id,email,revision,created_at,erased_at) VALUES(?,?,'initial',?,NULL)").bind(accountId,p.email,at))
@@ -99,5 +136,5 @@ export function balanceErasureStatements(db:D1Database,address:string):D1Prepare
 
 export async function balanceBusinessRecords(db:D1Database) {
  const [accounts,ledger,details]=await Promise.all([db.prepare('SELECT * FROM st_customer_balance_accounts ORDER BY id').all(),db.prepare('SELECT * FROM st_customer_balance_ledger ORDER BY created_at,id').all(),db.prepare('SELECT * FROM st_customer_balance_details ORDER BY entry_id').all()])
- return {accounts:accounts.results,ledger:ledger.results,details:details.results,currency:'usd',redemption:'not_available'}
+ return {accounts:accounts.results,ledger:ledger.results,details:details.results,currency:'usd',redemption:'store_credit_full'}
 }
