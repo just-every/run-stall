@@ -57,6 +57,7 @@ try {
  await desk.waitForURL(origin + '/app')
  await desk.getByRole('link', { name: 'Collections & search', exact: true }).click()
  await desk.getByRole('button', { name: 'Policies', exact: true }).click()
+ await expect(desk.getByRole('button', { name: 'Shipping policy', exact: true })).toHaveAttribute('aria-current', 'true')
  await desk.getByLabel('Policy title').fill(title)
  await desk.getByLabel('Policy text').fill(text + '\n\n' + inert)
  await desk.getByRole('button', { name: 'Save draft', exact: true }).click()
@@ -83,6 +84,12 @@ try {
  assert.equal((await shoppers.request.get(policy)).status(), 404)
  const pendingMenus = await (await shoppers.request.get(origin + '/api/stall/menus')).json()
  assert.ok(!pendingMenus.menus.footer.some(item => item.href === '/shop/pages/shipping'))
+ await desk.getByLabel('Policy text').fill('Unscheduled draft edits stay private.')
+ await desk.getByText('Preview scheduled policy', { exact: true }).click()
+ const scheduledPreview = desk.locator('details').filter({ hasText: 'Preview scheduled policy' })
+ await expect(scheduledPreview.getByRole('heading', { name: title })).toBeVisible()
+ await expect(scheduledPreview.locator('article p')).toContainText(text)
+ await expect(scheduledPreview.locator('article p')).not.toContainText('Unscheduled draft edits')
 
  await expect.poll(async () => (await shoppers.request.get(policy)).status(), { timeout: 25000 }).toBe(200)
  await shop.reload()
@@ -98,6 +105,7 @@ try {
  assert.equal((await shoppers.request.get(origin + '/shop/pages/returns')).status(), 404)
 
  await desk.getByRole('button', { name: 'Returns policy', exact: true }).click()
+ await expect(desk.getByRole('button', { name: 'Returns policy', exact: true })).toHaveAttribute('aria-current', 'true')
  await desk.getByLabel('Policy text').fill('Returns are accepted within 30 days.')
  await desk.getByRole('button', { name: 'Save draft', exact: true }).click()
  await expect(desk.getByText('Draft saved.', { exact: true })).toBeVisible()

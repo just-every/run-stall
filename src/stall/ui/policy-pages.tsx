@@ -42,7 +42,7 @@ export function PolicyPages() {
   {notice && <Notice>{notice}</Notice>}
   {!pages && !problem && <p role="status">Loading policies…</p>}
   {pages && <div className="st-tabs" aria-label="Policies" role="group">{pages.map(item =>
-   <button key={item.slug} type="button" aria-pressed={slug === item.slug} disabled={busy} onClick={() => {
+   <button key={item.slug} type="button" aria-current={slug === item.slug ? 'true' : undefined} disabled={busy} onClick={() => {
     setSlug(item.slug); setProblem(''); setNotice('')
    }}>{policyTitles[item.slug]}</button>
   )}</div>}
@@ -61,7 +61,13 @@ function PolicyEditor({ page, busy, run }: { page: PolicyPage; busy: boolean; ru
    {page.published
     ? <p>Live since <When at={new Date(page.published.publishAt).toISOString()} /> · <a href={policyPath(page.slug)}>View live policy</a></p>
     : <p>Unpublished · <span className="st-mono">{policyPath(page.slug)}</span></p>}
-   {page.scheduled && <p>Scheduled for <When at={new Date(page.scheduled.publishAt).toISOString()} /></p>}
+   {page.scheduled && <>
+    <p>Scheduled for <When at={new Date(page.scheduled.publishAt).toISOString()} /></p>
+    <details className="st-panel">
+     <summary>Preview scheduled policy</summary>
+     <PolicyArticle content={page.scheduled} preview />
+    </details>
+   </>}
   </div>
   <form className="st-stack" aria-label="Policy draft" onSubmit={event => {
    event.preventDefault()
