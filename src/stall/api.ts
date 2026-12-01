@@ -43,6 +43,7 @@ import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
 import { checkout } from './checkout'
 import { uploadMedia,mediaResponse } from './media'
+import { uploadDigitalFile } from './digital-files'
 import { uploadPersonalization,uploadResponse } from './personalization'
 import { priceLines,selectLines,validateLine } from './order-selection'
 import { packingSlip } from './packing-slip'
@@ -185,6 +186,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    if(path==='/api/stall/merchandising/preview'&&request.method==='POST')return json(await previewProposal(env,await body(request)))
   }
   if(path==='/api/stall/search-report'&&request.method==='GET') { authorize(actor,'marketing');requirePerson(actor);return json(await searchReport(env.DB)) }
+  if(path==='/api/stall/digital-files'&&request.method==='POST') { authorize(actor,'catalog');return json(await uploadDigitalFile(env,actor,request)) }
   if(path==='/api/stall/media'&&request.method==='POST') { authorize(actor,'catalog');return json(await uploadMedia(env,actor,request)) }
   if(path.startsWith('/api/stall/uploads/')&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);return await uploadResponse(env,decodeURIComponent(path.slice(19))) }
   if(path==='/api/stall/packing-slip'&&request.method==='GET') { authorize(actor,'fulfillment');requirePerson(actor);return await packingSlip(env.DB,text(new URL(request.url).searchParams.get('orderId'),'Order')) }

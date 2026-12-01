@@ -22,6 +22,12 @@ export async function checkListing(db: D1Database, draft: Omit<ProductValue, 'dr
  }
  if (draft.archived && (draft.active || draft.publishAt)) fail('LISTING_STATE', 'An archived product is neither active nor scheduled.', 400)
  if (draft.publishAt && (!draft.active || !Number.isFinite(Date.parse(draft.publishAt)))) fail('LISTING_STATE', 'Schedule needs an active product and a valid date and time.', 400)
+ const downloads = details?.variants?.flatMap(variant => variant.digitalFile ? [variant.digitalFile] : []) ?? []
+ if (downloads.length) {
+  const ids = JSON.stringify(downloads.map(file => file.id))
+  const found = (await db.prepare('SELECT id,name FROM st_digital_files WHERE id IN (SELECT value FROM json_each(?))').bind(ids).all<{ id: string; name: string }>()).results
+  if (downloads.some(file => !found.some(row => row.id === file.id && row.name === file.name))) fail('LISTING_FILE', 'Upload each private file again: one of this product’s files is missing.', 409)
+ }
  const media = details?.media?.map(item => item.id) ?? []
  if (media.length) {
   const found = (await db.prepare('SELECT id FROM st_media WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(media)).all<{ id: string }>()).results.map(row => row.id)
