@@ -5,6 +5,7 @@ import { fail,Problem } from '../model'
 import { rawBody } from '../stripe'
 import { account,customerActor,customerOrder,ownOrder,saveAddress } from './account'
 import { directory,importCustomers,preview,customerCommand,directoryAuthority } from './directory'
+import { businessTimeZone } from '../preferences'
 import { merchantAddress } from './merchant-address'
 const json=(value:unknown)=>Response.json(value,{headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
 async function input(request:Request) {try{const p=JSON.parse(await rawBody(request,100000));if(!p||typeof p!=='object'||Array.isArray(p))fail('INPUT','Supply a JSON object.',400);return p}catch(error){if(error instanceof Problem)throw error;return fail('INPUT','Invalid JSON.',400)}}
@@ -13,7 +14,7 @@ export async function customerResponse(request:Request,env:Bindings):Promise<Res
  if(path==='/api/stall/account'||path.startsWith('/api/stall/account/')) {
   const actor=await customerActor(request,env)
   if(path==='/api/stall/account'&&request.method==='GET')return json(await account(env,actor))
-  if(path.startsWith('/api/stall/account/orders/')&&request.method==='GET'){const id=decodeURIComponent(path.slice('/api/stall/account/orders/'.length));return json({order:id.startsWith('history-')?(await ownHistoricalOrder(env,actor,id)).order:customerOrder(await ownOrder(env,actor,id))})}
+  if(path.startsWith('/api/stall/account/orders/')&&request.method==='GET'){const id=decodeURIComponent(path.slice('/api/stall/account/orders/'.length));return json({order:id.startsWith('history-')?(await ownHistoricalOrder(env,actor,id)).order:customerOrder(await ownOrder(env,actor,id),await businessTimeZone(env.DB))})}
   if(path==='/api/stall/account/addresses'&&['POST','DELETE'].includes(request.method))return json(await saveAddress(env,actor,await input(request),request.method==='DELETE'))
   return fail('NOT_FOUND','Unknown customer account door.',404)
  }

@@ -7,12 +7,13 @@ import { AddressBook } from './address-book'
 import { ReorderCart } from './reorder-cart'
 import type { AccountData,Cart,OwnOrder,ReturnCase } from './customer-types'
 import { deliveryEventLabels, deliveryLabels } from './order-status'
+import { businessTime } from './presentation'
 import { ReturnHelp } from './return-help'
 const status=(value:string)=>value.replaceAll('_',' ')
 function DeliveryHistory({ delivery }: { delivery: NonNullable<OwnOrder['localDelivery']> }) {
  return <section aria-label="Local delivery progress">
   {delivery.instructions&&<p>Delivery instructions · {delivery.instructions}</p>}
-  {delivery.events.length>0&&<ol className="st-history">{delivery.events.map(({kind,at},index)=><li key={index}>{deliveryEventLabels[kind]} · <time dateTime={at}>{new Date(at).toLocaleString(undefined,{timeZoneName:'short'})}</time></li>)}</ol>}
+  {delivery.events.length>0&&<ol className="st-history">{delivery.events.map(({kind,at},index)=><li key={index}>{deliveryEventLabels[kind]} · <time dateTime={at}>{businessTime(at,delivery.timeZone)}</time></li>)}</ol>}
  </section>
 }
 export function CustomerAccount() {

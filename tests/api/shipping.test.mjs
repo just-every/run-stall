@@ -135,6 +135,8 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
  const buyer='local-buyer@example.test',instructions='Ring the front bell',reason='Gate code did not work';
  try {
   await publish(h,'MUG','Ceramic mug',2500);
+  await h.command('shop.configure',{timeZone:'America/New_York'});
+  await h.command('return.policy.save',{revision:null,windowDays:30,condition:'Unused',feeCents:0,returnShipping:'The shopper pays postage',finalSaleSkus:[],exchanges:false});
   await h.command('shipping.place',{kind:'delivery',value:{zipPrefixes:['787'],feeCents:500,minimumCents:0,instructions}});
   const lines=[{sku:'MUG',quantity:2}];
   const quoted=(await quote(h,[['MUG',2]],'78702')).services.find(service=>service.code==='local-delivery');
@@ -145,6 +147,7 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   const shopper=await h.signIn(buyer),staff=await h.signIn('packer@example.test');
   const staffId=(await h.api('/auth/session',undefined,{as:staff})).operator.id;
   await h.command('staff.configure',{actorId:staffId,staffRole:'fulfillment'});
+  const eligibility=()=>h.api('/api/stall/returns/eligibility?orderId='+local.orderId,undefined,{as:shopper});
   const own=async()=> (await h.api('/api/stall/account/orders/'+local.orderId,undefined,{as:shopper})).order;
 
   assert.equal((await h.command('delivery.start',{orderId:shipped.orderId,revision:(await read(shipped.orderId)).revision},{as:staff,status:409})).error.code,'LOCAL_DELIVERY');
@@ -154,7 +157,7 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   assert.equal((await deliverWebhook(h,secret,edge.pay(session.id))).value.status,'reserved');
   order=await read(local.orderId);
   const guest=await h.api('/api/stall/account/guest-order-link',{orderId:local.orderId},{as:shopper});
-  assert.deepEqual((await own()).localDelivery,{status:'ready',instructions,events:[]});
+  assert.deepEqual((await own()).localDelivery,{status:'ready',instructions,timeZone:'America/New_York',events:[]});
   assert.equal((await h.command('shipment.prepare',{...payload(),reference:'carrier'},{as:staff,status:409})).error.code,'LOCAL_DELIVERY');
   await h.command('delivery.start',payload(),{as:shopper,status:403});
   await h.command('delivery.deliver',payload(),{as:staff,status:409});
@@ -169,6 +172,8 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   assert.equal(order.localDelivery.events[0].by,staffId);
   assert.equal(order.shipment,undefined);
   assert.equal((await own()).localDelivery.status,'out_for_delivery');
+  assert.equal((await eligibility()).cancellation.eligible,false);
+  assert.equal((await eligibility()).returnsOpen,null);
 
   const failed={...payload(),reason};
   await h.command('delivery.fail',{...payload(),reason:'  '},{as:staff,status:400});
@@ -197,6 +202,7 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   assert.equal(order.localDelivery.status,'delivered');
   assert.equal(order.shipment,undefined);
   assert.equal((await own()).localDelivery.status,'delivered');
+  assert.equal((await eligibility()).lines[0].eligible,true);
   assert.equal(stock.shipments.size,1);
   assert.deepEqual([...stock.shipments.values()][0].lines.map(line=>line.quantity),['2']);
   assert.equal(edge.pierCalls.filter(call=>call.type==='dispatch.create').length,1);

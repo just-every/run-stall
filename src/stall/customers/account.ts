@@ -4,6 +4,7 @@ import type { Bindings } from '../../auth.server'
 import { current } from '../access'
 import { fail,text,type Actor,type Order } from '../model'
 import { orders,readOrder } from '../store'
+import { businessTimeZone } from '../preferences'
 export async function customerActor(request:Request,env:Bindings) {
  if(request.headers.has('authorization')) fail('CUSTOMER_AUTH','Use your independently verified native customer session.',401)
  let actor:Actor
@@ -22,11 +23,11 @@ export async function requireProvenEmail(env:Bindings,sessionId:string,operatorI
 export async function customerCommit(env:Bindings,a:Actor,statements:D1PreparedStatement[]=[]) {
  await env.DB.batch([env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND lower(o.email)=? AND o.status='active' AND s.revoked_at IS NULL AND s.expires_at>?) THEN 1 ELSE 0 END`).bind(a.sessionId!,a.id,a.version,a.email.toLowerCase(),Date.now()),...statements,env.DB.prepare('DELETE FROM st_guard')])
 }
-export function customerOrder(o:Order) {
+export function customerOrder(o:Order,timeZone:string) {
  return {shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,
  ...(o.shipping?.service.kind==='delivery'?{localDelivery:{
   status:o.localDelivery?.status==='dispatch_pending'?'ready':o.localDelivery?.status??'ready',
-  instructions:o.shipping.place?.instructions,
+  instructions:o.shipping.place?.instructions,timeZone,
   events:o.localDelivery?.events.map(({kind,at})=>({kind,at}))??[],
  }}:{}),
  lines:o.lines.map(({sku,name,quantity,unitCents,variant,personalization})=>({sku,name,quantity,unitCents,variant,personalization:personalization?.map(({fileId,fileName,...answer})=>answer)})),
@@ -44,9 +45,10 @@ export async function account(env:Bindings,a:Actor) {
  const history=(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail?.toLowerCase()===email).sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id))
  const addresses=(await env.DB.prepare('SELECT id,revision,value_json FROM st_customer_addresses WHERE email=? ORDER BY created_at,id').bind(email).all<any>()).results.map(({value_json,...r})=>({...r,address:JSON.parse(value_json)}))
  const requests=(await env.DB.prepare(`SELECT id,order_id AS orderId,kind,created_at AS createdAt,(SELECT created_at FROM st_return_receipts receipt WHERE receipt.request_id=st_workflow_requests.id) AS goodsReceivedAt FROM st_workflow_requests WHERE order_id IN(SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=? AND json_extract(value_json,'$.erasedAt') IS NULL) ORDER BY created_at DESC,id`).bind(email).all()).results
+ const timeZone=await businessTimeZone(env.DB)
  const returnCases=await customerCases(env.DB,history.map(o=>o.id))
  await customerCommit(env,a)
- return {email,returnCases,orders:[...history.map(customerOrder),...await historicalOrders(env.DB,email)].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id)),addresses,requests,giftBalanceStatus:'recorded_ledger',authentication:'native_verified_email_invitation',registration:'individual_owner_review_required'}
+ return {email,returnCases,orders:[...history.map(order=>customerOrder(order,timeZone)),...await historicalOrders(env.DB,email)].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id)),addresses,requests,giftBalanceStatus:'recorded_ledger',authentication:'native_verified_email_invitation',registration:'individual_owner_review_required'}
 }
 export function addressValue(p:any) {
  if(!p||typeof p!=='object'||Array.isArray(p)||!['US','CA'].includes(p.country)) fail('INPUT','Choose a US or Canadian address.',400)

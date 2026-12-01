@@ -50,6 +50,33 @@ test('DEMO-001: a lived-in demo seeds once and commerce/invitations send nothing
 })
 
 
+test('SHIP-007: the demo retries a local delivery with its original stock dispatch', async () => {
+ const h=await installation({entry:resolve('tests/api/demo-worker.ts'),bindings:{RER_DEMO:'1'},outboundService:()=>{throw Error('Demo requests must stay local')}});
+ try {
+  await h.command('shipping.place',{kind:'delivery',value:{zipPrefixes:['875'],feeCents:500,minimumCents:0,instructions:'Ring the studio bell'}});
+  const lines=[{sku:'SC-MUG-SALT',quantity:1}],postalCode='87501'
+  const options=await h.api('/api/stall/shipping/quote',{lines,postalCode},{as:''});
+  const quote=options.services.find(service=>service.code==='local-delivery');
+  const bought=await h.api('/api/stall/checkout',{customerEmail:'owner@example.test',lines,shipping:{service:quote.code,quote:quote.quote,postalCode},idempotencyKey:crypto.randomUUID()},{as:''});
+  assert.equal(bought.status,'reserved');
+  let order=(await h.api('/api/stall/state')).orders.find(order=>order.id===bought.orderId);
+  const command=(type,fields)=>h.command(type,{orderId:order.id,revision:order.revision,...fields});
+  order=await command('delivery.start');
+  const dispatchId=order.localDelivery.pierShipmentId;
+  order=await command('delivery.fail',{reason:'Studio closed'});
+  const shopper=()=>h.api('/api/stall/account/orders/'+order.id);
+  assert.equal((await shopper()).order.localDelivery.status,'ready_for_retry');
+  order=await command('delivery.start');
+  order=await command('delivery.deliver');
+  assert.equal(order.shipment,undefined);
+  assert.equal((await shopper()).order.localDelivery.status,'delivered');
+  const work=(await h.api('/api/stall/operations')).pierWork.records.filter(row=>row.orderId===order.id&&row.kind==='dispatch.create');
+  assert.deepEqual(work.map(row=>[row.providerId,row.attempts]),[[dispatchId,1]]);
+  assert.equal(h.messages.length,0);
+ }finally{await h.close()}
+});
+
+
 test('DEMO-001: an ordinary installation stays empty and production build/deploy refuse demo mode',async()=>{
  const fresh=await installation({entry:resolve('tests/api/demo-worker.ts')})
  const home=await mkdtemp(join(tmpdir(),'stall-demo-refusal-'))
