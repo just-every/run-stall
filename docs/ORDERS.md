@@ -11,29 +11,31 @@ Customers select products at `/shop`, enter their email, select **Review order**
 | State | What to do |
 | --- | --- |
 | **checkout pending** or **awaiting payment** | Payment is not confirmed. Use **Reconcile** to check the existing Stripe operation. |
-| **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. |
-| **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier, then reconcile this order. |
-| **reserved** | The paid order's stock is reserved in Pier. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping in Stall. |
-| **shipped** | Pier has confirmed dispatch. Review shipping or prepare a partial refund. |
+| **paid** | Payment has been verified. Reconcile to finish recording the stock commitment. |
+| **shortfall** | Payment arrived without a full stock commitment. Review the outcome with the shopper. For a Pier-managed order, check stock in Pier and reconcile the original order. |
+| **reserved** | Stock is committed. Pick and pack the purchased units, then use the shipment procedure for their stock authority. |
+| **shipped** | Fulfillment has been recorded. Review the shipment or prepare a partial refund. |
 
 Stall checks the verified payment's session, amount and currency before recording money and reserving stock. A paid shortfall can happen if stock changes while the customer pays. Keep working on the same order when resolving it.
 
 ## Ship a reserved order
 
-Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, pick, pack and dispatch the order there. In Stall select **Refresh shop**: the order moves to **Shipped** once all purchased units have dispatched, with Pier's shipment references, dispatch times, carrier tracking links and delivery status when Pier supplies them. The open desk also checks every minute. A partial dispatch stays unfulfilled and says **Partly shipped**; finish the remaining lines in Pier. Stall never sends another dispatch just to refresh this information.
+For a store-managed order, arrange delivery yourself. Prepare the shipping reference in Stall and approve the exact draft. Stall records the fulfillment time and deducts the committed units from the Main stockroom once. The movement appears in the product’s stock history.
 
-Choose one place to dispatch each order. For delivery you arrange yourself, Stall offers this alternative:
+For a Pier-managed order, you can pick, pack and dispatch in Pier. Select **Refresh shop** in Stall to see the shipment references, times, carrier tracking links and delivery status supplied by Pier. The order moves to **Shipped** when every purchased unit has dispatched. The open desk also checks every minute. Finish any **Partly shipped** order in Pier.
+
+For delivery you arrange yourself, record shipping in Stall:
 
 1. Check the purchased lines and **Delivery address**.
 2. Under **Prepare shipping**, enter a **Shipping reference**, such as your tracking reference, then select **Prepare shipping for approval**.
 3. Review the saved **Shipping · draft** reference and order lines. Select **Approve shipping · revision …**.
-4. Check for **shipped** and **Shipping has been confirmed by Pier.** If confirmation is pending, use **Reconcile**.
+4. Check for **shipped** and the recorded shipping reference. If fulfillment is pending, use **Reconcile**.
 
 To change a prepared shipping reference or refund before approval, select **Edit** beside the approve button and prepare it again; the new draft replaces the old one. **Needs action** lists drafts the shop agent prepared first, each with its **Agent note**.
 
-Approval dispatches the reserved lines through Pier. Stall prices shipping at checkout from your [shipping profiles](SHIPPING.md) and keeps the service, ZIP code and charge on the order; it does not book a courier, fetch live carrier rates or print labels, so arrange the physical delivery yourself.
+For Pier-managed orders, approval records the dispatch in Pier. Stall prices shipping at checkout from your [shipping profiles](SHIPPING.md) and keeps the service, ZIP code and charge on the order. Arrange the physical delivery yourself.
 
-Before preparing or approving, Stall checks Pier for an existing dispatch. An order already shipped there names its shipment instead of offering another shipment. A revoked or unrecognized connection key shows Pier's exact reason. After a Pier restore, create a new Stall key in **Pier → Channels**, then paste it into **Stall → Settings → Connect Pier**. If the restored Pier lacks an order or a dispatch Stall already recorded, restore its original business history before shipping again. When a refresh cannot check Pier, Orders shows the reason and clearly marks its shipment information as the last recorded state.
+For Pier-managed orders, Stall checks for an existing dispatch before preparing or approving one. An order already shipped there shows its shipment. A revoked or unrecognized connection key shows Pier's exact reason. After a Pier restore, create a new Stall key in **Pier → Channels**, then paste it into **Stall → Settings → Connect Pier**. If the restored Pier lacks an order or a dispatch Stall already recorded, restore its original business history before shipping again. When a refresh cannot check Pier, Orders shows the reason and marks its shipment information as the last recorded state.
 
 ## Refund one line
 
@@ -45,7 +47,7 @@ Refunds require a paid order with confirmed shipping. The desk prepares a partia
 4. Select **Approve … refund · revision …**. This records your approval and asks Stripe for that refund.
 5. Check the refund state. **succeeded** confirms completion. Use reconciliation to retrieve a pending operation's latest result; resolve a pending refund before preparing another. For **failed** or **canceled**, inspect the existing operation in Stripe before deciding whether to prepare another refund.
 
-A refund changes money only. Handle a physical return and any restock separately in Pier. **Activity** and **Payment, stock reservation & provider details** retain actors and provider references.
+A refund changes money only. Record a physical restock separately in the variant’s stock authority. **Activity** and **Payment, stock reservation & provider details** retain actors and references.
 
 ## Recover pending provider work
 
