@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { errorMessage, request } from './api'
 import { Notice } from './primitives'
-import { shortId } from './presentation'
+import { shortId, When } from './presentation'
 import type { BatchDetails, BatchHistory, BatchOutcome, BatchReview } from '../shipping-batch-model'
 
 export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
@@ -84,7 +84,7 @@ export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
     {!review && history && <>
       {history.batches.length ? <ul>{history.batches.map(batch => <li key={batch.id}>
         <button className="st-secondary" disabled={disabled} onClick={() => void openBatch(batch.id)}>
-          Batch {shortId(batch.id)} · {batch.orderCount} {batch.orderCount === 1 ? 'order' : 'orders'} · {new Date(batch.approvedAt).toLocaleString()}
+          Batch {shortId(batch.id)} · {batch.orderCount} {batch.orderCount === 1 ? 'order' : 'orders'} · <When at={batch.approvedAt} />
         </button>
       </li>)}</ul> : <p>No approved batches yet.</p>}
       {history.next && <button className="st-secondary" disabled={disabled} onClick={() => void loadHistory(history.next)}>Load older batches</button>}

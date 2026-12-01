@@ -3200,7 +3200,7 @@
       "executable": false
     },
     "src/stall/exports.ts": {
-      "sha256": "291cc6094d5880e84f35e663bdd10403269c4c057c333f17c6e440002dbcfb64",
+      "sha256": "21f02f3431acaa34c865c03053f07bc85ce552d97764901d1511a2e01583f454",
       "executable": false
     },
     "src/stall/facts.ts": {
@@ -3692,7 +3692,7 @@
       "executable": false
     },
     "src/stall/ui/batch-packing.tsx": {
-      "sha256": "0686d46bc705d54b0094e12689aff103d68108c1025e7f10ff9e49c2d20f6298",
+      "sha256": "bbad042604d122cbf86648a37c73fd7362a6105af8321b6dbd2d7db4363439a9",
       "executable": false
     },
     "src/stall/ui/bulk-products.tsx": {
@@ -4192,7 +4192,7 @@
       "executable": false
     },
     "tests/ui/batch-packing-journey.mjs": {
-      "sha256": "2f907539df9ad37401e0da8077276e884c8734d5e842114ada136b0de334d992",
+      "sha256": "65abeedefe37b410c9d9d98baf598b13e23a2b6bcfb48944aebd2012859cb614",
       "executable": false
     },
     "tests/ui/bulk-products-journey.mjs": {

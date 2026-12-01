@@ -9,8 +9,16 @@ import { volumeStock } from '../api/volume-stock.mjs'
 // The production build uses a fresh native shop. Only the provider and browser
 // transport boundaries are simulated.
 const stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
+let unavailable = false
 const h = await installation({
-  entry: resolve('dist/server/index.js'), outboundService: edge.handle,
+  entry: resolve('dist/server/index.js'), outboundService: async request => {
+    if (unavailable && new URL(request.url).origin === 'https://stock.example.test' && request.method === 'POST'
+      && (await request.clone().json()).type === 'dispatch.create') {
+      unavailable = false
+      return new Response('Temporarily unavailable', { status: 503 })
+    }
+    return edge.handle(request)
+  },
   bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop',
     STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret },
 })
@@ -63,27 +71,31 @@ try {
   await expect(print.getByRole('heading', { name: 'Batch pick list' })).toBeVisible()
   await expect(print.getByRole('heading', { name: 'Packing slip', exact: true })).toHaveCount(2)
   await expect(print.getByRole('row', { name: 'MUG-BLUE Blue ceramic mug 5' })).toBeVisible()
+  assert.equal((await print.pdf()).subarray(0, 5).toString(), '%PDF-')
   await print.close()
 
-  // The approval reaches Stall and Pier, but its response never reaches the browser.
+  // The first dispatch is temporarily unavailable. Stall records the batch
+  // approval, but the browser loses its response and staff reload the desk.
+  unavailable = true
   await page.route('**/api/stall/commands', async route => {
     const payload = route.request().postDataJSON()
     if (payload?.type !== 'shipment.batch.approve') return route.fallback()
     const response = await h.request('/api/stall/commands', { method: 'POST', body: payload })
     assert.equal(response.status, 200)
+    assert.deepEqual((await response.json()).result.outcomes.map(order => order.status), ['pending', 'shipped'])
     await route.abort('failed')
   }, { times: 1 })
   await panel.getByRole('button', { name: 'Approve dispatch' }).click()
   await expect(panel.getByRole('alert')).toContainText('Could not reach Stall')
-  await panel.getByRole('button', { name: 'Retry dispatch' }).click()
-  for (const order of paid) await expect(panel.getByText(`Order ${label(order)} · Dispatched`)).toBeVisible()
-  assert.equal(edge.pierCalls.filter(call => call.type === 'dispatch.create').length, 2)
   await page.reload()
   await page.getByRole('button', { name: 'Batch packing', exact: true }).click()
   await panel.getByRole('button', { name: 'Packing history', exact: true }).click()
   await panel.getByRole('button', { name: /^Batch .* · 2 orders/ }).click()
-  for (const order of paid) await expect(panel.getByText(`Order ${label(order)} · Dispatched`)).toBeVisible()
+  await expect(panel.getByText(`Order ${label(paid[0])} · Awaiting dispatch`)).toBeVisible()
+  await expect(panel.getByText(`Order ${label(paid[1])} · Dispatched`)).toBeVisible()
   await expect(panel.getByRole('link', { name: /Print pick list and packing slips/ })).toBeVisible()
+  await panel.getByRole('button', { name: 'Retry dispatch' }).click()
+  for (const order of paid) await expect(panel.getByText(`Order ${label(order)} · Dispatched`)).toBeVisible()
   await expect(panel.getByRole('button', { name: 'Retry dispatch' })).toHaveCount(0)
   assert.equal(edge.pierCalls.filter(call => call.type === 'dispatch.create').length, 2)
   assert.deepEqual(errors, [])
