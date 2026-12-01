@@ -30,6 +30,9 @@ function assertParcelAvailable(order:Order) {
   order.shipment?.dispatches?.some(dispatch=>dispatch.reference===order.shipment?.reference))
   fail('SHIPMENT_CHANGED','Pier already dispatched stock or used the reference for this parcel. Review the dispatch history before continuing.')
 }
+function parcelSuperseded():never {
+ return fail('SHIPMENT_CHANGED','Pier shipped stock assigned to this parcel. Review the dispatch history and prepare another parcel for the remaining quantities.')
+}
 export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any,preparation?:OrderWriteContext) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  await assertRiskClear(env,order.id)
@@ -49,10 +52,8 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  }
  requirePerson(actor)
  if(order.shipment?.dispatches?.some(dispatch=>dispatch.parcel?.approval.revision===p.revision)) return order
- if(order.shipment?.status==='shipped') {
-  if(before.shipment?.status==='shipped') return order
-  fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}).`)
- }
+ if(order.shipment?.status==='shipped') fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}).`)
+ if(before.shipment?.status==='pending'&&order.shipment?.status==='partial') parcelSuperseded()
  if(!order.shipment||order.shipment.status==='partial') fail('SHIPMENT','Prepare and review the next parcel first.')
  if(order.shipment.status==='draft') {
   exactRevision(order,p)
@@ -62,7 +63,9 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
   if(p.revision!==order.revision&&p.revision!==order.shipment.approval?.revision) fail('CHANGED','Review the current shipment before resuming.')
   if(p.revision===order.revision&&(order.shipment.approval?.by!==actor.id||order.shipment.approval?.version!==actor.version)) order=await saveOrder(env,{...order,shipment:{...order.shipment,approval:approval(actor,order.revision)}},'shipment.reapproved',actor)
  }
- return finishShipment(env,actor,order)
+ const finished=await finishShipment(env,actor,order)
+ if(!finished.shipment?.dispatches?.some(dispatch=>dispatch.parcel?.id===order.shipment?.id)) parcelSuperseded()
+ return finished
 }
 export async function finishShipment(env:Bindings,actor:Actor,order:Order) {
  if(order.shipment?.status!=='pending') return order

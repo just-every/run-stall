@@ -544,7 +544,9 @@ test('shop purchase, signed paid reservation, shipment and partial refund reconc
 
 test('SHIP-003: the order desk approves two exact parcels and recovers a lost first dispatch',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
- const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ const options={bindings:{...pier.bindings,STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle};
+ const h=await installation(options);
+ let restored;
  try {
   await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
   await publish(h,'TOWEL-NAT','Natural linen towel',1800);
@@ -591,11 +593,25 @@ test('SHIP-003: the order desk approves two exact parcels and recovers a lost fi
   assert.equal(replay.revision,value.revision);
   assert.equal(replay.shipment.status,'draft');
   assert.equal(commands().length,1);
+  const records=await h.api('/api/stall/exports/records');
+  const commercial=records.orders.find(record=>record.id===orderId).shipment;
+  assert.deepEqual(commercial.lines,value.shipment.lines);
+  assert.deepEqual(commercial.dispatches[0].lines,reviewed.shipment.lines);
+  assert.deepEqual(commercial.dispatches[0].parcel,value.shipment.dispatches[0].parcel);
+  const csv=readCsv(await (await h.request('/api/stall/exports/shipments')).text()).find(row=>row.orderId===orderId);
+  assert.deepEqual(JSON.parse(csv.lines),commercial.lines);
+  assert.deepEqual(JSON.parse(csv.dispatches),commercial.dispatches);
+  restored=await installation(options);
+  await restore(restored,await archive(h));
+  assert.deepEqual((await order(restored,orderId)).shipment,value.shipment);
+  assert.equal((await restored.command('shipment.approve',firstApproval)).revision,secondApproval.revision);
+  assert.equal(commands().length,1,'restored approvals recover without a dispatch');
   value=await h.command('shipment.approve',secondApproval);
   assert.equal(value.status,'shipped');
   assert.equal(value.shipment.status,'shipped');
   assert.equal((await h.command('shipment.approve',secondApproval)).revision,value.revision);
   assert.equal((await h.command('shipment.approve',firstApproval)).revision,value.revision);
+  assert.equal((await h.command('shipment.approve',{orderId,revision:first.revision},{status:409})).error.code,'ALREADY_SHIPPED');
 
   const stock=await dispatches();
   assert.equal(stock.length,2);
@@ -605,6 +621,48 @@ test('SHIP-003: the order desk approves two exact parcels and recovers a lost fi
   assert.equal(new Set(commands().map(call=>call.commandId)).size,2);
   assert.deepEqual(value.shipment.dispatches.map(dispatch=>dispatch.parcel.approval.revision).sort(),[firstApproval.revision,secondApproval.revision].sort());
   assert.equal((await order(h,orderId)).revision,value.revision);
+ } finally {await restored?.close();await h.close();await pier.close();}
+});
+
+test('SHIP-003: a warehouse dispatch can supersede an unconfirmed parcel without blocking the remaining lines',async()=>{
+ const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
+ let blockDispatch=true,blockedAttempts=0;
+ const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:async request=>{
+  if(blockDispatch&&new URL(request.url).pathname==='/api/pier/commands'&&(await request.clone().json()).type==='dispatch.create') {
+   blockedAttempts++;
+   return Response.json({error:'Warehouse connection unavailable'},{status:503});
+  }
+  return edge.handle(request);
+ }});
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
+  await publish(h,'TOWEL-NAT','Natural linen towel',1800);
+  const bought=await purchase(h,edge);
+  assert.equal((await deliverWebhook(h,secret,edge.pay(bought.session.id))).response.status,200);
+  let value=await order(h,bought.orderId);
+  const orderId=value.id,orderIdInPier=value.reservation.id;
+  const mug=value.lines.find(line=>line.sku==='MUG-BLUE');
+  const mugId=value.reservation.lines.find(line=>line.itemId===mug.itemId).id;
+  value=await h.command('shipment.prepare',{orderId,revision:value.revision,reference:'APPROVED MUG',lines:[{sku:mug.sku,quantity:1}]});
+  const approval={orderId,revision:value.revision};
+  await h.command('shipment.approve',approval,{status:503});
+  assert.equal(blockedAttempts,1);
+  assert.equal((await order(h,orderId)).shipment.status,'pending');
+  blockDispatch=false;
+  const warehouse=await pier.command('dispatch.create',{orderId:orderIdInPier,shipmentReference:'WAREHOUSE MUG',lines:[{orderLineId:mugId,quantity:'1'}]});
+  assert.equal((await h.command('shipment.approve',approval,{status:409})).error.code,'SHIPMENT_CHANGED');
+  value=await order(h,orderId);
+  assert.equal(value.status,'reserved');
+  assert.equal(value.shipment.status,'partial');
+  assert.deepEqual(value.shipment.dispatches.map(dispatch=>dispatch.id),[warehouse.id]);
+  assert.equal(value.shipment.dispatches[0].parcel,undefined);
+  assert.ok((await state(h)).audit.some(event=>event.subject===orderId&&event.action==='shipment.superseded'));
+  value=await h.command('shipment.prepare',{orderId,revision:value.revision,reference:'STALL TOWEL',lines:[{sku:'TOWEL-NAT',quantity:1}]});
+  await h.command('shipment.approve',approval,{status:409});
+  value=await h.command('shipment.approve',{orderId,revision:value.revision});
+  assert.equal(value.status,'shipped');
+  assert.equal(edge.pierCalls.filter(call=>call.type==='dispatch.create').length,1);
+  assert.deepEqual((await pier.api('/api/pier/state')).shipments.filter(dispatch=>dispatch.orderId===orderIdInPier).map(dispatch=>dispatch.reference).sort(),['STALL TOWEL','WAREHOUSE MUG']);
  } finally {await h.close();await pier.close();}
 });
 

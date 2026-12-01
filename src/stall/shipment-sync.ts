@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { fail, Problem, type Actor, type Order, type PierDispatch, type Shipment } from './model'
-import { assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from './pier'
+import { approvedShipmentLines, assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from './pier'
 import { saveOrder } from './store'
 import { observePierWork } from './pier-work'
 
@@ -36,18 +36,19 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   if(order.shipment?.dispatches?.length||order.shipment?.status==='shipped') fail('PIER_SHIPMENT_MISSING','Pier no longer has this order’s recorded shipment, possibly after a restore. Restore its dispatch history before shipping again.')
   return order
  }
+ const reserved=new Map<string,{itemId:string;quantity:string}>(order.reservation.lines.map(line=>[line.id,line]))
  const totals=new Map<string,bigint>(),ids=new Set<string>()
  for(const shipment of dispatched) {
   if(typeof shipment.id!=='string'||ids.has(shipment.id)||typeof shipment.reference!=='string'||!Array.isArray(shipment.lines)||!shipment.lines.length) fail('PIER_RESPONSE','Pier returned an incomplete or duplicate shipment. Review this order in Pier.',502)
   ids.add(shipment.id)
   for(const line of shipment.lines) {
-   const original=order.reservation.lines.find((l:any)=>l.id===line.orderLineId&&l.itemId===line.itemId)
-   if(!original||!order.lines.some(l=>l.itemId===line.itemId)) fail('PIER_RESPONSE','Pier shipment lines do not match this order. Review its dispatch history.',502)
+   const original=reserved.get(line.orderLineId)
+   if(!original||original.itemId!==line.itemId||!order.lines.some(l=>l.itemId===line.itemId)) fail('PIER_RESPONSE','Pier shipment lines do not match this order. Review its dispatch history.',502)
    const quantity=decimal(line.quantity)
    if(quantity<=0n) fail('PIER_RESPONSE','Pier returned an empty shipment line.',502)
-   const shipped=(totals.get(original.id)??0n)+quantity
+   const shipped=(totals.get(line.orderLineId)??0n)+quantity
    if(shipped>decimal(original.quantity)) fail('PIER_RESPONSE','Pier reports more shipped units than the original reservation. Review its dispatch history.',502)
-   totals.set(original.id,shipped)
+   totals.set(line.orderLineId,shipped)
   }
  }
  if((order.shipment?.pierShipmentId&&!ids.has(order.shipment.pierShipmentId))||order.shipment?.dispatches?.some(s=>!ids.has(s.id))) fail('PIER_SHIPMENT_MISSING','Pier is missing a previously recorded dispatch, possibly after a restore. Restore its dispatch history before shipping again.')
@@ -61,6 +62,7 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  const previous=order.shipment
  const parcels=new Map(previous?.dispatches?.filter(d=>d.parcel).map(d=>[d.id,d.parcel]))
  let confirmedId:string|undefined
+ let superseded=false
  if(previous?.approval) {
   const parcel={id:previous.id,preparedBy:previous.preparedBy,approval:previous.approval}
   if(previous.status==='pending') {
@@ -75,6 +77,15 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
     await observePierWork(env.DB,commandId,id)
     parcels.set(id,parcel)
     confirmedId=id
+   } else {
+    if(work?.providerId) fail('PIER_SHIPMENT_MISSING','Pier history does not confirm the recorded result for the approved parcel. Restore its dispatch history before shipping again.')
+    // Confirmed warehouse dispatches have consumed stock the exact approved
+    // command needs. Pier can no longer apply that command, even on replay.
+    superseded=approvedShipmentLines(order).some(line=>{
+     const original=reserved.get(line.orderLineId)
+     if(!original||original.itemId!==line.itemId) fail('PIER_RESPONSE','The approved parcel does not match the original Pier reservation.',502)
+     return decimal(line.quantity)>decimal(original.quantity)-(totals.get(line.orderLineId)??0n)
+    })
    }
   } else if(previous.pierShipmentId&&!parcels.has(previous.pierShipmentId)) {
    const original=dispatched.find((s:any)=>s.id===previous.pierShipmentId&&matchesShipment(order,s))
@@ -83,14 +94,15 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  }
  const records:PierDispatch[]=dispatched.map((s:any)=>dispatchRecord(s,parcels.get(s.id)))
  const latest=records.find(d=>d.id===(confirmedId??previous?.pierShipmentId))??records.find(d=>d.parcel)??records[0]
- const active=!complete&&!confirmedId&&(previous?.status==='draft'||previous?.status==='pending')
+ const active=!complete&&!confirmedId&&!superseded&&(previous?.status==='draft'||previous?.status==='pending')
  const shipment:Shipment=active?{...previous,dispatches:records}:{
   id:latest.parcel?.id??latest.id,reference:records.map(s=>s.reference).join(' · '),status:complete?'shipped':'partial',
   preparedBy:latest.parcel?.preparedBy??'pier',...(latest.parcel?{approval:latest.parcel.approval}:{}),pierShipmentId:latest.id,dispatches:records,
  }
  const status=complete?'shipped' as const:order.status==='shipped'?'reserved' as const:order.status
  if(JSON.stringify(shipment)===JSON.stringify(previous)&&status===order.status) return order
- return saveOrder(env,{...order,status,shipment},confirmedId?'shipment.shipped':'shipment.observed',actor,'pier')
+ const action=confirmedId?'shipment.shipped':superseded?'shipment.superseded':'shipment.observed'
+ return saveOrder(env,{...order,status,shipment},action,actor,'pier')
 }
 
 /** One shared read for the desk. A damaged/restored order must not prevent

@@ -25,9 +25,9 @@ Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, 
 For delivery you arrange yourself, prepare each parcel in Stall.
 
 1. Check the purchased lines and **Delivery address**.
-2. Under **Shipping**, enter a distinct **Shipping reference** such as the tracking reference. Set the quantities for this parcel and use zero to leave a line for later. Select **Prepare shipping for approval**.
+2. Under **Shipping**, enter a distinct **Shipping reference** such as the tracking reference. Set the whole-unit quantities for this parcel and use zero to leave a line for later. If a warehouse dispatch leaves a fractional quantity, finish that fraction in Pier and refresh Stall. Select **Prepare shipping for approval**.
 3. Review the saved reference and quantities under **Parcel for approval**. Select **Approve shipping · revision …**.
-4. Check **Remaining to ship** before preparing the next parcel. If Pier confirmation is pending, use **Reconcile** to recover the original dispatch before preparing another parcel.
+4. Check **Remaining to ship** before preparing the next parcel. If Pier confirmation is pending, use **Reconcile** to recover the original dispatch before preparing another parcel. If a confirmed warehouse dispatch used the stock needed by the approved parcel, review what remains and prepare a fresh parcel.
 
 To change a prepared parcel or refund before approval, select **Edit** and prepare it again. **Needs action** lists drafts the shop agent prepared first, each with its **Agent note**.
 

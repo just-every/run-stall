@@ -23,7 +23,7 @@ export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order
     event.preventDefault()
     if (valid && await run('shipment.prepare', { orderId: order.id, reference, revision: order.revision, lines })) onCancel?.()
   }
-  if (!available.length) return null
+  if (!available.length) return <p className="st-small">Dispatch any fractional quantities remaining in Pier, then refresh Stall.</p>
   return <form className="st-stack st-ship-form" aria-label="Prepare parcel" onSubmit={event => void prepare(event)}>
     <label>Shipping reference<input required maxLength={160} value={reference} disabled={busy} placeholder="Carrier and tracking number" onChange={event => setReference(event.target.value)} /></label>
     <fieldset disabled={busy}><legend>Quantities in this parcel</legend>
