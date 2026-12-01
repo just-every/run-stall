@@ -12,7 +12,7 @@ export const productDetailsHeader = 'Stall Details';
 export const supportedProductMappings = [legacyProductMappingVersion, preservedProductMappingVersion, rejectedProductMappingVersion, productImportMappingVersion] as const;
 export const productImportDestination = 'stall-products';
 type CSVRow = { cells: string[]; row: number };
-export function parseCSV(input: string, preserveEmptyFields = false): CSVRow[] {
+export function parseCSV(input: string, preserveEmptyFields = false, recordName = 'products'): CSVRow[] {
   const rows: CSVRow[] = [];
   let row: string[] = [], cell = '', quoted = false, closed = false;
   let line = 1, rowStart = 1;
@@ -22,7 +22,7 @@ export function parseCSV(input: string, preserveEmptyFields = false): CSVRow[] {
     finishCell();
     if (row.some(Boolean) || (preserveEmptyFields && explicitFields)) rows.push({ cells: row, row: rowStart });
     row = [];
-    if (rows.length > 201) importError('CSV_ROWS', 'Supply at most 200 products.');
+    if (rows.length > 201) importError('CSV_ROWS', `Supply at most 200 ${recordName}.`);
   };
   for (let n = input.startsWith('\uFEFF') ? 1 : 0; n < input.length; n++) {
     const ch = input[n];

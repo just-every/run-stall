@@ -8,6 +8,7 @@ import { Problem, fail, requirePerson, requireSupplier } from './model'
 import { authorizeProductImport } from './imports/context'
 import { nativeCatalogFile, previewCatalog, applyCatalog, exportCatalog } from './imports/native-catalog'
 import { dryRunProductImport, applyProductImport, listProductImports, getProductImport, undoProductImport } from './imports'
+import { applyRedirects, previewRedirects } from './imports/redirects'
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 export async function toolsResponse(request: Request, original: Bindings): Promise<Response | null> {
@@ -38,6 +39,13 @@ export async function toolsResponse(request: Request, original: Bindings): Promi
     return new Response(response.body, { status: response.status, headers })
    }
    return response
+  }
+  if (request.method === 'POST' && (path === '/api/stall/imports/redirects/preview' || path === '/api/stall/imports/redirects/apply')) {
+   requirePerson(actor)
+   authorize(actor, 'admin')
+   await live(env, actor)
+   const input = await boundedJson(request, 1_000_000) as Parameters<typeof previewRedirects>[1]
+   return json(await (path.endsWith('/preview') ? previewRedirects(env.DB, input) : applyRedirects(env.DB, actor, input)))
   }
   authorize(actor,'bulk')
   if (path === '/api/stall/imports' && request.method === 'GET') return json({ jobs: await listProductImports(env.DB, actor) })
