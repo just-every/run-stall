@@ -25,7 +25,10 @@ test('MIGRATE-002: Squarespace Products CSV stages reviewed drafts with replay, 
   assert.deepEqual(rejected.map(item => item.location.row), [13, 14, 15, 16, 17, 18, 19, 20]);
   const reasons = [/Only Physical/, /options/, /options/, /Duplicate SKU/, /Duplicate SKU/, /SKU must be nonempty/, /USD decimal/, /Sale Price/];
   rejected.forEach((item, index) => assert.match(item.message, reasons[index]));
-  assert.match(preview.diagnostics.find(item => item.code === 'IMPORT_SQUARESPACE_FIELDS').message, /images.*stock/);
+  const coverage = preview.diagnostics.filter(item => item.code.startsWith('IMPORT_SQUARESPACE_'));
+  assert.match(coverage.find(item => item.code === 'IMPORT_SQUARESPACE_COLUMNS').message, /Product Page, Product URL.*On Sale, Stock.*Visible, Hosted Image URLs/);
+  assert.match(coverage.find(item => item.code === 'IMPORT_SQUARESPACE_SALE').message, /Regular Price.*inactive Sale Price/);
+  assert.match(coverage.find(item => item.code === 'IMPORT_SQUARESPACE_COVERAGE').message, /image alt text.*refunds.*redirects/);
   assert.deepEqual(await products(merchant), []);
   assert.deepEqual((await merchant.api(base)).jobs, []);
 
@@ -37,6 +40,7 @@ test('MIGRATE-002: Squarespace Products CSV stages reviewed drafts with replay, 
   const modernPreview = await merchant.api(`${base}/preview`, { csv: modern.join('\n') });
   assert.equal(modernPreview.counts.mapped, 1);
   assert.match(modernPreview.plan.namespace, /^stall-squarespace-products-v1:squarespace-products:/);
+  assert.match(modernPreview.diagnostics.find(item => item.code === 'IMPORT_SQUARESPACE_COLUMNS').message, /GTIN, MPN/);
 
   const excludedRows = rejected.map(item => item.location.row);
   const approved = { ...input, fingerprint: preview.fingerprint, excludedRows };
@@ -65,6 +69,7 @@ test('MIGRATE-002: Squarespace Products CSV stages reviewed drafts with replay, 
   assert.equal(bySku.get('SQ-BOWL-04').name, '抹茶 bowl');
   assert.deepEqual((await merchant.api('/api/stall/catalogue')).products, []);
   const journal = await merchant.api(`${base}/${job.id}`);
+  assert.deepEqual(journal.sourceWarnings, coverage);
   assert.deepEqual(journal.rejectedRows.map(item => item.row), excludedRows);
   assert.equal(journal.originals[0].name, 'squarespace-products.csv');
   assert.equal(Buffer.from(journal.originals[0].original.base64, 'base64').toString('utf8'), csv);
@@ -83,14 +88,26 @@ test('MIGRATE-002: Squarespace Products CSV stages reviewed drafts with replay, 
   const otherPreview = await other.api(`${base}/preview`, input);
   assert.equal(otherPreview.existingJob, undefined);
   assert.notEqual(otherPreview.fingerprint, job.fingerprint);
+  assert.equal(otherPreview.counts.mapped, 9);
+  const protectedRow = otherPreview.diagnostics.find(item => item.code === 'REJECTED' && item.location.row === 2);
+  assert.match(protectedRow.message, /SQ-MUG-01.*work prepared or approved/);
   await other.api(`${base}/apply`, approved, { status: 409 });
   assert.deepEqual(await products(other), otherProducts);
 
+  await merchant.command('shipping.profile.save', { id: 'studio', value: { name: 'Studio', services: [{ code: 'standard', name: 'Standard', rate: { type: 'flat', cents: 600 } }] } });
+  const assignment = { assignments: [{ sku: 'SQ-MUG-01', profile: 'studio' }] };
+  const assignmentReview = await merchant.command('shipping.assign', assignment);
+  await merchant.command('shipping.assign', { ...assignment, fingerprint: assignmentReview.fingerprint });
   let reversed = await merchant.api(`${base}/${job.id}/undo`, {});
   for (let batch = 0; reversed.state === 'undoing' && batch < 18; batch++) {
     reversed = await merchant.api(`${base}/${job.id}/undo`, {});
   }
   assert.equal(reversed.state, 'undone');
-  assert.deepEqual(await products(merchant), []);
+  assert.deepEqual((await products(merchant)).map(item => item.value), [bySku.get('SQ-MUG-01')]);
+  const undoneJournal = await merchant.api(`${base}/${job.id}`);
+  const kept = undoneJournal.undoReport.dispositions.find(item => item.targetId === 'SQ-MUG-01');
+  assert.equal(kept.disposition, 'retained');
+  assert.equal(kept.protectedBy[0].cause.table, 'st_shipping_assignments');
+  assert.equal((await merchant.api('/api/stall/state')).shipping.assignments['SQ-MUG-01'], 'studio');
   assert.deepEqual(await products(other), otherProducts);
 });

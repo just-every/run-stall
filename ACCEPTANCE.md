@@ -562,9 +562,9 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Status:** partial.
 
-  **Current evidence:** `src/stall/imports/squarespace.ts`; `tests/api/squarespace-imports.mjs`; `docs/MOVE-IN.md`
+  **Current evidence:** `tests/api/squarespace-imports.mjs` proves reviewed draft-only apply, source coverage, exact source custody, protected native work, replay and selective undo through the HTTP endpoints. `tests/ui/review-import-journey.mjs` exercises the Squarespace upload, exclusions, resume and replay through the emitted Worker. See `docs/MOVE-IN.md` for the supported columns and limits.
 
-  **Remaining gap:** The native Products CSV stages single-SKU physical listings with reviewed exclusions, exact source custody, replay and undo. Variants, media, customers, orders, content, redirects and API-based cutover remain outstanding.
+  **Remaining gap:** The native Products CSV stages single-SKU physical listings. Variants, owned media, customers, orders, refunds, content, redirects, supplemental mappings and API-based cutover remain outstanding.
 
 - **MIGRATE-003 — BigCommerce migration.** A BigCommerce merchant migrates catalog and options and variants and media and categories, customer and address and consent data, orders and transactions and refunds and shipments, coupons and gift liabilities and redirects using reviewed export and API mappings. App-owned fields and unsupported objects are listed for explicit mapping. Original IDs and USD totals reconcile and a cutover delta preserves later work without importing source authority or replaying commerce effects.
 

@@ -190,22 +190,31 @@ In Squarespace, open **Products → Physical → Export all**, or select a group
 products and click **Export**. Upload the original Products CSV in Stall under
 **Shop desk → Move in**, then select **Run dry run**. Stall recognizes the
 Squarespace headers and uses `squarespace-products` as the default namespace.
-Use a USD store export and keep each file within 200 rows and 256 KiB. [Squarespace
+Confirm the source store used USD. The CSV has no currency column. Keep each
+file within 200 data rows and 256 KiB by exporting selected products in
+groups when needed. [Squarespace
 export instructions](https://support.squarespace.com/hc/en-us/articles/360000694948-Export-products-to-a-csv)
 
 Stall stages single-SKU physical products with their title, plain-text description
-and USD price. An active sale becomes the draft price. The preview identifies
-unsupported variants, services, duplicate identities and invalid values by CSV
-line. Images, source IDs, visibility, categories, measurements and stock stay
-in the retained CSV. Review the mapped drafts and acknowledge any excluded rows
-before applying. Approve publication separately once the matching SKUs exist in
-Pier. [Example export](../fixtures/squarespace-products.csv)
+and USD price. An active sale becomes the draft price, with the regular price
+retained in the CSV. The preview names populated columns kept only in the
+original, including source IDs, URLs, image links, visibility, categories,
+measurements and stock when present. It identifies unsupported variants,
+services, duplicate identities, invalid values and protected Stall listings by
+CSV line. Review the drafts and acknowledge the excluded rows before applying.
+Approve publication separately once the matching SKUs exist in Pier. Stall
+requires a positive price. [Example export](../fixtures/squarespace-products.csv)
 
 Uploading the same file with the same namespace reopens its job in **History**.
-Use **Resume apply from retained source** for pending batches or **Review undo**
-to reverse untouched changes. The API uses the same preview and apply endpoints
-above. On replay, preview also returns `existingJob`. The Products CSV covers
-listing metadata only.
+History shows the coverage report and excluded rows. Use **Resume apply from
+retained source** for pending batches or **Review undo** to reverse untouched
+changes. Undo keeps later edits and published products, plus products needed
+by orders, collections or shipping assignments. The API uses the same preview
+and apply endpoints above. On replay, preview also returns `existingJob`.
+
+The source export omits additional product information, reviews, featured
+images, image alt text and variant images. Customer and order history, refunds,
+content, redirects and a full cutover need separate migration work.
 
 ## Complete native catalog files
 

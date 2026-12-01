@@ -1,5 +1,6 @@
 import { canonicalJson, sha256, type D1Database, type D1Sql, type D1TargetAdapter, type D1UndoEffect, type D1UndoSnapshot, type ImportPlan, type TargetRow } from '../../modules/import-kit/src/d1/index';
 import { productImportDestination } from './csv';
+import { catalogTargets } from './native-targets';
 import { importError, validateProductValue } from './validation';
 const sql = (sql: string, ...params: unknown[]): D1Sql => ({ sql, params });
 export const orderDependencySQL = "EXISTS(SELECT 1 FROM st_orders o,json_each(o.value_json,'$.lines') l WHERE json_extract(l.value,'$.sku')=?)";
@@ -17,7 +18,7 @@ const orderReferencesSQL = `SELECT json_group_array(json_array(order_id,line_key
   WHERE json_extract(l.value,'$.sku') IN (SELECT value FROM json_each(?))
   ORDER BY o.id,l.key
 )`;
-async function preparePreservedUndo(db: D1Database, destination: string, effects: D1UndoEffect[]): Promise<D1UndoSnapshot> {
+async function preparePreservedUndo(db: D1Database, destination: string, effects: D1UndoEffect[], preserveCatalogLinks: boolean): Promise<D1UndoSnapshot> {
   checkScope(destination);
   for (const effect of effects) checkScope(effect.expected.destination, effect.expected.targetKind);
   const ids = JSON.stringify([...new Set(effects.map(effect => effect.expected.targetId))]);
@@ -52,15 +53,21 @@ async function preparePreservedUndo(db: D1Database, destination: string, effects
       evidence: { rule: 'The complete product value and revision belong to this import effect.' },
     };
   });
+  const guards = [sql(`(${orderReferencesSQL})=?`, ids, references.edges_json)];
+  if (preserveCatalogLinks) {
+    const catalog = await catalogTargets(true).preparePreservedUndo!(db, destination, effects);
+    dependencies.push(...catalog.dependencies.filter(edge => edge.cause.table !== 'st_orders' || !edges.some(([id, , sku]) => id === edge.cause.recordId && sku === edge.cause.targetId)));
+    guards.push(...catalog.guards);
+  }
   return {
     observations,
     dependencies,
     // Kit adds exact product matches for every observation, including absence
     // and publication state. This guard closes the outside dependency set.
-    guards: [sql(`(${orderReferencesSQL})=?`, ids, references.edges_json)],
+    guards,
   };
 }
-export function productTargets(reversing = false, review?: { plan: ImportPlan; jobId: string }, preserveUndo = false): D1TargetAdapter {
+export function productTargets(reversing = false, review?: { plan: ImportPlan; jobId: string }, preserveUndo = false, preserveCatalogLinks = false): D1TargetAdapter {
   const beforeImages = new Map(review?.plan.entries.filter(entry => !entry.erased && entry.effects.some(effect => effect.targetKind === 'product')).map(entry => [entry.source.sourceId,
     (entry.source.payload as unknown as { previous: TargetRow | null }).previous]) ?? []);
   return {
@@ -105,6 +112,6 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
       return rows.results.map(decode);
     },
     matchesCount(count, destination) { checkScope(destination); return sql('(SELECT COUNT(*) FROM st_products)=?', count); },
-    ...(reversing && preserveUndo ? { preparePreservedUndo } : {}),
+    ...(reversing && preserveUndo ? { preparePreservedUndo: (db, destination, effects) => preparePreservedUndo(db, destination, effects, preserveCatalogLinks) } : {}),
   };
 }

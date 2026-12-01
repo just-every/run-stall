@@ -44,10 +44,9 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   async function dryRun() {
+    changed()
     const result = await request<Preview>('/api/stall/imports/preview', input)
     setPreview(result.existingJob ? null : result)
-    setApplied(null)
-    setExcludeRejected(false)
     if (result.existingJob) {
       setJournal(await request<Journal>(`/api/stall/imports/${encodeURIComponent(result.existingJob.id)}`))
       setNotice('This file already has an import job. Its progress and available actions are in History.')
@@ -92,11 +91,15 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
       <p className="st-small">Use a Shopify product export with Handle, Title, Body (HTML), Variant SKU, Variant Price and Published columns (these six in this order; optionally append Stall Details with a complete JSON details object, or <code>{'{}'}</code> to clear it). Prices are imported as USD. Shopify source products are still staged for approval here. Native files use Kind, ID and Value columns for product and collection records; export the current catalog as a starting point.</p>
       <p className="st-small">For Squarespace, upload the original Products CSV from <strong>Products → Export all</strong>. Physical products with one SKU are staged for approval.</p>
       <label>Choose a CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
-        const file = event.target.files?.[0]
+        const picker = event.currentTarget
+        const file = picker.files?.[0]
         if (file) void act(async () => {
-          if (file.size > 256 * 1024) throw new Error('Choose a CSV of at most 256 KiB.')
-          const value = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
-          changed(); setCsv(value)
+          changed()
+          picker.value = ''
+          if (file.size > 256 * 1024) throw new Error('Choose a CSV of at most 256 KiB. The CSV source below is unchanged.')
+          const bytes = await file.arrayBuffer()
+          try { setCsv(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)) }
+          catch { throw new Error('Choose a UTF-8 CSV file. The CSV source below is unchanged.') }
         })
       }} /></label>
       <label>CSV source<textarea value={csv} rows={9} spellCheck={false} disabled={busy} onChange={event => { changed(); setCsv(event.target.value) }} /></label>

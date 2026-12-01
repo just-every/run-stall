@@ -57,14 +57,24 @@ async function preparePlan(db: D1Database, actor: Actor, source: ReturnType<type
     if (record.kind.endsWith('-rejected')) continue;
     const product = validateProductValue(record.payload, true);
     const previous = existing.get(record.sourceId);
-    if (previous && (previous.value as Record<string, Json>).active !== false)
-      importError('IMPORT_PUBLISHED_PRODUCT', 'Unpublish this product through the native workflow before importing it.');
     const priorValue = previous?.value as Record<string, Json> | undefined;
     const pending = priorValue?.draft as Record<string, Json> | undefined;
-    if ((priorValue?.details || pending?.details) && !source.diagnostics.some(diagnostic => diagnostic.code === 'IMPORT_DETAILS_REPLACEMENT'))
-      importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.');
-    const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(record.sourceId).first();
-    if (dependency) importError('IMPORT_ORDER_DEPENDENCY', 'An order refers to this SKU. Preserve its catalog reference.');
+    let conflict: { code: string; message: string } | undefined;
+    if (priorValue && priorValue.active !== false)
+      conflict = { code: 'IMPORT_PUBLISHED_PRODUCT', message: 'Unpublish this product through the native workflow before importing it.' };
+    else if (mapping === squarespaceMapping && (pending || priorValue?.archived || priorValue?.publishAt || priorValue?.approval))
+      conflict = { code: 'IMPORT_NATIVE_PRODUCT', message: 'This SKU has work prepared or approved in Stall. Review it in Products before replacing it.' };
+    else if ((priorValue?.details || pending?.details) && !source.diagnostics.some(diagnostic => diagnostic.code === 'IMPORT_DETAILS_REPLACEMENT'))
+      conflict = { code: 'IMPORT_PRODUCT_DETAILS', message: 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.' };
+    else if (await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(record.sourceId).first())
+      conflict = { code: 'IMPORT_ORDER_DEPENDENCY', message: 'An order refers to this SKU. Preserve its catalog reference.' };
+    if (conflict) {
+      if (mapping !== squarespaceMapping) importError(conflict.code, conflict.message);
+      record.kind = 'squarespace-product-rejected';
+      record.payload = { rejection: `${record.sourceId}: ${conflict.message}` };
+      record.payloadHash = sha256(canonicalJson(record.payload));
+      continue;
+    }
     // Bind the complete before-image into the reviewed fingerprint, including
     // edits whose writer failed to change revision. The kit fences it on apply.
     record.payload = { product, previous: (existing.get(record.sourceId) ?? null) as unknown as Json };
@@ -162,7 +172,12 @@ export async function getProductImport(db: D1Database, actor: Actor, id: string)
   const undoReport = await readD1ImportUndoReport(id, context, { limit: 200 });
   const retained = await stored(id, context);
   await authorizeProductImport(db, actor);
-  return { job, originals, undoReport, rejectedRows: rejectedRows(retained.plan) };
+  return {
+    job, originals, undoReport, rejectedRows: rejectedRows(retained.plan),
+    ...(job.mappingVersion === squarespaceMapping ? {
+      sourceWarnings: retained.plan.source.diagnostics.filter(diagnostic => diagnostic.code.startsWith('IMPORT_SQUARESPACE_')),
+    } : {}),
+  };
 }
 
 export async function undoProductImport(db: D1Database, actor: Actor, id: string) {

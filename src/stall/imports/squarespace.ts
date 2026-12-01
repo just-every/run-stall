@@ -9,6 +9,7 @@ const namespaceDefault = 'squarespace-products';
 const artifact = 'squarespace-products.csv';
 const optionHeaders = ['Option Name 1', 'Option Value 1', 'Option Name 2', 'Option Value 2', 'Option Name 3', 'Option Value 3'] as const;
 const requiredHeaders = ['Product ID', 'Variant ID', 'Product Type', 'Product URL', 'Title', 'Description', 'SKU', ...optionHeaders, 'Price', 'Sale Price', 'On Sale'] as const;
+const mappedHeaders = new Set(['Title', 'Description', 'SKU', 'Price', 'Sale Price']);
 type Field = typeof requiredHeaders[number];
 
 export function isSquarespaceProductCSV(csv: string): boolean {
@@ -59,10 +60,14 @@ export function squarespaceProductSource(csv: string, namespace = namespaceDefau
   const variants = countValues(parsed.map(row => row.variantId));
   const skus = countValues(parsed.map(row => row.sku));
   const hash = sha256(bytes);
+  const omittedColumns = new Set<number>();
+  let activeSales = 0;
+  let inactiveSales = 0;
   const records: SourceBundle['records'] = parsed.map(({ cells, row, type, title, sku, productId, variantId, continuation }, index) => {
     const location = { artifact, row };
     try {
-      if (continuation || parsed[index + 1]?.continuation || optionHeaders.some(name => field(cells, name).trim())) {
+      const next = parsed[index + 1];
+      if (continuation || (next?.continuation && (!next.productId || next.productId === productId)) || optionHeaders.some(name => field(cells, name).trim())) {
         importError('CSV_VARIANTS', 'Products with options and their variant rows require separate catalog preparation.');
       }
       if (type !== 'PHYSICAL') importError('CSV_TYPE', 'Only Physical products can be staged. Services and missing product types are excluded.');
@@ -81,6 +86,11 @@ export function squarespaceProductSource(csv: string, namespace = namespaceDefau
       const payload = validateProductValue({
         sku: productSku, name: title, description: plainDescription(field(cells, 'Description').replace(/\r\n?/g, '\n')), unitCents, active: false,
       });
+      cells.forEach((value, column) => {
+        if (!mappedHeaders.has(headers[column]) && value.trim()) omittedColumns.add(column);
+      });
+      if (onSale === 'yes') activeSales++;
+      else if (field(cells, 'Sale Price').trim()) inactiveSales++;
       return { namespace, kind: 'squarespace-product', sourceId: productSku, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location };
     } catch (error) {
       if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string' || !rowErrors.has(error.code)) throw error;
@@ -88,12 +98,16 @@ export function squarespaceProductSource(csv: string, namespace = namespaceDefau
       return { namespace, kind: 'squarespace-product-rejected', sourceId: `csv-row-${row}`, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location };
     }
   });
+  const omitted = headers.filter((_, column) => omittedColumns.has(column));
   return {
     records,
     artifacts: [{ name: artifact, sha256: hash, size: bytes.length, original: { status: 'available', base64: bytes.toString('base64') } }],
     diagnostics: [
       { severity: 'warning', code: 'IMPORT_DRAFTS_ONLY', message: 'All imported products remain unpublished. A human must approve each product after Pier SKU validation.' },
-      { severity: 'warning', code: 'IMPORT_SQUARESPACE_FIELDS', message: 'Only the SKU, title, plain-text description and USD listing price are staged. An active sale becomes the draft price. Other fields, including source IDs, visibility, images, categories, dimensions and stock, remain in the original CSV.' },
+      { severity: 'warning', code: 'IMPORT_SQUARESPACE_FIELDS', message: 'Only SKU, title, plain-text description and the effective price are staged. Confirm the source store used USD. The original CSV retains description formatting and unstaged fields.' },
+      ...(omitted.length ? [{ severity: 'warning' as const, code: 'IMPORT_SQUARESPACE_COLUMNS', message: `Populated columns kept only in the original CSV: ${omitted.join(', ')}.` }] : []),
+      ...(activeSales || inactiveSales ? [{ severity: 'warning' as const, code: 'IMPORT_SQUARESPACE_SALE', message: `Active Sale Price becomes the draft price on ${activeSales} rows. Regular Price on those rows and inactive Sale Price on ${inactiveSales} rows are kept only in the original CSV.` }] : []),
+      { severity: 'warning', code: 'IMPORT_SQUARESPACE_COVERAGE', message: 'The Products CSV omits additional product information, reviews, featured images, image alt text and variant images. This import also leaves variants, services, customers, orders, refunds, content and redirects outstanding.' },
     ],
   };
 }
