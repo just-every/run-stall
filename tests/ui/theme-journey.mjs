@@ -100,7 +100,13 @@ try {
     await productLink(shop).click()
     await expect(heading(shop)).toHaveText(product)
     await shop.getByLabel('Quantity', { exact: true }).fill('2')
-    await shop.getByRole('button', { name: /Add to basket/ }).click()
+    const add = shop.getByRole('button', { name: 'Add to basket · $56.00', exact: true })
+    await expect(add).toBeEnabled()
+    const [validation] = await Promise.all([
+      shop.waitForResponse(response => new URL(response.url()).pathname === '/api/stall/catalogue/validate'),
+      add.click(),
+    ])
+    assert.equal(validation.status(), 200, `Basket quantity validation at ${width} px`)
     await shop.getByRole('link', { name: 'Review your basket and check out' }).click()
     await expect(basket(shop)).toBeVisible()
 
@@ -147,6 +153,10 @@ try {
       await expect.poll(() => image.evaluate(node => node.naturalWidth)).toBeGreaterThan(0)
     }
     await noOverflow(preview)
+    await preview.getByRole('combobox', { name: 'Search the shop' }).fill('Kiln')
+    await preview.getByRole('combobox', { name: 'Search the shop' }).press('Enter')
+    await expect(preview.locator('.st-result-count')).toContainText('1 product for “Kiln”')
+    assert.equal(new URL(preview.url()).searchParams.get('themePreview'), previewRevision)
     await expect(productLink(preview)).toHaveAttribute('href', productPath + previewRequest.search)
     assert.equal((await preview.goto(productPath + previewRequest.search)).status(), 200)
     await expect(heading(preview)).toHaveText(product)

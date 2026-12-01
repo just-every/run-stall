@@ -4316,7 +4316,7 @@
       "executable": false
     },
     "tests/ui/theme-journey.mjs": {
-      "sha256": "1a182de6e71202c9140c197c28be658bab3210755d633fca4b716e29457187c8",
+      "sha256": "4e4f755e81dc4ef0dd62617be347c0cdba95f38a0cfa7d66763f57bb0a5053f9",
       "executable": false
     },
     "tests/ui/workflow-journey.mjs": {
