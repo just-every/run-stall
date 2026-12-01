@@ -1,9 +1,23 @@
 import type { D1UndoReport } from '../../modules/import-kit/src/d1/undo-types'
-import type { ImportJob, RetainedOriginal } from '../../modules/import-kit/src/types'
+import type { Diagnostic, ImportJob, RetainedOriginal } from '../../modules/import-kit/src/types'
 import { shortId } from './presentation'
 import { Badge, Empty, RecordDetail } from './primitives'
 
-export interface Journal { rows?: unknown[]; job: ImportJob; originals: RetainedOriginal[]; undoReport: D1UndoReport; rejectedRows: { row: number; sourceId: string; reason: string }[] }
+export interface Journal { rows?: unknown[]; job: ImportJob; originals: RetainedOriginal[]; undoReport: D1UndoReport; rejectedRows: { row: number; sourceId: string; reason: string }[]; sourceCoverage?: Diagnostic[] }
+
+export function SourceCoverage({ items }: { items: Diagnostic[] }) {
+  if (!items.length) return null
+  return <details><summary>WooCommerce field coverage</summary><ul>{items.map(item => <li key={item.message}>{item.message}</li>)}</ul></details>
+}
+
+function downloadOriginal(name: string, base64: string) {
+  const bytes = Uint8Array.from(atob(base64), character => character.charCodeAt(0))
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }))
+  const link = document.createElement('a')
+  link.href = url; link.download = name
+  document.body.appendChild(link); link.click(); link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 export function ImportJournal({ jobs, journal, busy, onOpen, onUndo, onResume }: {
   jobs: ImportJob[]; journal: Journal | null; busy: boolean; onOpen: (id: string) => void; onUndo: (id: string) => void; onResume: () => void
@@ -25,6 +39,9 @@ export function ImportJournal({ jobs, journal, busy, onOpen, onUndo, onResume }:
       <RecordDetail value={journal.job} label="Job journal" />
       {journal.rows && <RecordDetail value={journal.rows} label="Catalog row outcomes" />}
       <RecordDetail value={journal.originals.map(original => ({ name: original.name, size: original.size, status: original.original.status, sha256: original.sha256 }))} label="Source custody" />
+      {journal.sourceCoverage && <SourceCoverage items={journal.sourceCoverage} />}
+      {journal.originals.map(({ name, original }) => name === 'woocommerce-products.csv' && original.status === 'retained' &&
+        <div className="st-actions" key={name}><button className="st-secondary" onClick={() => downloadOriginal(name, original.base64)}>Download original WooCommerce CSV</button></div>)}
       {journal.undoReport.dispositions.length > 0 && <section aria-label="Product undo outcomes" className="st-stack">
         <h3>Product undo outcomes</h3>
         <p className="st-small">{journal.undoReport.cursor} product changes assessed. {journal.undoReport.nextOffset !== null && 'The detailed report below is paged; resume undo while work remains.'}</p>

@@ -11,7 +11,7 @@ import { volumeStock } from '../api/volume-stock.mjs'
 import { solidPng } from '../api/network.mjs'
 import { finishCleanup } from '../owned-dev.mjs'
 
-// Run after `rer build`. The emitted Worker owns sessions, migrations and review data.
+// Run after `rer build`. The emitted Worker owns sessions, migrations and import data.
 // Only the external stock desk is simulated; API coverage proves retired source media.
 const exec = promisify(execFile), persist = await mkdtemp(join(tmpdir(), 'stall-review-import-'))
 const screenshots = resolve(process.env.STALL_SCREENSHOTS ?? './test-results/reviews'), stock = volumeStock(['synthetic-stall-1511'])
@@ -149,6 +149,45 @@ try {
     await tooltipProof(page.getByRole('button', { name: 'Account menu for Studio owner', exact: true }), 'Account menu')
   }
   await page.getByRole('navigation', { name: 'Shop desk', exact: true }).getByRole('link', { name: 'Move in', exact: true }).click()
+  const moveIn = page.locator('#move-in')
+  const wooCSV = await readFile(new URL('../../fixtures/woocommerce-products.csv', import.meta.url))
+  const wooUpload = moveIn.getByLabel('Choose a CSV file', { exact: true })
+  const wooDryRun = moveIn.getByRole('button', { name: 'Run dry run', exact: true })
+  await wooUpload.setInputFiles({ name: 'wc-product-export.csv', mimeType: 'text/csv', buffer: wooCSV })
+  await wooDryRun.click()
+  await moveIn.getByText('WooCommerce field coverage', { exact: true }).click()
+  await expect(moveIn.getByText(/^“Images” stays in the original CSV/)).toBeVisible()
+  const wooApply = moveIn.getByRole('button', { name: 'Apply reviewed import', exact: true })
+  await expect(wooApply).toBeDisabled()
+  await moveIn.getByRole('checkbox', { name: /^Exclude the 9 rejected CSV rows/ }).check()
+  await wooApply.click()
+  await expect(moveIn.getByRole('button', { name: 'Resume apply', exact: true })).toBeEnabled()
+  await page.reload()
+  const wooJobRow = moveIn.getByRole('row').filter({ hasText: 'stall-woocommerce-products-v1:woocommerce-products:' })
+  await wooJobRow.getByRole('button', { name: 'View', exact: true }).click()
+  const wooResume = moveIn.getByRole('button', { name: 'Resume apply from retained source', exact: true })
+  await wooResume.click()
+  await expect(wooJobRow).toContainText('20 / 21')
+  await wooResume.click()
+  await expect(wooJobRow).toContainText('Completed')
+  const downloadPending = page.waitForEvent('download')
+  await moveIn.getByRole('button', { name: 'Download original WooCommerce CSV', exact: true }).click()
+  const download = await downloadPending
+  assert.deepEqual(await readFile(await download.path()), wooCSV)
+  const importedMug = (await api('/api/stall/state')).products.find(row => row.id === 'WC-MUG-ESP')
+  assert.equal(importedMug.value.name, 'Café mug, "Lagoon"')
+  assert.equal(importedMug.value.active, false)
+  await wooUpload.setInputFiles({ name: 'wc-product-export.csv', mimeType: 'text/csv', buffer: wooCSV })
+  await wooDryRun.click()
+  await expect(moveIn.getByText(/This file already has a reviewed import in this namespace/)).toBeVisible()
+  await expect(wooJobRow).toHaveCount(1)
+  await expect(moveIn.getByRole('button', { name: 'Download original WooCommerce CSV', exact: true })).toBeVisible()
+  const wooJob = (await api('/api/stall/imports')).jobs.find(job => job.mappingVersion === 'stall-woocommerce-products-v1')
+  let undoneWooJob = await api(`/api/stall/imports/${wooJob.id}/undo`, {})
+  if (undoneWooJob.state === 'undoing') undoneWooJob = await api(`/api/stall/imports/${wooJob.id}/undo`, {})
+  assert.equal(undoneWooJob.state, 'undone')
+  console.log('MIGRATE-004 emitted Worker journey passed: upload, coverage, review, journal resume, byte-exact download and replay.')
+
   const desk = page.getByRole('region', { name: 'Bring your reviews', exact: true })
   await desk.getByRole('heading', { name: 'Bring your reviews', exact: true }).waitFor()
   await desk.getByText('No review imports yet.', { exact: true }).waitFor()

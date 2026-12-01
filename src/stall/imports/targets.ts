@@ -1,5 +1,6 @@
 import { canonicalJson, sha256, type D1Database, type D1Sql, type D1TargetAdapter, type D1UndoEffect, type D1UndoSnapshot, type ImportPlan, type TargetRow } from '../../modules/import-kit/src/d1/index';
 import { productImportDestination } from './csv';
+import { catalogTargets } from './native-targets';
 import { importError, validateProductValue } from './validation';
 const sql = (sql: string, ...params: unknown[]): D1Sql => ({ sql, params });
 export const orderDependencySQL = "EXISTS(SELECT 1 FROM st_orders o,json_each(o.value_json,'$.lines') l WHERE json_extract(l.value,'$.sku')=?)";
@@ -60,9 +61,27 @@ async function preparePreservedUndo(db: D1Database, destination: string, effects
     guards: [sql(`(${orderReferencesSQL})=?`, ids, references.edges_json)],
   };
 }
-export function productTargets(reversing = false, review?: { plan: ImportPlan; jobId: string }, preserveUndo = false): D1TargetAdapter {
-  const beforeImages = new Map(review?.plan.entries.filter(entry => !entry.erased && entry.effects.some(effect => effect.targetKind === 'product')).map(entry => [entry.source.sourceId,
-    (entry.source.payload as unknown as { previous: TargetRow | null }).previous]) ?? []);
+async function prepareWooCommerceUndo(db: D1Database, destination: string, effects: D1UndoEffect[]): Promise<D1UndoSnapshot> {
+  checkScope(destination);
+  const snapshot = await catalogTargets(true).preparePreservedUndo!(db, destination, effects);
+  for (const { effectId, current } of snapshot.observations) {
+    if (!current || (current.value as { active?: boolean }).active === false) continue;
+    snapshot.dependencies.push({
+      requiredEffectId: effectId,
+      cause: { table: 'st_products', recordId: current.targetId, field: 'active', targetId: current.targetId },
+      evidence: { rule: 'Publication protects this product during undo.', sku: current.targetId, field: 'active' },
+    });
+  }
+  return snapshot;
+}
+
+export function productTargets(reversing = false, review?: { plan: ImportPlan; jobId: string }, preserveUndo = false, wooCommerce = false): D1TargetAdapter {
+  const beforeImages = new Map<string, TargetRow | null>();
+  for (const entry of review?.plan.entries ?? []) {
+    if (entry.erased) continue;
+    const effect = entry.effects.find(effect => effect.targetKind === 'product');
+    if (effect) beforeImages.set(effect.targetId, (entry.source.payload as unknown as { previous: TargetRow | null }).previous);
+  }
   return {
     async read(db, destination, kind, id) {
       checkScope(destination, kind);
@@ -73,7 +92,11 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
         const owned = await db.prepare("SELECT record_json FROM ik_provenance WHERE job_id=? AND target_kind='product' AND target_id=? AND destination=? AND reversed=0")
           .bind(review.jobId, id, destination).first<{ record_json: string }>();
         const provenance = owned ? JSON.parse(owned.record_json) : null;
-        if (!target || provenance?.appliedRevision !== target.revision || provenance?.valueHash !== sha256(canonicalJson(target.value))) importError('IMPORT_REVIEW_CHANGED', 'A product changed after review. Preserve that edit and create a fresh dry-run.');
+        if (!target || provenance?.appliedRevision !== target.revision || provenance?.valueHash !== sha256(canonicalJson(target.value))) {
+          importError('IMPORT_REVIEW_CHANGED', wooCommerce
+            ? 'A product changed after review. Review undo for this job, then start a fresh dry run with a new source namespace.'
+            : 'A product changed after review. Preserve that edit and create a fresh dry-run.');
+        }
       }
       return target;
     },
@@ -105,6 +128,6 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
       return rows.results.map(decode);
     },
     matchesCount(count, destination) { checkScope(destination); return sql('(SELECT COUNT(*) FROM st_products)=?', count); },
-    ...(reversing && preserveUndo ? { preparePreservedUndo } : {}),
+    ...(reversing && preserveUndo ? { preparePreservedUndo: wooCommerce ? prepareWooCommerceUndo : preparePreservedUndo } : {}),
   };
 }

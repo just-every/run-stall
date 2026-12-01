@@ -28,6 +28,188 @@ async function undo(h, job, { bounded = false } = {}) {
   assert.equal(result.state, 'undone');
   return (await h.api(`${base}/${job.id}`)).undoReport;
 }
+
+test('WooCommerce Products CSV move-in reviews, stages, replays and undoes within one installation', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const other = await installation({ bindings: { OWNER_EMAIL: 'other-shop@example.test' } });
+  t.after(() => other.close());
+  const csv = await readFile(new URL('../../fixtures/woocommerce-products.csv', import.meta.url), 'utf8');
+  const firstReview = await h.api(`${base}/preview`, { csv });
+  const otherReview = await other.api(`${base}/preview`, { csv });
+  assert.notEqual(firstReview.fingerprint, otherReview.fingerprint, 'identical empty catalogs issue different reviews');
+  const wrongShop = await other.api(`${base}/apply`, {
+    csv, fingerprint: firstReview.fingerprint,
+    excludedRows: firstReview.diagnostics.filter(item => item.code === 'REJECTED').map(item => item.location.row),
+  }, { status: 409 });
+  assert.equal(wrongShop.error.code, 'IMPORT_REVIEW_CHANGED');
+  assert.deepEqual((await other.api('/api/stall/state')).products, []);
+
+  const mug = {
+    sku: 'WC-MUG-ESP', name: 'Café mug, "Lagoon"', description: 'Glazed in teal & ivory.\n\nFired in Montréal, Québec.',
+    unitCents: 2695, active: false,
+  };
+  const scoop = { sku: 'WC-SCOOP', name: 'Stall scoop draft', description: '', unitCents: 1200, active: false };
+  await h.command('product.prepare', scoop);
+  const originalScoop = await product(h, scoop.sku);
+  await other.command('product.prepare', { ...mug, name: 'The other shop’s mug' });
+  const otherMug = await product(other, mug.sku);
+
+  await h.api(`${base}/preview`, { csv }, { as: other.cookie, status: 401 });
+  const preview = await h.api(`${base}/preview`, { csv });
+  assert.match(preview.plan.namespace, /^stall-woocommerce-products-v1:woocommerce-products:/);
+  assert.equal(preview.counts.input, 21);
+  assert.equal(preview.counts.mapped, 12);
+  assert.equal(preview.counts.rejected, 9);
+  const mappedMug = preview.plan.entries.find(entry => entry.source.sourceId === '4101');
+  assert.deepEqual(mappedMug.effects, [{ targetKind: 'product', targetId: mug.sku, value: mug }]);
+  const mappedScoop = preview.plan.entries.find(entry => entry.source.sourceId === '4112');
+  assert.deepEqual(mappedScoop.source.payload.previous.value, originalScoop.value);
+  const coverage = preview.diagnostics.filter(item => item.code === 'IMPORT_WOOCOMMERCE_FIELD');
+  for (const field of ['Date sale price starts', 'Date sale price ends', 'Sale price', 'Published', 'Stock', 'Categories',
+    'Visibility in catalog', 'MPN', 'Purchase note', 'Weight (lbs)', 'Images', 'Short description']) {
+    assert.ok(coverage.some(item => item.field === field && item.message.includes('stays in the original CSV')), field);
+  }
+  assert.ok(coverage.some(item => item.field === 'Description' && item.message.includes('converted to plain text')));
+  const rejected = preview.diagnostics.filter(item => item.code === 'REJECTED');
+  const rejectedRows = rejected.map(item => item.location.row);
+  assert.deepEqual(rejectedRows, [15, 16, 17, 18, 19, 20, 21, 22, 23]);
+  const reasons = [/duplicate.*ID/i, /duplicate.*ID/i, /duplicate.*SKU/i, /duplicate.*SKU/i, /SKU is required/i,
+    /variable/, /variation/, /downloadable/, /regular price/i];
+  for (const [index, item] of rejected.entries()) {
+    assert.match(item.message, reasons[index]);
+  }
+  assert.equal(await product(h, mug.sku), null);
+  assert.deepEqual((await h.api(base)).jobs, []);
+
+  const body = { csv, fingerprint: preview.fingerprint, excludedRows: rejectedRows };
+  await h.api(`${base}/apply`, { csv, fingerprint: preview.fingerprint }, { status: 409 });
+  await h.api(`${base}/apply`, { ...body, csv: csv.replace('Café mug', 'A new mug') }, { status: 409 });
+  await other.api(`${base}/apply`, body, { status: 409 });
+  const started = await h.api(`${base}/apply`, body);
+  assert.equal(started.state, 'applying');
+  assert.equal(started.checkpoint, 10);
+  const pending = await h.api(`${base}/${started.id}`);
+  assert.deepEqual(pending.sourceCoverage, coverage);
+  assert.deepEqual(pending.rows.find(row => row.sku === mug.sku), {
+    row: 2, sourceId: '4101', sku: mug.sku, outcome: 'applied', reviewedValue: mug,
+  });
+  assert.equal(pending.rows.find(row => row.sku === scoop.sku).outcome, 'pending');
+  const original = pending.originals.find(item => item.name === 'woocommerce-products.csv');
+  assert.equal(Buffer.from(original.original.base64, 'base64').toString('utf8'), csv);
+  const resumedBody = { ...body, csv: Buffer.from(original.original.base64, 'base64').toString('utf8') };
+  let job = started;
+  for (let request = 0; job.state === 'applying' && request < 3; request++) {
+    job = await h.api(`${base}/apply`, resumedBody);
+    assert.equal(job.id, started.id);
+  }
+  assert.equal(job.state, 'completed');
+  assert.deepEqual((await product(h, mug.sku)).value, mug);
+  assert.deepEqual((await product(h, 'WC-TOWEL-OAT')).value, {
+    sku: 'WC-TOWEL-OAT', name: 'Oat linen towel', description: 'Woven linen, sand & oat.', unitCents: 1800, active: false,
+  });
+  assert.equal((await product(h, 'WC-BOWL-INK')).value.description, '');
+  assert.equal((await product(h, 'WC-CANDLE-FIG')).value.name, '@Juniper fig & cedar candle');
+  assert.equal((await product(h, scoop.sku)).value.unitCents, 1310);
+  assert.equal(await product(h, 'WC-PLATE'), null);
+  assert.equal(await product(h, 'WC-APRON-BLUE'), null);
+  assert.equal((await h.api('/api/stall/state')).products.length, 12);
+  assert.deepEqual((await h.api(`${base}/${job.id}`)).rejectedRows.map(item => item.row), rejectedRows);
+
+  const applied = (await h.api('/api/stall/state')).products;
+  const repeat = await h.api(`${base}/preview`, { csv });
+  assert.equal(repeat.existingJob.id, job.id);
+  assert.equal(repeat.fingerprint, preview.fingerprint);
+  assert.deepEqual(await h.api(`${base}/apply`, { ...body, fingerprint: repeat.fingerprint }), job);
+  assert.deepEqual((await h.api('/api/stall/state')).products, applied);
+  assert.deepEqual((await h.api(base)).jobs.map(item => item.id), [job.id]);
+  assert.deepEqual((await other.api(base)).jobs, []);
+  const hiddenJob = await other.api(`${base}/${job.id}`, undefined, { status: 409 });
+  assert.equal(hiddenJob.error.code, 'IMPORT_JOB_NOT_FOUND');
+  const hiddenUndo = await other.api(`${base}/${job.id}/undo`, {}, { status: 409 });
+  assert.equal(hiddenUndo.error.code, 'IMPORT_JOB_NOT_FOUND');
+  assert.deepEqual(await product(other, mug.sku), otherMug);
+
+  await h.command('collection.save', { handle: 'imported-kitchen', title: 'Imported kitchen', description: '', kind: 'manual', skus: ['WC-TOWEL-OAT'] });
+  await h.command('shipping.profile.save', { id: 'imported-oversized', value: {
+    name: 'Imported oversized', services: [{ code: 'standard', name: 'Standard', rate: { type: 'flat', cents: 600 } }],
+  } });
+  const assignment = { assignments: [{ sku: 'WC-TRAY-ASH', profile: 'imported-oversized' }] };
+  const assignmentReview = await h.command('shipping.assign', assignment);
+  await h.command('shipping.assign', { ...assignment, fingerprint: assignmentReview.fingerprint });
+  const undoReport = await undo(h, job);
+  assert.ok(undoReport.dispositions.find(item => item.targetId === 'WC-TOWEL-OAT').protectedBy.some(edge => edge.cause.table === 'st_collections'));
+  assert.ok(undoReport.dispositions.find(item => item.targetId === 'WC-TRAY-ASH').protectedBy.some(edge => edge.cause.table === 'st_shipping_assignments'));
+  assert.ok(await product(h, 'WC-TOWEL-OAT'));
+  assert.ok(await product(h, 'WC-TRAY-ASH'));
+  assert.equal(await product(h, mug.sku), null);
+  const finalRows = (await h.api(`${base}/${job.id}`)).rows;
+  assert.equal(finalRows.find(row => row.sku === mug.sku).outcome, 'reversed');
+  assert.equal(finalRows.find(row => row.sku === 'WC-TOWEL-OAT').outcome, 'retained');
+  assert.equal(finalRows.find(row => row.row === 15).outcome, 'excluded');
+  assert.deepEqual(await product(h, scoop.sku), originalScoop);
+  assert.deepEqual(await product(other, mug.sku), otherMug);
+});
+
+test('WooCommerce Products CSV isolates bad rows and protects native listing claims', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const archived = await h.command('product.prepare', {
+    sku: 'KEEP', name: 'Keep as archived', description: '', unitCents: 1200, active: false, archived: true,
+  });
+  await h.command('product.prepare', {
+    sku: 'OTHER', name: 'Other product', description: '', unitCents: 1200, active: false, details: { handle: 'taken' },
+  });
+  const csv = [
+    'ID,Type,SKU,Name,Regular price,Meta: finish',
+    '1,simple,KEEP,Would replace archive,12,',
+    '2,simple,TAKEN,Would take a handle,14,',
+    '3,simple,SELF.ONE,First duplicate handle,9,',
+    '4,simple,SELF-ONE,Second duplicate handle,9,',
+    '5,simple,TRUNCATED,One field missing,12.50',
+    '6,simple,ZERO,Zero regular price,0,',
+    '7,simple,NEW,New product,12.50,glaze',
+  ].join('\r\n');
+  const preview = await h.api(`${base}/preview`, { csv });
+  const rejected = preview.diagnostics.filter(item => item.code === 'REJECTED');
+  assert.deepEqual(rejected.map(item => item.location.row), [2, 3, 4, 5, 6, 7]);
+  const reasons = [/publication settings/, /handle taken/, /same Stall product handle/, /same Stall product handle/,
+    /Expected 6 columns, found 5/, /Regular price must be positive/];
+  for (const [i, reason] of reasons.entries()) assert.match(rejected[i].message, reason);
+  assert.ok(preview.diagnostics.some(item => item.field === 'Meta: finish' && item.message.includes('stays in the original CSV')));
+  assert.equal(preview.counts.mapped, 1);
+  const body = { csv, fingerprint: preview.fingerprint, excludedRows: rejected.map(item => item.location.row) };
+  await h.api(`${base}/apply`, { ...body, excludedRows: body.excludedRows.slice(1) }, { status: 409 });
+  const job = await h.api(`${base}/apply`, body);
+  assert.equal(job.state, 'completed');
+  assert.deepEqual((await product(h, 'KEEP')).value, archived.value);
+  assert.equal((await product(h, 'NEW')).value.unitCents, 1250);
+  assert.equal(await product(h, 'TAKEN'), null);
+  const journal = await h.api(`${base}/${job.id}`);
+  assert.equal(journal.rejectedRows[0].sourceId, '1');
+});
+
+test('WooCommerce Products CSV resume preserves a same-revision native edit to a pending SKU', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const sku = 'WC-SCOOP';
+  await h.command('product.prepare', { sku, name: 'Existing draft', description: '', unitCents: 1200, active: false });
+  const csv = await readFile(new URL('../../fixtures/woocommerce-products.csv', import.meta.url), 'utf8');
+  const preview = await h.api(`${base}/preview`, { csv });
+  const input = { csv, fingerprint: preview.fingerprint,
+    excludedRows: preview.diagnostics.filter(item => item.code === 'REJECTED').map(item => item.location.row) };
+  const job = await h.api(`${base}/apply`, input);
+  assert.equal(job.checkpoint, 10);
+  const reviewed = await product(h, sku);
+  await h.db.prepare("UPDATE st_products SET value_json=json_set(value_json,'$.name','Fresh edit') WHERE id=?").bind(sku).run();
+  const blocked = await h.api(`${base}/apply`, input, { status: 409 });
+  assert.equal(blocked.error.code, 'IMPORT_REVIEW_CHANGED');
+  assert.match(blocked.error.message, /new source namespace/);
+  assert.deepEqual(await product(h, sku), { ...reviewed, value: { ...reviewed.value, name: 'Fresh edit' } });
+  assert.equal(await product(h, 'WC-BOTTLE'), null, 'the refused batch writes no products');
+  assert.equal((await h.api(`${base}/${job.id}`)).job.checkpoint, 10);
+});
+
 test('Shopify move-in through the authenticated Stall API', async t => {
   const h = await installation();
   try {
