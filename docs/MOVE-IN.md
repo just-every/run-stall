@@ -189,10 +189,17 @@ review a move-in, but cannot grant itself either decision.
 From **Move in**, choose **Export native catalog CSV**. This downloads current
 product and collection records with the headers `Kind,ID,Value`. Each `Value`
 cell is a complete JSON object; standard CSV quoting doubles embedded quotes.
-The file holds at most 200 records and 256 KiB. Original files and rejected
-physical row numbers remain in the same import journal as Shopify jobs.
+Split larger downloads into files of at most 200 records and 256 KiB each
+before importing. Original files and rejected physical row numbers remain in
+the same import journal as Shopify jobs.
 
-A `product` row's ID equals its `sku`. Its value includes `sku`, `name`,
+Use [business exports](BUSINESS-EXPORTS.md) to report on current and pending
+revisions. Use an [installation archive](BACKUP-RESTORE.md) to restore pending
+revisions, media files and shipping profiles along with the catalog.
+
+A `product` row's ID equals its `sku`. The importer accepts SKUs that start with
+a letter or digit and continue with letters, digits, dots, underscores, colons
+or dashes. The dry run names rows with unsupported IDs. A row's value includes `sku`, `name`,
 `description` (plain text), `unitCents` (USD integer cents), `stockMode` (`pier`),
 `publication` (`draft`, `published`, `scheduled` or `archived`), optional
 `publishAt` for a scheduled product, and complete optional `details`.

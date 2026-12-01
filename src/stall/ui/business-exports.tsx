@@ -24,8 +24,8 @@ export function BusinessExports() {
     finally { lock.current = false; setBusy(false) }
   }
   return <Section id="business-exports" title="Business exports">
-    <p>Download every locally retained record, including drafts and outstanding orders. CSV files use exact integer cents, each record’s currency and UTC dates. Nested details are JSON cells. Spreadsheet text is escaped to prevent formulas; JSON keeps original text.</p>
-    <p>Product rows include custom fields, variants and media references. Customer rows come from unerased order contacts. Provider fees, payouts and live stock history are held by providers. Credentials are excluded. Use the installation archive below for a restorable backup, including media files.</p>
+    <p>Download business records for reporting, including product drafts and outstanding orders. CSV files use integer cents, each record’s currency and UTC dates. Nested details are JSON cells. CSV escapes spreadsheet formulas, and JSON keeps the original text.</p>
+    <p>Product rows include custom fields, variants and media references. Customer CSV rows come from unerased order contacts. Provider fees, payouts, live stock history and credentials are excluded. Use Move in for an importable catalog CSV or the installation archive below to restore business data and media files.</p>
     <p>Downloads read the current local data; concurrent changes can occur between catalog and order reads. Large exports must fit the server’s memory and response limits; a failure is shown instead of a shortened file.</p>
     {error && <Notice error>{error}</Notice>}{notice && <p role="status">{notice}</p>}
     <div className="st-actions">{Object.entries(downloads).map(([kind, label]) => <button key={kind} className="st-secondary" disabled={busy} onClick={() => void download(kind)}>{label}</button>)}</div>

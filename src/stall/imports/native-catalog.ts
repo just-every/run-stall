@@ -44,7 +44,6 @@ function source(input: CatalogInput): SourceBundle {
   if (cells.length !== 3) importError('CSV_COLUMNS', `CSV row ${row} must have three columns.`)
   const [kind, id, raw] = cells
   if (!['product', 'collection'].includes(kind)) importError('CATALOG_KIND', 'Each row is a product or collection.')
-  stableId(id)
   const sourceId = `${kind}:${id}`
   if (seen.has(sourceId)) importError('CATALOG_DUPLICATE', 'List each product or collection once.')
   seen.add(sourceId)
@@ -92,6 +91,7 @@ async function prepare(env: Bindings, actor: Actor, input: CatalogInput) {
   const payload = record.payload as any
   const previous = native.find(p => p.targetKind === payload.kind && p.targetId === payload.id) ?? null
   try {
+   stableId(payload.id, payload.kind === 'product' ? 'SKU' : 'Collection handle')
    if (payload.rejection) throw new Error(payload.rejection)
    let value: unknown
    if (payload.kind === 'product') {

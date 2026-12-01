@@ -20,6 +20,7 @@ export function readFilters(params: URLSearchParams): Filters {
  return { q: clean(params.get('q') ?? ''), collection: params.get('collection') ? clean(params.get('collection')!) : undefined, category: params.getAll('category').slice(0, 20).map(clean), tag: params.getAll('tag').slice(0, 20).map(clean), attr, option, min: cents(params.get('min')), max: cents(params.get('max')), available: params.get('available') === '1', sort, page: Math.max(1, Math.min(200, Number.parseInt(params.get('page') ?? '1', 10) || 1)) }
 }
 const words = (...values: (string | undefined)[]) => values.flatMap(value => value ? terms(value).split(' ').filter(Boolean) : [])
+const fieldWords = (product: Product) => words(...(product.customFields?.flatMap(field => [field.label, customFieldValue(field)]) ?? []))
 /** The text a shopper's words are matched against, and the alternatives synonyms add to the query. */
 export function alternatives(query: string, groups: string[][]): string[] {
  const normal = terms(query)
@@ -77,8 +78,7 @@ export function discover(source: Source, f: Filters) {
   const items = source.items.filter(item => product.skus.includes(item.sku)).map(item => ({ sku: item.sku, cents: item.unitCents, stocked: Number(item.available) > 0, options: item.variant?.options ?? {} }))
   if (!items.length) return []
   const facets = [...(product.categories ?? []), ...(product.tags ?? []), ...(product.attributes?.flatMap(attribute => [attribute.name, attribute.value]) ?? []), ...items.flatMap(item => Object.values(item.options))]
-  const facts = product.customFields?.flatMap(field => [field.label, customFieldValue(field)]) ?? []
-  const entry: Entry = { product, items, words: { name: words(product.name), sku: words(product.sku, ...items.map(item => item.sku)), facet: words(...facets), desc: words(product.description, ...facts) }, from: Math.min(...items.map(item => item.cents)), collections: new Set() }
+  const entry: Entry = { product, items, words: { name: words(product.name), sku: words(product.sku, ...items.map(item => item.sku)), facet: words(...facets), desc: [...words(product.description), ...fieldWords(product)] }, from: Math.min(...items.map(item => item.cents)), collections: new Set() }
   for (const collection of published) if (inCollection(entry, collection)) entry.collections.add(collection.handle)
   return [entry]
  })
@@ -124,9 +124,13 @@ export function discover(source: Source, f: Filters) {
 export function suggest(source: Source, query: string) {
  const alts = alternatives(query, source.config.synonyms)
  if (!alts.length) return []
- const matches = (text: string) => { const w = words(text); return alts.some(alt => alt.split(' ').every(token => w.some(word => word.startsWith(token)))) }
+ const matchesWords = (words: string[]) => alts.some(alt => alt.split(' ').every(token => words.some(word => word.startsWith(token))))
+ const matches = (text: string) => matchesWords(words(text))
  const listed = source.products.filter(product => source.items.some(item => product.skus.includes(item.sku)))
- const products = listed.filter(product => matches(product.name) || product.skus.some(sku => matches(sku))).slice(0, 5).map(product => ({ kind: 'product', label: product.name, href: `/shop/${product.handle}` }))
+ const direct = listed.filter(product => matches(product.name) || product.skus.some(sku => matches(sku)))
+ const directSkus = new Set(direct.map(product => product.sku))
+ const byField = direct.length < 5 ? listed.filter(product => !directSkus.has(product.sku) && matchesWords(fieldWords(product))) : []
+ const products = [...direct, ...byField].slice(0, 5).map(product => ({ kind: 'product', label: product.name, href: `/shop/${product.handle}` }))
  const lists = source.collections.map(entry => entry.value).filter(entry => entry.published && matches(entry.title)).slice(0, 2).map(entry => ({ kind: 'collection', label: entry.title, href: `/shop?collection=${encodeURIComponent(entry.handle)}` }))
  const categories = [...new Set(listed.flatMap(product => product.categories ?? []))].filter(matches).slice(0, 2).map(label => ({ kind: 'category', label, href: `/shop?category=${encodeURIComponent(label)}` }))
  return [...products, ...lists, ...categories].slice(0, 8)

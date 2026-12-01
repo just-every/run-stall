@@ -31,8 +31,10 @@ Search for a label or value in **Products** to find current and prepared fields.
 Search in `/shop` to find fields on published products. Open the selected
 product's details to see the matching field.
 
-Product CSV/JSON business exports and installation archives include current and
-prepared details, variants, media files, personalization settings and each order line's variant and answers. The six-column Shopify import and staged bulk grid cannot carry
+Product CSV/JSON business exports include current and prepared details, variants,
+media references and personalization settings. Order exports carry each purchased
+variant and its answers. Installation archives also carry media files. The
+six-column Shopify import and staged bulk grid cannot carry
 these richer fields: they refuse a SKU with current or prepared metadata instead
 of dropping it. Edit that SKU through Products, or use the reviewed
 [Stall Details CSV extension](MOVE-IN.md#optional-stall-details-extension) to replace
