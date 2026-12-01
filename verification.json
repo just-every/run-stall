@@ -111,7 +111,8 @@
       "browser": true,
       "hosted": false,
       "commands": [
-        "node tests/ui/shipping-journey.mjs"
+        "node tests/ui/shipping-journey.mjs",
+        "pnpm run build && node tests/ui/batch-packing-journey.mjs"
       ]
     },
     {

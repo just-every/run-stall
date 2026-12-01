@@ -6,4 +6,4 @@ export type BatchSkip = { orderId:string; code:string; reason:string }
 export type BatchSelection = { eligible:BatchOrder[]; skipped:BatchSkip[] }
 export type BatchReview = BatchSelection & { id?:string; revision?:string }
 export type BatchOutcome = { orderId:string; status:'shipped'|'pending'; reason?:string }
-export type ShippingBatch = BatchSelection & { id:string; revision:string; approval?:Approval }
+export type ShippingBatch = BatchSelection & { id:string; revision:string; preparedBy:string; approval?:Approval }

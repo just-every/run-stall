@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "493b04371053a745f7b1a0154e18c122e22179aa9bcfc4677f3def523796cbbe",
+      "sha256": "c5597a897eaa45353558d1c412b9d2cd8bc0d5259f8ddddcccd2243905d11484",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3c27b4bf43024fa55d49ed09c6c8da107ca5a2eb901b5416a609d03962f847e9",
+      "sha256": "2102a22c3251aacfcdf53c2d55c3fdd95d6f807d19b192f55a7e55c08e1a0758",
       "executable": false
     },
     "deploy-demo.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "0ffee22df19338c9ff22dac61ec6b2f52b3fd19c1abf415b91b15b9f89edc6e1",
+      "sha256": "2039f0d722dec28b9e4f14b42653103b91d356bb251a1eea0442f1d65900ea28",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -3552,11 +3552,11 @@
       "executable": false
     },
     "src/stall/shipping-batch-model.ts": {
-      "sha256": "663ae709838af320b61b7eb12f87638b9ba38466ae647822a019dca3d806d0f8",
+      "sha256": "7ed5c59869b77bcf283fe665c6a2ac59516f6eac0086ba12a82c8e998afe5a64",
       "executable": false
     },
     "src/stall/shipping-batches.ts": {
-      "sha256": "3420d64ae6b0688d715d87d8350744a8f2062c31901a27f9857ebd74676aedc2",
+      "sha256": "72b865bd4a6f82b88d9ac20edb2f21748e88aa914b2e51ca4c8a3abad0f9685c",
       "executable": false
     },
     "src/stall/shipping-charge.ts": {
@@ -4156,7 +4156,7 @@
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "dd695460f48ef045109a0550f4d2140778473ca1929fedc0111d8c62e4fd16ca",
+      "sha256": "e49a9afcdaa7aadc9362eb8e90a0f03dbb78b2463cbf29651a4cd073825e4397",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {
@@ -4189,6 +4189,10 @@
     },
     "tests/ui/analytics-journey.mjs": {
       "sha256": "34d0ad8930594187a87b81ad84f3c5c1fb986f6dbcf41ef3f023ea52249e2182",
+      "executable": false
+    },
+    "tests/ui/batch-packing-journey.mjs": {
+      "sha256": "cba197eccde6a83f484e8ccfd6a59043792af3f6bec28c2ff3025ecaddd2ba87",
       "executable": false
     },
     "tests/ui/bulk-products-journey.mjs": {
@@ -4304,7 +4308,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9cf4564ea06bf98f533dcb86c9bf393c6ca8d605287c786fcfe3ea3833fd5425",
+      "sha256": "79b985481b4c3648f510f29e06fc94003650a2596826d6535b919cc4133bdd39",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

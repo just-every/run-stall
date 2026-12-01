@@ -64,9 +64,11 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   await approve({...batch,revision:randomUUID()},{status:409});
   assert.equal((await h.request(document,{as:''})).status,401);
   assert.equal((await h.request(document,{as:member})).status,403);
+  const operator=(await h.api('/auth/session',undefined,{as:member})).operator;
+  await h.command('staff.configure',{actorId:operator.id,staffRole:'fulfillment'});
   anotherShop=await installation({bindings,outboundService:edge.handle});
   assert.equal((await anotherShop.request(document)).status,404);
-  const print=await h.request(document);
+  const print=await h.request(document,{as:member});
   assert.equal(print.status,200);
   assert.equal(print.headers.get('cache-control'),'private, no-store');
   const html=await print.text();
@@ -81,12 +83,12 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   const dispatches=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
   const previous=dispatches().length;
   edge.loseNextPierResponse('dispatch.create');
-  const attempt=await approve(batch);
+  const attempt=await approve(batch,{as:member});
   assert.deepEqual(attempt.outcomes.map(({orderId,status})=>[orderId,status]),[[first.orderId,'pending'],[second.orderId,'shipped']]);
   assert.match(attempt.outcomes[0].reason,/Pier returned HTTP 503/);
   assert.equal(stock.shipments.size,3);
   const expected=[first,second].map(order=>({orderId:order.orderId,status:'shipped'}));
-  assert.deepEqual((await approve(batch)).outcomes,expected);
+  assert.deepEqual((await approve(batch,{as:member})).outcomes,expected);
   assert.deepEqual((await approve(batch)).outcomes,expected);
   assert.equal(dispatches().length,previous+2,'recovery reads the original dispatch without sending another command');
   assert.deepEqual([...stock.shipments.values()].slice(1).map(shipment=>shipment.reference),['USPS PACK-001',warehouseReference]);
@@ -96,6 +98,8 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   for(const entry of batch.eligible) {
    const order=after.orders.find(order=>order.id===entry.orderId);
    assert.equal(order.shipment.approval.revision,entry.revision);
+   assert.equal(order.shipment.approval.by,operator.id);
+   assert.equal(order.shipment.preparedBy,after.actor.id);
    assert.equal(order.shipment.batchId,batch.id);
   }
   assert.equal(await (await h.request(document)).text(),html,'the combined document can be reprinted');

@@ -12,7 +12,8 @@ export async function readBatch(db:D1Database,id:string):Promise<ShippingBatch> 
  const row=await db.prepare('SELECT revision,value_json,approval_json FROM st_shipping_batches WHERE id=?').bind(id)
   .first<{revision:string;value_json:string;approval_json:string|null}>()
  if(!row) fail('NOT_FOUND','Packing batch not found.',404)
- return {...JSON.parse(row.value_json) as BatchSelection,id,revision:row.revision,approval:row.approval_json?JSON.parse(row.approval_json) as Approval:undefined}
+ const review=JSON.parse(row.value_json) as BatchSelection & { preparedBy:string }
+ return {...review,id,revision:row.revision,approval:row.approval_json?JSON.parse(row.approval_json) as Approval:undefined}
 }
 
 function checkOrder(order:Order) {
@@ -68,7 +69,7 @@ export async function reviewBatch(env:Bindings,actor:Actor,selection:unknown):Pr
  if(!result.eligible.length||result.eligible.some(entry=>!entry.reference)) return result
  const id=crypto.randomUUID(),revision=crypto.randomUUID()
  await commit(env.DB,actor,[
-  env.DB.prepare('INSERT INTO st_shipping_batches (id,revision,value_json) VALUES (?,?,?)').bind(id,revision,JSON.stringify(result)),
+  env.DB.prepare('INSERT INTO st_shipping_batches (id,revision,value_json) VALUES (?,?,?)').bind(id,revision,JSON.stringify({...result,preparedBy:actorLabel(actor)})),
  ])
  return {...result,id,revision}
 }
@@ -85,7 +86,7 @@ async function recordApproval(env:Bindings,actor:Actor,batch:ShippingBatch) {
   exactRevision(observed,entry)
   checkReservation(observed,snapshot)
   const shipment:Shipment={id:crypto.randomUUID(),batchId:batch.id,reference:entry.reference,status:'pending',
-   preparedBy:actorLabel(actor),approval:{...granted,revision:entry.revision}}
+   preparedBy:batch.preparedBy,approval:{...granted,revision:entry.revision}}
   entries.push({...entry,shipment,nextRevision:crypto.randomUUID(),auditId:crypto.randomUUID()})
  }
  const db=env.DB
