@@ -61,6 +61,7 @@ import { businessTimeZone,configureShop } from './preferences'
 import { orderNoteCommand } from './order-notes'
 import { createManualOrder } from './manual-orders'
 import { assignOrder } from './order-assignment'
+import { parcelClaimCommand,parcelClaimDesk } from './parcel-claims'
 import { orderHistory,searchOrders } from './order-search'
 import { eraseCustomer } from './erasure'
 import { connectionCommand,connectionDetails,withConnections } from './connections'
@@ -210,6 +211,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    return json({timeZone:await businessTimeZone(env.DB),staff:Object.fromEntries(people.results.filter(person=>person.status==='active').map(person=>[person.id,person.name||person.email])),people:Object.fromEntries(people.results.map(person=>[person.id,person.name||person.email])),actor,products:selected,merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)},shippingCents:await generalFlatCents(env.DB),shipping:await shippingState(env.DB),...shipping,orders:actor.agent?shipping.orders.map(agentRecord):shipping.orders,audit:events,connections:{pier:pierConfigured(env),stripe:Boolean(env.STRIPE_SECRET_KEY),webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)||(localShop(env)&&Boolean(env.STRIPE_SECRET_KEY))},connectionDetails:await connectionDetails(base,env)})
   }
   if(path==='/api/stall/orders'&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);const found=await searchOrders(env.DB,new URL(request.url).searchParams);return json({...found,orders:found.orders.map(record=>privateOrder(actor,record))}) }
+  if(path==='/api/stall/orders/parcel-claims'&&request.method==='GET') return json(await parcelClaimDesk(env,actor,text(new URL(request.url).searchParams.get('orderId'),'Order')))
   if(path==='/api/stall/orders/history'&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);return json(await orderHistory(env.DB,text(new URL(request.url).searchParams.get('orderId'),'Order'))) }
   if(path==='/api/stall/agent-token'&&request.method==='POST') {
    requirePerson(actor)
@@ -245,6 +247,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)
    else if(['order.note.add','order.note.redact','order.tag.add','order.tag.remove'].includes(type)) result=await orderNoteCommand(env,actor,type,payload)
    else if(type==='order.manual') result=await createManualOrder(env,actor,payload)
+   else if(['order.claim.open','order.claim.update','order.claim.close'].includes(type)) result=await parcelClaimCommand(env,actor,type,payload)
    else if(type==='order.assign') result=await assignOrder(env,actor,payload)
    else if(type==='shipping.configure') result=await configureShipping(env,actor,payload)
    else if(['shipping.profile.save','shipping.profile.delete'].includes(type)) result=await profileCommand(env,actor,type,payload)

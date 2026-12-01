@@ -583,6 +583,10 @@
       "sha256": "43a6a68d9931124a1407e473001238c05577054128df624352a3b51e7d4c7b75",
       "executable": false
     },
+    "migrations/core/0055_parcel_claims.sql": {
+      "sha256": "bcbed835142802fe571a39522751828314605e6d6fa4762e337a39203ddb033e",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "4c55a4e5db5d0015e544fea492219fa45ac5f74dd66a36b7803873cc710741ae",
       "executable": false
@@ -3088,7 +3092,7 @@
       "executable": false
     },
     "src/stall/api.ts": {
-      "sha256": "9874a9f1cc2700ee8ac47516c6b3a52eb7431e06d4c2d6a9272a7b2654e05cb3",
+      "sha256": "ef43b943ece57429d48abe76a250027c4c9bbdb53a813ccefe73c3b21257893c",
       "executable": false
     },
     "src/stall/base-exports.d.ts": {
@@ -3192,7 +3196,7 @@
       "executable": false
     },
     "src/stall/erasure.ts": {
-      "sha256": "b8ec3ecd4c006ede9e8514c7667abfcd11b14706d920f96cb3daad2876ac5b57",
+      "sha256": "dfbfcf9a3feb75da916dfa2d6f85d4b3968edac7b276069520fe8220997f712a",
       "executable": false
     },
     "src/stall/exports.ts": {
@@ -3363,6 +3367,10 @@
       "sha256": "c931402ece3da9e90d871041815ddcb5238d8aabf92524b8779dc6ea99c4dca8",
       "executable": false
     },
+    "src/stall/parcel-claims.ts": {
+      "sha256": "55cc86b0808213e91ce3eb146687cff6938d24eef292fbfda41f69af86c73ad9",
+      "executable": false
+    },
     "src/stall/payment-labels.ts": {
       "sha256": "452a5da7110a4d5758a1f5392b01919ad42d595bd5c9a4dc0159eaf51636bb2f",
       "executable": false
@@ -3372,7 +3380,7 @@
       "executable": false
     },
     "src/stall/permissions.ts": {
-      "sha256": "cdd06a232d73a18cebdd72037a1350a0c85da3826f3c6c7065631f0c9ffb3d32",
+      "sha256": "4c41dda341f87c27144cc633453be151fe7980e5a26af2658d4af133adee61d7",
       "executable": false
     },
     "src/stall/personalization.ts": {
@@ -4127,6 +4135,10 @@
       "sha256": "3e68ec9650dd782f49bac447b79f7f956b2c884cef8345aab8d8f139308c8f7b",
       "executable": false
     },
+    "tests/api/parcel-claims.test.mjs": {
+      "sha256": "bdf17d0425c0bf64b9812fb66d4928facfb708928fe1c76a48ba6fc4cfb8594e",
+      "executable": false
+    },
     "tests/api/pier-work.test.mjs": {
       "sha256": "1ec44ba14e4e9534f5700622f404deb7467e7aa4c03248584854823bbff08802",
       "executable": false
@@ -4288,7 +4300,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9cf4564ea06bf98f533dcb86c9bf393c6ca8d605287c786fcfe3ea3833fd5425",
+      "sha256": "376bde8587b69a61803a415516f787577dd890e3bcc1bfc7d61f6a6f9d096e3d",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
