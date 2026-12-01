@@ -1885,7 +1885,9 @@ test('a shop with mail off (MAIL_PROVIDER=none) takes a paid order, records its 
 
 test('RECOVERY-001 sends one consented reminder and restores a freshly reviewable basket after price and stock changes',async()=>{
  const stock=volumeStock(['MUG-BLUE','TOWEL-NAT']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex')
- const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle})
+ const bindings={PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret}
+ const h=await installation({bindings,outboundService:edge.handle})
+ let destination
  try {
   await publish(h,'MUG-BLUE','Blue ceramic mug',2450)
   await publish(h,'TOWEL-NAT','Natural linen towel',1800)
@@ -1948,6 +1950,7 @@ test('RECOVERY-001 sends one consented reminder and restores a freshly reviewabl
   assert.equal(link.pathname,'/shop')
   assert.equal(link.search,'')
   const token=new URLSearchParams(link.hash.slice(1)).get('restore-basket')
+  await h.api(recovery,{token},{as:'',headers:{origin:'https://another-shop.example.test'},status:403})
 
   await reviseProduct(h,'MUG-BLUE','Blue ceramic mug',2900)
   stock.setAvailable('TOWEL-NAT','1')
@@ -1981,6 +1984,21 @@ test('RECOVERY-001 sends one consented reminder and restores a freshly reviewabl
 
   const unsubscribe=new URL(mail.text.match(/https:\/\/[^\s]+#unsubscribe-reminders=[a-f0-9]{64}/)[0])
   await optIn(abandoned)
+  const exported=await h.api('/api/stall/exports/records'),savedArchive=await archive(h)
+  const recoveryHashes=(await h.db.prepare('SELECT token_hash FROM st_cart_recovery WHERE token_hash IS NOT NULL').all()).results
+  for(const exportedCopy of [exported,savedArchive]){
+   const encoded=JSON.stringify(exportedCopy)
+   assert.ok(!encoded.includes(token),'the restore link stays local')
+   assert.ok(recoveryHashes.every(row=>!encoded.includes(row.token_hash)),'the archive and business export omit reminder authority')
+  }
+  destination=await installation({bindings,outboundService:edge.handle})
+  await restore(destination,savedArchive)
+  assert.deepEqual((await destination.api('/api/stall/exports/records')).nativeCart,exported.nativeCart)
+  assert.equal((await destination.db.prepare('SELECT COUNT(*) AS count FROM st_cart_recovery').first()).count,0)
+  await destination.api(recovery,{token},{as:'',status:404})
+  assert.equal((await (await destination.mf.getWorker()).scheduled({scheduledTime:new Date(now+27*hour),cron:'* * * * *'})).outcome,'ok')
+  assert.equal(destination.messages.length,0,'archive restore cannot send a source reminder')
+
   assert.deepEqual(await h.api(recovery+'/unsubscribe',{token:new URLSearchParams(unsubscribe.hash.slice(1)).get('unsubscribe-reminders')},{as:''}),{unsubscribed:true})
   assert.equal((await h.api('/api/stall/account/consent',undefined,{as:abandoned.as})).emailMarketing,false)
   await minute(now+27*hour)
@@ -1988,5 +2006,5 @@ test('RECOVERY-001 sends one consented reminder and restores a freshly reviewabl
   await minute(now+9*24*hour)
   await h.api(recovery,{token:expiresToken},{as:'',status:404})
   assert.equal(reminderMessages().length,2,'paid, withdrawn, erased, unsubscribed and duplicate jobs never send')
- }finally{await h.close()}
+ }finally{await destination?.close();await h.close()}
 })
