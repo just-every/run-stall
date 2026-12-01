@@ -1,17 +1,19 @@
 import { catalogue,decimal } from './pier'
 import { fail,integer,text,type Line } from './model'
+import { maxProductionLeadDays } from './listing'
 import { personalize } from './personalization'
 import { chooseShipping } from './shipping-quote'
 import type { Bindings } from '../auth.server'
 
-export type Selected={sku:string;quantity:number;personalization?:Record<string,string>}
+export type Selected={sku:string;quantity:number;personalization?:Record<string,string>;expectedProductionLeadDays?:number|null}
 export function selectLines(input:any):Selected[] {
  if(!Array.isArray(input)||!input.length||input.length>50) fail('LINES','Choose between one and 50 products.',400)
  const seen=new Set<string>()
  return input.map((line:any)=>{
   const sku=text(line.sku,'SKU',100),quantity=integer(line.quantity,'Quantity',1,1000)
   if(seen.has(sku)) fail('LINES','Each product may appear only once.',400)
-  seen.add(sku);return {sku,quantity,...(line.personalization!==undefined?{personalization:line.personalization}:{})}
+  const expectedProductionLeadDays=line.expectedProductionLeadDays==null?line.expectedProductionLeadDays:integer(line.expectedProductionLeadDays,'Reviewed production lead time',1,maxProductionLeadDays)
+  seen.add(sku);return {sku,quantity,...(line.personalization!==undefined?{personalization:line.personalization}:{}),...(expectedProductionLeadDays!==undefined?{expectedProductionLeadDays}:{})}
  }).sort((a,b)=>a.sku.localeCompare(b.sku))
 }
 
@@ -22,6 +24,7 @@ export async function priceLines(env:Bindings,selection:Selected[]) {
  for(const line of selection) {
   const product=stock.items.find(item=>item.sku===line.sku)
   if(!product) fail('PRODUCT','A selected product is no longer published.')
+  if(line.expectedProductionLeadDays!==undefined&&line.expectedProductionLeadDays!==(product.productionLeadDays??null)) fail('LEAD_TIME_CHANGED','The production lead time changed. Refresh availability and review the updated basket before paying.')
   if(product.available!==null&&BigInt(line.quantity)*1000000n>decimal(product.available)) fail('STOCK','There is not enough available stock. Refresh the shop.')
   integer(product.unitCents,'Product unit cents',1)
   const personalization=await personalize(env,product.personalization,line.sku,line.personalization),addOnCents=personalization.reduce((sum,answer)=>sum+answer.addOnCents,0)

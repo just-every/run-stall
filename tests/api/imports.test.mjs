@@ -632,6 +632,33 @@ test('CATALOG-002: reviewed metadata CSV survives resume and restore, exports ex
   } finally { await receiving?.close(); await h.close(); }
 });
 
+test('STOCK-003: a published untracked variant round-trips through native catalog CSV with Pier unset', async () => {
+  const source = await installation();
+  let destination;
+  try {
+    const variants = [{ sku: 'MTO-PINE', options: { Wood: 'Pine' }, stockMode: 'untracked', productionLeadDays: 7, unitCents: 1250 },
+      { sku: 'MTO-OAK', options: { Wood: 'Oak' }, stockMode: 'untracked' }];
+    const details = { options: [{ name: 'Wood', values: ['Pine', 'Oak'] }], variants };
+    const draft = await source.command('product.prepare', { sku: 'MTO', name: 'Studio hooks', description: 'Made in our studio.', unitCents: 1600, active: true, details });
+    await source.command('product.approve', { sku: 'MTO', revision: draft.revision });
+    const file = await source.request(`${base}/catalog.csv`);
+    assert.equal(file.status, 200);
+    const csv = await file.text();
+    destination = await installation();
+    const preview = await destination.api(`${base}/preview`, { csv });
+    assert.equal(preview.counts.rejected, 0);
+    assert.deepEqual(preview.plan.entries[0].effects[0].value.details.variants, variants);
+    const job = await destination.api(`${base}/apply`, { csv, fingerprint: preview.fingerprint, reviewedAt: preview.reviewedAt });
+    assert.equal(job.state, 'completed');
+    const catalog = await destination.api('/api/stall/catalogue', undefined, { as: '' });
+    const originals = await source.api('/api/stall/catalogue', undefined, { as: '' });
+    assert.deepEqual(catalog.items, originals.items);
+    const { readCsv } = await import('./csv-reader.mjs');
+    const catalogRows = text => readCsv(text).map(row => ({ ...row, Value: JSON.parse(row.Value) }));
+    assert.deepEqual(catalogRows(await (await destination.request(`${base}/catalog.csv`)).text()), catalogRows(csv));
+  } finally { await Promise.all([source.close(), destination?.close()]); }
+});
+
 test('Review move-in preserves source provenance, owned photos, exact mapping, replay and selective undo', async () => {
   const { volumeStock } = await import('./volume-stock.mjs');
   const { solidPng } = await import('./network.mjs');

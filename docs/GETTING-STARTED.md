@@ -1,6 +1,6 @@
 # Getting started with Stall
 
-Start beside your existing shop with two products and a Stripe test payment. A fresh Stall installation has no sample products, stock or orders. You can open the desk before connecting providers; purchases need both Pier and Stripe.
+Start beside your existing shop with a product and a Stripe test payment. A fresh Stall installation has no sample products, stock or orders. You can open the desk before connecting providers. Connect Stripe for online payments and use Pier for tracked stock.
 
 ## Open your local installation
 
@@ -21,6 +21,10 @@ Use the **RER_READY** origin for `/app` (your Shop desk) and `/shop` (the custom
 Stop the app with `rer dev --stop` or Ctrl-C. The [full local reference](../RUN-LOCALLY.md) covers owner configuration and other commands.
 
 ## Connect stock and payment
+
+For made-to-order sales, connect your Stripe test key in **Settings → Provider connections** and choose **Untracked** for each made-to-order variant under **Products → Options and variants**. Enter a production lead time if you want shoppers to see it before paying. Once the paid order is ready, [record the shipment in Stall](ORDERS.md#ship-an-untracked-order).
+
+For Pier-tracked sales:
 
 1. In Pier, have two active, stocked, sellable SKUs and an existing customer representing this online shop. Keep each SKU identical in Pier and Stall.
 2. Follow [Pier and Stripe connections](CONNECTIONS.md) to connect Pier and your Stripe test key from **Settings → Provider connections**. A shop on this computer needs no webhook; an online shop adds its signed webhook. Keep credentials private.

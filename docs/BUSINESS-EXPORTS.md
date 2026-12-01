@@ -14,11 +14,11 @@ Supported kinds:
 | --- | --- |
 | `products` | Every product, including inactive products, with separate `current` and pending `draft` rows and their shared revision. |
 | `customers` | Contact email and order history derived from locally retained, unerased orders; order IDs, first/last order time and recorded paid/refunded totals. |
-| `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. |
-| `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity and prices. |
+| `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. The `stockMode` column identifies untracked orders. |
+| `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity, prices and any untracked stock mode or production lead time in days. |
 | `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. |
 | `refunds` | Every refund including drafts, pending, failed and canceled attempts, with line quantities, refund kind, explicit tax treatment/accounting category and approval evidence. Shipping and goodwill refunds have empty line arrays. |
-| `shipments` | Every locally recorded draft or shipment, including observed partial dispatches and retained tracking. |
+| `shipments` | Every locally recorded draft or shipment, including observed Pier dispatches and any carrier, service and tracking number recorded for a manual shipment. |
 | `reconciliation` | Per-order local payment/refund totals and checkout, intent, reservation and shipment references/status. |
 | `stripe-work` | Retained Stripe operation/order references, kind, claimed-write count, prepared/uncertain/response-observed status, timestamps, safe error code and observed provider ID. No intent hash or payload. |
 | `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. No intent fingerprint, payload or credential. |

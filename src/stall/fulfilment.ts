@@ -26,7 +26,10 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
   return saveOrder(env,{...order,shipment:{id:order.shipment?.id??crypto.randomUUID(),reference:text(p.reference,'Shipment reference'),status:'draft',preparedBy:actorLabel(actor),...(tracking?{tracking}:{})}},'shipment.prepared',actor,'stripe',preparation)
  }
  requirePerson(actor)
- if(order.shipment?.status==='shipped') return order
+ if(order.shipment?.status==='shipped') {
+  if(order.stockMode==='untracked'&&p.revision!==order.shipment.approval?.revision) fail('CHANGED','This shipment is complete. Refresh to see the recorded approval.')
+  return order
+ }
  if(!order.shipment) fail('SHIPMENT','Prepare and review the shipment first.')
  if(order.stockMode==='untracked') return approveManualShipment(env,actor,order,p)
  if(order.shipment.status==='draft') {
@@ -44,7 +47,8 @@ function manualTracking(value:unknown) {
 }
 async function approveManualShipment(env:Bindings,actor:Actor,order:Order,p:any) {
  exactRevision(order,p)
- const shipment=order.shipment!
+ const shipment=order.shipment
+ if(shipment?.status!=='draft'||order.status!=='reserved'||!order.payment) fail('SHIPMENT','Only a draft for a paid order ready for fulfillment can be approved.')
  const approved=approval(actor,order.revision)
  const dispatch={id:shipment.id,reference:shipment.reference,shippedAt:approved.at,tracking:shipment.tracking?[{trackingCode:shipment.tracking.trackingNumber}]:[]}
  try {

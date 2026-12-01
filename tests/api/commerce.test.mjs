@@ -21,6 +21,7 @@ test('STOCK-003: sell a made-to-order variant and record one manual shipment wit
   }
   return edge.handle(request);
  }});
+ let receiving;
  try {
   assert.equal((await state(h)).connections.pier,false);
   const sku='MUG-MADE',variantSku='MUG-MADE-COBALT';
@@ -44,7 +45,10 @@ test('STOCK-003: sell a made-to-order variant and record one manual shipment wit
   assert.deepEqual((await h.api('/api/stall/discover?available=1',undefined,{as:''})).order,[sku]);
   assert.equal((await h.api('/api/stall/catalogue/validate',{sku:variantSku,quantity:2},{as:''})).productionLeadDays,7);
 
-  const input={idempotencyKey:randomUUID(),customerEmail:'mug-buyer@example.test',lines:[{sku:variantSku,quantity:2}],expectedTotalCents:6400};
+  const input={idempotencyKey:randomUUID(),customerEmail:'mug-buyer@example.test',lines:[{sku:variantSku,quantity:2,expectedProductionLeadDays:7}],expectedTotalCents:6400};
+  const stale=await h.api('/api/stall/checkout',{...input,lines:[{...input.lines[0],expectedProductionLeadDays:5}]},{as:'',status:409});
+  assert.equal(stale.error.code,'LEAD_TIME_CHANGED');
+  assert.equal(edge.sessions.size,0);
   const checkout=await h.api('/api/stall/checkout',input,{as:''});
   assert.equal((await h.api('/api/stall/checkout',input,{as:''})).orderId,checkout.orderId);
   assert.equal(edge.sessions.size,1);
@@ -81,11 +85,54 @@ test('STOCK-003: sell a made-to-order variant and record one manual shipment wit
   assert.equal(shipped.shipment.dispatches.length,1);
   assert.equal(shipped.shipment.dispatches[0].tracking[0].trackingCode,tracking.trackingNumber);
   assert.deepEqual((await approve()).shipment,shipped.shipment);
+  assert.equal((await h.command('shipment.approve',{orderId,revision:ready.revision},{status:409})).error.code,'CHANGED');
   assert.deepEqual((await h.command('order.reconcile',{orderId})).shipment,shipped.shipment);
   const desk=await state(h);
   assert.equal(desk.orders.find(o=>o.id===orderId).lines[0].productionLeadDays,7);
   assert.equal(desk.audit.filter(event=>event.subject===orderId&&event.action==='shipment.shipped').length,1);
+  const csv=async kind=>readCsv(await (await h.request(`/api/stall/exports/${kind}`)).text());
+  assert.equal((await csv('orders'))[0].stockMode,'untracked');
+  assert.equal((await csv('lines'))[0].productionLeadDays,'7');
+  assert.deepEqual(JSON.parse((await csv('shipments'))[0].tracking),tracking);
+  const [exported]=(await h.api('/api/stall/exports/records')).orders;
+  assert.deepEqual(exported.shipment.tracking,tracking);
+
+  receiving=await installation();
+  await restore(receiving,await archive(h));
+  assert.equal((await receiving.command('shipment.approve',{orderId,revision:prepared.revision},{as:h.cookie,status:401})).error.code,'AUTH');
+  const restored=await order(receiving,orderId);
+  assert.equal(restored.stockMode,'untracked');
+  assert.equal(restored.lines[0].productionLeadDays,7);
+  assert.deepEqual(restored.shipment,shipped.shipment);
+  assert.deepEqual((await receiving.command('shipment.approve',{orderId,revision:prepared.revision})).shipment,shipped.shipment);
+  assert.equal((await state(receiving)).audit.filter(event=>event.subject===orderId&&event.action==='shipment.shipped').length,1);
   assert.deepEqual([...new Set(outbound)],['api.stripe.com']);
+ } finally {await Promise.all([h.close(),receiving?.close()])}
+});
+test('STOCK-003: tracked and untracked variants coexist and an untracked checkout bypasses a Pier outage',async()=>{
+ const edge=stripeEdge(),stock=volumeStock(['CUP-SHELF']),secret=randomBytes(32).toString('hex');
+ let stockOnline=true,stockReads=0;
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-stock-003',STRIPE_WEBHOOK_SECRET:secret},outboundService:request=>{
+  if(new URL(request.url).hostname!=='stock.example.test')return edge.handle(request);
+  stockReads++;
+  return stockOnline?stock.forward(request):new Response(null,{status:503});
+ }});
+ try {
+  const variants=[{sku:'CUP-SHELF',options:{Source:'Shelf'}},{sku:'CUP-STUDIO',options:{Source:'Studio'},stockMode:'untracked'}];
+  const draft=await h.command('product.prepare',{sku:'CUP',name:'Studio cups',description:'',unitCents:1200,active:true,details:{options:[{name:'Source',values:['Shelf','Studio']}],variants}});
+  await h.command('product.approve',{sku:'CUP',revision:draft.revision});
+  const catalogue=()=>h.api('/api/stall/catalogue',undefined,{as:''});
+  assert.deepEqual((await catalogue()).items.map(({sku})=>sku),['CUP-SHELF','CUP-STUDIO']);
+  const input={idempotencyKey:randomUUID(),customerEmail:'cup-buyer@example.test',lines:variants.map(({sku})=>({sku,quantity:1})),expectedTotalCents:2400};
+  assert.equal((await h.api('/api/stall/checkout',input,{as:'',status:409})).error.code,'MIXED_STOCK');
+  assert.equal(edge.sessions.size,0);
+  stockOnline=false;
+  assert.deepEqual((await catalogue()).items.map(({sku})=>sku),['CUP-STUDIO']);
+  const before=stockReads;
+  const sale=await h.api('/api/stall/checkout',{...input,lines:[input.lines[1]],expectedTotalCents:1200},{as:''});
+  assert.equal(stockReads,before);
+  assert.equal((await order(h,sale.orderId)).lines[0].productionLeadDays,undefined);
+  assert.equal(edge.sessions.size,1);
  } finally {await h.close()}
 });
 test('free shipping promotions reserve real checkout budgets atomically and redeem only verified paid orders',async()=>{
