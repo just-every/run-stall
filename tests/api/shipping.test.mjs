@@ -2,12 +2,108 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { installation,archive,restore } from './harness.mjs';
-import { stripeEdge,deliverWebhook } from './network.mjs';
+import { stripeEdge,deliverWebhook,publish,purchase } from './network.mjs';
 import { volumeStock } from './volume-stock.mjs';
 const state=h=>h.api('/api/stall/state');
 const flat=cents=>({type:'flat',cents});
 const quote=(h,lines,postalCode,opts={})=>h.api('/api/stall/shipping/quote',{lines:lines.map(([sku,quantity=1])=>({sku,quantity})),...(postalCode?{postalCode}:{})},{as:'',...opts});
 const money=(result,code)=>result.services.find(service=>service.code===code)?.cents;
+
+test('SHIP-005: staff review skipped orders, print one packing batch and recover a lost dispatch response once per order',async()=>{
+ const stock=volumeStock(['MUG-BLUE']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const bindings={PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret};
+ const h=await installation({bindings,outboundService:edge.handle});
+ let anotherShop;
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
+  const buy=quantity=>purchase(h,edge,{skus:['MUG-BLUE'],quantities:[quantity]});
+  const pay=bought=>deliverWebhook(h,secret,edge.pay(bought.session.id));
+  const first=await buy(2),second=await buy(3),alreadyShipped=await buy(1),unpaid=await buy(1),noStock=await buy(1);
+  for(const bought of [first,second,alreadyShipped]) assert.equal((await pay(bought)).response.status,200);
+  edge.loseNextPierResponse('order.create');
+  assert.equal((await pay(noStock)).response.status,503);
+
+  await h.command('shipping.place',{kind:'pickup',value:{name:'Studio',address:'1 Main St, Austin TX',hours:'Sat 10–4',instructions:'Ring the bell'}});
+  const pickup=await h.api('/api/stall/checkout',{customerEmail:'pickup@example.test',lines:[{sku:'MUG-BLUE',quantity:1}],shipping:{service:'pickup',postalCode:'78702'},idempotencyKey:randomUUID()},{as:''});
+  const pickupSession=[...edge.sessions.values()].find(session=>session.client_reference_id===pickup.orderId);
+  assert.equal((await pay({session:pickupSession})).response.status,200);
+
+  const getOrder=async id=>(await state(h)).orders.find(order=>order.id===id);
+  let shipment=await getOrder(alreadyShipped.orderId);
+  shipment=await h.command('shipment.prepare',{orderId:shipment.id,revision:shipment.revision,reference:'ALREADY-SHIPPED'});
+  await h.command('shipment.approve',{orderId:shipment.id,revision:shipment.revision});
+  const warehouseReference='UPS <PACK-002>';
+  const selection=[first,unpaid,second,alreadyShipped,noStock,pickup].map(bought=>({orderId:bought.orderId}));
+  const review=orders=>h.command('shipment.batch.review',{orders});
+  const unfinished=await review(selection);
+  assert.equal(unfinished.id,undefined,'a batch with missing references cannot be approved');
+  assert.deepEqual(unfinished.eligible.map(order=>order.orderId),[first.orderId,second.orderId]);
+  assert.deepEqual(unfinished.skipped.map(({orderId,code})=>[orderId,code]),[
+   [unpaid.orderId,'PAYMENT_REQUIRED'],[alreadyShipped.orderId,'ALREADY_SHIPPED'],
+   [noStock.orderId,'STOCK_NOT_RESERVED'],[pickup.orderId,'NO_SHIPPING'],
+  ]);
+  assert.deepEqual(unfinished.skipped.map(({reason})=>reason),[
+   'Payment has not been recorded or verified.','Already fulfilled.','Stock is not fully reserved.','This order is for pickup or local delivery.',
+  ]);
+
+  selection[0].reference='USPS PACK-001';
+  selection[2].reference=warehouseReference;
+  const approve=(batch,opts)=>h.command('shipment.batch.approve',{id:batch.id,revision:batch.revision},opts);
+  const stale=await review(selection);
+  const beforeNote=await getOrder(second.orderId);
+  await h.command('order.note.add',{orderId:beforeNote.id,revision:beforeNote.revision,text:'Check packing inserts'});
+  await approve(stale,{status:409});
+  assert.equal(stock.shipments.size,1,'a stale order stops approval of the whole batch');
+  assert.equal((await getOrder(first.orderId)).shipment,undefined);
+
+  const batch=await review(selection),document='/api/stall/packing-slip?batchId='+batch.id;
+  const member=await h.signIn('staff-without-fulfillment@example.test');
+  const agent=await h.api('/api/stall/agent-token',{});
+  await approve(batch,{as:member,status:403});
+  await approve(batch,{headers:{authorization:'Bearer '+agent.token},status:403});
+  await approve({...batch,revision:randomUUID()},{status:409});
+  assert.equal((await h.request(document,{as:''})).status,401);
+  assert.equal((await h.request(document,{as:member})).status,403);
+  anotherShop=await installation({bindings,outboundService:edge.handle});
+  assert.equal((await anotherShop.request(document)).status,404);
+  const print=await h.request(document);
+  assert.equal(print.status,200);
+  assert.equal(print.headers.get('cache-control'),'private, no-store');
+  const html=await print.text();
+  assert.match(html,/<h1>Batch pick list<\/h1>/);
+  assert.match(html,/<td>MUG-BLUE<\/td><td>Blue ceramic mug<\/td><td>5<\/td>/);
+  assert.equal([...html.matchAll(/<h2>Packing slip<\/h2>/g)].length,2);
+  assert.ok(html.indexOf(first.orderId)<html.indexOf(second.orderId),'the slips follow the reviewed order');
+  assert.ok(batch.skipped.every(order=>!html.includes(order.orderId)));
+  assert.ok(html.includes('UPS &#60;PACK-002&#62;')&&!html.includes(warehouseReference));
+  assert.equal(stock.shipments.size,1,'review and printing have no dispatch effect');
+
+  const dispatches=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
+  const previous=dispatches().length;
+  edge.loseNextPierResponse('dispatch.create');
+  const attempt=await approve(batch);
+  assert.deepEqual(attempt.outcomes.map(({orderId,status})=>[orderId,status]),[[first.orderId,'pending'],[second.orderId,'shipped']]);
+  assert.match(attempt.outcomes[0].reason,/Pier returned HTTP 503/);
+  assert.equal(stock.shipments.size,3);
+  const expected=[first,second].map(order=>({orderId:order.orderId,status:'shipped'}));
+  assert.deepEqual((await approve(batch)).outcomes,expected);
+  assert.deepEqual((await approve(batch)).outcomes,expected);
+  assert.equal(dispatches().length,previous+2,'recovery reads the original dispatch without sending another command');
+  assert.deepEqual([...stock.shipments.values()].slice(1).map(shipment=>shipment.reference),['USPS PACK-001',warehouseReference]);
+  assert.deepEqual([...stock.shipments.values()].slice(1).map(shipment=>shipment.lines[0].quantity),['2','3']);
+  const after=await state(h);
+  assert.equal(after.audit.filter(event=>event.subject===batch.id&&event.action==='shipment.batch.approved').length,1);
+  for(const entry of batch.eligible) {
+   const order=after.orders.find(order=>order.id===entry.orderId);
+   assert.equal(order.shipment.approval.revision,entry.revision);
+   assert.equal(order.shipment.batchId,batch.id);
+  }
+  assert.equal(await (await h.request(document)).text(),html,'the combined document can be reprinted');
+ } finally {
+  await anotherShop?.close();
+  await h.close();
+ }
+});
 
 test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines before payment, and bulk reassignment invalidates open quotes while paid orders keep their profile revision and charge',async()=>{
  const stock=volumeStock(['TEE','DESK-A','DESK-B','STICKERS','CHAIR','MUG','BOOK']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');

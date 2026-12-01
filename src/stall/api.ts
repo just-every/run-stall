@@ -45,7 +45,8 @@ import { checkout } from './checkout'
 import { uploadMedia,mediaResponse } from './media'
 import { uploadPersonalization,uploadResponse } from './personalization'
 import { priceLines,selectLines,validateLine } from './order-selection'
-import { packingSlip } from './packing-slip'
+import { packingBatch,packingSlip } from './packing-slip'
+import { approveBatch,readBatch,reviewBatch } from './shipping-batches'
 import { collectionCommand,collections } from './collections'
 import { merchandising,merchandisingCommand } from './merchandising'
 import { discover,readFilters,suggest,type Source } from './discover'
@@ -187,7 +188,12 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/search-report'&&request.method==='GET') { authorize(actor,'marketing');requirePerson(actor);return json(await searchReport(env.DB)) }
   if(path==='/api/stall/media'&&request.method==='POST') { authorize(actor,'catalog');return json(await uploadMedia(env,actor,request)) }
   if(path.startsWith('/api/stall/uploads/')&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);return await uploadResponse(env,decodeURIComponent(path.slice(19))) }
-  if(path==='/api/stall/packing-slip'&&request.method==='GET') { authorize(actor,'fulfillment');requirePerson(actor);return await packingSlip(env.DB,text(new URL(request.url).searchParams.get('orderId'),'Order')) }
+  if(path==='/api/stall/packing-slip'&&request.method==='GET') {
+   authorize(actor,'fulfillment');requirePerson(actor);await live(env,actor)
+   const search=new URL(request.url).searchParams
+   if(search.has('batchId')) return await packingBatch(env.DB,await readBatch(env.DB,text(search.get('batchId'),'Packing batch')))
+   return await packingSlip(env.DB,text(search.get('orderId'),'Order'))
+  }
   if(path==='/api/stall/operations'&&request.method==='GET') {
    authorize(actor,'admin');requirePerson(actor);await live(env,actor)
    return json(await operationsSnapshot(env))
@@ -240,6 +246,8 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['merch.prepare','merch.approve'].includes(type)) result=await proposalCommand(env,actor,type,payload)
    else if(['product.prepare','product.approve'].includes(type)) result=await productCommand(env,actor,type,payload)
    else if(['shipment.prepare','shipment.approve'].includes(type)) result=await shipmentCommand(env,actor,type,payload)
+   else if(type==='shipment.batch.review') result=await reviewBatch(env,actor,payload.orders)
+   else if(type==='shipment.batch.approve') result=await approveBatch(env,actor,text(payload.id,'Packing batch'),text(payload.revision,'Batch revision'))
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)
