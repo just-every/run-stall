@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "a5c10c3e38ec2ba4523ed29e9b7dd95ad8dea93b34cb9c2a19c530c49cc2e6f6",
+      "sha256": "533f6622bb81aea9992d937c04960a6a24505a58fa280efb1b846cc9d5d85e0b",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "57132fa70be61f026926845549cecb46c5b5afca658bc7432133eb43e67de46f",
+      "sha256": "5b22e06cccb100e84cd3f66a86aaa8189c05b2c81f90c168b8cf03d365525a85",
       "executable": false
     },
     "deploy-demo.json": {
@@ -308,7 +308,7 @@
       "executable": false
     },
     "docs/SHIPPING.md": {
-      "sha256": "906e21ca8160ccb411d4fdb88d6ca6864d381df46d5b6a25b58e56ec6ebe6dda",
+      "sha256": "6481d2e5f313e59eacff285f8eb7e20f2b9f7fe534356aa638c9908ce0c188f0",
       "executable": false
     },
     "docs/SHOPFRONT.md": {

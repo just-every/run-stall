@@ -35,7 +35,7 @@ The shop asks for a ZIP code when it needs one and lists the offered services wi
 
 Each quote carries the profile revisions it used. Editing a profile or reassigning a product changes the revision, so an open quote is refused at checkout and the shopper reviews the new option and total. Passing a cutoff that changes the estimated dates also requires a fresh review. The product page shows the estimate for the chosen item and quantity after any required options are filled in. The paid order keeps the profile revisions, service, ZIP code, charge and quoted dates shown at checkout. The order desk and records export show the saved dates.
 
-Stripe collects the delivery address after the shopper chooses; the ZIP code that priced the quote is the one the shopper entered in the shop. Pickup orders collect no shipping address.
+Stripe collects the delivery address after quote review. If the paid address has a different ZIP code from the reviewed quote, Stall holds stock reservation. The merchant refunds the payment, and the shopper checks out again with the correct ZIP. Pickup orders collect no shipping address.
 
 ## Assigning products
 
