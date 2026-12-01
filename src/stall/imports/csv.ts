@@ -41,11 +41,11 @@ export function parseCSV(input: string, preserveEmptyFields = false): CSVRow[] {
   if (cell || row.length || closed) finishRow();
   return rows;
 }
-function priceCents(value: string): number {
-  if (!/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/.test(value)) importError('CSV_PRICE', 'Variant Price must be a positive decimal with at most two decimal places and no currency symbol.');
+export function priceCents(value: string, label = 'Variant Price'): number {
+  if (!/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/.test(value)) importError('CSV_PRICE', `${label} must be a positive decimal with at most two decimal places and no currency symbol.`);
   const [whole, fraction = ''] = value.split('.');
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents) || cents < 1) importError('CSV_PRICE', 'Variant Price must be positive and fit safely in cents.');
+  if (!Number.isSafeInteger(cents) || cents < 1) importError('CSV_PRICE', `${label} must be positive and fit safely in cents.`);
   return cents;
 }
 // Ambiguous source identities refuse the entire file even when another value

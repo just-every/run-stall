@@ -56,7 +56,32 @@ Older v1 jobs retain their original strict behavior: a conflict stops the whole
 undo. Existing jobs remain readable and resumable after an upgrade. Undo keeps
 the journal and retained source; it is not customer erasure.
 
-## Prepare the supported CSV
+## BigCommerce Products CSV
+
+In BigCommerce, go to **Products → Export**, start the export and download the
+CSV. For stores using the Legacy experience, choose **Bulk Edit** and keep
+product options enabled so Stall can identify products with variants or rules.
+Upload the original UTF-8 file to **Shop desk → Move in**. Stall detects the
+format from its headers. Leave the optional namespace blank for
+`bigcommerce-products`, or keep the same namespace when resuming. The limit is
+200 CSV records and 256 KiB. For larger stores, export product selections in
+separate files so related rows stay together.
+
+Run a dry run, review the changes, explicitly exclude the listed CSV rows and
+apply. Eligible products are single-SKU physical listings with a positive base
+USD price. Stall uses the export ID as source evidence and the SKU as the Pier
+reference, converts the price to cents and strips description HTML. Duplicate
+product IDs or SKUs, variants and their parent products, rules, digital products,
+and image or video rows are reported by line. Other fields such as dates,
+categories, stock, sale prices, publication and media URLs stay in the retained
+CSV. To publish, first confirm the base price and active Pier SKU, then use the
+usual product approval. **History** can resume or undo the import. Uploading
+the same file in the same namespace returns its existing job.
+
+See the [Modern export instructions](https://support.bigcommerce.com/s/article/Modern-to-Modern-Product-Transfer?language=en_US)
+and [Legacy Bulk Edit instructions](https://support.bigcommerce.com/s/article/Updating-via-Import?language=en_US).
+
+## Prepare the supported Shopify CSV
 
 Shopify documents product CSVs, their columns, decimal prices and legacy-column
 compatibility in [Using CSV files to import and export products](https://help.shopify.com/en/manual/products/import-export/using-csv).

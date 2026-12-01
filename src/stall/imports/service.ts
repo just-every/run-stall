@@ -1,11 +1,12 @@
 import {
   applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, readD1ImportJob,
   readD1ImportOriginals, readD1ImportUndoReport, resumeD1Import, sha256, undoD1Import,
-  type D1Database, type ImportPlan, type Json,
+  type D1Database, type ImportPlan, type Json, type SourceBundle,
 } from '../../modules/import-kit/src/d1/index';
 import { productImportContext, productImportPrincipal, authorizeProductImport } from './context';
 import type { Actor } from '../model';
-import { productImportDestination, productImportMappingVersion, productImportSource, supportedProductMappings, legacyProductMappingVersion } from './csv';
+import { productImportDestination, productImportMappingVersion, productImportSource, supportedProductMappings as shopifyMappings, legacyProductMappingVersion } from './csv';
+import { bigCommerceFile, bigCommerceMapping, bigCommerceRejectedKind, bigCommerceSource } from './bigcommerce';
 import { importError, stableId, validateProductValue } from './validation';
 import { productTargets, orderDependencySQL } from './targets';
 import { nativeCatalogJob, nativeCatalogJobs, nativeJournalReceipt, undoNativeCatalog } from './native-journal';
@@ -14,10 +15,25 @@ import { catalogMapping, catalogContext } from './native-catalog';
 import { stored } from '../../modules/import-kit/src/d1/jobs';
 
 export type ProductImportInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[] };
+const supportedProductMappings = [...shopifyMappings, bigCommerceMapping];
 
-function namespaceFor(source: ReturnType<typeof productImportSource>, mapping = productImportMappingVersion) {
+function namespaceFor(source: SourceBundle, mapping: string) {
   const name = source.records[0].namespace, hash = source.artifacts[0].sha256;
   return mapping === legacyProductMappingVersion ? `${name}:${hash}` : `${mapping}:${name}:${hash}`;
+}
+
+function productRejection(kind: string) {
+  return kind === 'shopify-product-rejected' || kind === bigCommerceRejectedKind;
+}
+
+function bigCommerceOperation(namespace: string) {
+  return `stall-product-import:bigcommerce:${sha256(namespace)}`;
+}
+
+function previousJob(db: D1Database, operationKey: string) {
+  return db.prepare('SELECT id,namespace,mapping_version,fingerprint FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
+    .bind(productImportDestination, productImportPrincipal, operationKey)
+    .first<{ id: string; namespace: string; mapping_version: string; fingerprint: string }>();
 }
 
 function rejectedRows(plan: ImportPlan) {
@@ -33,39 +49,37 @@ function reviewedExclusions(input: ProductImportInput, plan: ImportPlan) {
     importError('IMPORT_DIAGNOSTICS', 'Resolve all blocking dry-run errors before applying.');
 }
 
-async function preparePlan(db: D1Database, actor: Actor, input: ProductImportInput) {
-  await authorizeProductImport(db, actor);
-  const source = productImportSource(input.csv, input.namespace);
+async function preparePlan(db: D1Database, actor: Actor, source: SourceBundle, mapping: string) {
   // A source identity names one immutable export. Product target IDs remain the
   // caller's stable, non-email IDs, permitting later exports to supersede them.
-  const namespace = namespaceFor(source);
-  const context = productImportContext(db, actor, namespace);
+  const namespace = namespaceFor(source, mapping);
+  const context = productImportContext(db, actor, namespace, false, mapping);
   const native = await context.storage.targets.list(db, context.destination);
   const existing = new Map(native.map(row => [row.targetId, row]));
   for (const record of source.records) {
     record.namespace = namespace;
-    if (record.kind === 'shopify-product-rejected') continue;
+    if (productRejection(record.kind)) continue;
     const product = validateProductValue(record.payload, true);
-    const previous = existing.get(record.sourceId);
+    const previous = existing.get(product.sku);
     if (previous && (previous.value as Record<string, Json>).active !== false)
       importError('IMPORT_PUBLISHED_PRODUCT', 'Unpublish this product through the native workflow before importing it.');
     const priorValue = previous?.value as Record<string, Json> | undefined;
     const pending = priorValue?.draft as Record<string, Json> | undefined;
     if ((priorValue?.details || pending?.details) && !source.diagnostics.some(diagnostic => diagnostic.code === 'IMPORT_DETAILS_REPLACEMENT'))
-      importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that the six-column CSV cannot carry. Edit it in Products; this import would discard those details.');
-    const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(record.sourceId).first();
+      importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.');
+    const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(product.sku).first();
     if (dependency) importError('IMPORT_ORDER_DEPENDENCY', 'An order refers to this SKU. Preserve its catalog reference.');
     // Bind the complete before-image into the reviewed fingerprint, including
     // edits whose writer failed to change revision. The kit fences it on apply.
-    record.payload = { product, previous: (existing.get(record.sourceId) ?? null) as unknown as Json };
+    record.payload = { product, previous: (previous ?? null) as unknown as Json };
     record.payloadHash = sha256(canonicalJson(record.payload));
   }
   const plan = await planD1Import(source, {
-    version: productImportMappingVersion,
+    version: mapping,
     map(record) {
-      if (record.kind === 'shopify-product-rejected') return { effects: [], rejection: (record.payload as { rejection: string }).rejection };
-      const payload = record.payload as { product: Json; previous: { revision: string } | null };
-      return { effects: [{ targetKind: 'product', targetId: record.sourceId, value: payload.product,
+      if (productRejection(record.kind)) return { effects: [], rejection: (record.payload as { rejection: string }).rejection };
+      const payload = record.payload as { product: { sku: string }; previous: { revision: string } | null };
+      return { effects: [{ targetKind: 'product', targetId: payload.product.sku, value: payload.product,
         ...(payload.previous ? { expectedRevision: payload.previous.revision } : {}) }] };
     },
   }, context);
@@ -73,21 +87,36 @@ async function preparePlan(db: D1Database, actor: Actor, input: ProductImportInp
 }
 
 export async function dryRunProductImport(db: D1Database, actor: Actor, input: ProductImportInput) {
-  const { plan } = await preparePlan(db, actor, input);
+  await authorizeProductImport(db, actor);
+  const bigCommerce = bigCommerceFile(input.csv);
+  const mapping = bigCommerce ? bigCommerceMapping : productImportMappingVersion;
+  const source = bigCommerce ? bigCommerceSource(input.csv, input.namespace) : productImportSource(input.csv, input.namespace);
+  if (bigCommerce) {
+    const namespace = namespaceFor(source, mapping);
+    const prior = await previousJob(db, bigCommerceOperation(namespace));
+    if (prior) {
+      const { plan } = await stored(prior.id, productImportContext(db, actor, namespace, false, mapping));
+      return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: [
+        ...plan.diagnostics,
+        { severity: 'warning' as const, code: 'IMPORT_REPLAY', message: 'This file and namespace already have a journal entry. Applying reopens that entry using its original review.' },
+      ] };
+    }
+  }
+  const { plan } = await preparePlan(db, actor, source, mapping);
   return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics };
 }
 
 export async function applyProductImport(db: D1Database, actor: Actor, input: ProductImportInput & { fingerprint: string }) {
   await authorizeProductImport(db, actor, true);
   if (typeof input.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(input.fingerprint)) importError('IMPORT_APPROVAL', 'Supply the exact fingerprint approved after dry-run.');
-  const operationKey = `stall-product-import:${input.fingerprint}`;
-  const prior = await db.prepare('SELECT id,namespace,mapping_version FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
-    .bind(productImportDestination, productImportPrincipal, operationKey).first<{ id: string; namespace: string; mapping_version: string }>();
-  const mapping = prior?.mapping_version ?? productImportMappingVersion;
+  const bigSource = bigCommerceFile(input.csv) ? bigCommerceSource(input.csv, input.namespace) : undefined;
+  const operationKey = bigSource ? bigCommerceOperation(namespaceFor(bigSource, bigCommerceMapping)) : `stall-product-import:${input.fingerprint}`;
+  const prior = await previousJob(db, operationKey);
+  const mapping = prior?.mapping_version ?? (bigSource ? bigCommerceMapping : productImportMappingVersion);
   if (!(supportedProductMappings as readonly string[]).includes(mapping)) importError('IMPORT_MAPPING', 'This import mapping is not supported.');
-  const source = productImportSource(input.csv, input.namespace, mapping);
+  const source = bigSource ?? productImportSource(input.csv, input.namespace, mapping);
   const namespace = namespaceFor(source, mapping);
-  if (prior && prior.namespace !== namespace) importError('IMPORT_REVIEW_CHANGED', 'Resume with the exact retained source and namespace.');
+  if (prior && (prior.namespace !== namespace || prior.fingerprint !== input.fingerprint)) importError('IMPORT_REVIEW_CHANGED', 'Resume with the exact retained source, namespace and fingerprint.');
   const context = productImportContext(db, actor, namespace, false, mapping);
   context.reviewedFingerprint = input.fingerprint;
   context.operationKey = operationKey;
@@ -97,7 +126,7 @@ export async function applyProductImport(db: D1Database, actor: Actor, input: Pr
     context.storage.targets = productTargets(false, { plan: retained.plan, jobId: prior.id });
     return resumeD1Import(prior.id, context);
   }
-  const prepared = await preparePlan(db, actor, input);
+  const prepared = await preparePlan(db, actor, source, mapping);
   if (prepared.plan.fingerprint !== input.fingerprint) importError('IMPORT_REVIEW_CHANGED', 'The source or product state changed. Dry-run and approve the new fingerprint.');
   reviewedExclusions(input, prepared.plan);
   // Recheck the reviewed before-images immediately before creating custody.
