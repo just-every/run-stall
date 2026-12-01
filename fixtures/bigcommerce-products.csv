@@ -1,0 +1,19 @@
+Item,ID,Type,SKU,Name,Description,Price,Sale Price,Weight,Is Visible,Product URL,Categories,Inventory Tracking,Current Stock,Options,Internal Image URL (Export),Image Description,Image Sort Order,Custom Fields
+Product,101,physical,BC-MUG,"Café mug, ""Midnight""","<p>Hand-thrown &amp; glazed.</p>
+<p>Made in Québec.</p>",24.5000,19.99,0.75,true,/products/bc-mug/,23,product,18,,,,,"[{""id"":8,""name"":""Collection"",""value"":""Winter, 2026""}]"
+Image,771,,,,,,,,,,,,,,https://cdn.example.test/midnight.jpg,"Midnight mug, front",1,
+Product,102,physical,0045,Linen tea towel,,12.00,,0.75,false,/products/0045/,23,product,18,,,,,
+
+Product,103,physical,,Uncoded beeswax candle,<p>Unscented.</p>,16.00,,0.75,true,/products//,23,product,18,,,,,
+Product,104,digital,BC-DIGITAL,Embroidery pattern PDF,,5.00,,,true,/products/bc-digital/,23,product,18,,,,,
+Product,105,physical,BC-SHIRT,Indigo work shirt,,56.00,,0.75,true,/products/bc-shirt/,23,variant,18,,,,,
+Variant,901,,BC-SHIRT-M,,,,,,,,,,7,Type=Dropdown|Name=Size|Value=Medium,,,,
+Product,106,physical,BC-DUP,First duplicate SKU,,12.00,,0.75,true,/products/bc-dup/,23,product,18,,,,,
+Product,107,physical,bc-dup,Second duplicate SKU,,12.00,,0.75,true,/products/bc-dup/,23,product,18,,,,,
+Product,108,physical,BC-DUP-ID-1,First duplicate ID,,12.00,,0.75,true,/products/bc-dup-id-1/,23,product,18,,,,,
+Product,108,physical,BC-DUP-ID-2,Second duplicate ID,,12.00,,0.75,true,/products/bc-dup-id-2/,23,product,18,,,,,
+Product,109,physical,BC-BAD-PRICE,Fractional cent,,7.0050,,0.75,true,/products/bc-bad-price/,23,product,18,,,,,
+Product,110,physical,BC-BAD-NAME,,,12.00,,0.75,true,/products/bc-bad-name/,23,product,18,,,,,
+Product,111,physical,BC-MATCHA,抹茶茶碗,<script>Discard me</script><p>Hand finished.</p>,89.5,,0.75,true,/products/bc-matcha/,23,product,18,,,,,
+Product,112,physical,BC-TRAY,Oak tray,<p>Rubbed with oil.</p>,38,,0.75,true,/products/bc-tray/,23,product,18,,,,,
+Product,113,physical,BC-BOWL,Blue mixing bowl,<p>Dishwasher safe.</p>,42.25,,0.75,true,/products/bc-bowl/,23,product,18,,,,,

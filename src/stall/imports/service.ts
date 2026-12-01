@@ -13,21 +13,24 @@ import { nativeCatalogJob, nativeCatalogJobs, nativeJournalReceipt, undoNativeCa
 import type { Bindings } from '../../auth.server';
 import { catalogMapping, catalogContext } from './native-catalog';
 import { stored } from '../../modules/import-kit/src/d1/jobs';
+import { bigCommerceFile, bigCommerceMapping, bigCommerceSource } from './bigcommerce';
 import { isSquarespaceProductCSV, squarespaceMapping, squarespaceProductSource } from './squarespace';
 import { wooCommerceCoverageCode, wooCommerceMapping, wooCommerceProductFile, wooCommerceProductSource } from './woocommerce';
 
 export type ProductImportInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[] };
 
-const productMappings: readonly string[] = [...supportedProductMappings, wooCommerceMapping, squarespaceMapping];
+const productMappings: readonly string[] = [...supportedProductMappings, wooCommerceMapping, squarespaceMapping, bigCommerceMapping];
 const journalMappings = [...productMappings, catalogMapping];
 const journalMappingSlots = journalMappings.map(() => '?').join(',');
 
 function mappingFor(csv: string) {
+  if (bigCommerceFile(csv)) return bigCommerceMapping;
   if (isSquarespaceProductCSV(csv)) return squarespaceMapping;
   return wooCommerceProductFile(csv) ? wooCommerceMapping : productImportMappingVersion;
 }
 
 function readSource(input: ProductImportInput, mapping: string) {
+  if (mapping === bigCommerceMapping) return bigCommerceSource(input.csv, input.namespace);
   if (mapping === squarespaceMapping) return squarespaceProductSource(input.csv, input.namespace);
   return mapping === wooCommerceMapping
     ? wooCommerceProductSource(input.csv, input.namespace)
@@ -49,6 +52,7 @@ function findImport(db: D1Database, operationKey: string) {
 function sourceOperation(mapping: string, namespace: string) {
   if (mapping === wooCommerceMapping) return `stall-woocommerce-import:${namespace}`;
   if (mapping === squarespaceMapping) return `stall-product-import:${namespace}`;
+  if (mapping === bigCommerceMapping) return `stall-product-import:bigcommerce:${sha256(namespace)}`;
 }
 
 function rejectedRows(plan: ImportPlan) {
@@ -173,6 +177,12 @@ export async function dryRunProductImport(db: D1Database, actor: Actor, input: P
   const retained = prior ? await stored(prior.id, context) : null;
   const plan = retained?.plan ?? await preparePlan(db, source, context);
   if (retained) await authorizeProductImport(db, actor);
+  if (retained && mapping === bigCommerceMapping) {
+    return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: [
+      ...plan.diagnostics,
+      { severity: 'warning' as const, code: 'IMPORT_REPLAY', message: 'This file and namespace already have a journal entry. Applying reopens that entry using its original review.' },
+    ] };
+  }
   return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics, ...(retained ? { existingJob: retained.job } : {}) };
 }
 

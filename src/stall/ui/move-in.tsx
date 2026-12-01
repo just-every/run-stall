@@ -92,12 +92,13 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
   const diagnostics = preview?.diagnostics.filter(item => item.code !== 'IMPORT_WOOCOMMERCE_FIELD') ?? []
   const canApply = preview && preview.counts.mapped > 0 && (!excludedRows.length || excludeRejected) && !preview.diagnostics.some(diagnostic => diagnostic.severity === 'error' && diagnostic.code !== 'REJECTED') && !applied
   return <Section id="move-in" title="Move in">
-    <p>Stage products from Shopify, WooCommerce or Squarespace Commerce, or use a native catalog file for complete product and collection edits. Native catalog publication is approved by the exact reviewed apply after current Pier validation.</p><div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => void act(downloadCatalog)}>Export native catalog CSV</button><a href="/docs/move-in">Catalog file guide</a></div>
+    <p>Stage products from Shopify, WooCommerce, Squarespace Commerce or BigCommerce, or use a native catalog file for complete product and collection edits. Native catalog publication is approved by the exact reviewed apply after current Pier validation.</p><div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => void act(downloadCatalog)}>Export native catalog CSV</button><a href="/docs/move-in">Catalog file guide</a></div>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
     <div className="st-panel st-stack">
       <div className="st-heading-row"><h2><span className="st-step-number">1.</span> Add your CSV</h2></div>
       <p className="st-small">Upload the WooCommerce Products export as downloaded, or prepare the six-column Shopify CSV described in the guide. Use USD prices and SKUs that match Pier. Both sources stage products for approval.</p>
       <p className="st-small">For Squarespace, upload the original Products CSV from <strong>Products → Export all</strong>. Physical products with one SKU are staged for approval.</p>
+      <p className="st-small">For BigCommerce, use the downloaded Products CSV from the Modern export or the Legacy Bulk Edit template. Stall stages single-SKU physical products using the base USD price.</p>
       <label>Choose a CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
         const picker = event.currentTarget
         const file = picker.files?.[0]

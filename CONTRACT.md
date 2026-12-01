@@ -474,8 +474,8 @@ The per-clause rows below record the current implementation, named public-door p
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 0 | 0 | 1 |
-| Target and push further | 23 | 30 | 25 | 78 |
-| All | 24 | 30 | 25 | 79 |
+| Target and push further | 23 | 31 | 24 | 78 |
+| All | 24 | 31 | 24 | 79 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -530,7 +530,7 @@ The per-clause rows below record the current implementation, named public-door p
 | `ACCOUNT-001` | Reconciled QuickBooks Online and NetSuite posting | target | missing |  | No implementation found. Target journey not implemented. |
 | `MIGRATE-001` | Full reviewed Shopify migration | target | partial | `src/stall/imports/csv.ts`; `src/stall/imports/service.ts`; `tests/api/imports.test.mjs` | Only a bounded six-column product CSV stages simple unpublished products; full Shopify objects, media, variants, customers, orders, content pages, blogs, menus, discounts and redirects are absent. |
 | `MIGRATE-002` | Squarespace Commerce migration | target | partial | `tests/api/squarespace-imports.mjs` proves reviewed draft-only apply, source coverage, exact source custody, protected native work, replay and selective undo through the HTTP endpoints. `tests/ui/review-import-journey.mjs` exercises the Squarespace upload, exclusions, resume and replay through the emitted Worker. See `docs/MOVE-IN.md` for the supported columns and limits. | The native Products CSV stages single-SKU physical listings. Variants, owned media, customers, orders, refunds, content, redirects, supplemental mappings and API-based cutover remain outstanding. |
-| `MIGRATE-003` | BigCommerce migration | target | missing |  | No implementation found. Target journey not implemented. |
+| `MIGRATE-003` | BigCommerce migration | target | partial | `src/stall/imports/bigcommerce.ts` and `tests/api/bigcommerce-import.test.mjs` cover Modern and Legacy Bulk Edit Products CSV for single-SKU physical listings with reviewed apply, source IDs, line diagnostics, original custody, replay, protected undo and installation isolation. | Variants, modifiers, media, categories, customer and consent data, order history, promotions, gift liabilities, redirects, API extraction and cutover reconciliation remain. |
 | `MIGRATE-004` | WooCommerce and extension migration | target | partial | `tests/api/imports.test.mjs` — WooCommerce Products CSV move-in; `tests/ui/review-import-journey.mjs` — MIGRATE-004 emitted Worker journey | The built-in product export stages simple products with matching Pier SKUs and retains source IDs. Documented-format fixture evidence covers field coverage, original bytes, reviewed apply, replay, undo and installation isolation. Variations, media, categories, customers, order history, redirects and extension data remain target work. |
 | `MIGRATE-005` | Open-engine and creator-store move-in | target | missing |  | No implementation found. Target journey not implemented. |
 | `MIGRATE-006` | Cutover completeness, source limitations and outstanding liabilities | target | partial | `src/stall/imports/service.ts`; `src/stall/imports/targets.ts`; `tests/api/imports.test.mjs` | Current product import binds reviewed source/native snapshots and protects undo; complete cross-platform cutover, media, redirects, customer activation and outstanding liability handling are absent. |
