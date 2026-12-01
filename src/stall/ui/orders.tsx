@@ -16,7 +16,7 @@ import { Readiness } from './readiness'
 import { Icon } from './icons'
 import { noFilters, OrderFilterBar, useFilteredIds, type OrderFilters } from './order-filters'
 
-const urgency = ['Shortfall', 'Refund failed', 'Refund draft', 'Shipping draft', 'Not reserved']
+const urgency = ['Ready for retry', 'Stock dispatch pending', 'Shortfall', 'Refund failed', 'Refund draft', 'Shipping draft', 'Not reserved']
 const rank = (order: Order) => { if (agentDrafted(order)) return -1; const need = needs(order); const at = need ? urgency.indexOf(need) : -1; return at < 0 ? urgency.length : at }
 const newest = (a: Order, b: Order) => b.createdAt.localeCompare(a.createdAt)
 
@@ -26,6 +26,7 @@ const EmailLines = ({ email }: { email: string }) => { const at = email.indexOf(
 function OrderRow({ order, selected, now, onSelect }: { order: Order; selected: boolean; now: number; onSelect: () => void }) {
   const { businessTime, timeZoneLabel, whenLabel } = useBusinessTime()
   const [payment, paymentTone] = paymentPill(order), [fulfilment, fulfilmentTone] = fulfilmentPill(order), flagged = needs(order) !== null
+  const shipping = order.shipping?.service.kind === 'delivery' ? order.shipping.service.name : order.shipment && carrierOf(order.shipment.reference)
   return <tr className={selected ? 'is-selected' : undefined} onClick={onSelect}>
     <td data-label="Order"><button className="st-order-id" aria-pressed={selected} onClick={event => { event.stopPropagation(); onSelect() }}>{flagged && <span className="st-flag" title="Needs a person" aria-hidden="true" />}<span className="st-sr-only">Order </span>{shortId(order.id)}</button></td>
     <td data-label="Time" className="st-muted-cell"><time dateTime={order.createdAt} title={businessTime(order.createdAt)}>{whenLabel(order.createdAt, now)}<small>{timeZoneLabel(order.createdAt)}</small></time></td>
@@ -34,7 +35,7 @@ function OrderRow({ order, selected, now, onSelect }: { order: Order; selected: 
     <td data-label="Total" className="st-num st-money">{money(order.totalCents)}</td>
     <td data-label="Payment"><Badge value={payment} tone={paymentTone}>{payment}</Badge></td>
     <td data-label="Fulfillment">{fulfilment === '—' ? '—' : <Badge value={fulfilment} tone={fulfilmentTone}>{fulfilment}</Badge>}</td>
-    <td data-label="Shipping" className={`st-ship-cell${order.shipment ? '' : ' is-empty'}`} title={order.shipment?.reference}>{order.shipment ? carrierOf(order.shipment.reference) : '—'}</td>
+    <td data-label="Shipping" className={`st-ship-cell${shipping ? '' : ' is-empty'}`} title={order.shipment?.reference}>{shipping ?? '—'}</td>
   </tr>
 }
 
@@ -54,7 +55,7 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
   const shown = useMemo(() => {
     const keep = orderTabs.find(item => item.id === tab)!.keep
     const list = orders.filter(order => keep(order) && matches(order, query) && (!found.ids || found.ids.has(order.id))).sort(newest)
-    return tab === 'needs' ? list.sort((a, b) => rank(a) - rank(b) || newest(a, b)) : list
+    return tab === 'needs' || tab === 'local-delivery' ? list.sort((a, b) => rank(a) - rank(b) || newest(a, b)) : list
   }, [orders, tab, query, found.ids])
   const selected = orders.find(order => order.id === selectedId) ?? shown[0]
   const position = selected ? shown.indexOf(selected) : -1
@@ -76,7 +77,7 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
       {found.error && <Notice error>{found.error}</Notice>}
       <nav className="st-tabs" aria-label="Order status">{orderTabs.map(item => { const count = item.counted ? orders.filter(item.keep).length : 0; return <button key={item.id} aria-current={tab === item.id ? 'true' : undefined} onClick={() => { setTab(item.id); setSelectedId('') }}>{item.label}{!!count && <span className="st-tab-count">{count}</span>}</button> })}</nav>
       {!orders.length ? <Empty><h3>No orders yet</h3><p>Orders placed through the public shop appear here. Payment is verified by Stripe before stock is reserved.</p></Empty>
-        : !shown.length ? <p className="st-none">{query ? `No orders match “${query}”.` : filters.from || filters.to || filters.sku || filters.overdue ? 'No orders match these filters.' : `No orders in ${orderTabs.find(item => item.id === tab)!.label}.`}</p>
+        : !shown.length ? <p className="st-none">{query ? `No orders match “${query}”.` : filters.from || filters.to || filters.sku || filters.overdue ? 'No orders match these filters.' : tab === 'local-delivery' ? 'No open local deliveries.' : `No orders in ${orderTabs.find(item => item.id === tab)!.label}.`}</p>
         : <div className="st-table-wrap"><table className="st-order-table"><caption className="st-sr-only">Orders</caption>
           <thead><tr><th scope="col">Order</th><th scope="col">Time</th><th scope="col">Customer</th><th scope="col">Items</th><th scope="col" className="st-num">Total</th><th scope="col">Payment</th><th scope="col">Fulfillment</th><th scope="col">Shipping</th></tr></thead>
           <tbody>{shown.map(order => <OrderRow key={order.id} order={order} now={now} selected={order === selected} onSelect={() => select(order)} />)}</tbody>

@@ -5,12 +5,12 @@ import { useCan } from './authority'
 // next step: the Agent note above the approve pill when the shop agent prepared
 // the draft. The approve pill is the panel's one tangerine fill; reconcile is
 // an outline button and only shows while it has work to retry.
-import { useState, type ReactNode } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import type { Approval, Order, Run } from './types'
 import { money } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { countryName, humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
-import { draftOf, needs, pendingWork, shortBy, statusLine } from './order-status'
+import { deliveryEventLabels, deliveryLabels, draftOf, needs, pendingWork, shortBy, statusLine } from './order-status'
 import { RecoverForm, ShipForm } from './order-forms'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
@@ -36,13 +36,14 @@ function Dispatches({ order }: { order: Order }) {
 
 function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Order; busy: boolean; run: Run; canApprove: boolean; editing: Editing; edit: (to: Editing) => void }) {
   const can=useCan()
+  const local = order.shipping?.service.kind === 'delivery'
   const person = usePerson(), need = needs(order), draft = draftOf(order)
   const shipment = draft?.kind === 'shipment' ? order.shipment : undefined, refund = draft?.kind === 'refund' ? draft.refund : undefined
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
     : refund && canApprove && can('refund.approve') ? <button disabled={busy} onClick={() => void run('refund.approve', { orderId: order.id, revision: order.revision })}>Approve {money(refund.amountCents)} refund · revision {shortId(order.revision)}</button> : null
   const failed = order.refunds.some(refund => refund.status === 'failed')
   return <>
-    {need && <div className="st-note"><Icon name="spark" /><div>
+    {need && (!local || refund || failed || order.refunds.some(item => item.status === 'pending')) && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
       {shipment ? <p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to ship the reserved stock.</p>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}</p>
@@ -51,7 +52,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
       {order.refunds.some(refund => refund.status === 'pending') && <p>Reconcile this order to retrieve Stripe’s latest refund result.</p>}
       {failed && <p>Stripe did not complete a refund. Prepare a new refund if one is still owed.</p>}
     </div></div>}
-    {!need && <p className="st-next">{statusLine(order)}</p>}
+    {!need && !local && <p className="st-next">{statusLine(order)}</p>}
     {editing === 'refund' && refund && <div className="st-panel-edit"><RefundForm order={order} busy={busy} run={run} initial={refund} onCancel={() => edit(null)} /></div>}
     {(approve || draft || pendingWork(order)) && <div className="st-actions st-panel-actions">
       {approve}
@@ -59,6 +60,46 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
       {pendingWork(order) && can('order.reconcile') && <button className="st-secondary" disabled={busy} onClick={() => void run('order.reconcile', { orderId: order.id })}>Reconcile</button>}
     </div>}
   </>
+}
+
+function LocalDeliveryPanel({ order, busy, run, canApprove }: { order: Order; busy: boolean; run: Run; canApprove: boolean }) {
+  const can = useCan(), person = usePerson()
+  const [recordingFailure, setRecordingFailure] = useState(false), [reason, setReason] = useState('')
+  const delivery = order.localDelivery, stage = delivery?.status
+  const existingShipment = order.shipment && order.shipment.status !== 'draft'
+  const paidAndReserved = order.status === 'reserved' && !!order.shippingDetails?.address?.line1
+    && !order.refunds.some(refund => ['pending', 'succeeded'].includes(refund.status))
+  const payload = { orderId: order.id, revision: order.revision }
+  const startLabel = stage === 'dispatch_pending' ? 'Reconcile stock dispatch'
+    : stage === 'ready_for_retry' ? 'Send out for retry'
+    : !stage && paidAndReserved && !existingShipment ? 'Mark out for delivery' : null
+  async function recordFailure(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (await run('delivery.fail', { ...payload, reason: reason.trim() })) {
+      setReason('')
+      setRecordingFailure(false)
+    }
+  }
+  return <section className="st-panel-block st-stack" aria-label="Local delivery progress">
+    <div className="st-row"><h3>Local delivery</h3>{stage && <Badge value={stage} tone={stage === 'delivered' ? 'good' : stage === 'ready_for_retry' ? 'need' : undefined}>{deliveryLabels[stage]}</Badge>}</div>
+    {order.shipping?.place?.instructions && <p>Delivery instructions · {order.shipping.place.instructions}</p>}
+    {existingShipment ? <p className="st-small">A Pier shipment exists. Review the order history.</p>
+      : !stage && <p className="st-small">{paidAndReserved ? 'Stock is reserved. Mark this order out for delivery when it leaves with the driver.' : 'Local delivery opens when payment, reserved stock and a delivery address are recorded.'}</p>}
+    {stage === 'dispatch_pending' && <p className="st-small">Check the original stock dispatch before sending this order out.</p>}
+    {delivery?.events.length ? <ol className="st-history">{delivery.events.map(event => <li key={event.revision}>
+      {deliveryEventLabels[event.kind]} · {person(event.by)} · <When at={event.at} />
+      {event.reason && <p>{event.reason}</p>}
+    </li>)}</ol> : null}
+    {canApprove && startLabel && can('delivery.start') && <div className="st-actions"><button disabled={busy} onClick={() => void run('delivery.start', payload)}>{startLabel}</button></div>}
+    {canApprove && stage === 'out_for_delivery' && <div className="st-actions">
+      {can('delivery.deliver') && <button disabled={busy} onClick={() => void run('delivery.deliver', payload)}>Confirm delivery</button>}
+      {can('delivery.fail') && !recordingFailure && <button className="st-secondary" disabled={busy} onClick={() => setRecordingFailure(true)}>Record failed attempt</button>}
+    </div>}
+    {canApprove && stage === 'out_for_delivery' && recordingFailure && can('delivery.fail') && <form className="st-stack" onSubmit={event => void recordFailure(event)}>
+      <label>Reason for the failed attempt<textarea required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
+      <div className="st-actions"><button disabled={busy || !reason.trim()}>Save failed attempt</button><button type="button" className="st-secondary" disabled={busy} onClick={() => { setRecordingFailure(false); setReason('') }}>Cancel</button></div>
+    </form>}
+  </section>
 }
 
 export function OrderPanel({ order, staff, busy, run, canApprove, owner, previous, next, footer }: { order: Order; staff: Record<string,string>; busy: boolean; run: Run; canApprove: boolean; owner:boolean; footer: ReactNode; previous?: () => void; next?: () => void }) {
@@ -87,13 +128,13 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {!!refunded && <p><span>Refunded</span><span>−{money(refunded)}</span></p>}
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address></section>}
-    <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> shipping reference</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
+    {order.shipping?.service.kind === 'delivery' ? <LocalDeliveryPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> shipping reference</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
       <p className="st-small">Pier handles stock and warehouse dispatch. Ship in Pier and refresh Stall to see the result. If you arrange delivery yourself, approve shipping here to record the dispatch in Pier.</p>
       {order.shipment && editing === 'shipment' ? <ShipForm order={order} busy={busy} run={run} initial={order.shipment.reference} onCancel={() => setEditing(null)} />
         : order.shipment ? <>{order.shipment.dispatches?.length ? <Dispatches order={order} /> : <p className="st-reference">{order.shipment.reference}</p>}{order.shipment.preparedBy !== 'pier' && <p className="st-small">Prepared by {person(order.shipment.preparedBy)}{shipmentDraft ? ' · awaiting approval' : ''}</p>}<ApprovalRecord approval={order.shipment.approval} /></>
         : order.status === 'reserved' && can('shipment.prepare') ? <><p className="st-small">No dispatch recorded yet. To ship from Stall, add the carrier’s reference for a person to approve.</p><ShipForm order={order} busy={busy} run={run} /></>
         : <p className="st-small">{order.status==='reserved'?'Your shop role does not include shipment preparation.':'Shipping opens once payment is confirmed and Pier holds the stock.'}</p>}
-    </section>
+    </section>}
     {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p>{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     {canApprove && can('order.note.add') && <OrderNotes order={order} busy={busy} run={run} owner={owner} />}
@@ -103,7 +144,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
     <details className="st-more"><summary>More actions</summary>
       {!!order.payment && can('refund.prepare') && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
       {can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
-      <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />
+      <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, ...(order.localDelivery?.pierShipmentId ? { stockDispatch: order.localDelivery.pierShipmentId } : {}), refunds: order.refunds }} />
     </details>
   </div>
 }

@@ -1,13 +1,29 @@
 // How the desk sorts orders into its tabs and pills. Every label is the order's
 // recorded state (src/stall/model.ts); nothing here changes an order.
+import type { DeliveryEvent, LocalDelivery } from '../model'
 import type { Order } from './types'
 import { humanLabel } from './presentation'
+
+export const deliveryLabels: Record<LocalDelivery['status'] | 'ready', string> = {
+  ready: 'Awaiting local delivery',
+  dispatch_pending: 'Stock dispatch pending',
+  out_for_delivery: 'Out for delivery',
+  ready_for_retry: 'Ready for retry',
+  delivered: 'Delivered',
+}
+export const deliveryEventLabels: Record<DeliveryEvent['kind'], string> = {
+  out_for_delivery: deliveryLabels.out_for_delivery,
+  failed_attempt: 'Failed delivery attempt',
+  delivered: deliveryLabels.delivered,
+}
 
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
   if (order.shipment?.status === 'partial') return 'Partly shipped'
   if (order.status === 'shortfall') return 'Shortfall'
-  if (order.shipment?.status === 'draft') return 'Shipping draft'
+  if (order.shipping?.service.kind !== 'delivery' && order.shipment?.status === 'draft') return 'Shipping draft'
+  if (order.localDelivery?.status === 'ready_for_retry') return deliveryLabels.ready_for_retry
+  if (order.localDelivery?.status === 'dispatch_pending') return deliveryLabels.dispatch_pending
   if (order.shipment?.status === 'pending') return 'Shipping pending'
   const refund = order.refunds.find(refund => ['draft', 'pending', 'failed'].includes(refund.status))
   if (refund) return `Refund ${refund.status}`
@@ -17,20 +33,21 @@ export function needs(order: Order): string | null {
 
 /** The draft a person can approve now (shipping or a refund), with who prepared it. */
 export function draftOf(order: Order) {
-  const shipment = order.shipment?.status === 'draft' ? order.shipment : undefined
+  const shipment = order.shipping?.service.kind !== 'delivery' && order.shipment?.status === 'draft' ? order.shipment : undefined
   const refund = order.refunds.find(refund => refund.status === 'draft')
   return shipment ? { kind: 'shipment' as const, by: shipment.preparedBy } : refund ? { kind: 'refund' as const, by: refund.preparedBy, refund } : null
 }
 export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:')
 
 /** True when reconcile has work to retry: payment or stock not settled, or a provider result still pending. */
-export const pendingWork = (order: Order) => ['awaiting_payment', 'checkout_pending', 'paid', 'shortfall', 'reserved'].includes(order.status)
+export const pendingWork = (order: Order) => (!order.localDelivery && ['awaiting_payment', 'checkout_pending', 'paid', 'shortfall', 'reserved'].includes(order.status))
   || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
 
 export const orderTabs = [
   { id: 'needs', label: 'Needs action', counted: true, keep: (order: Order) => needs(order) !== null },
   { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => ['paid', 'reserved', 'shortfall'].includes(order.status) },
-  { id: 'shipped', label: 'Shipped', counted: false, keep: (order: Order) => order.status === 'shipped' },
+  { id: 'local-delivery', label: 'Local delivery', counted: true, keep: (order: Order) => order.shipping?.service.kind === 'delivery' && !!order.payment && order.status !== 'shipped' },
+  { id: 'shipped', label: 'Shipped', counted: false, keep: (order: Order) => order.status === 'shipped' && order.localDelivery?.status !== 'delivered' },
   { id: 'refunds', label: 'Refunds', counted: false, keep: (order: Order) => order.refunds.length > 0 },
   { id: 'checkout', label: 'Awaiting payment', counted: false, keep: (order: Order) => ['awaiting_payment', 'checkout_pending'].includes(order.status) },
   { id: 'all', label: 'All', counted: false, keep: () => true },
@@ -46,6 +63,7 @@ export function paymentPill(order: Order): [string, Tone] {
 export function fulfilmentPill(order: Order): [string, Tone] {
   const need = needs(order)
   if (need) return [need, need === 'Refund failed' ? 'bad' : 'need']
+  if (order.localDelivery) return [deliveryLabels[order.localDelivery.status], order.localDelivery.status === 'delivered' ? 'good' : undefined]
   return [order.payment ? humanLabel(order.status) : '—', undefined]
 }
 /** The carrier or service of a shipping reference ("USPS Ground Advantage 9400 …" gives "USPS Ground Advantage"). */
