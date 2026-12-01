@@ -37,7 +37,7 @@ function ShopBrowse() {
   async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => {
-    void request<{creditCents:number}>('/api/stall/account/balances').then(result=>setCreditCents(result.creditCents)).catch(()=>{})
+    void request<{creditCents:number}>('/api/stall/cart/store-credit').then(result=>setCreditCents(result.creditCents)).catch(()=>{})
   }, [])
   useEffect(() => {
     const lines = readBasket()
@@ -62,11 +62,11 @@ function ShopBrowse() {
   useEffect(()=>{setReview(false);key.current=''},[tax.quote?.quoteId])
   const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > Number(item.available)))
   function changed() { setReview(false); key.current = ''; setError('') }
-  async function useStoreCredit() {
+  async function openCreditCheckout() {
     if(lock.current||!chosen.length||invalid)return
     lock.current=true;setBusy(true);setError('')
     try {
-      const result=await request<{cart:Cart}>('/api/stall/cart',{lines,paymentMethod:'store_credit',...(promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})})
+      const result=await request<{cart:Cart}>('/api/stall/cart',{lines,paymentMethod:'store_credit',...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})})
       setCreditCart(result.cart)
     } catch(error) {setError(errorMessage(error))}
     finally {lock.current=false;setBusy(false)}
@@ -121,7 +121,7 @@ function ShopBrowse() {
           <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div><p className="st-small">This total includes the products and the shipping option you chose. Payment opens on Stripe’s secure hosted checkout. Your order is confirmed after payment is verified.</p>
           {review && <Notice>Check these quantities, your email and the exact total before continuing.</Notice>}
           <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(total)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
-          {creditCents>0&&<div className="st-actions"><button type="button" className="st-secondary" disabled={busy||loading||!chosen.length||invalid} onClick={()=>void useStoreCredit()}>Use store credit · {money(creditCents)} available</button></div>}
+          {creditCents>0&&<div className="st-actions"><button type="button" className="st-secondary" disabled={busy||loading||!chosen.length||invalid} onClick={()=>void openCreditCheckout()}>Use store credit · {money(creditCents)} available</button></div>}
         </div>
       </form>}
     </Section>

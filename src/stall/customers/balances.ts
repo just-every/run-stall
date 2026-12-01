@@ -113,10 +113,22 @@ async function input(request:Request) {
 
 /** Run before the general account handler. No route accepts bearer authority. */
 export async function balanceResponse(request:Request,env:Bindings):Promise<Response|null> {
- const url=new URL(request.url),own=url.pathname==='/api/stall/account/balances'
- if(!own&&url.pathname!=='/api/stall/customer-balances')return null
+ const url=new URL(request.url),own=url.pathname==='/api/stall/account/balances',checkout=url.pathname==='/api/stall/cart/store-credit'
+ if(!own&&!checkout&&url.pathname!=='/api/stall/customer-balances')return null
  const origin=request.headers.get('origin')
  if((origin&&origin!==env.AUTH_ORIGIN)||(request.method!=='GET'&&origin!==env.AUTH_ORIGIN))fail('ORIGIN','Use this shop’s balance controls.',403)
+ if(checkout) {
+  if(request.method!=='GET')fail('METHOD','Use GET to check store credit availability.',405)
+  if(url.search)fail('INPUT','Your verified mailbox determines store credit availability.',400)
+  try {
+   const actor=await customerActor(request,env),balance=await creditBalance(env.DB,email(actor.email))
+   await customerCommit(env,actor)
+   return json({creditCents:balance?.creditCents??0})
+  } catch(error) {
+   if(!(error instanceof Problem)||![401,403].includes(error.status))throw error
+   return json({creditCents:0})
+  }
+ }
  if(own){const a=await customerActor(request,env);if(request.method!=='GET')fail('METHOD','Balances are read-only in the customer account.',405);if(url.search)fail('INPUT','Your verified mailbox determines balance access.',400);return json(await ownBalances(env,a))}
  const a=await current(request,env);directoryAuthority(a,true)
  if(request.method==='GET'){

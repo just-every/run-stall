@@ -210,7 +210,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `tests/api/customer-balances.test.mjs` — “PROMO-002: two $12 credit checkouts against $20 pay once and refund once” proves independently verified cart custody, exact full-credit review, one successful debit under a race, a private $8 receipt balance, and one $12 credit restoration through reviewed refund approval and replay.
+  **Current evidence:** `tests/api/customer-balances.test.mjs` — “PROMO-002: two $12 credit checkouts against $20 pay once and refund once” proves independently verified cart custody, exact full-credit review, one successful debit under a race, a private $8 receipt balance, and one $12 credit restoration through reviewed refund approval and replay. The taxed-credit test proves original sale tax and reversal evidence. `tests/ui/store-credit-journey.mjs` proves the storefront payment choice, exact review and receipt at 1440 and 390.
 
   **Remaining gap:** Full-cart goodwill credit is available in the storefront. Existing shipping and refund approval rules apply. Gift-card sale, secure code delivery and redemption, partial or split tender, expiry, cash-out, and migrated gift cards remain open.
 

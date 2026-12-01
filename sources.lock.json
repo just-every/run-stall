@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "ba29c7b7fe11b80d62b841456820959a754f9c9845a96b88a256e9935c24db1d",
+      "sha256": "d3c7614538ff98fe5e3fd99b24f09ce5a51c22002cb5be85a291d1791a3480e2",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "9c67500ca1d74f12a56853f93babdde69397ecb63dcd553343bc5f0a0cca9f8d",
+      "sha256": "b005440bc574360c345cfed8ed6f4a381bb1b92d7f065992b5820efcdf4fd197",
       "executable": false
     },
     "deploy-demo.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "0304cdacc26a9dbfc7501c968307eab3fbc89a5c319691474afa60da48353374",
+      "sha256": "5e389f89fc38176477cad3c0509197105e3eb90e5d865944b5a051f31f642e74",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -3112,7 +3112,7 @@
       "executable": false
     },
     "src/stall/checkout.ts": {
-      "sha256": "ecf2ce1bc8c9634fc0da5e1d578ab020213341d74159eebb1c06f05749917ac5",
+      "sha256": "98f900c218013d4ba2701f7bfb495f69124902dbdfca955c7d8a06fc39c2affe",
       "executable": false
     },
     "src/stall/collections.ts": {
@@ -3132,7 +3132,7 @@
       "executable": false
     },
     "src/stall/customers/balances.ts": {
-      "sha256": "2b93cd6435c7e9e1503bece513d2216e88f8837a1ca84c753f194242441b1d87",
+      "sha256": "a9cf40ff62df19b50bf4e4dca7ce42fca02b5cbd8fa32750ac9b7bc35ae46798",
       "executable": false
     },
     "src/stall/customers/cart.ts": {
@@ -3588,7 +3588,7 @@
       "executable": false
     },
     "src/stall/tax/commerce-quote.ts": {
-      "sha256": "0ccf7d1c084cd811ce43fb356d858e796d4cce6a17581d150c93860ab569afde",
+      "sha256": "d5a7fe0eea7f49a3de40071c2e6e8afc1a76e07b95f427323781b4893dde06ff",
       "executable": false
     },
     "src/stall/tax/commerce.ts": {
@@ -3812,7 +3812,7 @@
       "executable": false
     },
     "src/stall/ui/order-panel.tsx": {
-      "sha256": "2670e79be8f3b6ece0e4568dbc6610705892314967860333530e4673fccf20ee",
+      "sha256": "5efbfc63e811c77b31d38e131dc7f7a47c559aa3c858cc7ed282e84aa3662467",
       "executable": false
     },
     "src/stall/ui/order-return.tsx": {
@@ -3964,7 +3964,7 @@
       "executable": false
     },
     "src/stall/ui/shop.tsx": {
-      "sha256": "10873e553f0317500e40791c397dc9ecad0b38125171890c0111d43c208d68ad",
+      "sha256": "7e33d4c1bfe5a5416bec46d04cd4b32b7605dab4028049737ac2f79244cf3684",
       "executable": false
     },
     "src/stall/ui/staff-access.tsx": {
@@ -4076,7 +4076,7 @@
       "executable": false
     },
     "tests/api/customer-balances.test.mjs": {
-      "sha256": "ba5188f00c13421ccaf8f58e08c360a3b07177d2916ba64d9e4f472489ebcda0",
+      "sha256": "86c5c534e784d3bc82dacda540f7681480ea67b1c0a9d9eccf754b92327f4fc1",
       "executable": false
     },
     "tests/api/customer-history.test.mjs": {
@@ -4196,7 +4196,7 @@
       "executable": false
     },
     "tests/ui/customer-balances-journey.mjs": {
-      "sha256": "3324da08e322edd5c96511efbcd929078dccafb0aa869dc5314c3e0c44da6571",
+      "sha256": "9914195b64653a41c181fe865568aea51dfa5ca9bad38547f0987570cfbec298",
       "executable": false
     },
     "tests/ui/customer-directory-journey.mjs": {
@@ -4275,6 +4275,10 @@
       "sha256": "5e1691480c0719d81f0211c2be986957d7c8cea54f561a486b9763201b2c3546",
       "executable": false
     },
+    "tests/ui/store-credit-journey.mjs": {
+      "sha256": "a99c62206fcadb3182942811ada21478381279a05951a236b49b68178a1a97e4",
+      "executable": false
+    },
     "tests/ui/tax-commerce-journey.mjs": {
       "sha256": "73167b0bcdd017d49a163ddb35eca5f152145a361c6af3ccb4f26bcf3c6313c7",
       "executable": false
@@ -4292,7 +4296,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9cf4564ea06bf98f533dcb86c9bf393c6ca8d605287c786fcfe3ea3833fd5425",
+      "sha256": "ca1d655e2c1f9c1227997f3bb2d872bb7a1afc0a48a038d030ce17a06048fc7d",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

@@ -22,7 +22,7 @@ import type { AnalyticsSnapshot } from './analytics/model'
 /** `client` keys an unverified caller: one whose checkout email no session proves. */
 export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,client?:string,verifiedCustomerEmail?:string,analytics?:AnalyticsSnapshot,credit?:CreditBalance&{actorId:string}) {
  await authority?.check()
- if(p.paymentMethod!==undefined)fail('INPUT','Select store credit in the native cart review.',400)
+ if(p.paymentMethod==='store_credit')fail('INPUT','Select store credit in the native cart review.',400)
  if((await publicTaxCommerce(env)).requiresReview)fail('TAX_CONFIGURATION','The owner must explicitly review restored tax sale authority before accepting payments.',503)
  const key=text(p.idempotencyKey,'Checkout idempotency key',100)
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)) fail('INPUT','Use a fresh random UUID for each checkout and retain it when retrying.',400)
