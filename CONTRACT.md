@@ -472,8 +472,8 @@ The per-clause rows below record the current implementation, named public-door p
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 0 | 0 | 1 |
-| Target and push further | 23 | 28 | 27 | 78 |
-| All | 24 | 28 | 27 | 79 |
+| Target and push further | 23 | 29 | 26 | 78 |
+| All | 24 | 29 | 26 | 79 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -528,7 +528,7 @@ The per-clause rows below record the current implementation, named public-door p
 | `ACCOUNT-001` | Reconciled QuickBooks Online and NetSuite posting | target | missing |  | No implementation found. Target journey not implemented. |
 | `MIGRATE-001` | Full reviewed Shopify migration | target | partial | `src/stall/imports/csv.ts`; `src/stall/imports/service.ts`; `tests/api/imports.test.mjs` | Only a bounded six-column product CSV stages simple unpublished products; full Shopify objects, media, variants, customers, orders, content pages, blogs, menus, discounts and redirects are absent. |
 | `MIGRATE-002` | Squarespace Commerce migration | target | missing |  | No implementation found. Target journey not implemented. |
-| `MIGRATE-003` | BigCommerce migration | target | missing |  | No implementation found. Target journey not implemented. |
+| `MIGRATE-003` | BigCommerce migration | target | partial | `src/stall/imports/bigcommerce.ts` and `tests/api/bigcommerce-import.test.mjs` cover Modern and Legacy Bulk Edit Products CSV for single-SKU physical listings with reviewed apply, source IDs, line diagnostics, original custody, replay, protected undo and installation isolation. | Variants, modifiers, media, categories, customer and consent data, order history, promotions, gift liabilities, redirects, API extraction and cutover reconciliation remain. |
 | `MIGRATE-004` | WooCommerce and extension migration | target | missing |  | No implementation found. Target journey not implemented. |
 | `MIGRATE-005` | Open-engine and creator-store move-in | target | missing |  | No implementation found. Target journey not implemented. |
 | `MIGRATE-006` | Cutover completeness, source limitations and outstanding liabilities | target | partial | `src/stall/imports/service.ts`; `src/stall/imports/targets.ts`; `tests/api/imports.test.mjs` | Current product import binds reviewed source/native snapshots and protects undo; complete cross-platform cutover, media, redirects, customer activation and outstanding liability handling are absent. |

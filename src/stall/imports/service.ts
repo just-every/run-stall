@@ -96,6 +96,7 @@ export async function dryRunProductImport(db: D1Database, actor: Actor, input: P
     const prior = await previousJob(db, bigCommerceOperation(namespace));
     if (prior) {
       const { plan } = await stored(prior.id, productImportContext(db, actor, namespace, false, mapping));
+      await authorizeProductImport(db, actor);
       return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: [
         ...plan.diagnostics,
         { severity: 'warning' as const, code: 'IMPORT_REPLAY', message: 'This file and namespace already have a journal entry. Applying reopens that entry using its original review.' },

@@ -68,12 +68,15 @@ export function bigCommerceSource(csv: string, namespace = 'bigcommerce-products
       if (productIds.get(id)! > 1) importError('BIGCOMMERCE_ROW', `Duplicate BigCommerce product ID ${id}. Keep one product row per ID.`);
       if (skus.get(sku.trim().toLowerCase())! > 1) importError('BIGCOMMERCE_ROW', `Duplicate SKU ${sku} in the export. Keep one product row per SKU.`);
       if (optionRows.has(row)) importError('BIGCOMMERCE_ROW', `This product has variants or rules starting on CSV row ${optionRows.get(row)}. Import single-SKU products only.`);
-      if (read('Option Set').trim()) importError('BIGCOMMERCE_ROW', 'This product uses an option set. Import single-SKU products only.');
+      const optionSet = read('Option Set').trim();
+      if ((optionSet && !/^none$/i.test(optionSet)) ||
+          /^(?:variants?|by option)$/i.test((read('Inventory Tracking') || read('Track Inventory')).trim()))
+        importError('BIGCOMMERCE_ROW', 'This product uses options or variant inventory tracking. Import single-SKU products only.');
       const type = read(format.type).trim().toLowerCase();
       if (type !== 'physical' && !(format === legacy && type === 'p'))
         importError('BIGCOMMERCE_ROW', `Only physical products are supported. Found ${type || 'a blank product type'}.`);
       payload = validateProductValue({
-        sku: stableId(sku), name: read(format.name).trim(), description: plainDescription(read(format.description)),
+        sku: stableId(sku), name: read(format.name).trim(), description: plainDescription(read(format.description)).replace(/\r\n?/g, '\n'),
         unitCents: priceCents(read('Price').trim().replace(/(\.\d{2})0+$/, '$1'), 'Price'), active: false,
       });
     } catch (error) {

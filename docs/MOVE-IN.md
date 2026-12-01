@@ -1,7 +1,7 @@
 # Move products into Stall
 
-Stall accepts a complete native catalog format as well as the legacy Shopify
-subset below. Use **Edit complete catalog fields** in the bulk editor to change
+Stall accepts BigCommerce Products CSV, the legacy Shopify subset and a
+complete native catalog format. Use **Edit complete catalog fields** in the bulk editor to change
 existing products and collections together, or use the native file format.
 
 
@@ -80,8 +80,10 @@ the same file in the same namespace returns its existing job.
 
 See the [Modern export instructions](https://support.bigcommerce.com/s/article/Modern-to-Modern-Product-Transfer?language=en_US)
 and [Legacy Bulk Edit instructions](https://support.bigcommerce.com/s/article/Updating-via-Import?language=en_US).
+Sample files are available for [Modern](../fixtures/bigcommerce-products.csv)
+and [Legacy](../fixtures/bigcommerce-bulk-edit.csv) exports.
 
-## Prepare the supported Shopify CSV
+## Prepare the supported CSV
 
 Shopify documents product CSVs, their columns, decimal prices and legacy-column
 compatibility in [Using CSV files to import and export products](https://help.shopify.com/en/manual/products/import-export/using-csv).
@@ -155,7 +157,8 @@ CSV/JSON exports and installation archives preserve the supported facts.
 
 1. A signed-in owner or admin, or their current Stall agent credential, submits
    `{csv, namespace?}` to `POST /api/stall/imports/preview`. Namespace defaults to
-   `shopify-products`; use a stable export-source label, not a customer identifier.
+   `shopify-products` for Shopify or `bigcommerce-products` for BigCommerce. Use a
+   stable export-source label.
    Preview changes no data. Review every mapped product and warning.
 2. A human owner or admin submits the same CSV and namespace with the preview's
    exact `fingerprint` to `POST /api/stall/imports/apply`. Agents cannot apply or

@@ -570,11 +570,11 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Acceptance evidence:** Preview and apply a BigCommerce export and API migration containing variant options, partial shipment and refund, a gift liability and redirects; reconcile source counts and totals, rerun the delta and verify no duplicate objects, stock reservations, charges or notices.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `src/stall/imports/bigcommerce.ts` and `tests/api/bigcommerce-import.test.mjs` cover Modern and Legacy Bulk Edit Products CSV for single-SKU physical listings with reviewed apply, source IDs, line diagnostics, original custody, replay, protected undo and installation isolation.
 
-  **Remaining gap:** No implementation found. Target journey not implemented.
+  **Remaining gap:** Variants, modifiers, media, categories, customer and consent data, order history, promotions, gift liabilities, redirects, API extraction and cutover reconciliation remain.
 
 - **MIGRATE-004 — WooCommerce and extension migration.** A WooCommerce merchant migrates products and variations and media and categories, customers and consent and order and refund and fulfillment history using CSV and authenticated REST exports; maps permalinks to redirects; and gets a per-extension inventory of discounts, gift cards, subscriptions, reviews (imported through MIGRATE-007) and custom fields. Unsupported extension data has a reviewed adapter and supplement path and explicit cutover work rather than disappearing. Secrets, password hashes and stored payment credentials are excluded.
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.
