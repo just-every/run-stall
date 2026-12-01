@@ -1,13 +1,36 @@
 // The order panel's shipping and provider-recovery forms.
 import { useState, type FormEvent } from 'react'
 import type { Order, Run } from './types'
+import type { Shipment, ShipmentLine } from '../model'
 import { money } from './api'
 import { humanLabel, shortId } from './presentation'
 
-export function ShipForm({ order, busy, run, initial = '', onCancel }: { order: Order; busy: boolean; run: Run; initial?: string; onCancel?: () => void }) {
-  const [reference, setReference] = useState(initial)
-  async function prepare(event: FormEvent) { event.preventDefault(); if (await run('shipment.prepare', { orderId: order.id, reference, revision: order.revision })) onCancel?.() }
-  return <form className="st-ship-form" onSubmit={event => void prepare(event)}><label>Shipping reference<input required maxLength={200} value={reference} disabled={busy} placeholder="Carrier and tracking number" onChange={event => setReference(event.target.value)} /></label><div className="st-actions"><button disabled={busy}>Prepare shipping for approval</button>{onCancel && <button type="button" className="st-secondary" disabled={busy} onClick={onCancel}>Cancel</button>}</div></form>
+const units = 1_000_000
+const lineUnits = (itemId: string, lines: ShipmentLine[]) => lines.reduce((sum, line) => line.itemId === itemId ? sum + Math.round(Number(line.quantity) * units) : sum, 0)
+export const parcelQuantity = (itemId: string, lines: ShipmentLine[]) => lineUnits(itemId, lines) / units
+export const remainingQuantity = (order: Order, line: Order['lines'][number]) => order.status === 'shipped' ? 0 : (line.quantity * units - lineUnits(line.itemId, order.shipment?.dispatches?.flatMap(dispatch => dispatch.lines ?? []) ?? [])) / units
+
+export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order; busy: boolean; run: Run; initial?: Shipment; onCancel?: () => void }) {
+  const available = order.lines.map(line => ({ ...line, max: Math.floor(remainingQuantity(order, line)) })).filter(line => line.max > 0)
+  const [reference, setReference] = useState(initial?.reference ?? '')
+  const [quantities, setQuantities] = useState(() => Object.fromEntries(available.map(line => [line.sku, String(initial?.lines ? parcelQuantity(line.itemId, initial.lines) : line.max)])))
+  const lines = available.map(line => ({ sku: line.sku, quantity: Number(quantities[line.sku] ?? 0) })).filter(line => line.quantity > 0)
+  const valid = lines.length > 0 && available.every(line => {
+    const quantity = Number(quantities[line.sku] ?? 0)
+    return Number.isSafeInteger(quantity) && quantity >= 0 && quantity <= line.max
+  })
+  async function prepare(event: FormEvent) {
+    event.preventDefault()
+    if (valid && await run('shipment.prepare', { orderId: order.id, reference, revision: order.revision, lines })) onCancel?.()
+  }
+  if (!available.length) return null
+  return <form className="st-stack st-ship-form" aria-label="Prepare parcel" onSubmit={event => void prepare(event)}>
+    <label>Shipping reference<input required maxLength={160} value={reference} disabled={busy} placeholder="Carrier and tracking number" onChange={event => setReference(event.target.value)} /></label>
+    <fieldset disabled={busy}><legend>Quantities in this parcel</legend>
+      {available.map(line => <label key={line.sku}>{line.name} ({line.sku})<input type="number" min={0} max={line.max} step={1} value={quantities[line.sku] ?? ''} onChange={event => setQuantities({ ...quantities, [line.sku]: event.target.value })} /></label>)}
+    </fieldset>
+    <div className="st-actions"><button disabled={busy || !valid}>Prepare shipping for approval</button>{onCancel && <button type="button" className="st-secondary" disabled={busy} onClick={onCancel}>Cancel</button>}</div>
+  </form>
 }
 
 export function RecoverForm({ order, busy, run }: { order: Order; busy: boolean; run: Run }) {

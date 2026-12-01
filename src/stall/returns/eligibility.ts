@@ -1,5 +1,5 @@
 import type { Bindings } from '../../auth.server'
-import { Problem,type Order } from '../model'
+import { Problem,shipmentStarted,type Order } from '../model'
 import { catalogue,decimal } from '../pier'
 import type { Policy } from './policy'
 
@@ -7,7 +7,7 @@ export type CaseLine={sku:string;name:string;quantity:number;reason?:string;toSk
 export type CaseRow={id:string;order_id:string;kind:'cancellation'|'return'|'exchange';state:string;lines_json:string}
 const day=86400000
 export type LineView={sku:string;name:string;purchased:number;remaining:number;eligible:boolean;reasons:string[];exchangeOptions:{sku:string;name:string;availableQuantity:number}[]}
-export const fulfillmentStarted=(order:Order)=>!!order.pickup?.collection||!!order.shipment&&order.shipment.status!=='draft'
+export const fulfillmentStarted=(order:Order)=>!!order.pickup?.collection||shipmentStarted(order.shipment)
 function fulfilledAt(order:Order) {
  if(order.status==='picked_up') return Date.parse(order.pickup?.collection?.completedAt??'')
  return order.shipment?.status==='shipped'?Math.max(...(order.shipment.dispatches??[]).map(d=>Date.parse(d.shippedAt??''))):NaN

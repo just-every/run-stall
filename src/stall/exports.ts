@@ -1,6 +1,6 @@
 import { analyticsLabels } from './analytics/model'
 import { businessExtensions } from './business-extensions'
-import { fail, shopCurrency, type Approval, type Order, type ProductValue } from './model'
+import { fail, shopCurrency, type Approval, type Order, type ProductValue, type ShipmentLine } from './model'
 import { orders, products } from './store'
 import { productDetails } from './product-details'
 import { businessTimeZone } from './preferences'
@@ -30,6 +30,7 @@ function utc(value?: string) {
 function approved(value?: Approval) {
  return value ? { ...fields(value, ['by', 'version', 'revision']), at: utc(value.at) } : undefined
 }
+const parcelLines = (lines?: ShipmentLine[]) => lines?.map(line => fields(line, ['orderLineId', 'itemId', 'quantity']))
 function productValue(value: Omit<ProductValue, 'draft'>) {
  return { ...fields(value, ['sku', 'name', 'description', 'unitCents', 'active', 'publishAt', 'archived']), approval: approved(value.approval), ...(value.details ? { details: productDetails(value.details) } : {}) }
 }
@@ -54,8 +55,9 @@ function commercialOrder(order: Order) {
    collection: pickup.collection ? { ...approved(pickup.collection), dispatchId: pickup.collection.dispatchId, completedAt: utc(pickup.collection.completedAt) } : undefined,
   } : undefined,
   shipment: shipment ? { ...fields(shipment, ['id', 'reference', 'status', 'preparedBy', 'batchId', 'pierShipmentId']), approval: approved(shipment.approval),
-   fulfilledSkus: shipment.fulfilledSkus,
+   fulfilledSkus: shipment.fulfilledSkus, lines: parcelLines(shipment.lines),
    dispatches: shipment.dispatches?.map(dispatch => ({ ...fields(dispatch, ['id', 'reference', 'deliveryStatus']), shippedAt: utc(dispatch.shippedAt),
+    lines: parcelLines(dispatch.lines), parcel: dispatch.parcel ? { ...fields(dispatch.parcel, ['id', 'preparedBy']), approval: approved(dispatch.parcel.approval) } : undefined,
     tracking: dispatch.tracking.map(tracking => fields(tracking, ['carton', 'trackingCode', 'trackingUrl'])) })) } : undefined,
   refunds: order.refunds.map(refund => ({ ...fields(refund, ['id', 'kind', 'returnCaseId', 'taxTreatment', 'accountingCategory', 'amountCents', 'reason', 'status', 'preparedBy', 'stripeId', 'source']),
    ...(refund.source==='staff'?{label:'Refund recorded by staff; Stall moved no money'}:{}), approval: approved(refund.approval), startedAt: utc(refund.startedAt), lines: refund.lines.map(line => fields(line, ['sku', 'quantity'])) })),
@@ -94,7 +96,7 @@ const columns: Record<string, string[]> = {
  lines: ['orderId', 'lineNumber', 'sku', 'productSku', 'name', 'variant', 'personalization', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents', 'lineTotalCents', 'currency'],
  payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'currency'],
  refunds: ['source', 'label', 'orderId', 'id', 'kind', 'returnCaseId', 'taxTreatment', 'accountingCategory', 'amountCents', 'currency', 'reason', 'status', 'preparedBy', 'approval', 'startedAt', 'stripeId', 'lines'],
- shipments: ['orderId', 'id', 'reference', 'status', 'preparedBy', 'approval', 'pierShipmentId', 'dispatches', 'fulfilledSkus', 'batchId'],
+ shipments: ['orderId', 'id', 'reference', 'status', 'preparedBy', 'approval', 'pierShipmentId', 'dispatches', 'fulfilledSkus', 'batchId', 'lines'],
  'pier-work': [...pierWorkFields],
  'stripe-work': ['id', 'orderId', 'kind', 'status', 'attempts', 'attemptedAt', 'observedAt', 'providerId', 'errorCode'],
  reconciliation: ['orderId', 'currency', 'status', 'totalCents', 'paidCents', 'succeededRefundCents', 'pendingRefundCents', 'netRecordedCents', 'checkoutSessionId', 'paymentIntentId', 'reservationId', 'shipmentStatus', 'pendingRefundIds'],

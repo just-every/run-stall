@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
-import { fail, Problem, type Actor, type Order, type PierDispatch } from './model'
-import { assertOriginalPier, decimal, pierState } from './pier'
+import { fail, Problem, type Actor, type Order, type PierDispatch, type Shipment } from './model'
+import { assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from './pier'
 import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
 import { sendTrackingNotices } from './order-mail'
@@ -14,7 +14,7 @@ function trackingUrl(value:unknown) {
  if(typeof value!=='string') return undefined
  try { const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:undefined }catch { return undefined }
 }
-function dispatchRecord(value:any):PierDispatch {
+function dispatchRecord(value:any,parcel?:PierDispatch['parcel']):PierDispatch {
  return {id:value.id,reference:value.reference,
   ...(typeof value.createdAt==='string'&&Number.isFinite(Date.parse(value.createdAt))?{shippedAt:value.createdAt}:{}),
   ...(plain(value.deliveryStatus)?{deliveryStatus:plain(value.deliveryStatus)}:{}),
@@ -25,7 +25,9 @@ function dispatchRecord(value:any):PierDispatch {
     ...(code?{trackingCode:code}:{}),
     ...(url?{trackingUrl:url}:{}),
    }
-  }):[]}
+  }):[],
+  lines:value.lines.map(({orderLineId,itemId,quantity}:any)=>({orderLineId,itemId,quantity})),
+  ...(parcel?{parcel}:{})}
 }
 
 /** Read actual dispatches, including warehouse work performed entirely in Pier.
@@ -52,21 +54,46 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
    if(!original||!order.lines.some(l=>l.itemId===line.itemId)) fail('PIER_RESPONSE','Pier shipment lines do not match this order. Review its dispatch history.',502)
    const quantity=decimal(line.quantity)
    if(quantity<=0n) fail('PIER_RESPONSE','Pier returned an empty shipment line.',502)
-   totals.set(original.id,(totals.get(original.id)??0n)+quantity)
+   const shipped=(totals.get(original.id)??0n)+quantity
+   if(shipped>decimal(original.quantity)) fail('PIER_RESPONSE','Pier reports more shipped units than the original reservation. Review its dispatch history.',502)
+   totals.set(original.id,shipped)
   }
  }
  if((order.shipment?.pierShipmentId&&!ids.has(order.shipment.pierShipmentId))||order.shipment?.dispatches?.some(s=>!ids.has(s.id))) fail('PIER_SHIPMENT_MISSING','Pier is missing a previously recorded dispatch, possibly after a restore. Restore its dispatch history before shipping again.')
  const fulfilledSkus=order.lines.filter(line=>{
   const matches=order.reservation!.lines.filter((l:any)=>l.itemId===line.itemId)
   if((order.promotion?.lineDiscounts?.some(l=>l.discountCents>0)?matches.length<1||matches.length>2:matches.length!==1)) fail('PIER_RESPONSE','Pier order lines do not match this order.',502)
-  const quantity=matches.reduce((n:bigint,l:any)=>n+(totals.get(l.id)??0n),0n),wanted=BigInt(line.quantity)*1000000n
+  const quantity=matches.reduce((n:bigint,l:any)=>n+(totals.get(l.id)??0n),0n),wanted=BigInt(line.quantity)*SCALE
   if(quantity>wanted) fail('PIER_RESPONSE','Pier reports more shipped units than this order purchased. Review its dispatch history.',502)
   return quantity===wanted
  }).map(line=>line.sku)
  const complete=fulfilledSkus.length===order.lines.length
- const previous=order.shipment,previousDispatches=new Map(previous?.dispatches?.map(dispatch=>[dispatch.id,dispatch]))
+ const previous=order.shipment
+ const parcels=new Map(previous?.dispatches?.filter(d=>d.parcel).map(d=>[d.id,d.parcel]))
+ let confirmedId:string|undefined
+ if(previous?.approval) {
+  const parcel={id:previous.id,preparedBy:previous.preparedBy,approval:previous.approval,...(previous.batchId?{batchId:previous.batchId}:{})}
+  if(previous.status==='pending') {
+   const commandId=`stall-ship-${previous.id}`
+   const work=await env.DB.prepare('SELECT provider_id AS providerId FROM st_pier_work WHERE id=? AND order_id=? AND attempts>0').bind(commandId,order.id).first<{providerId:string|null}>()
+   // After a lost response, identify the original parcel by its reference and
+   // exact Pier order lines. A known provider receipt also binds the dispatch ID.
+   const canMatch=work||(!previous.lines&&complete&&dispatched.length===1)
+   const matches=canMatch?dispatched.filter((s:any)=>(!work?.providerId||s.id===work.providerId)&&matchesShipment(order,s)):[]
+   if(matches.length===1) {
+    const id:string=matches[0].id
+    await observePierWork(env.DB,commandId,id)
+    parcels.set(id,parcel)
+    confirmedId=id
+   }
+  } else if(previous.pierShipmentId&&!parcels.has(previous.pierShipmentId)) {
+   const original=dispatched.find((s:any)=>s.id===previous.pierShipmentId&&matchesShipment(order,s))
+   if(original) parcels.set(original.id,parcel)
+  }
+ }
+ const previousDispatches=new Map(previous?.dispatches?.map(dispatch=>[dispatch.id,dispatch]))
  const records:PierDispatch[]=dispatched.map((value:any)=>{
-  const dispatch=dispatchRecord(value)
+  const dispatch=dispatchRecord(value,parcels.get(value.id))
   const saved=previousDispatches.get(dispatch.id)
   if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
   else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
@@ -75,14 +102,15 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   }
   return dispatch
  })
- // Only a complete original dispatch can close Stall's uncertain command.
- const original=previous?.status==='pending'&&complete&&dispatched.length===1&&dispatched[0].reference===previous.reference?dispatched[0]:null
- if(original) await observePierWork(env.DB,`stall-ship-${previous!.id}`,original.id)
- const own=previous?.pierShipmentId?ids.has(previous.pierShipmentId):previous?.status==='pending'&&dispatched.some((s:any)=>s.reference===previous.reference)
- const shipment={...(own?previous:{}),id:own?previous!.id:records[0].id,reference:records.map(s=>s.reference).join(' · '),status:complete?'shipped' as const:'partial' as const,preparedBy:own?previous!.preparedBy:'pier',pierShipmentId:records[0].id,dispatches:records,...(!complete?{fulfilledSkus}:{fulfilledSkus:undefined})}
+ const latest=records.find(d=>d.id===(confirmedId??previous?.pierShipmentId))??records.find(d=>d.parcel)??records[0]
+ const active=!complete&&!confirmedId&&(previous?.status==='draft'||previous?.status==='pending')
+ const shipment:Shipment=active?{...previous,dispatches:records,fulfilledSkus}:{
+  id:latest.parcel?.id??latest.id,reference:records.map(s=>s.reference).join(' · '),status:complete?'shipped':'partial',
+  preparedBy:latest.parcel?.preparedBy??'pier',...(latest.parcel?{approval:latest.parcel.approval,...(latest.parcel.batchId?{batchId:latest.parcel.batchId}:{})}:{}),pierShipmentId:latest.id,dispatches:records,fulfilledSkus,
+ }
  const status=complete?'shipped' as const:order.status==='shipped'?'reserved' as const:order.status
  if(JSON.stringify(shipment)!==JSON.stringify(previous)||status!==order.status) {
-  order=await saveOrder(env,{...order,status,shipment},'shipment.observed',actor,'pier')
+  order=await saveOrder(env,{...order,status,shipment},confirmedId?'shipment.shipped':'shipment.observed',actor,'pier')
  }
  return sendTrackingNotices(env,order,actor)
 }

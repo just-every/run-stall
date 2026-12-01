@@ -79,7 +79,7 @@ export function matches(order: Order, query: string) {
 }
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
-  return order.shipment?.status === 'partial' ? 'Pier shipped part of this order. Finish the remaining lines in Pier, then refresh Stall.'
+  return order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
     : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.'
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'

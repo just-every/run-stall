@@ -38,7 +38,7 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  assertOriginalPier(env,order)
  if(actor) await live(env,actor)
  order=await observeShipment(env,actor,order)
- if(order.shipment?.status==='shipped'||order.shipment?.status==='partial') return order
+ if(order.shipment?.status==='shipped'||order.shipment?.status==='partial'||order.shipment?.dispatches?.length) return order
  let result:any
  if(order.reservation) {
   const state=await pierState(env)
