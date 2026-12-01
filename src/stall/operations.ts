@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { stripeWork,workRecord } from './integration-work'
-import { pierWork,pierWorkRecord } from './pier-work'
+import { pierWork,pierWorkRecord,supersededParcelCode } from './pier-work'
 import { providerConfiguration,providerObservations } from './ops-providers'
 export { probeProviders } from './ops-providers'
 
@@ -61,7 +61,7 @@ export async function operationsSnapshot(env:Bindings) {
   env.DB.prepare('SELECT state,count(*) AS count FROM ik_jobs GROUP BY state ORDER BY state').all<{state:string;count:number}>(),
   env.DB.prepare("SELECT id,state,checkpoint,total,CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END AS hasError FROM ik_jobs WHERE state NOT IN ('completed','undone','rolled_back') ORDER BY rowid LIMIT 100").all<{id:string;state:string;checkpoint:number;total:number;hasError:number}>(),
   pierWork(env.DB,100),
-  env.DB.prepare("SELECT count(*) AS total,coalesce(sum(CASE WHEN status='uncertain' THEN 1 ELSE 0 END),0) AS uncertain FROM st_pier_work").first<{total:number;uncertain:number}>(),
+  env.DB.prepare("SELECT count(*) AS total,coalesce(sum(CASE WHEN status='uncertain' AND error_code IS NOT ? THEN 1 ELSE 0 END),0) AS uncertain FROM st_pier_work").bind(supersededParcelCode).first<{total:number;uncertain:number}>(),
   stripeWork(env.DB,100),
   env.DB.prepare("SELECT count(*) AS total,coalesce(sum(CASE WHEN status='uncertain' THEN 1 ELSE 0 END),0) AS uncertain FROM st_stripe_work").first<{total:number;uncertain:number}>(),
  ])

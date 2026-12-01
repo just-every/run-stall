@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { fail, Problem, type Actor, type Order, type PierDispatch, type Shipment } from './model'
 import { approvedShipmentLines, assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from './pier'
 import { saveOrder } from './store'
-import { observePierWork } from './pier-work'
+import { observePierWork, supersedePierDispatch } from './pier-work'
 
 const plain = (value:unknown):string|undefined => typeof value==='string'&&value.length<=500?value:undefined
 function trackingUrl(value:unknown) {
@@ -62,7 +62,7 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  const previous=order.shipment
  const parcels=new Map(previous?.dispatches?.filter(d=>d.parcel).map(d=>[d.id,d.parcel]))
  let confirmedId:string|undefined
- let superseded=false
+ let superseded:D1PreparedStatement|undefined
  if(previous?.approval) {
   const parcel={id:previous.id,preparedBy:previous.preparedBy,approval:previous.approval}
   if(previous.status==='pending') {
@@ -81,11 +81,12 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
     if(work?.providerId) fail('PIER_SHIPMENT_MISSING','Pier history does not confirm the recorded result for the approved parcel. Restore its dispatch history before shipping again.')
     // Confirmed warehouse dispatches have consumed stock the exact approved
     // command needs. Pier can no longer apply that command, even on replay.
-    superseded=approvedShipmentLines(order).some(line=>{
+    const stockWasDispatched=approvedShipmentLines(order).some(line=>{
      const original=reserved.get(line.orderLineId)
      if(!original||original.itemId!==line.itemId) fail('PIER_RESPONSE','The approved parcel does not match the original Pier reservation.',502)
      return decimal(line.quantity)>decimal(original.quantity)-(totals.get(line.orderLineId)??0n)
     })
+    if(stockWasDispatched) superseded=supersedePierDispatch(env.DB,commandId,order.id)
    }
   } else if(previous.pierShipmentId&&!parcels.has(previous.pierShipmentId)) {
    const original=dispatched.find((s:any)=>s.id===previous.pierShipmentId&&matchesShipment(order,s))
@@ -102,7 +103,7 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  const status=complete?'shipped' as const:order.status==='shipped'?'reserved' as const:order.status
  if(JSON.stringify(shipment)===JSON.stringify(previous)&&status===order.status) return order
  const action=confirmedId?'shipment.shipped':superseded?'shipment.superseded':'shipment.observed'
- return saveOrder(env,{...order,status,shipment},action,actor,'pier')
+ return saveOrder(env,{...order,status,shipment},action,actor,'pier',superseded?{before:[superseded]}:undefined)
 }
 
 /** One shared read for the desk. A damaged/restored order must not prevent

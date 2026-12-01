@@ -657,6 +657,12 @@ test('SHIP-003: a warehouse dispatch can supersede an unconfirmed parcel without
   assert.deepEqual(value.shipment.dispatches.map(dispatch=>dispatch.id),[warehouse.id]);
   assert.equal(value.shipment.dispatches[0].parcel,undefined);
   assert.ok((await state(h)).audit.some(event=>event.subject===orderId&&event.action==='shipment.superseded'));
+  const {pierWork}=await h.api('/api/stall/operations');
+  assert.equal(pierWork.uncertain,0);
+  const abandoned=pierWork.records.find(work=>work.kind==='dispatch.create');
+  assert.equal(abandoned.status,'superseded');
+  assert.equal(abandoned.attempts,1);
+  assert.equal(abandoned.providerId,null);
   value=await h.command('shipment.prepare',{orderId,revision:value.revision,reference:'STALL TOWEL',lines:[{sku:'TOWEL-NAT',quantity:1}]});
   await h.command('shipment.approve',approval,{status:409});
   value=await h.command('shipment.approve',{orderId,revision:value.revision});

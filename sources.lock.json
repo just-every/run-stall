@@ -3328,7 +3328,7 @@
       "executable": false
     },
     "src/stall/operations.ts": {
-      "sha256": "09bd3ac2e96b96e2ccb24a031a8ca545fbee2a5890eac404a74e241834f8c486",
+      "sha256": "434d2eff6221f8fdc864432d150b65bb262269814138bb8deca0fac87dac8671",
       "executable": false
     },
     "src/stall/ops-providers.ts": {
@@ -3380,7 +3380,7 @@
       "executable": false
     },
     "src/stall/pier-work.ts": {
-      "sha256": "392be2a26c5ae9008d750c59e54d712320a880379842b82355e85d41dc693d7a",
+      "sha256": "d030b31e33c13f28b68bcc483677fa0f56421b2903e24b3a47486a2ddf8bec22",
       "executable": false
     },
     "src/stall/pier.ts": {
@@ -3544,7 +3544,7 @@
       "executable": false
     },
     "src/stall/shipment-sync.ts": {
-      "sha256": "a0f61a0dad600ba87649045dda539b018d926fc3b42012aae96d2f6feee833a8",
+      "sha256": "c1b7df1781a9543d9e1383b1e960a5e18331e6180194f490dfa57bc59505b7c6",
       "executable": false
     },
     "src/stall/shipping-charge.ts": {
@@ -3832,7 +3832,7 @@
       "executable": false
     },
     "src/stall/ui/pier-work-history.tsx": {
-      "sha256": "f1a6b44cd43749f7427aecf91eb3d9acd0272cb90f48a7b6dad3aa71655b87cb",
+      "sha256": "a622eaa43e03141928d3fdae76f3421abb9df9e1a49302a28b7ea7a4dddfc6f7",
       "executable": false
     },
     "src/stall/ui/portability.tsx": {
@@ -4064,7 +4064,7 @@
       "executable": false
     },
     "tests/api/commerce.test.mjs": {
-      "sha256": "a2e010d3359947bd30bc7fd214704d7c8b92955489b03d06813817b934428261",
+      "sha256": "210693ee75f9b63998922adacd71b11aa3236f6048a2055856f2fd426a8ff4ac",
       "executable": false
     },
     "tests/api/csv-reader.mjs": {

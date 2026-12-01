@@ -12,6 +12,7 @@ export type PierWork = {
  status:'prepared'|'uncertain'|'response_observed'; attempts:number; attemptedAt:string;
  observedAt:string|null; providerId:string|null; errorCode:string|null;
 }
+export const supersededParcelCode='SHIPMENT_SUPERSEDED'
 const columns = 'id,order_id AS orderId,kind,intent_hash AS intentHash,pier_origin AS pierOrigin,pier_customer_id AS pierCustomerId,provider_correlation AS providerCorrelation,status,attempts,attempted_at AS attemptedAt,observed_at AS observedAt,provider_id AS providerId,error_code AS errorCode'
 // Same JSON equivalence as Pier's command digest. Persist the fingerprint only.
 function canonical(value:unknown):string {
@@ -26,7 +27,8 @@ export async function pierWork(db:D1Database,limit?:number) {
 // Explicit fields for both operations and commercial CSV/JSON exports.
 export const pierWorkFields=['id','orderId','kind','pierOrigin','pierCustomerId','providerCorrelation','status','attempts','attemptedAt','observedAt','providerId','errorCode'] as const
 export function pierWorkRecord(work:PierWork) {
- return Object.fromEntries(pierWorkFields.map(field=>[field,work[field]])) as Pick<PierWork,typeof pierWorkFields[number]>
+ const record=Object.fromEntries(pierWorkFields.map(field=>[field,work[field]])) as Pick<PierWork,typeof pierWorkFields[number]>
+ return {...record,status:work.errorCode===supersededParcelCode?'superseded' as const:work.status}
 }
 /** Pier atomically stores command ID + canonical payload + actor ID with its
  * effect/receipt. A same-owner key rotation retains actor ID; a different owner
@@ -46,8 +48,9 @@ export async function pierWrite(env:Bindings,intent:{orderId:string;pierOrigin:s
   await observeBeforeReplay()
   // No network command runs until its attempt has committed. Response history
   // is monotonic even if a later attempt fails or concurrent replies overlap.
-  await env.DB.prepare("UPDATE st_pier_work SET status=CASE WHEN status='prepared' THEN 'uncertain' ELSE status END,attempts=attempts+1,attempted_at=?,error_code=NULL WHERE id=?")
-   .bind(new Date().toISOString(),command.commandId).run()
+  const attempt=await env.DB.prepare("UPDATE st_pier_work SET status=CASE WHEN status='prepared' THEN 'uncertain' ELSE status END,attempts=attempts+1,attempted_at=?,error_code=NULL WHERE id=? AND error_code IS NOT ?")
+   .bind(new Date().toISOString(),command.commandId,supersededParcelCode).run()
+  if(!attempt.meta.changes) fail('SHIPMENT_CHANGED','Pier shipped stock assigned to this parcel. Review the remaining quantities.')
   const result=await send(command)
   if(typeof result?.id!=='string'||!/^[-A-Za-z0-9_]{1,160}$/.test(result.id)||(work.providerId!==null&&work.providerId!==result.id))
    fail('PIER_RESPONSE','Pier did not return the original command result. Reconcile the same operation.',502)
@@ -57,9 +60,14 @@ export async function pierWrite(env:Bindings,intent:{orderId:string;pierOrigin:s
  } catch(error) {
   // Provider-supplied error codes and text are untrusted, even when uppercase.
   const code=error instanceof Problem&&['PIER_CREDENTIAL','PIER_RESPONSE','PIER_CHANGED','PIER_UNAVAILABLE','PIER_IDEMPOTENCY'].includes(error.code)?error.code:'PIER_COMMAND_UNCERTAIN'
-  await env.DB.prepare('UPDATE st_pier_work SET error_code=? WHERE id=?').bind(code,command.commandId).run()
+  await env.DB.prepare('UPDATE st_pier_work SET error_code=? WHERE id=? AND error_code IS NOT ?').bind(code,command.commandId,supersededParcelCode).run()
   throw error
  }
+}
+
+export function supersedePierDispatch(db:D1Database,commandId:string,orderId:string) {
+ return db.prepare("UPDATE st_pier_work SET error_code=? WHERE id=? AND order_id=? AND kind='dispatch.create' AND provider_id IS NULL")
+  .bind(supersededParcelCode,commandId,orderId)
 }
 
 /** Only after the caller validates the original order, shipment reference and
