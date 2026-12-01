@@ -26,7 +26,10 @@ export function Portability({ reload }: { reload: () => Promise<void> }) {
     const created = await request<{ id: string }>(`${base}/imports`, { manifest: archive.manifest, confirmed: true })
     setTransfer(await request<Transfer>(`${base}/imports/${encodeURIComponent(created.id)}`))
     for (const part of archive.parts) setTransfer(await request<Transfer>(`${base}/imports/${encodeURIComponent(created.id)}/parts/${part.index}`, part, 'PUT'))
-    const result = await request<Transfer>(`${base}/imports/${encodeURIComponent(created.id)}/finalize`, archive.closing)
+    const result = await request<Transfer>(`${base}/imports/${encodeURIComponent(created.id)}/finalize`, archive.closing).catch(error => {
+      if (errorMessage(error) === 'staged_validation') throw new Error('Restore refused. The archive has invalid or unsupported storefront theme fields or revision links.')
+      throw error
+    })
     setTransfer(result); setArchive(null); setConfirmed(false); setNotice('Archive restored. Review provider connections before taking orders.'); await reload()
   }
   return <Section id="portability" title="Your installation, your data"><p>Download a private archive through Base’s portability service. It contains business records and customer information; keep it secure. Restore is supported into an empty destination. Provider secrets must be configured separately.</p>{error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}<div className="st-actions"><button disabled={busy} onClick={() => void act(exportData)}>Prepare export download</button>{transfer?.phase === 'building' && <button disabled={busy} onClick={() => void act(async () => setTransfer(await request<Transfer>(`${base}/exports/${encodeURIComponent(transfer.id)}/advance`, {})))}>Continue preparing export</button>}{transfer?.phase === 'complete' && transfer.kind === 'export' && <button disabled={busy} onClick={() => void act(download)}>Download archive</button>}</div>

@@ -24,6 +24,15 @@ Supported kinds:
 | `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. No intent fingerprint, payload or credential. |
 | `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` attempt/observation history; order lines/payments/refunds/shipments are nested under each order. |
 
+The `storefrontTheme` object in `records` contains the current `draftId` and
+`publishedId`, with every retained revision's ID, theme fields and
+`publishedAt` (UTC or null). The built-in Classic baseline has ID
+`original`. Use the installation archive to restore the draft, published
+selection and rollback history. Restore validates the theme fields and
+revision links before applying the archive. Logo and hero image references
+are stored as URLs. Seed assets ship with the application and external
+images must remain available at their public HTTPS URLs.
+
 There is no row limit or pagination truncation. Export reads all current product
 and order rows using the store readers. It is a current local read, not a
 transactionally frozen historical snapshot: concurrent edits can occur between

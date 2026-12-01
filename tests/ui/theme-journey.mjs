@@ -138,10 +138,14 @@ try {
     await preview.setViewportSize(viewport)
     preview.on('pageerror', error => errors.push(error.message))
     await expect(heading(preview)).toHaveText(title)
+    await expect(preview.locator('.st-store')).toHaveClass(new RegExp(`st-theme-${width === 1440 ? 'studio' : 'classic'}`))
     await expect(preview.getByText('Fresh from the studio.')).toBeVisible()
     await expect(preview.locator('.st-store-heading')).toHaveCSS('background-color', 'rgb(241, 225, 206)')
-    await expect(preview.locator('.st-store-heading img')).toHaveAttribute('src', '/brand/cork.webp')
-    await expect(preview.locator('.st-brand img')).toHaveAttribute('src', logo)
+    for (const [selector, src] of [['.st-store-heading img', '/brand/cork.webp'], ['.st-brand img', logo]]) {
+      const image = preview.locator(selector)
+      await expect(image).toHaveAttribute('src', src)
+      await expect.poll(() => image.evaluate(node => node.naturalWidth)).toBeGreaterThan(0)
+    }
     await noOverflow(preview)
     await expect(productLink(preview)).toHaveAttribute('href', productPath + previewRequest.search)
     assert.equal((await preview.goto(productPath + previewRequest.search)).status(), 200)

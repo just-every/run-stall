@@ -26,7 +26,7 @@ const providerRows: Record<string, [string, string]> = { pier: ['Pier stock', 'C
 /** Each connection's name and job. A shop on this computer confirms payments by asking Stripe. */
 export const providers = (state: State): Record<string, [string, string]> => state.connectionDetails?.stripe.local && !state.connectionDetails.stripe.webhook ? { ...providerRows, webhook: ['Payment confirmations', 'Stall asks Stripe; webhooks are for an online shop'] } : providerRows
 export function Settings({ state, owner, busy, run, reload }: { state: State; owner: boolean; busy: boolean; run: Run; reload: () => Promise<void> }) {
-  const canEditTheme = !state.actor.agent && permits({ ...state.actor, agent: false }, 'admin')
+  const canEditTheme = !state.actor.agent && permits(state.actor, 'admin')
   if (!['owner', 'admin'].includes(state.actor.role)) {
     const account = <Section title="Your staff account"><p>{state.actor.email} · {state.actor.staffRole?.replace('_',' ')}</p><p>Your permissions are checked on every action. Ask the owner to change your shop role.</p><a href="/auth/settings/identity">Account settings</a><Workflows />{state.actor.staffRole==='administrator'&&<ShopTimeZone timeZone={state.timeZone??defaultTimeZone} busy={busy} run={run} />}</Section>
     return canEditTheme ? <div className="st-settings"><StorefrontThemeEditor />{account}</div> : account

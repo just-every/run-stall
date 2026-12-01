@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "bb2bef7d6c84f6a983290606a0b207c346c8804ef5e0db517049eb25490bde9f",
+      "sha256": "b3f4ef2dbe571df05ffdcb123238bb495a52badd24963660b79ba64cb4235c9b",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "7ad29f942c54674f19a27952e03a1fa7279e37d65229e2bda6c21d5a6e2da9c5",
+      "sha256": "0cf576127adc546340342e8c9e9066ced96542776855446ecf5863c815612f9c",
       "executable": false
     },
     "deploy-demo.json": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/BUSINESS-EXPORTS.md": {
-      "sha256": "918897229f499d093be0c61bcb562d256adf34c48a16486f27353962bbad379a",
+      "sha256": "ba588c60765896421fde8e667f8ec8110a83255f9992d43d0242fdce4888358c",
       "executable": false
     },
     "docs/BUY-LINKS.md": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "0e1451669315c9e46857fe9b62b2a115109748361c48512e2c3b9734ccbc9c2c",
+      "sha256": "e1c1e55109e6c350b65c52f0435ada3bdc72c30096c1ecec01070f78ec5cea1b",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -3200,7 +3200,7 @@
       "executable": false
     },
     "src/stall/exports.ts": {
-      "sha256": "2a77f3d9f2cab796288af3ae9df45bac0b15e958607722957fe7e0f40c793a73",
+      "sha256": "502ca54fc9c4c0a09c9e1f2d12ee99ef6ee46eb3dfc0b0ee60e7972aafdb4723",
       "executable": false
     },
     "src/stall/facts.ts": {
@@ -3396,7 +3396,7 @@
       "executable": false
     },
     "src/stall/portability-policy.mjs": {
-      "sha256": "c2f26c2265fbf642360881ea0b5d9c2686a04607a7a4cf10bab571e538bfd1a5",
+      "sha256": "15527e4eadde38d14d070e9a014d07effd7c669c6459c7d464bd26f4ae96ece3",
       "executable": false
     },
     "src/stall/preferences.ts": {
@@ -3627,8 +3627,16 @@
       "sha256": "09bc57aaef5da7ab49014a1432847f84cdb50afd4e19e3adf4090451305ea1bd",
       "executable": false
     },
+    "src/stall/theme-values.d.mts": {
+      "sha256": "288eaff99aa4d7128331a41f959d46340c9f4b64f7b5567fe03debe037a50ece",
+      "executable": false
+    },
+    "src/stall/theme-values.mjs": {
+      "sha256": "994ef9ec5aa3e03f7f383631363027d2b2020fffdd757aee193f34c2d3b8fe3c",
+      "executable": false
+    },
     "src/stall/theme.server.ts": {
-      "sha256": "3ec327599df2aaeb7f89e7b2a60eb81e04d2dc0631a2747839b67720db2aaa4d",
+      "sha256": "357258ec48b9bab45f8ddfdc511ecafa381bf4a25fdbbf9efbffc33e9b1e0292",
       "executable": false
     },
     "src/stall/theme.ts": {
@@ -3852,7 +3860,7 @@
       "executable": false
     },
     "src/stall/ui/portability.tsx": {
-      "sha256": "4e6f2f4c0c87325f645e676051f3d6393998486a51a6844be64f32fabd072c87",
+      "sha256": "67e5ed99b0057ba17240cf8185e990b4cdee6daa11a73697854b41c8a9617398",
       "executable": false
     },
     "src/stall/ui/presentation.tsx": {
@@ -3944,7 +3952,7 @@
       "executable": false
     },
     "src/stall/ui/settings.tsx": {
-      "sha256": "c707200f06bafd9e9039f0c51e5a31ba902b603954ec7c5639cf895cf3b92cf8",
+      "sha256": "cb3cd1dedcd26c18838fbb67347668436c84abbaac27a1001ec54f71d99134e6",
       "executable": false
     },
     "src/stall/ui/shell.tsx": {
@@ -4012,7 +4020,7 @@
       "executable": false
     },
     "src/stall/ui/theme-editor.tsx": {
-      "sha256": "df7438e1b71e6164892669fb76bddc0c939e4b2b14819ae5cf10bdb09f462135",
+      "sha256": "abe771e6d762e10108656a32d8496c010d5ac972ec5f5490c403912ae0685cb2",
       "executable": false
     },
     "src/stall/ui/time-zone.tsx": {
@@ -4168,7 +4176,7 @@
       "executable": false
     },
     "tests/api/storefront-theme.test.mjs": {
-      "sha256": "82be95a6561d22f581f6bc7e45e856546dca03c03ae7d63e68d71be17a59635a",
+      "sha256": "d2428e8f484f02de6fd89e6475f8a97fe33faa51b9f069152836f0f8897fedc4",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {
@@ -4308,7 +4316,7 @@
       "executable": false
     },
     "tests/ui/theme-journey.mjs": {
-      "sha256": "6d467b726416ad6d18552a9b3317e7ef9047edd4f98104983c72e94c4ad931f2",
+      "sha256": "1a182de6e71202c9140c197c28be658bab3210755d633fca4b716e29457187c8",
       "executable": false
     },
     "tests/ui/workflow-journey.mjs": {

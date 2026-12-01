@@ -1,3 +1,5 @@
+import { validateTheme } from './theme-values.mjs'
+
 // One policy for browser transfers and the RER CLI. Credentials, sessions and
 // the Pier and Stripe connections saved on Settings never travel; products, orders and import custody do. The destination keeps
 // its own claimed owner and authentication records.
@@ -27,6 +29,29 @@ export const portabilityPolicy = {
   if(table==='st_promotion_allocations') return {...row,customer_key:'restored:'+row.order_id}
   if(table==='st_uploads') return {...row,client:null}
   return row
+ },
+ async validateStaged({tables,read}) {
+  // Archives created before the theme migration have neither table.
+  if(!tables.st_theme_state&&!tables.st_theme_revisions)return true
+  if(!tables.st_theme_state||!tables.st_theme_revisions)return false
+  const [states,revisions]=await Promise.all([read('st_theme_state'),read('st_theme_revisions')])
+  if(!states.length)return !revisions.length
+  if(states.length!==1||states[0].id!==1)return false
+  const {draft_id:draft,published_id:live}=states[0]
+  const unfinished=new Set(),published=new Set()
+  for(const {id,value_json,published_at} of revisions) {
+   if(typeof id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))return false
+   try {
+    const value=JSON.parse(value_json)
+    const checked=validateTheme(value)
+    if(Object.entries(checked).some(([key,field])=>value[key]!==field))return false
+   } catch {return false}
+   if(published_at===null)unfinished.add(id)
+   else if(typeof published_at==='string'&&Number.isFinite(Date.parse(published_at))&&new Date(published_at).toISOString()===published_at)published.add(id)
+   else return false
+  }
+  return (draft===null?unfinished.size===0:unfinished.size===1&&unfinished.has(draft))
+   && (live===null||published.has(live))
  },
  requiredConfiguration: ['OWNER_EMAIL','SESSION_SECRET','SETUP_TOKEN','AUTH_ORIGIN','MAIL_PROVIDER','MAIL_FROM','PIER_ORIGIN','PIER_SESSION','PIER_CUSTOMER_ID','STRIPE_SECRET_KEY','STRIPE_WEBHOOK_SECRET'],
 };

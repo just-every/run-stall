@@ -2,6 +2,7 @@ import { audit, changed, commit } from './access'
 import { fail, requirePerson, text, type Actor } from './model'
 import { authorize } from './permissions'
 import { defaultTheme, originalThemeId, type StorefrontTheme, type ThemeEditorState, type ThemeRevision } from './theme'
+import { validateTheme } from './theme-values.mjs'
 
 const original: ThemeRevision = { id: originalThemeId, theme: defaultTheme }
 type ThemeRow = { id: string; value_json: string }
@@ -12,37 +13,15 @@ export function authorizeTheme(actor: Actor) {
   authorize(actor, 'admin')
 }
 
-function optionalText(value: unknown, name: string, limit: number) {
-  return typeof value === 'string' && !value.trim() ? '' : text(value, name, limit)
-}
-
-function imageUrl(value: unknown, name: string) {
-  const url = optionalText(value, name, 2048)
-  if (!url) return ''
-  if (!/[\\\u0000-\u0020\u007f]/.test(url)) {
-    if (/^\/(?!\/)/.test(url)) return url
-    try {
-      const parsed = new URL(url)
-      if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) return parsed.href
-    } catch { /* Report the same field error for malformed and unsupported URLs. */ }
-  }
-  return fail('INPUT', `${name} must be an HTTPS image URL or a path on this shop.`, 400)
-}
-
-function color(value: unknown, name: string) {
-  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) fail('INPUT', `${name} must be a six-digit hex color.`, 400)
-  return value.toLowerCase()
-}
-
-function validateTheme(value: unknown): StorefrontTheme {
-  if (!value || typeof value !== 'object') fail('INPUT', 'Enter a storefront theme.', 400)
-  const { starter, typography, logoUrl, accent, heroColor, heroTitle, heroText, heroImageUrl } = value as Record<string, unknown>
-  if (starter !== 'classic' && starter !== 'studio') fail('INPUT', 'Choose a starter theme.', 400)
-  if (typography !== 'modern' && typography !== 'editorial') fail('INPUT', 'Choose a typography style.', 400)
+export async function themeRecords(db: D1Database) {
+  const [states, revisions] = await db.batch<ThemeRow & { draft_id: string | null; published_id: string | null; published_at: string | null }>([
+    db.prepare('SELECT draft_id,published_id FROM st_theme_state WHERE id=1'),
+    db.prepare('SELECT id,value_json,published_at FROM st_theme_revisions ORDER BY published_at DESC,rowid DESC'),
+  ])
   return {
-    starter, typography, logoUrl: imageUrl(logoUrl, 'Logo'), accent: color(accent, 'Accent color'),
-    heroColor: color(heroColor, 'Hero background'), heroTitle: text(heroTitle, 'Hero heading', 100),
-    heroText: optionalText(heroText, 'Hero description', 300), heroImageUrl: imageUrl(heroImageUrl, 'Hero image'),
+    draftId: states.results[0]?.draft_id ?? null,
+    publishedId: states.results[0]?.published_id ?? originalThemeId,
+    revisions: [...revisions.results.map(row => ({ ...revision(row), publishedAt: row.published_at })), { ...original, publishedAt: null }],
   }
 }
 
@@ -82,7 +61,9 @@ export async function themeCommand(db: D1Database, actor: Actor, type: string, p
   const statements = [db.prepare('INSERT OR IGNORE INTO st_theme_state(id) VALUES(1)')]
   let id: string
   if (type === 'theme.save') {
-    const theme = validateTheme(payload.theme)
+    let theme: StorefrontTheme
+    try { theme = validateTheme(payload.theme) }
+    catch (error) { return fail('INPUT', (error as Error).message, 400) }
     id = crypto.randomUUID()
     statements.push(
       db.prepare('INSERT INTO st_theme_revisions(id,value_json) VALUES(?,?)').bind(id, JSON.stringify(theme)),

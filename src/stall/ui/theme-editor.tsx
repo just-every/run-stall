@@ -73,13 +73,13 @@ export function StorefrontThemeEditor() {
             <label>Typography<select value={theme.typography} onChange={event => change('typography', event.target.value as StorefrontTheme['typography'])}>
               {Object.entries(typography).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select></label>
-            <label>Logo image URL<input value={theme.logoUrl} onChange={event => change('logoUrl', event.target.value)} placeholder="/brand/mark.svg" maxLength={2048} /></label>
+            <label>Logo image URL<input value={theme.logoUrl} onChange={event => change('logoUrl', event.target.value)} placeholder="Public HTTPS image URL" maxLength={2048} /></label>
             <label>Accent color<input type="color" value={theme.accent} onChange={event => change('accent', event.target.value)} /></label>
             <label>Hero background<input type="color" value={theme.heroColor} onChange={event => change('heroColor', event.target.value)} /></label>
           </div>
           <label>Hero heading<input value={theme.heroTitle} onChange={event => change('heroTitle', event.target.value)} required maxLength={100} /></label>
           <label>Hero description<textarea value={theme.heroText} onChange={event => change('heroText', event.target.value)} maxLength={300} rows={3} /></label>
-          <label>Hero image URL<input value={theme.heroImageUrl} onChange={event => change('heroImageUrl', event.target.value)} placeholder="Optional HTTPS image URL" maxLength={2048} /></label>
+          <label>Hero image URL<input value={theme.heroImageUrl} onChange={event => change('heroImageUrl', event.target.value)} placeholder="Optional public HTTPS image URL" maxLength={2048} /></label>
         </fieldset>
         <div className="st-actions">
           <button type="submit" disabled={busy || !dirty}>Save draft</button>
