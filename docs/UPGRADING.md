@@ -67,7 +67,9 @@ the new upstream SHA alongside that port.
    `rer install` and `rer setup` to apply forward migrations using the saved
    rehearsal owner and origin. Run setup explicitly because `rer dev` skips
    setup on an established installation. Then start `rer dev` and check the
-   upgraded data.
+   upgraded data. Compare the migration log with the new files you reviewed
+   and run `git status --short` to catch any tracked configuration changes
+   made by setup.
 4. Compare the restored and upgraded shop's records and check customer pages,
    current and pending product revisions, search, and your team's workflows.
    Establish local staff access and review workflow activation before testing

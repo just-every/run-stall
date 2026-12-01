@@ -80,7 +80,7 @@ Dry run validates and builds with zero provider requests. Real deploy provisions
 
 ## Development and verification
 
-Package mode pins `@runeditrun/rer` **0.2.34**. This seed starts from the committed Base foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. [Source reuse](docs/SOURCES.md), [operations contract](SEED-COMMAND-CONTRACT.md), [agent guide](AGENTS.md).
+Package mode pins `@runeditrun/rer` **0.2.143** in `package.json`. This seed starts from the committed Base foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. [Source reuse](docs/SOURCES.md), [operations contract](SEED-COMMAND-CONTRACT.md), [agent guide](AGENTS.md).
 
 ```sh
 rer check --profile first-party

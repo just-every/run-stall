@@ -99,9 +99,11 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+Stall includes a shop desk at `/app`, a storefront at `/shop`, and
+scheduled commerce and workflow jobs. Start an adaptation with the
+[Saltmarsh example](examples/saltmarsh-outdoor/README.md) and use
+[CONTRACT.md](CONTRACT.md) to check the requirements and current coverage.
+Local development suppresses mail.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

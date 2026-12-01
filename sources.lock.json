@@ -204,7 +204,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "abb7f03d6186ccb6bda5e40cad66a917e12be7bda09d4e3814975a13204d86cd",
+      "sha256": "4a6cdaaf290972e00e65663acee5296099c63c59a050c40f3104b114f3f88b3a",
       "executable": false
     },
     "ANALYTICS.md": {
@@ -332,7 +332,7 @@
       "executable": false
     },
     "docs/UPGRADING.md": {
-      "sha256": "aa32b1559f9858300174f346d0e9756779a711938949f19e8c991ccea95fb5c1",
+      "sha256": "c15bf59c1c2d6d7294046622db69737f52b474d556bdd93d59f4e32e68615c30",
       "executable": false
     },
     "docs/WORKFLOWS.md": {
@@ -844,7 +844,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "a4f76e0e7bc62dd276ddd74806909bcbff3963a282068b1abc1a8055e204e471",
+      "sha256": "6044c6ba0bb2034401a16eacd9cee80782070a3e78d0b43aa1a4308dccbcb678",
       "executable": false
     },
     "RELEASE.json": {
@@ -4308,7 +4308,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9cf4564ea06bf98f533dcb86c9bf393c6ca8d605287c786fcfe3ea3833fd5425",
+      "sha256": "3455b47d669f34781259bf0d2c1b0c48c66e7343005d32028b05cd8ab35955ce",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
