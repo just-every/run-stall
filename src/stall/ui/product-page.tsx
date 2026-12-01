@@ -2,7 +2,7 @@ import { recordAnalytics } from './analytics-events'
 // One product's own page: gallery, option choice, personalization, and add to basket.
 import { useEffect, useState } from 'react'
 import { ProductReviews } from './product-reviews'
-import { useLoaderData, useParams } from '@tanstack/react-router'
+import { useLoaderData, useLocation, useParams } from '@tanstack/react-router'
 import { HydrationUnit } from '../../base/hydration/unit'
 import { request, errorMessage, money } from './api'
 import { useBasket } from './basket'
@@ -17,14 +17,17 @@ const same = (a: Record<string, string>, b: Record<string, string>) => Object.ke
 export function ProductPage() {
   const basket = useBasket()
   const seo = useLoaderData({ from: '/shop_/$handle' })
+  const variant = useLocation({ select: location => new URLSearchParams(location.searchStr).get('variant') })
   const { handle = '' } = useParams({ strict: false }) as { handle?: string }
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
-  const [picked, setPicked] = useState<Record<string, string>>({}), [shown, setShown] = useState(0), [answers, setAnswers] = useState<Answers>({}), [quantity, setQuantity] = useState('1')
+  const [pickedOptions, setPicked] = useState<Record<string, string> | null>(null), [shown, setShown] = useState(0), [answers, setAnswers] = useState<Answers>({}), [quantity, setQuantity] = useState('1')
   const [busy, setBusy] = useState(false), [added, setAdded] = useState('')
   useEffect(() => { request<Catalogue>('/api/stall/catalogue').then(setCatalogue, failure => setError(errorMessage(failure))).finally(() => setLoading(false)) }, [])
   const product = catalogue?.products.find(entry => entry.handle === handle)
   const stocked = product ? catalogue!.items.filter(item => product.skus.includes(item.sku)) : []
   const options = product?.options ?? []
+  const linkedOptions = stocked.find(item => item.sku === variant)?.variant?.options
+  const picked = pickedOptions ?? linkedOptions ?? {}
   const item: Item | undefined = options.length ? stocked.find(entry => entry.variant && same(entry.variant.options, picked)) : stocked[0]
   useEffect(() => { const media = item?.variant?.mediaId && product?.media?.findIndex(entry => entry.id === item.variant!.mediaId); if (typeof media === 'number' && media >= 0) setShown(media) }, [item?.sku])
   useEffect(()=>{if(!item?.sku)return;const record=()=>void recordAnalytics('product_view',item.sku);record();addEventListener('stall-analytics-consented',record);return ()=>removeEventListener('stall-analytics-consented',record)},[item?.sku])
@@ -62,8 +65,9 @@ export function ProductPage() {
       <p>{product.description}</p>
       {options.map(option => <fieldset className="st-options" key={option.name}><legend>{option.name}</legend><div className="st-option-values">{option.values.map(value => {
         const offered = stocked.some(entry => entry.variant?.options[option.name] === value && Object.entries(picked).every(([name, chosen]) => name === option.name || entry.variant!.options[name] === chosen))
-        return <button type="button" key={value} className="st-option" aria-pressed={picked[option.name] === value} disabled={!offered} onClick={() => { setPicked(current => ({ ...current, [option.name]: value })); setAdded('') }}>{value}{!offered && <span className="st-sr-only"> unavailable</span>}</button>
+        return <button type="button" key={value} className="st-option" aria-pressed={picked[option.name] === value} disabled={!offered} onClick={() => { setPicked(current => ({ ...(current ?? linkedOptions), [option.name]: value })); setAdded('') }}>{value}{!offered && <span className="st-sr-only"> unavailable</span>}</button>
       })}</div></fieldset>)}
+      {linkedOptions && stocked.length > 1 && Object.keys(picked).length > 0 && <button type="button" className="st-secondary" onClick={() => { setPicked({}); setAdded('') }}>Clear variant selection</button>}
       {options.length > 0 && Object.keys(picked).length === options.length && !item && <Notice error>This combination is not available. Choose another.</Notice>}
       {item && <p className="st-small">{Number(item.available) > 0 ? `${item.available} available` : 'Sold out'}{item.variant ? ` · ${item.sku}` : ''}</p>}
       <CustomFields fields={product.customFields} />

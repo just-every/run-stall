@@ -234,6 +234,8 @@ A single switching journey runs from migration and domain cutover through catalo
 
   **Acceptance evidence:** Connect each named channel, publish a variant, inspect a rejection and correct it, then change price/stock. In each supported order sandbox import an order and duplicate event, ship/refund it and verify remote status, one reservation and channel-attributed analytics; test revoked channel access. Open a product from the Meta test catalog and verify it lands on Stall's product page and completes in Stall checkout with Meta recorded as the order source.
 
+  Current door semantics: In Products, a signed-in owner or administrator reviews the Google Shopping feed and downloads XML for manual upload to Merchant Center. Each SKU needs a merchant-approved Google proposal mapping and a current public listing. Changing a variant's option combination requires a fresh mapping approval. Every download reads the published USD price and current Pier stock. The proposal preview and download share Google field validation, and the feed review lists excluded SKUs and their reasons. A Pier outage blocks the download when stock is needed. Variant links open the corresponding selection in Stall's storefront, where purchases finish. The merchant configures shipping and tax in Merchant Center.
+
 - **CHANNEL-002 — Marketplace adapters without becoming a marketplace.** Optional Webgility-compatible Amazon, eBay and Walmart integrations map listings/SKUs, orders, fees, fulfillment and returns into the same commerce/accounting records. Conflicts, provider limits, channel-specific policy and stale inventory are explicit. Stall remains the merchant's online-store product and does not operate a buyer/seller marketplace. Before this capability ships new provider work, it inherits INTEGRATION-001: installation-local secret custody, least privilege, mapping/data-boundary previews, durable original intent/correlation/attempt/outcome and recovery without replacement uncertain effects.
 
   **Acceptance evidence:** Connect each selected marketplace through Webgility or its supported adapter, backfill and replay an order/refund, change stock and reconcile fees. Show one retail order/stock effect and matching ledger entries, with a visible unresolved mapping case.
@@ -436,7 +438,7 @@ Every capability claim on the homepage built on the owner-approved structure pag
 | 14 | Sunday · Move in | Drawn: `git clone …`, `cd stall`, `rer install`, `rer setup`, `rer dev` start Stall on your own computer | OPS-001, OPS-002 | `SEED-COMMAND-CONTRACT.md`; `rer-project.json`; `tests/clone-journey.mjs` | partial |
 | 15 | Friday 9:40 PM · New batch | "Photos, prices and stock for the new batch" | CATALOG-001, STOCK-001 | `src/stall/products.ts` (exact-cent prices, reviewed publication); `src/stall/media.ts` (galleries); `src/stall/pier.ts` (stock) | partial |
 | 16 | Friday 9:40 PM · New batch | "set to go live on its own" (scheduled publishing) | CATALOG-001 | `src/stall/listing.ts` (a publish time); `src/stall/products.ts` | done |
-| 17 | Friday 9:40 PM · New batch | Drawn: channels Online store, Google Shopping, Instagram | CHANNEL-001 | — | missing |
+| 17 | Friday 9:40 PM · New batch | Drawn: channels Online store, Google Shopping, Instagram | CHANNEL-001 | Products → Google Shopping feed | partial |
 | 18 | Friday 10:00 PM · The drop | "Apple Pay, Google Pay, cards" | PAY-001 | `src/stall/stripe.ts` (Stripe hosted Checkout; wallets untested) | partial |
 | 19 | Friday 10:00 PM · The drop | "and codes" | PROMO-001 | `src/stall/promotions/index.ts` (bounded free-shipping codes only) | partial |
 | 20 | Friday 10:00 PM · The drop | "Each mug is held for ten minutes at checkout." | STOCK-002 | `src/stall/checkout.ts`; `src/stall/payments.ts` (check before checkout, reservation after payment; no hold) | partial |
@@ -478,8 +480,8 @@ The per-clause rows below record the current implementation, named public-door p
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 0 | 0 | 1 |
-| Target and push further | 23 | 33 | 22 | 78 |
-| All | 24 | 33 | 22 | 79 |
+| Target and push further | 23 | 34 | 21 | 78 |
+| All | 24 | 34 | 21 | 79 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -525,7 +527,7 @@ The per-clause rows below record the current implementation, named public-door p
 | `MAIL-001` | Transactional confirmations and delivery evidence | target | missing |  | No implementation found. Shared sign-in mail infrastructure does not implement order/customer transactional notifications. |
 | `RECOVERY-001` | Abandoned-checkout recovery to a valid basket | target | missing |  | No implementation found. Target journey not implemented. |
 | `MARKET-001` | Mango and consent-aware lifecycle marketing connections | target | missing |  | No implementation found. Target journey not implemented. |
-| `CHANNEL-001` | Google Shopping, Meta/Instagram, TikTok Shop and Pinterest | target | missing |  | No implementation found. Target journey not implemented. |
+| `CHANNEL-001` | Google Shopping, Meta/Instagram, TikTok Shop and Pinterest | target | partial | `src/stall/proposals/google-shopping.ts`, `src/stall/ui/google-shopping.tsx`, `tests/api/commerce.test.mjs`, `tests/ui/merch-proposals-journey.mjs` | Merchant-reviewed Google Shopping XML downloads with current public variants, prices and stock are available for manual upload. Connected publication, provider rejection handling, shipping and tax data mapping, Meta/Instagram, TikTok Shop and Pinterest adapters, and channel order synchronization remain open. |
 | `CHANNEL-002` | Marketplace adapters without becoming a marketplace | target | missing |  | No implementation found. Target journey not implemented. |
 | `CHANNEL-003` | Ad pixels, conversion APIs and custom storefront events | target | missing |  | No implementation found. Target journey not implemented. |
 | `CHANNEL-004` | Embeddable Buy Button and checkout links | target | done | `tests/api/commerce.test.mjs` — 'merchant checkout links preload native carts, preserve reviewed discounts and channel, and refuse stale sale authority' proves preloading, exact discounted totals, paid reservation, channel filters and exports, native custody, response-loss recovery, revocation and inactive restore; 'Buy Button, product card and collection embeds restrict exact origins and recheck native stock and publication' proves all three generators, exact-origin refusal, live prices, variants, stock and unpublishing; 'checkout links retain explicit guest tax consent and reserve promotions against tax-inclusive payments' proves guest consent refusal and exact taxed payment with one promotion use. `tests/ui/buy-link-journey.mjs` proves allowed external embeds and purchases, the two-variant discounted link, taxed and untaxed reviewed totals, Orders channel filtering, domain and availability refusals, revocation and account tooltips at 1440 and 390. `docs/BUY-LINKS.md` documents the HTTP generator and boundaries. |  |

@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { startJourney } from './journey-kit.mjs'
 import { sendFile, solidPng } from '../api/network.mjs'
 
 // AI-005: real agent preparation, cited review, selective approval and source refusals.
 let journey, journeyError
 try {
-  journey = await startJourney({ name: 'merch-proposals', skus: ['synthetic-stall-1501'] })
-  const { h, page, capture } = journey, sku = 'synthetic-stall-1501', collection = 'synthetic-stall-1502'
+  const sku = 'synthetic-stall-1501', collection = 'synthetic-stall-1502', variant = '1504', archived = 'synthetic-stall-1505'
+  const newVariant = 'synthetic-stall-1506'
+  journey = await startJourney({ name: 'merch-proposals', skus: [variant, newVariant] })
+  const { h, page, capture } = journey
   const imageResponse = await sendFile(h, '/api/stall/media', solidPng(400, 400, [159, 117, 73]), 'image/png')
   assert.equal(imageResponse.status, 200)
   const image = await imageResponse.json()
-  const details = { handle: 'synthetic-stall-1501', categories: ['Lighting'], attributes: [{ name: 'Finish', value: 'Brushed bronze' }], media: [{ id: image.id, kind: 'image', alt: 'Bronze table lamp on a desk' }] }
+  const details = { handle: sku, categories: ['Lighting'], attributes: [{ name: 'Finish', value: 'Brushed bronze' }], media: [{ id: image.id, kind: 'image', alt: 'Bronze table lamp on a desk' }],
+    options: [{ name: 'Color', values: ['Bronze', 'Copper'] }, { name: 'Size', values: ['Small', 'Large'] }],
+    variants: [{ sku: variant, options: { Color: 'Bronze', Size: 'Small' }, unitCents: 5400 }, { sku: archived, options: { Color: 'Copper', Size: 'Small' }, archived: true }] }
   let product = await h.command('product.prepare', { sku, name: 'Desk lamp', description: 'Adjustable table light.', unitCents: 4900, active: true, details })
   product = await h.command('product.approve', { sku, revision: product.revision })
   await h.command('collection.save', { handle: collection, title: 'Desk essentials', description: 'For the workspace.', kind: 'manual', skus: [], published: true })
@@ -38,7 +43,8 @@ try {
     assert.equal(response.status, 400)
     assert.equal((await response.json()).error.code, 'UNSUPPORTED_CLAIM')
   }
-  await page.goto(journey.ready.url + `/app#products/${sku}`)
+  // Load a fresh desk document so it reads the fixtures created after setup.
+  await page.goto(journey.ready.url + `/app?journey=merch-proposals#products/${sku}`)
   const panel = page.getByRole('region', { name: 'Merchandising proposals', exact: true }), draft = panel.locator(`[data-proposal-id="${proposal.id}"]`)
   await draft.getByText('Unsupported requests refused', { exact: true }).waitFor()
   await panel.getByText('What are the product measurements and size guidance?', { exact: true }).first().waitFor()
@@ -84,7 +90,9 @@ try {
   await panel.getByRole('button', { name: 'Refresh proposals', exact: true }).click()
   const staleDraft = panel.locator(`[data-proposal-id="${stale.id}"]`)
   await staleDraft.getByRole('checkbox').check()
-  const revision = await h.command('product.prepare', { ...saved.value, approval: undefined, revision: saved.revision, description: 'Updated approved table light.' })
+  const revision = await h.command('product.prepare', { ...saved.value, approval: undefined, revision: saved.revision, description: 'Updated approved table light.', details: {
+    ...saved.value.details, variants: [...saved.value.details.variants, { sku: newVariant, options: { Color: 'Copper', Size: 'Large' }, unitCents: 6500 }]
+  } })
   await h.command('product.approve', { sku, revision: revision.revision })
   await staleDraft.getByRole('button', { name: 'Preview selected changes', exact: true }).click()
   await staleDraft.getByRole('alert').filter({ hasText: 'A cited source changed.' }).waitFor()
@@ -95,8 +103,33 @@ try {
   await panel.getByRole('button', { name: 'Refresh proposals', exact: true }).click()
   await staleDraft.getByText('The product has changed.', { exact: false }).waitFor()
   assert.equal(await staleDraft.getByRole('button', { name: 'Preview selected changes', exact: true }).isDisabled(), true)
+
+  await page.getByRole('button', { name: 'Google Shopping feed', exact: true }).click()
+  await page.getByText(/1 included · 2 excluded/).waitFor()
+  await page.getByText('Variant is archived.', { exact: false }).waitFor()
+  await capture('CHANNEL-001-feed-review', page.locator('main'))
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download Google Shopping XML', exact: true }).click()
+  const download = await downloading
+  assert.equal(download.suggestedFilename(), 'google-shopping.xml')
+  const xml = await readFile(await download.path(), 'utf8')
+  const items = await page.evaluate(xml => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml')
+    if (doc.querySelector('parsererror')) throw new Error('The feed is not well-formed XML.')
+    const namespace = 'http://base.google.com/ns/1.0'
+    return Array.from(doc.querySelectorAll('item'), item => Object.fromEntries(['id', 'price', 'availability', 'link'].map(key => [key, item.getElementsByTagNameNS(namespace, key)[0]?.textContent])))
+  }, xml)
+  assert.deepEqual(items, [{ id: variant, price: '54.00 USD', availability: 'in_stock', link: `${h.origin}/shop/${sku}?variant=${variant}` }])
+  const landing = new URL(items[0].link)
+  await page.goto(journey.ready.url + landing.pathname + landing.search)
+  await page.getByRole('button', { name: 'Bronze', exact: true, pressed: true }).waitFor()
+  await page.getByRole('button', { name: 'Add to basket · $54.00', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Clear variant selection', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+  await page.getByRole('button', { name: 'Large', exact: true }).click()
+  await page.getByRole('button', { name: 'Add to basket · $65.00', exact: true }).waitFor()
   assert.deepEqual(journey.errors, [])
   await journey.dev.assertRunning()
-  console.log('AI-005 merchandising journey passed: source bundle, real agent grant, fabricated claim refusals, unanswered questions, exact selective review and approval, validated unconnected feed and stale source refusal at desktop and phone widths')
+  console.log('AI-005 and CHANNEL-001 merchandising journey passed: cited approval, stale source refusal, feed exclusions, XML download and variant landing')
 } catch (error) { journeyError = error; throw error }
 finally { await journey?.finish(journeyError) }
