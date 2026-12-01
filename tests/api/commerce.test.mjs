@@ -470,7 +470,7 @@ test('OPEN-001: an owned installation publishes 200 products, adds 10 staff and 
   for(const [i,item] of stock.items.entries()) await publish(h,item.sku,`Handmade piece ${i+1}`,1250+i);
   assert.equal((await h.api('/api/stall/catalogue',undefined,{as:''})).items.length,200);
   const expected=new Map();
-  for(let i=0;i<1000;i++) {
+  async function payOrder(i) {
    const index=i%stock.items.length,cents=1250+index;
    const bought=await purchase(h,edge,{skus:[stock.items[index].sku],quantities:[1],expectedTotalCents:cents});
    const paid=edge.pay(bought.session.id);
@@ -479,8 +479,15 @@ test('OPEN-001: an owned installation publishes 200 products, adds 10 staff and 
    assert.equal(delivered.response.status,200,JSON.stringify(delivered.value));
    assert.equal(delivered.value.status,'reserved');
    expected.set(bought.orderId,cents);
+   return bought.orderId;
   }
-  const oldest=expected.keys().next().value;
+  const oldest=await payOrder(0);
+  // The first order is completed on its own so the search assertion still
+  // checks the oldest record. Pipeline the independent remaining checkouts.
+  const orderCount=1000,batchSize=8;
+  for(let start=1;start<orderCount;start+=batchSize) {
+   await Promise.all(Array.from({length:Math.min(batchSize,orderCount-start)},(_,offset)=>payOrder(start+offset)));
+  }
   for(const query of ['customer=CUSTOMER@example.test','customer=TEST+CUSTOMER',`sku=${stock.items[0].sku.toLowerCase()}`]) {
    const found=await h.api('/api/stall/orders?'+query);
    const count=query.startsWith('sku=')?5:1000;

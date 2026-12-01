@@ -4276,7 +4276,7 @@
       "executable": false
     },
     "tests/api/commerce.test.mjs": {
-      "sha256": "4d9b96858a80910bfc93b7bce1f2c1afd4fa9cd7611200702ed23cee441dfce4",
+      "sha256": "3b2476d0d264b1a140aa9ad8fcc0800d9306e40ce1770216f0eb49e7a3a82c87",
       "executable": false
     },
     "tests/api/csv-reader.mjs": {
