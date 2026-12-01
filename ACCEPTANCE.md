@@ -168,7 +168,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `src/stall/stripe.ts`; `src/stall/refunds.ts`; `src/stall/checkout.ts`; `src/stall/manual-orders.ts`; `tests/api/commerce.test.mjs` — the bank-transfer HTTP journey proves owner enablement, original order instructions, unpaid shipment refusal, exact staff receipt and one Pier reservation after a lost response and retry. It creates no Stripe session.
+  **Current evidence:** `src/stall/stripe.ts`; `src/stall/refunds.ts`; `src/stall/checkout.ts`; `src/stall/manual-orders.ts`; `tests/api/commerce.test.mjs` — the bank-transfer HTTP journey proves owner enablement, original order instructions, unpaid shipment refusal, exact staff receipt and one Pier reservation after a lost response and retry. It creates no Stripe session and redeems a reserved promotion only at receipt. `tests/ui/bank-transfer-journey.mjs` covers Settings, checkout instructions and the order desk at 1440 and 390 pixels.
 
   **Remaining gap:** Stripe card Checkout and refunds use USD. Bank transfer is opt-in for the shop’s own checkout, available without Stripe and withheld while Stripe Tax is enabled. Cash on delivery, pay at pickup, fulfillment before receipt, named wallets, PayPal, pay-later and complete US payment acceptance remain unproved.
 

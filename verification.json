@@ -62,6 +62,7 @@
       "hosted": false,
       "commands": [
         "node tests/ui/real-home.mjs tests/ui/buy-link-journey.mjs",
+        "pnpm run build && node tests/ui/real-home.mjs tests/ui/bank-transfer-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/promotion-journey.mjs"
       ]
     },

@@ -43,7 +43,7 @@ export async function promotionReport(env: Bindings, actor: Actor, params: URLSe
   return { taxTotals:{paidTaxCents:tax.paid&&tax.paid===tax.priced?tax.taxCents:null,refundedTaxCents:tax.refundedTaxCents,pendingTaxReversalCents:tax.pendingTaxReversalCents},promotionId: id, currency: 'USD', totals: { ...totals, netPaidCents: totals.grossPaidCents - totals.refundedCents }, orders: rows,
     nextAfter: page.results.length > limit ? rows.at(-1)!.orderId : null,
     taxNotice: tax.priced?'Tax is recorded from the original provider calculations. Refund tax follows the original discounted lines. Unknown tax stays unknown.':'No tax was calculated for these orders. Tax amounts are unavailable; this report does not verify a zero tax obligation.',
-    budgetPolicy: 'Paid checkouts permanently consume promotion budget; a reserved checkout releases it only once Stripe reports it expired or never created. Refunds do not restore it. Net paid subtracts succeeded refunds only; pending refunds are shown separately.' }
+    budgetPolicy: 'Paid checkouts permanently consume promotion budget. A Stripe checkout releases its reservation once Stripe reports it expired or never created. Bank transfer keeps its reservation through staff receipt. Refunds do not restore budget. Net paid subtracts succeeded refunds only; pending refunds are shown separately.' }
 }
 
 /** Combined totals count each purchase once even when it belongs to several promotions. */

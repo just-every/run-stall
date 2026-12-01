@@ -73,7 +73,9 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
   assert.equal(pending.checkout,undefined);
   await h.command('shipment.prepare',{orderId,revision:pending.revision,reference:'Test delivery'},{status:409});
   assert.equal((await h.command('order.reconcile',{orderId})).status,'awaiting_payment');
-  await configure({revision:settings.revision,enabled:false});
+ const rotated=await configure({revision:settings.revision,enabled:true,instructions:'Different beneficiary for future orders'});
+ await configure({revision:settings.revision,enabled:false},{status:409});
+ await configure({revision:rotated.revision,enabled:false});
   assert.equal((await catalogue()).bankTransferAvailable,false);
   assert.equal((await checkout(input)).orderId,orderId);
   assert.equal((await confirm({transferKey})).bankTransfer.instructions,instructions);
@@ -83,6 +85,11 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
   const receivedOn=new Date(Date.now()-86400000).toISOString().slice(0,10);
   const receipt={orderId,revision:pending.revision,receivedOn,amountCents:3075,reference:'Synthetic statement reference'};
   const receive=(value,options)=>h.command('order.bank-transfer.receive',value,options);
+ const otherShop=await installation();
+ try {
+  await otherShop.api('/api/stall/checkout/confirm',{orderId,transferKey},{as:'',status:404});
+  await otherShop.command('order.bank-transfer.receive',receipt,{status:404});
+ } finally {await otherShop.close()}
   for(const options of [{as:'',status:401},{as:member,status:403},agent]) await receive(receipt,options);
   assert.equal((await receive({...receipt,amountCents:3074},{as:finance,status:400})).error.code,'PAYMENT_AMOUNT');
   await receive({...receipt,revision:randomUUID()},{as:finance,status:409});
@@ -107,9 +114,23 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
   assert.equal(stock.orders.size,1);
   assert.equal(stock.orders.get(reserved.reservation.id).lines[0].reserved,'1');
   assert.equal((await state(h)).audit.filter(event=>event.subject===orderId&&event.action==='payment.staff-recorded').length,1);
-  assert.ok(!JSON.stringify(await archive(h)).includes('Synthetic test beneficiary'));
-  assert.equal((await h.command('shipment.prepare',{orderId,revision:reserved.revision,reference:'Test delivery'})).shipment.status,'draft');
-  assert.deepEqual(stripeRequests,[]);
+ assert.ok(!JSON.stringify(await archive(h)).includes('Different beneficiary for future orders'));
+ assert.equal((await h.command('shipment.prepare',{orderId,revision:reserved.revision,reference:'Test delivery'})).shipment.status,'draft');
+
+ const disabled=(await state(h)).bankTransferSettings;
+ await configure({revision:disabled.revision,enabled:true,instructions});
+ const promotionCode='BANK-TEST-SHIPPING';
+ const promotion=await h.api('/api/stall/promotions',{code:promotionCode,startsAt:new Date(Date.now()-3600000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString(),minimumBasketCents:0,maxUsesPerCustomer:1,maxTotalUses:2,maxShippingDiscountCents:1250});
+ const report=()=>h.api('/api/stall/promotions/report?promotionId='+promotion.id);
+ const discounted=await checkout({...input,idempotencyKey:randomUUID(),promotionCode,expectedTotalCents:2450});
+ const discountedPending=await order(h,discounted.orderId);
+ assert.equal((await report()).totals.reservedUses,1);
+ await receive({orderId:discounted.orderId,revision:discountedPending.revision,receivedOn,amountCents:2450});
+ const usage=(await report()).totals;
+ assert.equal(usage.reservedUses,0);
+ assert.equal(usage.paidUses,1);
+ assert.equal(usage.grossPaidCents,2450);
+ assert.deepEqual(stripeRequests,[]);
  } finally {await h.close()}
 });
 test('free shipping promotions reserve real checkout budgets atomically and redeem only verified paid orders',async()=>{
