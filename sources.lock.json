@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "871d569fb5013a153c3f01f3b216a27b5fc4cffa1fb60c06f65921344b62fb1e",
+      "sha256": "5b779581379edd07929673df3909dfc68c275032a6b6dcdb5c4f54da7fbf04bb",
       "executable": false
     },
     "deploy-demo.json": {
@@ -2916,7 +2916,7 @@
       "executable": false
     },
     "src/site/landing/kiln.ts": {
-      "sha256": "3950272c040794d3a701acf5533d08f93ae4cf355db758612f369f1e07e4c356",
+      "sha256": "e6d804d371801232163e631ed8a7e978a9d8ef94fa460e7db3e9c4ce4496520f",
       "executable": false
     },
     "src/site/landing/Landing.tsx": {

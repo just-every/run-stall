@@ -450,7 +450,7 @@ Every capability claim on the homepage built on the owner-approved structure pag
 | 32 | Tuesday 2:14 PM · The order agent | "checks live stock" | STOCK-001 | `src/stall/pier.ts` | partial |
 | 33 | Tuesday 2:14 PM · The order agent | "offers the customer a real choice" | AI-001 | — | partial |
 | 34 | Tuesday 2:14 PM · The order agent | "and you tap Ship." | AGENT-001 | `src/stall/api.ts`; `src/stall/fulfilment.ts` (a person approves the exact draft) | done |
-| 35 | Tuesday 2:14 PM · The order agent | Drawn: replacement shipped, the price difference refunded and a carrier damage claim recorded | ORDER-003, ORDER-004, SHIP-002 | `src/stall/refunds.ts` (line refunds); `src/stall/parcel-claims.ts`; `src/stall/ui/parcel-claims.tsx` (staff case and resolution) | partial |
+| 35 | Tuesday 2:14 PM · The order agent | Drawn: replacement shipped, the price difference refunded and staff recorded a carrier damage claim linked to the replacement | ORDER-003, ORDER-004, SHIP-002 | `src/stall/refunds.ts` (line refunds); `src/stall/parcel-claims.ts`; `src/stall/ui/parcel-claims.tsx` (staff case and resolution) | partial |
 | 36 | Oct 27 · Returns | "Customers start a return from their account." | RETURN-001, CUSTOMER-001 | `src/stall/returns/cases.ts`; `src/stall/ui/return-help.tsx` (account and private-link order page) | partial |
 | 37 | Oct 27 · Returns | "Label, receipt, restock and refund stay in one record." | RETURN-002, AI-002 | `src/stall/refunds.ts` (reconciled refunds, no restock) | partial |
 | 38 | Oct 31 · Month end | "Sales tax ready to file" | TAX-001 | — | partial |
