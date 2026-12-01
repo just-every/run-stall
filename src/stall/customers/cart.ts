@@ -1,3 +1,4 @@
+import { bankTransferAvailable } from '../bank-transfer'
 import { checkoutAnalytics } from '../analytics/capture'
 import type { AnalyticsSnapshot } from '../analytics/model'
 import { activeBuyLink } from '../buy-links'
@@ -74,12 +75,13 @@ async function save(env:Bindings,ctx:CartContext,p:any,storefrontOnly=false) {
  const old=previous?JSON.parse(previous.value_json):{}
  const storefront=previous?old.storefront===true:p.storefront===true
  if(verified&&address!==verified)fail('CUSTOMER_AUTH','An account checkout uses only its verified mailbox.',403)
- if(p.paymentMethod!==undefined&&p.paymentMethod!=='store_credit')fail('INPUT','Choose a supported payment method.',400)
+ if(p.paymentMethod!==undefined&&p.paymentMethod!=='store_credit'&&p.paymentMethod!=='bank_transfer')fail('INPUT','Choose a supported payment method.',400)
  if(p.paymentMethod==='store_credit'&&!ctx.actor)fail('CUSTOMER_AUTH','Sign in with your verified mailbox to pay with store credit.',403)
  const {source,reorder:lineage,recovery}=old
+ if(p.paymentMethod==='bank_transfer'&&(!storefrontOnly||source||lineage||recovery))fail('INPUT','Choose bank transfer through the shop basket.',400)
  if(p.reminderPolicyVersion!==undefined&&(!(storefront||storefrontOnly)||!lines.length))fail('INPUT','Choose a storefront basket before requesting a reminder.',400)
  const reminder=p.reminderPolicyVersion===undefined?undefined:await prepareReminder(env,ctx,address,p.reminderPolicyVersion,lines)
- const value={...(p.paymentMethod==='store_credit'?{paymentMethod:p.paymentMethod}:{}),...(storefront?{storefront}:{}),...(source?{source}:{}),...(lineage?{reorder:lineage}:{}),...(recovery?{recovery}:{}),...(p.taxQuoteId?{taxQuoteId:text(p.taxQuoteId,'Tax quote ID',36),taxTotalCents:integer(p.taxTotalCents,'Tax-inclusive total cents',50,99999999)}:{}),lines,customerEmail:address,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{}),...(p.promotionCode!==undefined?{promotionCode:promotionCode(p.promotionCode)}:{})}
+ const value={...(p.paymentMethod?{paymentMethod:p.paymentMethod}:{}),...(storefront?{storefront}:{}),...(source?{source}:{}),...(lineage?{reorder:lineage}:{}),...(recovery?{recovery}:{}),...(p.taxQuoteId?{taxQuoteId:text(p.taxQuoteId,'Tax quote ID',36),taxTotalCents:integer(p.taxTotalCents,'Tax-inclusive total cents',50,99999999)}:{}),lines,customerEmail:address,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{}),...(p.promotionCode!==undefined?{promotionCode:promotionCode(p.promotionCode)}:{})}
  const own=ownership(ctx)
  if(!previous) {
   const guards=storefrontOnly?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM (${storefrontCart(own.sql)}) WHERE checkout_key IS NULL) THEN 0 ELSE 1 END`).bind(own.value)]:[]
@@ -112,8 +114,10 @@ export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
   credit=await creditBalance(env.DB,customerEmail)
   if(!credit||totalCents<=0||credit.creditCents<totalCents)fail('CREDIT_INSUFFICIENT','Your store credit must cover the full order total.')
  }
- const shopper=details?{...value.shopper,fieldsRevision:details.fieldsRevision}:undefined,review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,totalCents,payableCents:credit?0:totalCents,shopper:details,promotion:promotion?.snapshot??null,...(credit?{storeCredit:{appliedCents:totalCents,remainingCents:credit.creditCents-totalCents}}:{})}
- return {review,credit,digest:await digest(JSON.stringify(credit?{review,credit}:review)),intent:{...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,postalCode:priced.shipping.postalCode,quote:priced.shipping.quote},...(shopper?{shopper}:{}),...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
+ const bankTransfer=value.paymentMethod==='bank_transfer'
+ if(bankTransfer&&!await bankTransferAvailable(env))fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for this checkout.',409)
+ const shopper=details?{...value.shopper,fieldsRevision:details.fieldsRevision}:undefined,review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,totalCents,payableCents:credit?0:totalCents,...(bankTransfer?{paymentMethod:'bank_transfer' as const}:{}),shopper:details,promotion:promotion?.snapshot??null,...(credit?{storeCredit:{appliedCents:totalCents,remainingCents:credit.creditCents-totalCents}}:{})}
+ return {review,credit,digest:await digest(JSON.stringify(credit?{review,credit}:review)),intent:{...(bankTransfer?{paymentMethod:'bank_transfer' as const}:{}),...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,postalCode:priced.shipping.postalCode,quote:priced.shipping.quote},...(shopper?{shopper}:{}),...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
 }
 async function review(env:Bindings,ctx:CartContext,p:any) {
  const row=(await cartRead(env,ctx,text(p.cartId,'Cart ID',100)))!
@@ -169,7 +173,7 @@ async function buy(env:Bindings,ctx:CartContext,p:any) {
  const guard=()=>env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_shop_carts WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}) THEN 1 ELSE 0 END`).bind(row.id,row.revision,locked.checkout_key,own.value)
  let result:Awaited<ReturnType<typeof checkout>>
  try {
-  result=await checkout(env,intent,{channel,check:async()=>{await cartRead(env,ctx,row.id)},statements:()=>[guard(),...(ctx.actor?[customerSessionGuard(env.DB,ctx.actor)]:[])]},ctx.actor?undefined:ctx.client,ctx.actor?.email.toLowerCase(),ctx.analytics)
+  result=await checkout(env,intent,{channel,...(value.paymentMethod==='bank_transfer'&&!channel?{allowBankTransfer:true as const}:{}),check:async()=>{await cartRead(env,ctx,row.id)},statements:()=>[guard(),...(ctx.actor?[customerSessionGuard(env.DB,ctx.actor)]:[])]},ctx.actor?undefined:ctx.client,ctx.actor?.email.toLowerCase(),ctx.analytics)
  } catch(error) {
   // Stripe can only be called after the order commits. The order insert also
   // checks this cart lock, so a concurrent retry cannot spend after it clears.

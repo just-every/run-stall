@@ -20,7 +20,7 @@ export interface Media { id: string; kind: 'image' | 'video'; alt: string; url: 
 export interface PersonalizationField { key: string; label: string; required?: boolean; addOnCents?: number; type: 'text' | 'choice' | 'file'; maxLength?: number; choices?: string[]; fileTypes?: string[]; maxBytes?: number }
 export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available: string; active?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
 export interface ShopProduct { sku: string; handle: string; name: string; description?: string; customFields?: CustomField[]; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; media?: Media[]; options?: { name: string; values: string[] }[]; personalization?: PersonalizationField[]; skus: string[] }
-export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?: string; checkoutReady: boolean }
+export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?: string; checkoutReady: boolean; bankTransferAvailable?: boolean }
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
 export function Shop() {
  const published = useLoaderData({ from: '/shop' })
@@ -118,10 +118,10 @@ function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: stri
       <p role="status" hidden={!loading}>Checking available products with Pier…</p>
       {error && <Notice error>{error}</Notice>}
       {!loading && !catalogue && <Empty><h3>The shop is not ready for orders</h3><p>Live stock and payment connections need to be available before checkout can open. Please try again later.</p></Empty>}
-      {catalogue && !catalogue.checkoutReady && <Notice>Payments are not available yet. The shop owner needs to connect Stripe checkout before orders can be accepted.</Notice>}
+      {catalogue && !catalogue.checkoutReady && !catalogue.bankTransferAvailable && <Notice>Card payments are unavailable. The shop owner needs to connect Stripe checkout.</Notice>}
       {catalogue && browse.result && browse.result.total === 0 && items.length > 0 && <NoResults preview={preview} result={browse.result} go={browse.go} />}
       {catalogue && !items.length && <Empty><h3>No products available yet</h3><p>The owner is preparing the catalog. Check back soon.</p></Empty>}
-      {!loading && (!catalogue || !catalogue.checkoutReady || !items.length) && <ProviderLinks />}
+      {!loading && (!catalogue || (!catalogue.checkoutReady && !catalogue.bankTransferAvailable) || !items.length) && <ProviderLinks />}
       <div className="st-shop-layout">
         <div className="st-stack">
         {added && <p role="status">{added} <a href="#basket">View basket</a></p>}
@@ -147,7 +147,7 @@ function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: stri
         })}</div>}
         {browse.result && <Pager result={browse.result} goPage={browse.goPage} />}
         </div>
-        {!preview && <StorefrontBasket basket={basket} items={items} checkoutReady={!!catalogue?.checkoutReady} />}
+        {!preview && <StorefrontBasket basket={basket} items={items} checkoutReady={!!catalogue?.checkoutReady} bankTransferAvailable={catalogue?.bankTransferAvailable} />}
       </div>
     </Section>
   <FooterMenu preview={preview} /></>

@@ -63,7 +63,8 @@ import { assignCommand,assignableSkus,placeCommand,profileCommand,shippingAssign
 import { postalCodeOf,quoteShipping } from './shipping-quote'
 import { businessTimeZone,configureShop } from './preferences'
 import { orderNoteCommand } from './order-notes'
-import { createManualOrder,draftOrderCommand,orderDrafts,publicInvoice } from './manual-orders'
+import { createManualOrder,draftOrderCommand,orderDrafts,publicInvoice,recordBankTransfer } from './manual-orders'
+import { bankTransferAvailable,bankTransferSettings,configureBankTransfer } from './bank-transfer'
 import { assignOrder } from './order-assignment'
 import { orderHistory,searchOrders } from './order-search'
 import { eraseCustomer } from './erasure'
@@ -135,7 +136,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    if(request.headers.has('origin')&&request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Open this invoice on the shop’s own site.',403)
    return json(await publicInvoice(env,request.headers.get('x-stall-invoice-token')))
   }
-  if(path==='/api/stall/catalogue'&&request.method==='GET') return json(await catalogue(env))
+  if(path==='/api/stall/catalogue'&&request.method==='GET') return json({...await catalogue(env),bankTransferAvailable:await bankTransferAvailable(env)})
   if(path.startsWith('/api/stall/media/')&&request.method==='GET') return await mediaResponse(env,request,decodeURIComponent(path.slice(17)))
   if(path==='/api/stall/personalization/upload'&&request.method==='POST') return json(await uploadPersonalization(env,request))
   if(path==='/api/stall/catalogue/validate'&&request.method==='POST') {
@@ -165,7 +166,8 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   }
   if(path==='/api/stall/checkout/confirm'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own order page.',403)
-   return json(await confirmReturn(env,text((await body(request)).orderId,'Order'),()=>customerActor(request,env)))
+   const input=await body(request)
+   return json(await confirmReturn(env,text(input.orderId,'Order'),()=>customerActor(request,env),input.transferKey))
   }
   const actor=await current(request,env)
   if(path==='/api/stall/customer/orders'&&request.method==='GET') { requirePerson(actor);await requireProvenEmail(env,actor.sessionId!,actor.id);return json({orders:(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail===actor.email).map(({id,createdAt,status,lines,totalCents,currency})=>({id,createdAt,status,lines:lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),totalCents,currency}))}) }
@@ -239,7 +241,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    const shipping=await refreshShipments(env,actor,history)
    const historyChanged=shipping.orders.some((order,index)=>order.revision!==history[index].revision)
    const events=historyChanged?(await env.DB.prepare('SELECT * FROM st_audit ORDER BY rowid DESC LIMIT 200').all()).results:logs.results
-   return json({timeZone:await businessTimeZone(env.DB),staff:Object.fromEntries(people.results.filter(person=>person.status==='active').map(person=>[person.id,person.name||person.email])),people:Object.fromEntries(people.results.map(person=>[person.id,person.name||person.email])),actor,products:selected,merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)},shippingCents:await generalFlatCents(env.DB),shipping:await shippingState(env.DB),...shipping,orders:actor.agent?shipping.orders.map(agentRecord):shipping.orders,...(!actor.agent?{orderDrafts:await orderDrafts(env,actor)}:{}),audit:events,connections:{pier:pierConfigured(env),stripe:Boolean(env.STRIPE_SECRET_KEY),webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)||(localShop(env)&&Boolean(env.STRIPE_SECRET_KEY))},connectionDetails:await connectionDetails(base,env)})
+   return json({bankTransferAvailable:await bankTransferAvailable(env),...(actor.role==='owner'&&!actor.agent?{bankTransferSettings:await bankTransferSettings(env.DB)}:{}),timeZone:await businessTimeZone(env.DB),staff:Object.fromEntries(people.results.filter(person=>person.status==='active').map(person=>[person.id,person.name||person.email])),people:Object.fromEntries(people.results.map(person=>[person.id,person.name||person.email])),actor,products:selected,merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)},shippingCents:await generalFlatCents(env.DB),shipping:await shippingState(env.DB),...shipping,orders:actor.agent?shipping.orders.map(agentRecord):shipping.orders,...(!actor.agent?{orderDrafts:await orderDrafts(env,actor)}:{}),audit:events,connections:{pier:pierConfigured(env),stripe:Boolean(env.STRIPE_SECRET_KEY),webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)||(localShop(env)&&Boolean(env.STRIPE_SECRET_KEY))},connectionDetails:await connectionDetails(base,env)})
   }
   if(path==='/api/stall/orders'&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);const found=await searchOrders(env.DB,new URL(request.url).searchParams);return json({...found,orders:found.orders.map(record=>privateOrder(actor,record))}) }
   if(path==='/api/stall/orders/history'&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);return json(await orderHistory(env.DB,text(new URL(request.url).searchParams.get('orderId'),'Order'))) }
@@ -282,6 +284,8 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['order.note.add','order.note.redact','order.tag.add','order.tag.remove'].includes(type)) result=await orderNoteCommand(env,actor,type,payload)
    else if(type==='order.manual') result=await createManualOrder(env,actor,payload)
    else if(['order.draft.save','order.draft.invoice','order.draft.record','order.draft.reserve'].includes(type)) result=await draftOrderCommand(env,actor,type,payload)
+   else if(type==='order.bank-transfer.receive') result=await recordBankTransfer(env,actor,payload)
+   else if(type==='payment.bank-transfer.configure') result=await configureBankTransfer(env,actor,payload)
    else if(type==='order.assign') result=await assignOrder(env,actor,payload)
    else if(type==='shipping.configure') result=await configureShipping(env,actor,payload)
    else if(['shipping.profile.save','shipping.profile.delete'].includes(type)) result=await profileCommand(env,actor,type,payload)

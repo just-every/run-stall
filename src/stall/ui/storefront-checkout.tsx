@@ -26,13 +26,14 @@ type Review = {
     taxStatus: string
     taxCents: number
     payableCents: number
+    paymentMethod?: 'bank_transfer'
   }
 }
 type Reminder = { email: string; policyVersion: string; pending: boolean }
 
 const signin = '/signin?returnTo=%2Fshop%23basket'
 
-export function StorefrontBasket({ basket, items, checkoutReady }: { basket: Basket; items: Item[]; checkoutReady: boolean }) {
+export function StorefrontBasket({ basket, items, checkoutReady, bankTransferAvailable }: { basket: Basket; items: Item[]; checkoutReady: boolean; bankTransferAvailable?: boolean }) {
   const { state, busy, problem } = basket
   const cart = state?.cart
   const hasAccountItems = !!cart?.value.lines.length && !cart.locked
@@ -48,7 +49,7 @@ export function StorefrontBasket({ basket, items, checkoutReady }: { basket: Bas
         : <button type="button" disabled={busy} onClick={() => void basket.claim()}>Move guest basket to your account</button>}
     </Notice>}
     {cart?.locked ? <LockedCheckout basket={basket} cart={cart} />
-      : cart?.value.lines.length ? <Checkout key={cart.id} basket={basket} cart={cart} items={items} checkoutReady={checkoutReady} />
+      : cart?.value.lines.length ? <Checkout key={cart.id} basket={basket} cart={cart} items={items} checkoutReady={checkoutReady} bankTransferAvailable={bankTransferAvailable} />
       : state && <p>Choose a product to start your basket. {!state.accountEmail && <a href={signin}>Sign in to your account</a>}</p>}
   </section>
 }
@@ -72,9 +73,10 @@ function BasketLine({ line, item, basket, disabled }: { line: CartLine; item?: I
   </li>
 }
 
-function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart: Cart; items: Item[]; checkoutReady: boolean }) {
+function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }: { basket: Basket; cart: Cart; items: Item[]; checkoutReady: boolean; bankTransferAvailable?: boolean }) {
   const [email, setEmail] = useState(basket.state?.accountEmail ?? cart.value.customerEmail)
   const [address, setAddress] = useState(cart.value.shopper?.address ?? blankAddress)
+  const [paymentMethod, setPaymentMethod] = useState(cart.value.paymentMethod === 'bank_transfer' ? 'bank_transfer' : 'stripe')
   const [receipt, setReview] = useState<Review>()
   const [problem, setProblem] = useState('')
   const [working, setWorking] = useState(false)
@@ -113,6 +115,9 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
   const tax = useTaxCheckout({ ...purchase, ...(promotionCode ? { promotionCode } : {}) }, address.postal_code,
     postal_code => { setAddress(current => ({ ...current, postal_code })); changed() }, address, true)
 
+  const offerBankTransfer = !!bankTransferAvailable && !tax.enabled && !tax.requiresReview
+  const bankTransfer = offerBankTransfer && (paymentMethod === 'bank_transfer' || !checkoutReady)
+  const paymentReady = checkoutReady || bankTransfer
   const review = receipt?.revision === cart.revision ? receipt : undefined
   function changed() { setReview(undefined); setProblem('') }
   useEffect(() => { setReview(undefined) }, [shipping?.quote, tax.quote?.quoteId])
@@ -177,6 +182,7 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
       const saved = await basket.save({
         lines: cart.value.lines, customerEmail: email.trim(), shopper: details(), shipping,
         promotionCode: promotionCode || undefined,
+        ...(bankTransfer ? { paymentMethod: 'bank_transfer' as const } : {}),
         ...(tax.quote && us ? { taxQuoteId: tax.quote.quoteId, taxTotalCents: tax.quote.totalCents } : {}),
       })
       if (saved) setReview(await request<Review>('/api/stall/cart/review', cartReference(saved)))
@@ -220,6 +226,9 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
         <PromotionCode state={promotion} busy={busy} changed={changed} />
         <TaxCheckout state={tax} disabled={busy || !shipping || !zip || !email || !address.line1 || !address.city || !address.state || promotion.blocked} useDeliveryAddress />
       </> : <Notice>This shop accepts payments for US addresses only. You can save your Canadian address and basket.</Notice>}
+      {offerBankTransfer && (checkoutReady
+        ? <label>Payment method<select value={paymentMethod} disabled={busy} onChange={event => { setPaymentMethod(event.target.value); changed() }}><option value="stripe">Stripe</option><option value="bank_transfer">Bank transfer</option></select></label>
+        : <p>Payment method · Bank transfer</p>)}
       <CheckoutAnswers state={questions} disabled={busy} changed={changed} />
       {canSignInForReminder && <p className="st-small">Sign in to request a basket reminder.</p>}
       {reminder && reminder.email === accountEmail && <div className="st-stack">
@@ -229,12 +238,12 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
         {reminder.pending && <button type="button" className="st-secondary" disabled={busy} onClick={() => void cancelReminder()}>Cancel pending basket reminder</button>}
       </div>}
       {!!creditCents && <button type="button" className="st-secondary" disabled={busy} onClick={() => void useStoreCredit()}>Use store credit · {money(creditCents)} available</button>}
-      <button disabled={busy || !questions.definition || !!questions.problem || (us && (!checkoutReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
+      <button disabled={busy || !questions.definition || !!questions.problem || (us && (!paymentReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
     </form>}
     {review && <>
       <ReviewedOrder data={review.review} heading={reviewHeading} />
       <div className="st-actions">
-        <button type="button" disabled={busy} onClick={() => void pay()}>{working ? 'Opening Stripe…' : `Pay ${money(review.review.payableCents)} with Stripe`}</button>
+        <button type="button" disabled={busy} onClick={() => void pay()}>{review.review.paymentMethod === 'bank_transfer' ? (working ? 'Placing order…' : `Place ${money(review.review.payableCents)} bank transfer order`) : (working ? 'Opening Stripe…' : `Pay ${money(review.review.payableCents)} with Stripe`)}</button>
         <button type="button" className="st-secondary" disabled={busy} onClick={changed}>Edit order</button>
       </div>
     </>}
@@ -260,7 +269,9 @@ function ReviewedOrder({ data, heading }: { data: Review['review']; heading: Rea
     {data.shipping.estimate && <p className="st-small">Estimated delivery {deliveryEstimateLabel(data.shipping.estimate)}</p>}
     <div className="st-row"><span>Tax · {data.taxStatus === 'calculated' ? 'calculated' : 'no tax recorded'}</span><strong>{money(data.taxCents)}</strong></div>
     <div className="st-total"><span>Total · USD</span><strong>{money(data.payableCents)}</strong></div>
-    <p className="st-small">Payment opens on Stripe’s secure checkout. Your order is confirmed after payment is verified.</p>
+    <p className="st-small">{data.paymentMethod === 'bank_transfer'
+      ? 'Transfer instructions appear after you place your order. The shop records receipt before preparing your order.'
+      : 'Payment opens on Stripe’s secure checkout. Your order is confirmed after payment is verified.'}</p>
   </div>
 }
 
@@ -292,7 +303,7 @@ function LockedCheckout({ basket, cart }: { basket: Basket; cart: Cart }) {
     {problem && <Notice error>{problem}</Notice>}
     {token ? <>
       <p>Checkout has already started for this basket.</p>
-      <button type="button" disabled={busy || basket.busy} onClick={() => void resume()}>{busy ? 'Opening Stripe…' : 'Continue to Stripe'}</button>
+      <button type="button" disabled={busy || basket.busy} onClick={() => void resume()}>{cart.value.paymentMethod === 'bank_transfer' ? 'Open bank transfer instructions' : busy ? 'Opening Stripe…' : 'Continue to Stripe'}</button>
       {cart.orderId && <button type="button" className="st-secondary" disabled={busy || basket.busy} onClick={() => void basket.start()}>Start a new basket</button>}
     </> : <>
       <p>This saved basket needs a fresh review before payment.</p>

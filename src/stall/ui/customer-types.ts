@@ -10,5 +10,5 @@ export type ReorderNotice = BasketChanges & {sourceOrderId:string;requiresChecko
 export type CartLine = {sku:string;quantity:number;personalization?:Record<string,string>}
 export type CartShopper = {address?:Address;answers?:Record<string,string>;fieldsRevision?:string;note?:string;giftMessage?:string;giftReceipt?:boolean}
 export type CartShipping = {service:string;quote:string;postalCode?:string}
-export type CartValue = {lines:CartLine[];paymentMethod?:'store_credit';customerEmail:string;promotionCode?:string;shopper?:CartShopper;shipping?:CartShipping;taxQuoteId?:string;taxTotalCents?:number;reorder?:ReorderNotice;recovery?:BasketChanges}
+export type CartValue = {lines:CartLine[];paymentMethod?:'store_credit'|'bank_transfer';customerEmail:string;promotionCode?:string;shopper?:CartShopper;shipping?:CartShipping;taxQuoteId?:string;taxTotalCents?:number;reorder?:ReorderNotice;recovery?:BasketChanges}
 export type Cart = {id:string;revision:string;locked:boolean;orderId:string|null;value:CartValue}

@@ -1,3 +1,4 @@
+import { transferInstructions } from './bank-transfer'
 import { analyticsTestSession } from './analytics/test-mode'
 import { requireTaxDestination } from './tax/commerce-provider'
 import { ensureSaleTax } from './tax/transactions'
@@ -104,23 +105,31 @@ export async function confirmFromStripe(env:Bindings,order:Order):Promise<Order>
  return session.payment_status==='paid'?paidSession(env,order,session.id):order
 }
 /** The customer's return from Stripe: confirm the payment by asking Stripe. */
-export async function confirmReturn(env:Bindings,orderId:string,customer?:()=>Promise<Actor>) {
+export async function confirmReturn(env:Bindings,orderId:string,customer?:()=>Promise<Actor>,transferKey?:unknown) {
  let order=await readOrder(env.DB,orderId)
- if(order.payment?.source==='staff') fail('NOT_FOUND','This is not a storefront checkout.',404)
- if(order.payment?.source==='store_credit') {
-  if(!customer||order.erasedAt)fail('NOT_FOUND','Order not found.',404)
-  const actor=await customer()
-  if(order.customerEmail!==actor.email.toLowerCase())fail('NOT_FOUND','Order not found.',404)
-  await customerCommit(env,actor)
+ let instructions:string|undefined
+ if(order.bankTransfer) {
+  if(order.erasedAt||typeof transferKey!=='string'||transferKey.length!==36||await digest(transferKey)!==order.checkoutKey)
+   fail('NOT_FOUND','Bank transfer checkout not found.',404)
+  instructions=await transferInstructions(env.DB,orderId)
+  if(!instructions) fail('NOT_FOUND','Bank transfer checkout not found.',404)
+ } else {
+  if(order.payment?.source==='staff') fail('NOT_FOUND','This is not a storefront checkout.',404)
+  if(order.payment?.source==='store_credit') {
+   if(!customer||order.erasedAt)fail('NOT_FOUND','Order not found.',404)
+   const actor=await customer()
+   if(order.customerEmail!==actor.email.toLowerCase())fail('NOT_FOUND','Order not found.',404)
+   await customerCommit(env,actor)
+  }
+  try { order=await confirmFromStripe(env,order) }
+  catch(error) {
+   // Payment may be recorded while Pier is unreachable; the order then waits for Reconcile.
+   if(!(error instanceof Problem)) throw error
+   order=await readOrder(env.DB,orderId)
+   if(!order.payment) throw error
+  }
  }
- try { order=await confirmFromStripe(env,order) }
- catch(error) {
-  // Payment may be recorded while Pier is unreachable; the order then waits for Reconcile.
-  if(!(error instanceof Problem)) throw error
-  order=await readOrder(env.DB,orderId)
-  if(!order.payment) throw error
- }
- return {status:order.payment?'paid':'awaiting_payment',summary:{lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line)})),shippingCents:order.shippingCents??0,...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
+ return {status:order.payment?'paid':'awaiting_payment',...(order.bankTransfer?{paymentMethod:'bank_transfer',...(!order.payment?{bankTransfer:{instructions,reference:order.id}}:{})}:{}),summary:{lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line)})),shippingCents:(order.shippingCents??0)+(order.bankTransfer?(order.promotion?.shippingDiscountCents??0):0),...(order.bankTransfer&&order.promotion?{discountCents:order.promotion.discountCents}:{}),...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
 }
 /** The scheduled check (every minute, also under rer dev): orders still awaiting
  * payment from the last day, while their Checkout Sessions can still be paid. */
@@ -133,7 +142,7 @@ export async function checkAwaitingPayments(env:Bindings) {
  }
  try {
   const since=new Date(Date.now()-25*3600000).toISOString()
-  const rows=(await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.status')='awaiting_payment' AND json_extract(value_json,'$.createdAt')>? ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20").bind(since).all<{id:string}>()).results
+  const rows=(await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.status')='awaiting_payment' AND json_extract(value_json,'$.bankTransfer') IS NULL AND json_extract(value_json,'$.createdAt')>? ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20").bind(since).all<{id:string}>()).results
   for(const row of rows) {
    result.checked++
    try { if((await confirmFromStripe(env,await readOrder(env.DB,row.id))).payment) result.confirmed++ }

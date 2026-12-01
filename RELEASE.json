@@ -57,8 +57,15 @@
     "0053_analytics_reports.sql",
     "0054_discount_campaigns.sql",
     "0054_native_catalog.sql",
+    "0055_bank_transfer.sql",
+    "0055_cart_recovery.sql",
+    "0055_order_drafts.sql",
+    "0055_return_inspection.sql",
+    "0055_shipping_batches.sql",
+    "0055_shop_redirects.sql",
     "0055_store_credit.sql",
-    "0055_storefront_themes.sql"
+    "0055_storefront_themes.sql",
+    "0056_payment_promotion_evidence.sql"
   ],
   "breaking": false,
   "agentUpdateInstructions": "Use the pinned rer toolchain. Review OPERATIONS.md and retain private configuration and data before updating.",
