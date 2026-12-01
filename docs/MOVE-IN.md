@@ -202,8 +202,9 @@ original, including source IDs, URLs, image links, visibility, categories,
 measurements and stock when present. It identifies unsupported variants,
 services, duplicate identities, invalid values and protected Stall listings by
 CSV line. Review the drafts and acknowledge the excluded rows before applying.
-Approve publication separately once the matching SKUs exist in Pier. Stall
-requires a positive price. [Example export](../fixtures/squarespace-products.csv)
+When the matching SKUs exist in Pier, open the staged products in **Products**,
+prepare a revision with **Available for publication** checked, and approve it.
+Stall requires a positive price. [Example export](../fixtures/squarespace-products.csv)
 
 Uploading the same file with the same namespace reopens its job in **History**.
 History shows the coverage report and excluded rows. Use **Resume apply from
@@ -211,6 +212,8 @@ retained source** for pending batches or **Review undo** to reverse untouched
 changes. Undo keeps later edits and published products, plus products needed
 by orders, collections or shipping assignments. The API uses the same preview
 and apply endpoints above. On replay, preview also returns `existingJob`.
+If a later edit blocks resume, review undo for the job and start a dry run
+with a new source namespace. The new preview reflects the current catalog.
 
 The source export omits additional product information, reviews, featured
 images, image alt text and variant images. Customer and order history, refunds,

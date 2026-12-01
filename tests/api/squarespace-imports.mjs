@@ -98,16 +98,45 @@ test('MIGRATE-002: Squarespace Products CSV stages reviewed drafts with replay, 
   const assignment = { assignments: [{ sku: 'SQ-MUG-01', profile: 'studio' }] };
   const assignmentReview = await merchant.command('shipping.assign', assignment);
   await merchant.command('shipping.assign', { ...assignment, fingerprint: assignmentReview.fingerprint });
+  await merchant.command('collection.save', { handle: 'studio', title: 'Studio', description: '', kind: 'manual', published: false, skus: ['SQ-LINEN-02'] });
   let reversed = await merchant.api(`${base}/${job.id}/undo`, {});
   for (let batch = 0; reversed.state === 'undoing' && batch < 18; batch++) {
     reversed = await merchant.api(`${base}/${job.id}/undo`, {});
   }
   assert.equal(reversed.state, 'undone');
-  assert.deepEqual((await products(merchant)).map(item => item.value), [bySku.get('SQ-MUG-01')]);
+  assert.deepEqual((await products(merchant)).map(item => item.value).sort((a, b) => a.sku.localeCompare(b.sku)), [bySku.get('SQ-LINEN-02'), bySku.get('SQ-MUG-01')]);
   const undoneJournal = await merchant.api(`${base}/${job.id}`);
   const kept = undoneJournal.undoReport.dispositions.find(item => item.targetId === 'SQ-MUG-01');
   assert.equal(kept.disposition, 'retained');
   assert.equal(kept.protectedBy[0].cause.table, 'st_shipping_assignments');
+  assert.equal(undoneJournal.undoReport.dispositions.find(item => item.targetId === 'SQ-LINEN-02').protectedBy[0].cause.table, 'st_collections');
   assert.equal((await merchant.api('/api/stall/state')).shipping.assignments['SQ-MUG-01'], 'studio');
   assert.deepEqual(await products(other), otherProducts);
+});
+
+test('MIGRATE-002: a variant claimed in Stall during a paused import blocks resume and appears in a fresh review', async t => {
+  const shop = await installation();
+  t.after(() => shop.close());
+  const fixture = await readFile(new URL('../../fixtures/squarespace-products.csv', import.meta.url), 'utf8');
+  const lateProduct = fixture.match(/^[^\n]*SQ-HOOK-10[^\n]*\n/m)[0];
+  const csv = fixture.replace(lateProduct, '') + lateProduct;
+  const preview = await shop.api(`${base}/preview`, { csv });
+  const excludedRows = preview.plan.entries.filter(entry => entry.rejection).map(entry => entry.source.location.row);
+  const input = { csv, fingerprint: preview.fingerprint, excludedRows };
+  const pending = await shop.api(`${base}/apply`, input);
+  assert.equal(pending.state, 'applying');
+  assert.equal(pending.checkpoint, 10);
+  const native = await shop.command('product.prepare', {
+    sku: 'NATIVE-HOOK', name: 'Native hook', description: '', unitCents: 800, active: false,
+    details: { options: [{ name: 'Size', values: ['Small'] }], variants: [{ sku: 'SQ-HOOK-10', options: { Size: 'Small' } }] },
+  });
+  const refused = await shop.api(`${base}/apply`, input, { status: 409 });
+  assert.match(refused.error.message, /now uses this SKU as a variant.*new source namespace/);
+  assert.equal((await shop.api(`${base}/${pending.id}`)).job.checkpoint, pending.checkpoint);
+  assert.ok(!(await products(shop)).some(row => row.id === 'SQ-HOOK-10'));
+  const revised = await shop.api(`${base}/preview`, { csv, namespace: 'after-catalog-edit' });
+  const conflict = revised.plan.entries.find(entry => entry.source.location.row === 20);
+  assert.match(conflict.rejection, /SQ-HOOK-10.*already used by NATIVE-HOOK/);
+  const catalog = await products(shop);
+  assert.deepEqual(catalog.find(row => row.id === native.id).value, native.value);
 });

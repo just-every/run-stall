@@ -1,10 +1,11 @@
 import {
   applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, readD1ImportJob,
   readD1ImportOriginals, readD1ImportUndoReport, resumeD1Import, sha256, undoD1Import,
-  type D1Database, type ImportPlan, type Json,
+  type ImportPlan, type Json,
 } from '../../modules/import-kit/src/d1/index';
 import { productImportContext, productImportPrincipal, authorizeProductImport } from './context';
-import type { Actor } from '../model';
+import { Problem, type Actor, type Product, type ProductValue } from '../model';
+import { checkListing } from '../listing-checks';
 import { productImportDestination, productImportMappingVersion, productImportSource, supportedProductMappings as shopifyMappings, legacyProductMappingVersion } from './csv';
 import { isSquarespaceProductCSV, squarespaceMapping, squarespaceProductSource } from './squarespace';
 import { importError, stableId, validateProductValue } from './validation';
@@ -52,6 +53,9 @@ async function preparePlan(db: D1Database, actor: Actor, source: ReturnType<type
   const context = productImportContext(db, actor, namespace, false, mapping);
   const native = await context.storage.targets.list(db, context.destination);
   const existing = new Map(native.map(row => [row.targetId, row]));
+  const listings: Product[] = mapping === squarespaceMapping
+    ? native.map(row => ({ id: row.targetId, revision: row.revision, value: row.value as unknown as ProductValue }))
+    : [];
   for (const record of source.records) {
     record.namespace = namespace;
     if (record.kind.endsWith('-rejected')) continue;
@@ -68,6 +72,16 @@ async function preparePlan(db: D1Database, actor: Actor, source: ReturnType<type
       conflict = { code: 'IMPORT_PRODUCT_DETAILS', message: 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.' };
     else if (await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(record.sourceId).first())
       conflict = { code: 'IMPORT_ORDER_DEPENDENCY', message: 'An order refers to this SKU. Preserve its catalog reference.' };
+    if (!conflict && mapping === squarespaceMapping) {
+      try {
+        await checkListing(db, product, listings);
+        listings.push({ id: product.sku, revision: 'reviewed', value: product });
+      }
+      catch (error) {
+        if (!(error instanceof Problem) || !['LISTING_SKU', 'LISTING_HANDLE'].includes(error.code)) throw error;
+        conflict = error;
+      }
+    }
     if (conflict) {
       if (mapping !== squarespaceMapping) importError(conflict.code, conflict.message);
       record.kind = 'squarespace-product-rejected';
