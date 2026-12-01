@@ -28,7 +28,7 @@ export async function returnsResponse(request:Request,env:Bindings):Promise<Resp
  if(!source) fail('NOT_FOUND','Return request not found.',404)
  const order=await readOrder(env.DB,source.order_id)
  if(order.erasedAt) fail('NOT_FOUND','Return request not found.',404)
- if(!order.payment||order.shipment?.status!=='shipped') fail('RETURN_STATE','Only an order with a recorded payment and completed shipment can have goods confirmed received.')
+ if(!order.payment||(order.shipment?.status!=='shipped'&&order.localDelivery?.status!=='delivered')) fail('RETURN_STATE','Only an order with a recorded payment and completed shipment can have goods confirmed received.')
  if(!Array.isArray(p.lines)||!p.lines.length||p.lines.length>order.lines.length) fail('INPUT','Choose the purchased lines and quantities received.',400)
  const seen=new Set<string>(),lines=p.lines.map((line:any)=>{
   const sku=text(line?.sku,'Purchased SKU',100),quantity=integer(line?.quantity,'Received quantity',1,1000000),purchased=order.lines.find(l=>l.sku===sku)
@@ -45,7 +45,7 @@ export async function returnsResponse(request:Request,env:Bindings):Promise<Resp
  const id=crypto.randomUUID(),at=new Date().toISOString()
  try {
   await commit(env.DB,actor,[
-   env.DB.prepare(`INSERT INTO st_return_receipts(id,request_id,order_id,source_revision,lines_json,fingerprint,received_by,created_at) SELECT ?,?,?,?,?,?,?,? FROM st_orders o JOIN st_workflow_requests r ON r.order_id=o.id WHERE o.id=? AND o.revision=? AND json_extract(o.value_json,'$.erasedAt') IS NULL AND json_extract(o.value_json,'$.shipment.status')='shipped' AND r.id=? AND r.kind='return'`).bind(id,requestId,order.id,revision,JSON.stringify(lines),fingerprint,actor.id,at,order.id,revision,requestId),
+   env.DB.prepare(`INSERT INTO st_return_receipts(id,request_id,order_id,source_revision,lines_json,fingerprint,received_by,created_at) SELECT ?,?,?,?,?,?,?,? FROM st_orders o JOIN st_workflow_requests r ON r.order_id=o.id WHERE o.id=? AND o.revision=? AND json_extract(o.value_json,'$.erasedAt') IS NULL AND (json_extract(o.value_json,'$.shipment.status')='shipped' OR json_extract(o.value_json,'$.localDelivery.status')='delivered') AND r.id=? AND r.kind='return'`).bind(id,requestId,order.id,revision,JSON.stringify(lines),fingerprint,actor.id,at,order.id,revision,requestId),
    changed(env.DB),audit(env.DB,actor,order.id,'return.goods-received'),
   ])
  } catch(error) {

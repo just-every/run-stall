@@ -37,7 +37,7 @@ import { fail,Problem,requirePerson,requireSupplier,text } from './model'
 import { catalogue,pierConfigured } from './pier'
 import { products,orders } from './store'
 import { productCommand } from './products'
-import { shipmentCommand } from './fulfilment'
+import { deliveryCommand, shipmentCommand } from './fulfilment'
 import { refreshShipments } from './shipment-sync'
 import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
@@ -65,7 +65,7 @@ import { orderHistory,searchOrders } from './order-search'
 import { eraseCustomer } from './erasure'
 import { connectionCommand,connectionDetails,withConnections } from './connections'
 // Agent/connector readers retain commerce draft context, without staff annotations or staff-as-provider payment evidence.
-function agentRecord({notes,tags,manualPayment,...record}:any) { return {...record,...(manualPayment?{manualPayment:{...manualPayment,reference:undefined},payment:undefined}:{})} }
+function agentRecord({notes,tags,manualPayment,localDelivery,...record}:any) { return {...record,...(manualPayment?{manualPayment:{...manualPayment,reference:undefined},payment:undefined}:{})} }
 function privateOrder(actor:import('./model').Actor,{requestDigest,checkoutKey,checkout,analytics,...rest}:any) {
  const record={...rest,...(analytics&&!actor.agent&&!actor.staffRole?{analytics:analyticsLabels(analytics)}:{})}
  if(actor.agent)return agentRecord(record)
@@ -240,6 +240,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['merch.prepare','merch.approve'].includes(type)) result=await proposalCommand(env,actor,type,payload)
    else if(['product.prepare','product.approve'].includes(type)) result=await productCommand(env,actor,type,payload)
    else if(['shipment.prepare','shipment.approve'].includes(type)) result=await shipmentCommand(env,actor,type,payload)
+   else if((type==='delivery.start'||type==='delivery.fail'||type==='delivery.deliver')) result=await deliveryCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)

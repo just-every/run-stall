@@ -37,7 +37,7 @@ export async function returnCommand(env:Bindings,actor:Actor,type:string,p:any) 
  if(order.erasedAt) fail('NOT_FOUND','Request not found.',404)
  let reservation:unknown=null
  if(p.decision==='accept') {
-  if(row.kind==='cancellation'&&order.shipment&&order.shipment.status!=='draft') fail('FULFILLMENT_STARTED','Fulfillment has started, so this cancellation cannot be accepted. Refuse it and explain the return path.')
+  if(row.kind==='cancellation'&&(order.localDelivery||(order.shipment&&order.shipment.status!=='draft'))) fail('FULFILLMENT_STARTED','Fulfillment has started, so this cancellation cannot be accepted. Refuse it and explain the return path.')
   if(row.kind==='exchange') {
    const lines=(JSON.parse(row.lines_json) as CaseLine[]).map(line=>({sku:line.toSku!,quantity:line.quantity,unitCents:order.lines.find(l=>l.sku===line.sku)!.unitCents}))
    reservation=await reserveExchange(env,order,row.id,lines)

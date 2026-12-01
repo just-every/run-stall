@@ -32,7 +32,7 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  if(order.tax)await requireTaxDestination(env,order.tax,order.shippingDetails?.address)
  order=await ensureSaleTax(env,order)
  if(!order.payment) fail('PAYMENT','The order has no verified payment.')
- if(order.shipment?.status==='shipped') return order
+ if(order.localDelivery||order.shipment?.status==='shipped') return order
  requireQuotedDestination(order)
  assertOriginalPier(env,order)
  if(actor) await live(env,actor)

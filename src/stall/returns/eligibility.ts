@@ -7,13 +7,13 @@ export type CaseLine={sku:string;name:string;quantity:number;reason?:string;toSk
 export type CaseRow={id:string;order_id:string;kind:'cancellation'|'return'|'exchange';state:string;lines_json:string}
 const day=86400000
 export type LineView={sku:string;name:string;purchased:number;remaining:number;eligible:boolean;reasons:string[];exchangeOptions:{sku:string;name:string;availableQuantity:number}[]}
-export const shippedAt=(order:Order)=>order.shipment?.status==='shipped'?Math.max(...(order.shipment.dispatches??[]).map(d=>Date.parse(d.shippedAt??''))):NaN
+export const shippedAt=(order:Order)=>order.localDelivery?.status==='delivered'?Date.parse(order.localDelivery.events.at(-1)?.at??''):order.shipment?.status==='shipped'?Math.max(...(order.shipment.dispatches??[]).map(d=>Date.parse(d.shippedAt??''))):NaN
 const wholeUnits=(available:string)=>Number(decimal(available)/1000000n)
 /** Server-side eligibility for each purchased line. Every refusal carries the shopper-readable rule behind it. */
 export async function eligibility(env:Bindings,order:Order,policy:Policy|null,cases:CaseRow[],now=Date.now()) {
  const active=cases.filter(c=>c.order_id===order.id&&['requested','accepted'].includes(c.state))
  const cancellation=!order.payment?{eligible:false,reason:'This order has no recorded payment.'}
-  :order.shipment&&order.shipment.status!=='draft'?{eligible:false,reason:'Fulfillment has started, so the order can no longer be canceled. Request a return after it arrives.'}
+  :order.localDelivery||(order.shipment&&order.shipment.status!=='draft')?{eligible:false,reason:'Fulfillment has started, so the order can no longer be canceled. Request a return after it arrives.'}
   :{eligible:true}
  const sent=shippedAt(order),endsAt=policy&&Number.isFinite(sent)?sent+policy.windowDays*day:NaN
  let stock:{items:any[]}|null=null,stockStatus:'checked'|'unavailable'='checked'
@@ -24,7 +24,7 @@ export async function eligibility(env:Bindings,order:Order,policy:Policy|null,ca
   const remaining=Math.max(0,line.quantity-taken-refunded),reasons:string[]=[]
   if(!policy) reasons.push('The shop has not published a return policy yet.')
   else if(policy.finalSaleSkus.includes(line.sku)||(line.productSku&&policy.finalSaleSkus.includes(line.productSku))) reasons.push('Final sale: this item cannot be returned or exchanged.')
-  else if(!Number.isFinite(sent)) reasons.push('Returns open once the order has shipped. You can request cancellation until then.')
+  else if(!Number.isFinite(sent)) reasons.push(order.shipping?.service.kind==='delivery'?'Returns open after local delivery.':'Returns open once the order has shipped. You can request cancellation until then.')
   else if(now>endsAt) reasons.push(`The ${policy.windowDays}-day return window ended on ${new Date(endsAt).toISOString().slice(0,10)}.`)
   if(!reasons.length&&!remaining) reasons.push('Every unit is already requested or refunded.')
   const product=line.productSku??stock?.items.find(item=>item.sku===line.sku)?.productSku

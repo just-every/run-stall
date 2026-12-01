@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { installation,archive,restore } from './harness.mjs';
-import { stripeEdge,deliverWebhook } from './network.mjs';
+import { stripeEdge,deliverWebhook,publish } from './network.mjs';
 import { volumeStock } from './volume-stock.mjs';
 const state=h=>h.api('/api/stall/state');
 const flat=cents=>({type:'flat',cents});
@@ -127,4 +127,94 @@ test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines 
   assert.equal(restored.profiles.length,100);assert.equal(restored.assignments.STICKERS,'stickers');assert.equal(restored.places.delivery.value.feeCents,1500);
   assert.equal(money(await quote(destination,[['TEE'],['STICKERS']],'10001'),'ups-ground'),600);
  }finally{if(destination)await destination.close();await h.close()}
+});
+
+test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and private shopper progress',async()=>{
+ const stock=volumeStock(['MUG']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ const buyer='local-buyer@example.test',instructions='Ring the front bell',reason='Gate code did not work';
+ try {
+  await publish(h,'MUG','Ceramic mug',2500);
+  await h.command('shipping.place',{kind:'delivery',value:{zipPrefixes:['787'],feeCents:500,minimumCents:0,instructions}});
+  const lines=[{sku:'MUG',quantity:2}];
+  const quoted=(await quote(h,[['MUG',2]],'78702')).services.find(service=>service.code==='local-delivery');
+  const buy=async(service,review)=>h.api('/api/stall/checkout',{customerEmail:service==='local-delivery'?buyer:'shipped@example.test',lines,shipping:{service,postalCode:'78702',quote:review},idempotencyKey:randomUUID()},{as:''});
+  const local=await buy('local-delivery',quoted.quote),shipped=await buy('standard');
+  const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===local.orderId);
+  const read=async id=>(await state(h)).orders.find(value=>value.id===id);
+  const shopper=await h.signIn(buyer),staff=await h.signIn('packer@example.test');
+  const staffId=(await h.api('/auth/session',undefined,{as:staff})).operator.id;
+  await h.command('staff.configure',{actorId:staffId,staffRole:'fulfillment'});
+  const own=async()=> (await h.api('/api/stall/account/orders/'+local.orderId,undefined,{as:shopper})).order;
+
+  assert.equal((await h.command('delivery.start',{orderId:shipped.orderId,revision:(await read(shipped.orderId)).revision},{as:staff,status:409})).error.code,'LOCAL_DELIVERY');
+  let order=await read(local.orderId);
+  const payload=(revision=order.revision)=>({orderId:order.id,revision});
+  assert.equal((await h.command('delivery.start',payload(),{as:staff,status:409})).error.code,'DELIVERY_STATE');
+  assert.equal((await deliverWebhook(h,secret,edge.pay(session.id))).value.status,'reserved');
+  order=await read(local.orderId);
+  const guest=await h.api('/api/stall/account/guest-order-link',{orderId:local.orderId},{as:shopper});
+  assert.deepEqual((await own()).localDelivery,{status:'ready',instructions,events:[]});
+  assert.equal((await h.command('shipment.prepare',{...payload(),reference:'carrier'},{as:staff,status:409})).error.code,'LOCAL_DELIVERY');
+  await h.command('delivery.start',payload(),{as:shopper,status:403});
+  await h.command('delivery.deliver',payload(),{as:staff,status:409});
+  const original=payload();
+  edge.loseNextPierResponse('dispatch.create');
+  await h.command('delivery.start',original,{as:staff,status:503});
+  assert.equal((await read(order.id)).localDelivery.status,'dispatch_pending');
+  assert.equal((await own()).localDelivery.status,'ready');
+  assert.equal(stock.shipments.size,1);
+  order=await h.command('delivery.start',original,{as:staff});
+  assert.equal(order.localDelivery.status,'out_for_delivery');
+  assert.equal(order.localDelivery.events[0].by,staffId);
+  assert.equal(order.shipment,undefined);
+  assert.equal((await own()).localDelivery.status,'out_for_delivery');
+
+  const failed={...payload(),reason};
+  await h.command('delivery.fail',{...payload(),reason:'  '},{as:staff,status:400});
+  order=await h.command('delivery.fail',failed,{as:staff});
+  assert.equal(order.localDelivery.status,'ready_for_retry');
+  assert.equal(order.localDelivery.events.at(-1).reason,reason);
+  assert.equal((await h.command('delivery.fail',failed,{as:staff})).revision,order.revision);
+  const retryProjection=(await own()).localDelivery;
+  assert.equal(retryProjection.status,'ready_for_retry');
+  assert.deepEqual(retryProjection.events.map(event=>event.kind),['out_for_delivery','failed_attempt']);
+  assert.ok(retryProjection.events.every(event=>Number.isFinite(Date.parse(event.at))));
+  assert.ok(!JSON.stringify(retryProjection).includes(reason));
+  assert.ok(!JSON.stringify(retryProjection).includes(staffId));
+  const guestOrder=await h.api('/api/stall/guest-order',undefined,{as:'',headers:{'X-Stall-Order-Token':guest.token}});
+  assert.deepEqual(guestOrder.order.localDelivery,retryProjection);
+
+  order=await h.command('delivery.start',payload(),{as:staff});
+  await h.command('delivery.deliver',original,{as:staff,status:409});
+  assert.equal((await h.command('delivery.fail',failed,{as:staff})).revision,order.revision);
+  const completed=payload();
+  order=await h.command('delivery.deliver',completed,{as:staff});
+  assert.equal(order.localDelivery.status,'delivered');
+  assert.equal(order.status,'shipped');
+  assert.equal((await h.command('delivery.deliver',completed,{as:staff})).revision,order.revision);
+  order=await h.command('order.reconcile',{orderId:order.id});
+  assert.equal(order.localDelivery.status,'delivered');
+  assert.equal(order.shipment,undefined);
+  assert.equal((await own()).localDelivery.status,'delivered');
+  assert.equal(stock.shipments.size,1);
+  assert.deepEqual([...stock.shipments.values()][0].lines.map(line=>line.quantity),['2']);
+  assert.equal(edge.pierCalls.filter(call=>call.type==='dispatch.create').length,1);
+  assert.ok(edge.calls.every(call=>call.path.startsWith('/v1/checkout/sessions')));
+  const history=await h.api('/api/stall/orders/history?orderId='+order.id,undefined,{as:staff});
+  assert.equal(history.events.filter(event=>event.action==='delivery.out_for_delivery').length,2);
+  assert.ok(history.events.some(event=>event.action==='delivery.failed_attempt'&&event.actor===staffId));
+  const records=await h.api('/api/stall/exports/records');
+  assert.equal(records.orders.find(record=>record.id===order.id).localDelivery.pierShipmentId,order.localDelivery.pierShipmentId);
+  const other=await h.signIn('other@example.test');
+  await h.api('/api/stall/account/orders/'+order.id,undefined,{as:other,status:404});
+
+  // Erasure keeps attribution and stock evidence while removing the reason.
+  await h.command('customer.erase',{email:buyer,confirm:'ERASE'});
+  const erased=(await read(order.id)).localDelivery;
+  assert.equal(erased.pierShipmentId,order.localDelivery.pierShipmentId);
+  assert.equal(erased.events[1].by,staffId);
+  assert.equal(erased.events[1].reason,undefined);
+  await h.api('/api/stall/guest-order',undefined,{as:'',headers:{'X-Stall-Order-Token':guest.token},status:404});
+ }finally{await h.close()}
 });

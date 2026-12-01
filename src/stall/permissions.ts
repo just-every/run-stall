@@ -5,6 +5,7 @@ export const commandPermission:Record<string,string>={
  'product.prepare':'catalog','product.approve':'catalog','collection.save':'catalog','collection.delete':'catalog',
  'menu.save':'marketing','search.synonyms':'marketing','search.pin':'marketing',
  'shipment.prepare':'fulfillment','shipment.approve':'fulfillment','order.assign':'fulfillment',
+ 'delivery.start':'fulfillment','delivery.fail':'fulfillment','delivery.deliver':'fulfillment',
  'order.note.add':'support','order.tag.add':'support','order.tag.remove':'support',
  'order.manual':'finance','refund.prepare':'finance','refund.approve':'finance',
 }

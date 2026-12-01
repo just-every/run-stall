@@ -4,7 +4,7 @@ import { fail,requirePerson,text,type Actor } from './model'
 import { live } from './access'
 import { readOrder,saveOrder } from './store'
 import { paidSession,reservePaid } from './payments'
-import { finishShipment } from './fulfilment'
+import { finishLocalDelivery, finishShipment } from './fulfilment'
 import { observeShipment } from './shipment-sync'
 import { finishRefund } from './refunds'
 import { checkoutSession,validateSession } from './stripe'
@@ -29,7 +29,8 @@ export async function reconcileOrder(env:Bindings,actor:Actor,p:any) {
    return order
   }
   order=await paidSession(env,order,session.id,actor)
- } else if(!order.shipment||order.shipment.status==='draft') order=await reservePaid(env,order,actor)
+ } else if(!order.localDelivery&&(!order.shipment||order.shipment.status==='draft')) order=await reservePaid(env,order,actor)
+ if(order.localDelivery?.status==='dispatch_pending') order=await finishLocalDelivery(env,actor,order)
  if(order.shipment?.status==='pending') order=await finishShipment(env,actor,order)
  for(const refund of order.refunds.filter(r=>r.status==='pending')) {
   const recovered=p.refundId===refund.id&&p.stripeRefundId?text(p.stripeRefundId,'Stripe refund ID'):undefined
