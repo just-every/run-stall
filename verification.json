@@ -62,7 +62,9 @@
       "hosted": false,
       "commands": [
         "node tests/ui/real-home.mjs tests/ui/buy-link-journey.mjs",
-        "node tests/ui/real-home.mjs tests/ui/promotion-journey.mjs"
+        "node tests/ui/real-home.mjs tests/ui/promotion-journey.mjs",
+        "pnpm run build:app",
+        "node tests/ui/real-home.mjs tests/ui/gift-cards-journey.mjs"
       ]
     },
     {

@@ -45,7 +45,8 @@ export function refundGiftCard(db:D1Database,order:Order,refund:Refund) {
 }
 
 async function issue(env:Bindings,actor:Actor,p:any) {
- if(p?.currency!=='usd'||p.confirmed!==true)fail('INPUT','Approve the exact gift card amount in USD before issuing.',400)
+ if(Object.keys(p).some(key=>!['currency','confirmed','commandId','amountCents','reason'].includes(key)))fail('INPUT','Supply only the reviewed gift card issuance.',400)
+ if(p.currency!=='usd'||p.confirmed!==true)fail('INPUT','Approve the exact gift card amount in USD before issuing.',400)
  const id=text(p.commandId,'Issuance command ID',36)
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id))fail('INPUT','Use a random UUID for the issuance command.',400)
  const amount=integer(p.amountCents,'Gift card amount in cents',1),reason=text(p.reason,'Issuance reason',500)

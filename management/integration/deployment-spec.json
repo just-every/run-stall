@@ -336,6 +336,12 @@
       "name": "0054_native_catalog.sql",
       "sha256": "43a6a68d9931124a1407e473001238c05577054128df624352a3b51e7d4c7b75",
       "sql": "-- Native catalog custody is independent of the legacy Shopify import's ownership.\nCREATE TABLE st_catalog_jobs (\n id TEXT PRIMARY KEY NOT NULL,\n fingerprint TEXT UNIQUE NOT NULL,\n namespace TEXT NOT NULL,\n plan_json TEXT NOT NULL CHECK(json_valid(plan_json)),\n plan_sha TEXT NOT NULL,\n job_json TEXT NOT NULL CHECK(json_valid(job_json)),\n report_json TEXT NOT NULL CHECK(json_valid(report_json)),\n created_at TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_gift_cards.sql",
+      "sha256": "154b51fde54063ca5035b9024318383463850eac5c8c80e5fa390f9e27049ac2",
+      "sql": "CREATE TABLE st_gift_cards (\n id TEXT PRIMARY KEY NOT NULL,\n code_hash TEXT NOT NULL UNIQUE,\n last_four TEXT NOT NULL,\n issued_cents INTEGER NOT NULL CHECK(issued_cents BETWEEN 1 AND 100000000),\n reason TEXT NOT NULL,\n issued_by TEXT NOT NULL,\n issued_at TEXT NOT NULL\n);\n\nCREATE TABLE st_gift_card_entries (\n kind TEXT NOT NULL CHECK(kind IN ('hold','release','refund')),\n event_id TEXT NOT NULL,\n card_id TEXT NOT NULL REFERENCES st_gift_cards(id),\n order_id TEXT NOT NULL REFERENCES st_orders(id),\n amount_cents INTEGER NOT NULL CHECK(\n  (kind='hold' AND amount_cents<0) OR (kind IN ('release','refund') AND amount_cents>0)\n ),\n created_at TEXT NOT NULL,\n PRIMARY KEY(kind,event_id)\n);\nCREATE INDEX st_gift_card_entries_card ON st_gift_card_entries(card_id,created_at);\nCREATE UNIQUE INDEX st_gift_card_order_hold ON st_gift_card_entries(order_id) WHERE kind='hold';\nCREATE INDEX st_gift_card_entries_order ON st_gift_card_entries(order_id,kind);\n\n-- SQLite serializes the balance check and debit with the order creation batch.\nCREATE TRIGGER st_gift_card_funds BEFORE INSERT ON st_gift_card_entries\nWHEN NEW.kind='hold' AND (\n SELECT issued_cents+COALESCE((SELECT SUM(amount_cents) FROM st_gift_card_entries WHERE card_id=NEW.card_id),0)\n FROM st_gift_cards WHERE id=NEW.card_id\n)<-NEW.amount_cents\nBEGIN SELECT RAISE(ABORT,'ST_GIFT_CARD_FUNDS'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -43,7 +43,7 @@ export function useGiftCard(purchase:object,ready:boolean) {
 export function GiftCardCode({state,busy,changed}:{state:ReturnType<typeof useGiftCard>;busy:boolean;changed:()=>void}) {
  const {code,current,loading,ready}=state
  return <div className="st-stack">
-  <label>Gift card code<input maxLength={48} autoComplete="off" spellCheck={false} value={code} disabled={busy} onChange={event=>{changed();state.setCode(event.target.value)}}/></label>
+  <label>Gift card code<input type="password" maxLength={48} autoComplete="off" spellCheck={false} value={code} disabled={busy} onChange={event=>{changed();state.setCode(event.target.value)}}/></label>
   {!!code.trim()&&<div className="st-actions">
    <button type="button" className="st-secondary" disabled={busy||loading||!ready} onClick={()=>{changed();void state.apply()}}>{loading?'Checking gift card…':'Apply gift card'}</button>
    <button type="button" className="st-link" disabled={busy} onClick={()=>{changed();state.setCode('')}}>Remove gift card</button>

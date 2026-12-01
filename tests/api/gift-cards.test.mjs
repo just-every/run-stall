@@ -12,7 +12,8 @@ test('issued gift cards pay across orders, reject a racing overspend and restore
  const h=await installation({bindings,outboundService:edge.handle});
  const cards='/api/stall/gift-cards',checkout='/api/stall/checkout';
  try {
-  await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2000);
+  await h.command('shipping.configure',{shippingCents:450});
   const member=await h.signIn('gift-card-shopper@example.test');
   const issue={commandId:randomUUID(),amountCents:6000,currency:'usd',reason:'Opening gift',confirmed:true};
   await h.api(cards,issue,{as:'',status:401});
@@ -98,13 +99,14 @@ test('issued gift cards pay across orders, reject a racing overspend and restore
   assert.equal(await balance(),0,'an unknown Stripe result keeps the hold');
   const mixed=await buy(mixedInput),mixedSession=sessionFor(mixed.orderId);
   assert.equal(mixedSession.amount_total,1350);
+  assert.equal(mixedSession.total_details.amount_shipping,450);
   assert.equal((await deliverWebhook(h,webhookSecret,edge.pay(mixedSession.id))).response.status,200);
   const receipt=(await confirm(mixed.orderId)).summary;
   assert.deepEqual([receipt.totalCents,receipt.giftCardCents,receipt.payableCents],[2450,1100,1350]);
   let order=(await h.api('/api/stall/state')).orders.find(o=>o.id===mixed.orderId);
   order=await h.command('shipment.prepare',{orderId:order.id,revision:order.revision,reference:'Gift fulfillment'});
   order=await h.command('shipment.approve',{orderId:order.id,revision:order.revision});
-  order=await h.command('refund.prepare',{orderId:order.id,revision:order.revision,lines:[{sku:'MUG-BLUE',quantity:1}],reason:'Gift order returned'});
+  order=await h.command('refund.prepare',{orderId:order.id,revision:order.revision,kind:'goodwill',amountCents:2450,reason:'Full gift order refund'});
   assert.equal(order.refunds.at(-1).giftCardCents,1100);
   const approval={orderId:order.id,revision:order.revision};
   edge.loseNextRefundResponse();
@@ -123,7 +125,8 @@ test('issued gift cards pay across orders, reject a racing overspend and restore
   assert.ok(!JSON.stringify(await list()).includes(issued.code));
   const other=await installation({bindings,outboundService:edge.handle});
   try {
-   await publish(other,'MUG-BLUE','Blue ceramic mug',2450);
+   await publish(other,'MUG-BLUE','Blue ceramic mug',2000);
+   await other.command('shipping.configure',{shippingCents:450});
    assert.equal((await other.api(cards+'/quote',purchase,{as:'',status:400})).error.code,'GIFT_CARD_INVALID');
   } finally {await other.close()}
   const restored=await installation({bindings,outboundService:edge.handle});
@@ -134,5 +137,15 @@ test('issued gift cards pay across orders, reject a racing overspend and restore
    assert.equal((await restored.api(cards)).cards[0].balanceCents,1100);
    assert.equal((await restored.api(cards+'/quote',purchase,{as:''})).giftCardCents,1100);
   } finally {await restored.close()}
+
+  let giftOnly=(await h.api('/api/stall/state')).orders.find(o=>o.id===first.orderId);
+  giftOnly=await h.command('shipment.prepare',{orderId:giftOnly.id,revision:giftOnly.revision,reference:'Gift-only fulfillment'});
+  giftOnly=await h.command('shipment.approve',{orderId:giftOnly.id,revision:giftOnly.revision});
+  giftOnly=await h.command('refund.prepare',{orderId:giftOnly.id,revision:giftOnly.revision,lines:[{sku:'MUG-BLUE',quantity:1}],reason:'Gift-only refund'});
+  giftOnly=await h.command('refund.approve',{orderId:giftOnly.id,revision:giftOnly.revision});
+  assert.equal(giftOnly.refunds.at(-1).status,'succeeded');
+  assert.equal(giftOnly.refunds.at(-1).giftCardCents,2000);
+  assert.equal(await balance(),3100);
+  assert.equal(edge.refunds.size,1,'a gift-only refund does not call the card processor');
  } finally {await h.close()}
 });
