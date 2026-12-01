@@ -13,7 +13,7 @@
    deployment: branding.name,
 -  purpose: '{deployment} sells your products online: a storefront, Stripe checkout, stock held in Pier, shipping and refunds, each one recorded.',
 -  tagline: 'Your stall never closes. Free, open source online shops for US makers and small shops.',
-+  purpose: 'Discover the bottle shop and get help with online orders.',
++  purpose: '{deployment} brings together two Melbourne wine bars and a bottle shop.',
 +  tagline: 'A neighbourhood wine bar and bottle shop in Carlton and Northcote.',
    signInPath: '/signin',
 --- a/public/rer-theme.css

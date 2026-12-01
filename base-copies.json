@@ -2,26 +2,6 @@
   "schemaVersion": 1,
   "copies": [
     {
-      "path": ".github/workflows/run-demo.yml",
-      "originPath": "export/run-demo.yml",
-      "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
-      "files": {
-        ".github/workflows/run-demo.yml": "41365ec7c002e9451166313b085f9e64ed2e3ea002c27f3d5ead845bc9c302b2"
-      },
-      "modes": {
-        ".github/workflows/run-demo.yml": "100644"
-      },
-      "adapted": {
-        ".github/workflows/run-demo.yml": "4280971d7c0295b8a88c3e1179048efcbbe14f30"
-      },
-      "acknowledged": {
-        ".github/workflows/run-demo.yml": {
-          "sha256": "8a9f011fa892b7adc7941f2ddd09cb08c8af4c77c05c584c89b70de2cc1ab9b7",
-          "mode": "100644"
-        }
-      }
-    },
-    {
       "path": ".github/workflows/verify-nightly.yml",
       "originPath": "export/verify-nightly.yml",
       "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",

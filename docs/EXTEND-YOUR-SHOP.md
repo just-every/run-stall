@@ -13,7 +13,8 @@ surfaces use that identity. For storefront changes in this revision, review
 the shared shop header, route titles, shop intro, theme styles and order
 confirmation together. The Harbour & Vine example keeps those source changes in
 one [patch](../examples/harbour-and-vine/storefront.patch) and lists where to
-verify them. Save the actual source revision with every installation backup.
+verify them. If you edit the Lobby purpose in `src/identity.ts`, keep the
+`{deployment}` placeholder. The run-site build requires it. Save the actual source revision with every installation backup.
 
 ## Carry a catalog value through the shop
 

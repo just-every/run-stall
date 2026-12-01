@@ -212,7 +212,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "b5b24ec4ff206d65786bc4df2a8ceaf9a9ae323c96ff99aaf575db1f036a82e2",
+      "sha256": "1ab6009cbe05cc4475dee736ac34a7452d492447fb0795aaa1594a8e9060e5a2",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -268,7 +268,7 @@
       "executable": false
     },
     "docs/EXTEND-YOUR-SHOP.md": {
-      "sha256": "8a487dcb28d443f8581de03f77494bbf7b7450d811239a7fc4ddc0fff161777a",
+      "sha256": "5cd95963f293d516df73271c7a934680de670b9958f530276c66a1430e6aff64",
       "executable": false
     },
     "docs/GETTING-STARTED.md": {
@@ -320,7 +320,7 @@
       "executable": false
     },
     "docs/SOURCES.md": {
-      "sha256": "08153df040ee023d10b994596915c5ab2ecc085bdffe9d8030d01c4d1830af56",
+      "sha256": "7e57346a3d2720dce708f8bd87098babec9314f29c82132d536745918ef6ac43",
       "executable": false
     },
     "docs/STAFF-PERMISSIONS.md": {
@@ -352,7 +352,7 @@
       "executable": false
     },
     "examples/harbour-and-vine/storefront.patch": {
-      "sha256": "2f675f877b06231c010da146588a0bd0ea032f1e6b2e19594f4e6884aed62548",
+      "sha256": "9530e56fae716aeb153c758ea4cc29ae025ecf4b7e340f8c4108abd622f8c806",
       "executable": false
     },
     "examples/harbour-and-vine/workflow.json": {
