@@ -3,7 +3,7 @@ import type { Diagnostic, ImportJob, RetainedOriginal } from '../../modules/impo
 import { shortId } from './presentation'
 import { Badge, Empty, RecordDetail } from './primitives'
 
-export interface Journal { rows?: unknown[]; job: ImportJob; originals: RetainedOriginal[]; undoReport: D1UndoReport; rejectedRows: { row: number; sourceId: string; reason: string }[]; sourceCoverage?: Diagnostic[] }
+export interface Journal { rows?: unknown[]; job: ImportJob; originals: RetainedOriginal[]; undoReport: D1UndoReport; rejectedRows: { row: number; sourceId: string; reason: string }[]; sourceCoverage?: Diagnostic[]; sourceWarnings?: Diagnostic[] }
 
 export function SourceCoverage({ items }: { items: Diagnostic[] }) {
   if (!items.length) return null
@@ -35,6 +35,7 @@ export function ImportJournal({ jobs, journal, busy, onOpen, onUndo, onResume }:
       <div className="st-heading-row"><h3>Import {shortId(journal.job.id)}</h3><Badge value={journal.job.state} /></div>
       <p>{journal.job.checkpoint} / {journal.job.total} records processed · {journal.job.namespace}</p>
       {journal.job.error && <p role="alert">{journal.job.error}</p>}
+      {!!journal.sourceWarnings?.length && <section aria-label="Source coverage"><h3>Source coverage</h3><ul>{journal.sourceWarnings.map(warning => <li key={warning.code}>{warning.message}</li>)}</ul></section>}
       {journal.rejectedRows.length > 0 && <section aria-label="Rejected CSV rows"><h3>Rejected CSV rows</h3><p>These reviewed rows were excluded; their original bytes remain in source custody.</p><ul>{journal.rejectedRows.map(entry => <li key={entry.row}>CSV row {entry.row}: {entry.reason}</li>)}</ul></section>}
       <RecordDetail value={journal.job} label="Job journal" />
       {journal.rows && <RecordDetail value={journal.rows} label="Catalog row outcomes" />}
@@ -48,7 +49,7 @@ export function ImportJournal({ jobs, journal, busy, onOpen, onUndo, onResume }:
         <ul>{journal.undoReport.dispositions.map(row => <li key={row.effectId}>
           <strong>{row.targetId} · {row.disposition === 'retained' ? 'Kept' : 'Reversed'}</strong>
           <p>{row.reason === 'edited' ? 'A later native edit or publication changed this product.' : row.reason === 'dependency' ? 'An existing record still needs this product.' : 'The untouched import change was reversed.'}</p>
-          {row.protectedBy.map((edge, index) => <p className="st-small" key={index}>Protected by {edge.cause.table === 'st_orders' ? 'order' : 'product'} {edge.cause.recordId}{edge.cause.field ? ` · ${edge.cause.field}` : ''}</p>)}
+          {row.protectedBy.map((edge, index) => <p className="st-small" key={index}>Protected by {{ st_orders: 'order', st_products: 'product', st_collections: 'collection', st_shipping_assignments: 'shipping assignment' }[edge.cause.table as string] ?? edge.cause.table} {edge.cause.recordId}{edge.cause.field ? ` · ${edge.cause.field}` : ''}</p>)}
         </li>)}</ul>
       </section>}
       <RecordDetail value={journal.undoReport} label="Undo report" />

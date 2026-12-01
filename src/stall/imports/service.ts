@@ -1,11 +1,11 @@
 import {
   applyD1ImportBatches, canonicalJson, createD1ImportJob, planD1Import, readD1ImportJob,
   readD1ImportOriginals, readD1ImportUndoReport, resumeD1Import, sha256, undoD1Import,
-  type D1Database, type ImportPlan, type Json,
+  type ImportPlan, type Json,
 } from '../../modules/import-kit/src/d1/index';
 import { productImportContext, productImportPrincipal, authorizeProductImport } from './context';
 import { Problem, type Actor, type Product, type ProductValue } from '../model';
-import { checkListingIdentity, handleOf } from '../listing-checks';
+import { checkListing, checkListingIdentity, handleOf } from '../listing-checks';
 import { productImportDestination, productImportMappingVersion, productImportSource, supportedProductMappings, legacyProductMappingVersion } from './csv';
 import { importError, stableId, validateProductValue, type ProductValue as ImportedProduct } from './validation';
 import { productTargets, orderDependencySQL } from './targets';
@@ -13,19 +13,22 @@ import { nativeCatalogJob, nativeCatalogJobs, nativeJournalReceipt, undoNativeCa
 import type { Bindings } from '../../auth.server';
 import { catalogMapping, catalogContext } from './native-catalog';
 import { stored } from '../../modules/import-kit/src/d1/jobs';
+import { isSquarespaceProductCSV, squarespaceMapping, squarespaceProductSource } from './squarespace';
 import { wooCommerceCoverageCode, wooCommerceMapping, wooCommerceProductFile, wooCommerceProductSource } from './woocommerce';
 
 export type ProductImportInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[] };
 
-const productMappings: readonly string[] = [...supportedProductMappings, wooCommerceMapping];
+const productMappings: readonly string[] = [...supportedProductMappings, wooCommerceMapping, squarespaceMapping];
 const journalMappings = [...productMappings, catalogMapping];
 const journalMappingSlots = journalMappings.map(() => '?').join(',');
 
 function mappingFor(csv: string) {
+  if (isSquarespaceProductCSV(csv)) return squarespaceMapping;
   return wooCommerceProductFile(csv) ? wooCommerceMapping : productImportMappingVersion;
 }
 
 function readSource(input: ProductImportInput, mapping: string) {
+  if (mapping === squarespaceMapping) return squarespaceProductSource(input.csv, input.namespace);
   return mapping === wooCommerceMapping
     ? wooCommerceProductSource(input.csv, input.namespace)
     : productImportSource(input.csv, input.namespace, mapping);
@@ -43,7 +46,10 @@ function findImport(db: D1Database, operationKey: string) {
 }
 
 // One WooCommerce job owns these exact source bytes within this namespace.
-const wooCommerceOperation = (namespace: string) => `stall-woocommerce-import:${namespace}`;
+function sourceOperation(mapping: string, namespace: string) {
+  if (mapping === wooCommerceMapping) return `stall-woocommerce-import:${namespace}`;
+  if (mapping === squarespaceMapping) return `stall-product-import:${namespace}`;
+}
 
 function rejectedRows(plan: ImportPlan) {
   return plan.entries.filter(entry => entry.rejection).map(entry => ({ row: entry.source.location.row!, sourceId: entry.source.sourceId, reason: entry.rejection! }));
@@ -74,8 +80,24 @@ async function wooCommerceListingConflict(db: D1Database, product: ImportedProdu
   if (dependency) return 'An order refers to this SKU. Preserve its catalog reference.';
 }
 
-async function preparePlan(source: ReturnType<typeof readSource>, context: ReturnType<typeof productImportContext>) {
-  const db = context.storage.database;
+async function squarespaceListingConflict(db: D1Database, product: ImportedProduct, prior: ProductValue | undefined, products: Product[]) {
+  if (prior && prior.active !== false) return 'Unpublish this product through the native workflow before importing it.';
+  if (prior?.draft || prior?.archived || prior?.publishAt || prior?.approval)
+    return 'This SKU has work prepared or approved in Stall. Review it in Products before replacing it.';
+  if (prior?.details)
+    return 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.';
+  if (await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(product.sku).first())
+    return 'An order refers to this SKU. Preserve its catalog reference.';
+  try {
+    await checkListing(db, product, products);
+    products.push({ id: product.sku, revision: 'reviewed', value: product });
+  } catch (error) {
+    if (!(error instanceof Problem) || !['LISTING_SKU', 'LISTING_HANDLE'].includes(error.code)) throw error;
+    return error.message;
+  }
+}
+
+async function preparePlan(db: D1Database, source: ReturnType<typeof readSource>, context: ReturnType<typeof productImportContext>) {
   let installationScope: string | undefined;
   if (context.mappingVersion === wooCommerceMapping) {
     const installation = await db.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first<{ claim_id: string }>();
@@ -85,7 +107,8 @@ async function preparePlan(source: ReturnType<typeof readSource>, context: Retur
   }
   const native = await context.storage.targets.list(db, context.destination);
   const existing = new Map(native.map(row => [row.targetId, row]));
-  const products = installationScope ? native.map(row => ({ id: row.targetId, value: row.value as unknown as ProductValue, revision: row.revision })) : [];
+  const squarespace = context.mappingVersion === squarespaceMapping;
+  const products = installationScope || squarespace ? native.map(row => ({ id: row.targetId, value: row.value as unknown as ProductValue, revision: row.revision })) : [];
   const handles = new Map<string, number>();
   if (installationScope) for (const record of source.records) {
     if (record.kind !== 'woocommerce-product') continue;
@@ -104,6 +127,14 @@ async function preparePlan(source: ReturnType<typeof readSource>, context: Retur
       if (rejection) {
         record.kind = 'woocommerce-product-rejected';
         record.payload = { rejection, installationScope };
+        record.payloadHash = sha256(canonicalJson(record.payload));
+        continue;
+      }
+    } else if (squarespace) {
+      const rejection = await squarespaceListingConflict(db, product, priorValue, products);
+      if (rejection) {
+        record.kind = 'squarespace-product-rejected';
+        record.payload = { rejection: `${record.sourceId}: ${rejection}` };
         record.payloadHash = sha256(canonicalJson(record.payload));
         continue;
       }
@@ -137,9 +168,10 @@ export async function dryRunProductImport(db: D1Database, actor: Actor, input: P
   const source = readSource(input, mapping);
   const namespace = namespaceFor(source, mapping);
   const context = productImportContext(db, actor, namespace, false, mapping);
-  const prior = mapping === wooCommerceMapping ? await findImport(db, wooCommerceOperation(namespace)) : null;
+  const operationKey = sourceOperation(mapping, namespace);
+  const prior = operationKey ? await findImport(db, operationKey) : null;
   const retained = prior ? await stored(prior.id, context) : null;
-  const plan = retained?.plan ?? await preparePlan(source, context);
+  const plan = retained?.plan ?? await preparePlan(db, source, context);
   if (retained) await authorizeProductImport(db, actor);
   return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics, ...(retained ? { existingJob: retained.job } : {}) };
 }
@@ -153,8 +185,9 @@ export async function applyProductImport(db: D1Database, actor: Actor, input: Pr
   if (!productMappings.includes(mapping)) importError('IMPORT_MAPPING', 'This import mapping is not supported.');
   const source = readSource(input, mapping);
   const namespace = namespaceFor(source, mapping);
-  const operationKey = mapping === wooCommerceMapping ? wooCommerceOperation(namespace) : reviewOperation;
-  const prior = mapping === wooCommerceMapping ? await findImport(db, operationKey) : priorReview;
+  const sourceKey = sourceOperation(mapping, namespace);
+  const operationKey = sourceKey ?? reviewOperation;
+  const prior = sourceKey ? await findImport(db, sourceKey) : priorReview;
   if (prior && (prior.namespace !== namespace || prior.fingerprint !== input.fingerprint)) importError('IMPORT_REVIEW_CHANGED', 'Resume with the exact retained source, namespace and fingerprint.');
   const context = productImportContext(db, actor, namespace, false, mapping);
   context.reviewedFingerprint = input.fingerprint;
@@ -162,16 +195,16 @@ export async function applyProductImport(db: D1Database, actor: Actor, input: Pr
   if (prior) {
     const retained = await stored(prior.id, context, 'apply');
     reviewedExclusions(input, retained.plan);
-    context.storage.targets = productTargets(false, { plan: retained.plan, jobId: prior.id }, false, mapping === wooCommerceMapping);
+    context.storage.targets = productTargets(false, { plan: retained.plan, jobId: prior.id });
     return resumeD1Import(prior.id, context);
   }
-  const plan = await preparePlan(source, context);
+  const plan = await preparePlan(db, source, context);
   if (plan.fingerprint !== input.fingerprint) importError('IMPORT_REVIEW_CHANGED', 'The source or product state changed. Dry-run and approve the new fingerprint.');
   reviewedExclusions(input, plan);
   // Recheck the reviewed before-images immediately before creating custody.
   // Batch publication additionally fences each complete native snapshot.
   const job = await createD1ImportJob(plan, context);
-  context.storage.targets = productTargets(false, { plan, jobId: job.id }, false, mapping === wooCommerceMapping);
+  context.storage.targets = productTargets(false, { plan, jobId: job.id });
   return applyD1ImportBatches(job.id, context);
 }
 
@@ -221,6 +254,9 @@ export async function getProductImport(db: D1Database, actor: Actor, id: string)
           ...(entry.rejection ? { reason: entry.rejection } : {}),
         };
       }),
+    } : {}),
+    ...(context.mappingVersion === squarespaceMapping ? {
+      sourceWarnings: retained.plan.source.diagnostics.filter(diagnostic => diagnostic.code.startsWith('IMPORT_SQUARESPACE_')),
     } : {}) };
 }
 

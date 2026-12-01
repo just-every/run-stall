@@ -49,10 +49,14 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
   }
   async function dryRun() {
     const next = await request<Preview>('/api/stall/imports/preview', input)
-    setPreview(next); setApplied(next.existingJob ?? null); setExcludeRejected(!!next.existingJob)
+    const squarespace = next.plan.mappingVersion === "stall-squarespace-products-v1";
+    setPreview(squarespace && next.existingJob ? null : next); setApplied(next.existingJob ?? null); setExcludeRejected(!!next.existingJob)
     if (next.existingJob) {
       setJournal(await request<Journal>(`/api/stall/imports/${encodeURIComponent(next.existingJob.id)}`))
-      setNotice(`This file already has a reviewed import in this namespace. Job ${shortId(next.existingJob.id)} is ${humanLabel(next.existingJob.state)}.`)
+      setNotice(squarespace
+        ? 'This file already has an import job. Its progress and available actions are in History.'
+        : `This file already has a reviewed import in this namespace. Job ${shortId(next.existingJob.id)} is ${humanLabel(next.existingJob.state)}.`)
+      await list()
     }
   }
   async function apply() {
@@ -74,7 +78,10 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
     const original = journal.originals.find(original => original.kind === 'artifact' && original.original.status === 'retained')?.original
     if (!original || original.status !== 'retained') throw new Error('The original CSV is unavailable. This import cannot be resumed from its journal.')
     const bytes = Uint8Array.from(atob(original.base64), character => character.charCodeAt(0))
-    const job = await request<ImportJob>('/api/stall/imports/apply', { csv: decodeCSV(bytes), namespace: journal.job.namespace.replace(/^(?:stall-shopify-products-v[234]|stall-woocommerce-products-v1|stall-catalog-v1):/, '').replace(/:[a-f0-9]{64}$/, ''), fingerprint: journal.job.fingerprint, excludedRows: journal.rejectedRows.map(entry => entry.row) })
+    const source = decodeCSV(bytes)
+    const prefix = journal.job.mappingVersion === 'stall-shopify-products-v1' ? '' : `${journal.job.mappingVersion}:`
+    const namespace = journal.job.namespace.slice(journal.job.namespace.startsWith(prefix) ? prefix.length : 0).replace(/:[a-f0-9]{64}$/, '')
+    const job = await request<ImportJob>('/api/stall/imports/apply', { csv: source, namespace, fingerprint: journal.job.fingerprint, excludedRows: journal.rejectedRows.map(entry => entry.row) })
     setJournal(await request<Journal>(`/api/stall/imports/${encodeURIComponent(job.id)}`))
     setNotice(job.state === 'completed' ? 'Import completed.' : `Import is ${humanLabel(job.state)}: ${job.checkpoint} / ${job.total}. Resume again to continue.`)
     await list(); await reload()
@@ -85,17 +92,26 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
   const diagnostics = preview?.diagnostics.filter(item => item.code !== 'IMPORT_WOOCOMMERCE_FIELD') ?? []
   const canApply = preview && preview.counts.mapped > 0 && (!excludedRows.length || excludeRejected) && !preview.diagnostics.some(diagnostic => diagnostic.severity === 'error' && diagnostic.code !== 'REJECTED') && !applied
   return <Section id="move-in" title="Move in">
-    <p>Stage products from Shopify or WooCommerce, or use a native catalog file for complete product and collection edits. Native catalog publication is approved by the exact reviewed apply after current Pier validation.</p><div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => void act(downloadCatalog)}>Export native catalog CSV</button><a href="/docs/move-in">Catalog file guide</a></div>
+    <p>Stage products from Shopify, WooCommerce or Squarespace Commerce, or use a native catalog file for complete product and collection edits. Native catalog publication is approved by the exact reviewed apply after current Pier validation.</p><div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => void act(downloadCatalog)}>Export native catalog CSV</button><a href="/docs/move-in">Catalog file guide</a></div>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
     <div className="st-panel st-stack">
       <div className="st-heading-row"><h2><span className="st-step-number">1.</span> Add your CSV</h2></div>
       <p className="st-small">Upload the WooCommerce Products export as downloaded, or prepare the six-column Shopify CSV described in the guide. Use USD prices and SKUs that match Pier. Both sources stage products for approval.</p>
+      <p className="st-small">For Squarespace, upload the original Products CSV from <strong>Products → Export all</strong>. Physical products with one SKU are staged for approval.</p>
       <label>Choose a CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
-        const file = event.target.files?.[0]
-        if (file) void act(async () => { changed(); setCsv(''); setCsv(decodeCSV(await file.arrayBuffer())) })
+        const picker = event.currentTarget
+        const file = picker.files?.[0]
+        if (file) void act(async () => {
+          changed()
+          picker.value = ''
+          if (file.size > 256 * 1024) throw new Error('Choose a CSV of at most 256 KiB. The CSV source below is unchanged.')
+          const bytes = await file.arrayBuffer()
+          try { setCsv(decodeCSV(bytes)) }
+          catch { throw new Error('Choose a UTF-8 CSV file. The CSV source below is unchanged.') }
+        })
       }} /></label>
       <label>CSV source<textarea value={csv} rows={9} spellCheck={false} disabled={busy} onChange={event => { changed(); setCsv(event.target.value) }} /></label>
-      <label>Source namespace (optional)<input value={namespace} disabled={busy} onChange={event => { changed(); setNamespace(event.target.value) }} /><small>Keep the same namespace when resuming this source.</small></label>
+      <label>Source namespace (optional)<input value={namespace} disabled={busy} onChange={event => { changed(); setNamespace(event.target.value) }} /><small>Leave blank to use the source format’s default. Keep the same namespace when resuming this source.</small></label>
       <div className="st-actions"><button disabled={busy || !csv.trim()} onClick={() => void act(dryRun)}>Run dry run</button></div>
       {resume && <Notice>Keep this exact CSV and reviewed fingerprint to resume job {shortId(applied.id)}. Changing the source requires a new dry run.</Notice>}
     </div>

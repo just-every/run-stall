@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "6dae36fa95087e3141a5f3247272bb540063e9b6fe2589ffe8c6b87cc304cc03",
+      "sha256": "ffb28c4d4db24d62370d7d40f6b10e992c0f25e195967ef253d3ad565a4db96a",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "89452fe865898cdf1cdacbd4f0aeaff17d8d408de8b844e33e35ca519aaba723",
+      "sha256": "bdf0e947c572e1d5293071d1ba7f474b921f301e7050914e3add0dc5590fa47b",
       "executable": false
     },
     "deploy-demo.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "4b0cf3db3ee75bc9582fee71003b9e9d7e4163a2e34466caa82b1267ac726f4c",
+      "sha256": "f7eb4db76d4013d110a8f3e90f552750115b8809eb4fffb238bb3c43161a22ad",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -280,7 +280,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "27fe5e579366ca913665fd4b58767909d6b96f9fbc161914980851f98d2e16b3",
+      "sha256": "83e72ff7c223288379da543fa1dcb0a80b39fac3d2e7264a8f5822ac039086bf",
       "executable": false
     },
     "docs/OPERATIONS.md": {
@@ -349,6 +349,10 @@
     },
     "fixtures/shopify-products.csv": {
       "sha256": "b1701a25df3105c53b097542e65cea0025de8456286f404fe1eccd28806307c7",
+      "executable": false
+    },
+    "fixtures/squarespace-products.csv": {
+      "sha256": "36fa43893cfa73cd15f14d76e4498888542eec8f5bea12f6df4c7ccd52527cc7",
       "executable": false
     },
     "fixtures/woocommerce-products.csv": {
@@ -3260,7 +3264,7 @@
       "executable": false
     },
     "src/stall/imports/context.ts": {
-      "sha256": "2858a9a3833e9857aef5fa371e0734947bcb9b3ee15d9b734e1d7492b2696839",
+      "sha256": "5865ec698dbc4dd2bb59cecde25edecce19013e1aa727b5d2dbf52764fd347c4",
       "executable": false
     },
     "src/stall/imports/csv.ts": {
@@ -3288,11 +3292,15 @@
       "executable": false
     },
     "src/stall/imports/service.ts": {
-      "sha256": "dd3a198d15cb7a4e9e653eed834dca91c0fed75634c79bcd5d859a14d1a8289b",
+      "sha256": "ded1cfc9ead800cc7dcabc2918ef9aca01baad10c08464d843581fb31a3d3d79",
+      "executable": false
+    },
+    "src/stall/imports/squarespace.ts": {
+      "sha256": "64ae5efd29c071c72fb851c44b0f8370deae828a39d3585e33e1431c09610f7f",
       "executable": false
     },
     "src/stall/imports/targets.ts": {
-      "sha256": "c88a9c0dd5ca2c5b11a513520013b287014a1c56fb2d9d7823279ccf24107abe",
+      "sha256": "25cd7c134f3fbb4ed6b5eaf2069286a4caa9a37665f8659cb9e56a415b5dfd77",
       "executable": false
     },
     "src/stall/imports/validation.ts": {
@@ -3760,7 +3768,7 @@
       "executable": false
     },
     "src/stall/ui/import-journal.tsx": {
-      "sha256": "ba996f996da477da9f9619ffb44023643c825c5a4a1c657359ac0069163c1634",
+      "sha256": "f657f885c66aed4a94732f4884eea831740a9db96fb115443995a2aae225d9f6",
       "executable": false
     },
     "src/stall/ui/listing-editor.tsx": {
@@ -3792,7 +3800,7 @@
       "executable": false
     },
     "src/stall/ui/move-in.tsx": {
-      "sha256": "0babd3c42dddd723536f7325a95e60621b2a1c2b8e06cad1bb583e689882198a",
+      "sha256": "62add66befddb5e823d23b6786dc4b0835c1bcad5405a45e9eb40eabe16c7ab8",
       "executable": false
     },
     "src/stall/ui/operations.tsx": {
@@ -3872,7 +3880,7 @@
       "executable": false
     },
     "src/stall/ui/products.tsx": {
-      "sha256": "ddf18fa38fbc05626cd973be3bf9a9f65f09be6c35394081c854ea277ef2c051",
+      "sha256": "843bcde971423f0614d9af15809bbbf5b99454c9968945308d11cb1079137f72",
       "executable": false
     },
     "src/stall/ui/promotion-campaign.tsx": {
@@ -4120,7 +4128,7 @@
       "executable": false
     },
     "tests/api/imports.test.mjs": {
-      "sha256": "e2dd717b6d82014a0d38b345136793e65c85a3aefa02599e21ac3a54e32796c9",
+      "sha256": "0a01e8cd620046d07ac9d55806d246d3481b1fc876e52cc349acad048b3d327f",
       "executable": false
     },
     "tests/api/local-payments.test.mjs": {
@@ -4153,6 +4161,10 @@
     },
     "tests/api/shipping.test.mjs": {
       "sha256": "227d4201829c06fb9a89634205e929be60e00bf922f165dc0087331869aaacda",
+      "executable": false
+    },
+    "tests/api/squarespace-imports.mjs": {
+      "sha256": "08dcb59e8d14b75f8db67bba36fd72366b1d09671c3c880dfb9a1e9606a1ab8e",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {
@@ -4272,7 +4284,7 @@
       "executable": false
     },
     "tests/ui/review-import-journey.mjs": {
-      "sha256": "05f5b0ca6b0ddf3917fdb71424311ffa54c209d3ba33517aeb375db78aff9c88",
+      "sha256": "c8c5a8d7327578455651012097291f729601667d02dd2e3a290fb94044eb3903",
       "executable": false
     },
     "tests/ui/risk-journey.mjs": {

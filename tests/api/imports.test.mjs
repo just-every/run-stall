@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { installation, archive, restore } from './harness.mjs';
 import { pierInstallation } from './pier.mjs';
 import { stripeEdge, deliverWebhook, purchase } from './network.mjs';
+import './squarespace-imports.mjs';
 const base = '/api/stall/imports';
 const csvFor = (sku, title = 'A product', published = 'TRUE') => `Handle,Title,Body (HTML),Variant SKU,Variant Price,Published\n${sku.toLowerCase()},${title},<p>Product description</p>,${sku},12.34,${published}\n`;
 const product = async (h, sku) => {

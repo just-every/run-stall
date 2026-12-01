@@ -1,6 +1,8 @@
 import { canonicalJson, sha256, type D1Database, type D1Sql, type D1TargetAdapter, type D1UndoEffect, type D1UndoSnapshot, type ImportPlan, type TargetRow } from '../../modules/import-kit/src/d1/index';
 import { productImportDestination } from './csv';
 import { catalogTargets } from './native-targets';
+import { wooCommerceMapping } from './woocommerce';
+import { squarespaceMapping } from './squarespace';
 import { importError, validateProductValue } from './validation';
 const sql = (sql: string, ...params: unknown[]): D1Sql => ({ sql, params });
 export const orderDependencySQL = "EXISTS(SELECT 1 FROM st_orders o,json_each(o.value_json,'$.lines') l WHERE json_extract(l.value,'$.sku')=?)";
@@ -61,7 +63,7 @@ async function preparePreservedUndo(db: D1Database, destination: string, effects
     guards: [sql(`(${orderReferencesSQL})=?`, ids, references.edges_json)],
   };
 }
-async function prepareWooCommerceUndo(db: D1Database, destination: string, effects: D1UndoEffect[]): Promise<D1UndoSnapshot> {
+async function prepareCatalogUndo(db: D1Database, destination: string, effects: D1UndoEffect[]): Promise<D1UndoSnapshot> {
   checkScope(destination);
   const snapshot = await catalogTargets(true).preparePreservedUndo!(db, destination, effects);
   for (const { effectId, current } of snapshot.observations) {
@@ -75,7 +77,15 @@ async function prepareWooCommerceUndo(db: D1Database, destination: string, effec
   return snapshot;
 }
 
-export function productTargets(reversing = false, review?: { plan: ImportPlan; jobId: string }, preserveUndo = false, wooCommerce = false): D1TargetAdapter {
+const variantOwnerSQL = `EXISTS(
+  SELECT 1 FROM st_products p, json_each(p.value_json, '$.details.variants') v WHERE p.id<>? AND json_extract(v.value,'$.sku')=?
+  UNION ALL
+  SELECT 1 FROM st_products p, json_each(p.value_json, '$.draft.details.variants') v WHERE p.id<>? AND json_extract(v.value,'$.sku')=?
+)`;
+
+export function productTargets(reversing = false, review?: { plan: ImportPlan; jobId: string }, preserveUndo = false, preserveCatalogLinks = false): D1TargetAdapter {
+  const squarespaceApply = review?.plan.mappingVersion === squarespaceMapping;
+  const incumbentApply = squarespaceApply || review?.plan.mappingVersion === wooCommerceMapping;
   const beforeImages = new Map<string, TargetRow | null>();
   for (const entry of review?.plan.entries ?? []) {
     if (entry.erased) continue;
@@ -93,11 +103,13 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
           .bind(review.jobId, id, destination).first<{ record_json: string }>();
         const provenance = owned ? JSON.parse(owned.record_json) : null;
         if (!target || provenance?.appliedRevision !== target.revision || provenance?.valueHash !== sha256(canonicalJson(target.value))) {
-          importError('IMPORT_REVIEW_CHANGED', wooCommerce
+          importError('IMPORT_REVIEW_CHANGED', incumbentApply
             ? 'A product changed after review. Review undo for this job, then start a fresh dry run with a new source namespace.'
             : 'A product changed after review. Preserve that edit and create a fresh dry-run.');
         }
       }
+      if (squarespaceApply && await db.prepare(`SELECT 1 AS found WHERE ${variantOwnerSQL}`).bind(id, id, id, id).first())
+        importError('IMPORT_REVIEW_CHANGED', 'A product now uses this SKU as a variant. Review undo for this job, then run a new dry run with a new source namespace.');
       return target;
     },
     matches(row, destination, kind, id) {
@@ -109,7 +121,9 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
       // exact matches must also succeed for retained rows and restored drafts.
       if (reversing && preserveUndo) return snapshot;
       // Forward imports and legacy strict undo retain their existing safeguards.
-      return sql(`(${snapshot.sql}) AND NOT EXISTS(SELECT 1 FROM st_products WHERE id=? AND json_extract(value_json,'$.active') IS NOT 0) AND NOT ${orderDependencySQL}`, ...(snapshot.params ?? []), id, id);
+      const allowed = `(${snapshot.sql}) AND NOT EXISTS(SELECT 1 FROM st_products WHERE id=? AND json_extract(value_json,'$.active') IS NOT 0) AND NOT ${orderDependencySQL}`;
+      const params = [...(snapshot.params ?? []), id, id];
+      return squarespaceApply ? sql(`${allowed} AND NOT ${variantOwnerSQL}`, ...params, id, id, id, id) : sql(allowed, ...params);
     },
     write(row) {
       checkScope(row.destination, row.targetKind);
@@ -128,6 +142,6 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
       return rows.results.map(decode);
     },
     matchesCount(count, destination) { checkScope(destination); return sql('(SELECT COUNT(*) FROM st_products)=?', count); },
-    ...(reversing && preserveUndo ? { preparePreservedUndo: wooCommerce ? prepareWooCommerceUndo : preparePreservedUndo } : {}),
+    ...(reversing && preserveUndo ? { preparePreservedUndo: preserveCatalogLinks ? prepareCatalogUndo : preparePreservedUndo } : {}),
   };
 }

@@ -213,6 +213,41 @@ Publication and undo are separate human decisions. An agent can prepare and
 review a move-in, but cannot grant itself either decision.
 
 
+## Move in from Squarespace Commerce
+
+In Squarespace, open **Products → Physical → Export all**, or select a group of
+products and click **Export**. Upload the original Products CSV in Stall under
+**Shop desk → Move in**, then select **Run dry run**. Stall recognizes the
+Squarespace headers and uses `squarespace-products` as the default namespace.
+Confirm the source store used USD. The CSV has no currency column. Keep each
+file within 200 data rows and 256 KiB by exporting selected products in
+groups when needed. [Squarespace
+export instructions](https://support.squarespace.com/hc/en-us/articles/360000694948-Export-products-to-a-csv)
+
+Stall stages single-SKU physical products with their title, plain-text description
+and USD price. An active sale becomes the draft price, with the regular price
+retained in the CSV. The preview names populated columns kept only in the
+original, including source IDs, URLs, image links, visibility, categories,
+measurements and stock when present. It identifies unsupported variants,
+services, duplicate identities, invalid values and protected Stall listings by
+CSV line. Review the drafts and acknowledge the excluded rows before applying.
+When the matching SKUs exist in Pier, open the staged products in **Products**,
+prepare a revision with **Available for publication** checked, and approve it.
+Stall requires a positive price. [Example export](../fixtures/squarespace-products.csv)
+
+Uploading the same file with the same namespace reopens its job in **History**.
+History shows the coverage report and excluded rows. Use **Resume apply from
+retained source** for pending batches or **Review undo** to reverse untouched
+changes. Undo keeps later edits and published products, plus products needed
+by orders, collections or shipping assignments. The API uses the same preview
+and apply endpoints above. On replay, preview also returns `existingJob`.
+If a later edit blocks resume, review undo for the job and start a dry run
+with a new source namespace. The new preview reflects the current catalog.
+
+The source export omits additional product information, reviews, featured
+images, image alt text and variant images. Customer and order history, refunds,
+content, redirects and a full cutover need separate migration work.
+
 ## Complete native catalog files
 
 From **Move in**, choose **Export native catalog CSV**. This downloads current

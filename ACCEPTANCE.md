@@ -560,11 +560,11 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Acceptance evidence:** Import a representative Squarespace store via its available export and API doors, supplement missing source fields in the preview and reconcile variant and customer and order and refund counts and values. Cut over old URLs, verify history and customer reactivation, and prove imports cause no payment, stock or email side effects.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/api/squarespace-imports.mjs` proves reviewed draft-only apply, source coverage, exact source custody, protected native work, replay and selective undo through the HTTP endpoints. `tests/ui/review-import-journey.mjs` exercises the Squarespace upload, exclusions, resume and replay through the emitted Worker. See `docs/MOVE-IN.md` for the supported columns and limits.
 
-  **Remaining gap:** No implementation found. Target journey not implemented.
+  **Remaining gap:** The native Products CSV stages single-SKU physical listings. Variants, owned media, customers, orders, refunds, content, redirects, supplemental mappings and API-based cutover remain outstanding.
 
 - **MIGRATE-003 — BigCommerce migration.** A BigCommerce merchant migrates catalog and options and variants and media and categories, customer and address and consent data, orders and transactions and refunds and shipments, coupons and gift liabilities and redirects using reviewed export and API mappings. App-owned fields and unsupported objects are listed for explicit mapping. Original IDs and USD totals reconcile and a cutover delta preserves later work without importing source authority or replaying commerce effects.
 
@@ -856,4 +856,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 29 partial, 26 missing.
+Total: 79 clauses; 24 done, 30 partial, 25 missing.
