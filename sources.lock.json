@@ -352,7 +352,7 @@
       "executable": false
     },
     "fixtures/woocommerce-products.csv": {
-      "sha256": "66816cadbcf8e857432c45d3a7d863c84e6e9b22106864953a0c64ef3a2f54ad",
+      "sha256": "b2fc7cfa0825182705bf4d096952808e25c94806c7848133f43c65b21f2fcfb5",
       "executable": false
     },
     "HOMEPAGE-VARIANTS.md": {
@@ -3284,7 +3284,7 @@
       "executable": false
     },
     "src/stall/imports/service.ts": {
-      "sha256": "244d03566b116702d8e1f853ba6b8cf37242dfa89dba77b951426af35de2290c",
+      "sha256": "190657a7cd62ccb22ddc6522d27a768845eae690579650bc0eee0d88f3fa6a0f",
       "executable": false
     },
     "src/stall/imports/targets.ts": {
@@ -3296,7 +3296,7 @@
       "executable": false
     },
     "src/stall/imports/woocommerce.ts": {
-      "sha256": "e8760287925cd81f311092efe118ec6f36d868b6a064c47ceeb33c3517cbcb44",
+      "sha256": "d3628221441769567bb3c049b9496875ef4cc71120b8cabbee4760ceae40edad",
       "executable": false
     },
     "src/stall/integration-work.ts": {
@@ -4116,7 +4116,7 @@
       "executable": false
     },
     "tests/api/imports.test.mjs": {
-      "sha256": "dc144a313ccd21545ca2b2c91f220ada0350795324167ae4cbacea624b0ebe3d",
+      "sha256": "f50a713c955b7946512d0c6f690258071f05cf6d900d21490b44366917af2193",
       "executable": false
     },
     "tests/api/local-payments.test.mjs": {

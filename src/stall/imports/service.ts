@@ -59,6 +59,13 @@ function reviewedExclusions(input: ProductImportInput, plan: ImportPlan) {
 
 async function preparePlan(source: ReturnType<typeof readSource>, context: ReturnType<typeof productImportContext>) {
   const db = context.storage.database;
+  let installationScope: string | undefined;
+  if (context.mappingVersion === wooCommerceMapping) {
+    const installation = await db.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first<{ claim_id: string }>();
+    if (!installation) importError('FORBIDDEN', 'Finish setting up this shop before importing products.');
+    // Bind new reviews to this installation even when both shops have empty catalogs.
+    installationScope = sha256(canonicalJson(['stall-woocommerce-review', installation.claim_id]));
+  }
   const native = await context.storage.targets.list(db, context.destination);
   const existing = new Map(native.map(row => [row.targetId, row]));
   const replacesDetails = source.diagnostics.some(diagnostic => diagnostic.code === 'IMPORT_DETAILS_REPLACEMENT');
@@ -77,7 +84,7 @@ async function preparePlan(source: ReturnType<typeof readSource>, context: Retur
     if (dependency) importError('IMPORT_ORDER_DEPENDENCY', 'An order refers to this SKU. Preserve its catalog reference.');
     // Bind the complete before-image into the reviewed fingerprint, including
     // edits whose writer failed to change revision. The kit fences it on apply.
-    record.payload = { product, previous: (previous ?? null) as unknown as Json };
+    record.payload = { product, previous: (previous ?? null) as unknown as Json, ...(installationScope ? { installationScope } : {}) };
     record.payloadHash = sha256(canonicalJson(record.payload));
   }
   return planD1Import(source, {

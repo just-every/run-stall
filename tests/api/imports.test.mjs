@@ -35,6 +35,16 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   const other = await installation({ bindings: { OWNER_EMAIL: 'other-shop@example.test' } });
   t.after(() => other.close());
   const csv = await readFile(new URL('../../fixtures/woocommerce-products.csv', import.meta.url), 'utf8');
+  const firstReview = await h.api(`${base}/preview`, { csv });
+  const otherReview = await other.api(`${base}/preview`, { csv });
+  assert.notEqual(firstReview.fingerprint, otherReview.fingerprint, 'identical empty catalogs issue different reviews');
+  const wrongShop = await other.api(`${base}/apply`, {
+    csv, fingerprint: firstReview.fingerprint,
+    excludedRows: firstReview.diagnostics.filter(item => item.code === 'REJECTED').map(item => item.location.row),
+  }, { status: 409 });
+  assert.equal(wrongShop.error.code, 'IMPORT_REVIEW_CHANGED');
+  assert.deepEqual((await other.api('/api/stall/state')).products, []);
+
   const mug = {
     sku: 'WC-MUG-ESP', name: 'Café mug, "Lagoon"', description: 'Glazed in teal & ivory.\n\nFired in Montréal, Québec.',
     unitCents: 2695, active: false,
@@ -89,6 +99,7 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
     sku: 'WC-TOWEL-OAT', name: 'Oat linen towel', description: 'Woven linen, sand & oat.', unitCents: 1800, active: false,
   });
   assert.equal((await product(h, 'WC-BOWL-INK')).value.description, '');
+  assert.equal((await product(h, 'WC-CANDLE-FIG')).value.name, '@Juniper fig & cedar candle');
   assert.equal((await product(h, scoop.sku)).value.unitCents, 1310);
   assert.equal(await product(h, 'WC-PLATE'), null);
   assert.equal(await product(h, 'WC-APRON-BLUE'), null);
@@ -113,6 +124,26 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   assert.equal(await product(h, mug.sku), null);
   assert.deepEqual(await product(h, scoop.sku), originalScoop);
   assert.deepEqual(await product(other, mug.sku), otherMug);
+});
+
+test('WooCommerce Products CSV resume preserves a same-revision native edit to a pending SKU', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const sku = 'WC-SCOOP';
+  await h.command('product.prepare', { sku, name: 'Existing draft', description: '', unitCents: 1200, active: false });
+  const csv = await readFile(new URL('../../fixtures/woocommerce-products.csv', import.meta.url), 'utf8');
+  const preview = await h.api(`${base}/preview`, { csv });
+  const input = { csv, fingerprint: preview.fingerprint,
+    excludedRows: preview.diagnostics.filter(item => item.code === 'REJECTED').map(item => item.location.row) };
+  const job = await h.api(`${base}/apply`, input);
+  assert.equal(job.checkpoint, 10);
+  const reviewed = await product(h, sku);
+  await h.db.prepare("UPDATE st_products SET value_json=json_set(value_json,'$.name','Fresh edit') WHERE id=?").bind(sku).run();
+  const blocked = await h.api(`${base}/apply`, input, { status: 409 });
+  assert.equal(blocked.error.code, 'IMPORT_REVIEW_CHANGED');
+  assert.deepEqual(await product(h, sku), { ...reviewed, value: { ...reviewed.value, name: 'Fresh edit' } });
+  assert.equal(await product(h, 'WC-BOTTLE'), null, 'the refused batch writes no products');
+  assert.equal((await h.api(`${base}/${job.id}`)).job.checkpoint, 10);
 });
 
 test('Shopify move-in through the authenticated Stall API', async t => {

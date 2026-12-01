@@ -25,7 +25,9 @@ export function wooCommerceProductSource(csv: string, namespace = defaultNamespa
   if (missing.length) importError('CSV_HEADERS', `WooCommerce Products export is missing columns: ${missing.join(', ')}.`);
   if (!rows.length) importError('CSV_EMPTY', 'Supply at least one WooCommerce product.');
 
-  const valueAt = (cells: string[], header: string) => (cells[columns.get(header) ?? -1] ?? '').trim();
+  // WooCommerce prefixes spreadsheet-sensitive text with an apostrophe.
+  // Reverse the same four prefixes as its built-in CSV importer.
+  const valueAt = (cells: string[], header: string) => (cells[columns.get(header) ?? -1] ?? '').replace(/^'(?=[=+@-])/, '').trim();
   const ids = new Map<string, number>(), skus = new Map<string, number>();
   const products = rows.map(({ cells, row }) => {
     if (cells.length !== headers.length) importError('CSV_COLUMNS', `CSV row ${row} must have ${headers.length} columns.`);
