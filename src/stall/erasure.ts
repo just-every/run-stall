@@ -22,10 +22,10 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
  if (payload.confirm !== 'ERASE') fail('CONFIRM', 'Type ERASE to confirm.', 400)
  const address = email(payload.email)
  const pending = await env.DB.prepare(`SELECT id FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=? AND
-  (json_extract(value_json,'$.status')<>'shipped' OR
+  (json_extract(value_json,'$.status') NOT IN ('shipped','picked_up') OR
    json_extract(value_json,'$.shipment.status')='pending' OR EXISTS
    (SELECT 1 FROM json_each(st_orders.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending')) LIMIT 1`).bind(address).first()
- if (pending) fail('PENDING_EFFECT', 'Ship the order and resolve pending refund effects before erasing customer details.')
+ if (pending) fail('PENDING_EFFECT', 'Complete fulfillment and resolve pending refund effects before erasing customer details.')
  const portability = await createPortability({ db: env.DB, policy: portabilityPolicy })
  const erasedAt = new Date().toISOString()
  // Customer-uploaded files leave with the contact; the order line keeps only that a file was erased.

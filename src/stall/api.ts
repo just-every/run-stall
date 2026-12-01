@@ -39,7 +39,7 @@ import { fail,Problem,requirePerson,requireSupplier,text } from './model'
 import { catalogue,pierConfigured } from './pier'
 import { products,orders } from './store'
 import { productCommand } from './products'
-import { shipmentCommand } from './fulfilment'
+import { pickupCommand,shipmentCommand } from './fulfilment'
 import { refreshShipments } from './shipment-sync'
 import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
@@ -267,6 +267,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['shipment.prepare','shipment.approve'].includes(type)) result=await shipmentCommand(env,actor,type,payload)
    else if(type==='shipment.batch.review') result=await reviewBatch(env,actor,payload.orders)
    else if(type==='shipment.batch.approve') result=await approveBatch(env,actor,text(payload.id,'Packing batch'),text(payload.revision,'Batch revision'))
+   else if(type==='pickup.ready'||type==='pickup.collect') result=await pickupCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
    else if(['theme.save','theme.publish','theme.rollback'].includes(type)) result=await themeCommand(env.DB,actor,type,payload)

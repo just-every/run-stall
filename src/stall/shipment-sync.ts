@@ -31,7 +31,7 @@ function dispatchRecord(value:any):PierDispatch {
 /** Read actual dispatches, including warehouse work performed entirely in Pier.
  * Aggregate every dispatch by the original order line before calling it shipped. */
 export async function observeShipment(env:Bindings,actor:Actor|undefined,order:Order,snapshot?:any):Promise<Order> {
- if(!order.payment||!order.reservation) return order
+ if(!order.payment||!order.reservation||order.pickup) return order
  assertOriginalPier(env,order)
  const state=snapshot??await pierState(env)
  if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier did not return orders and shipments. Shipping has not been refreshed.',502)
@@ -91,7 +91,8 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  * another order's actual shipment from becoming visible. */
 export async function refreshShipments(env:Bindings,actor:Actor|undefined,history:Order[],needsRefresh=(order:Order)=>!!order.payment&&!!order.reservation) {
  const shipmentSync:{checkedAt?:string;error?:string}={}
- if(!history.some(needsRefresh)) return {orders:history,shipmentSync}
+ const eligible=(order:Order)=>!order.pickup&&needsRefresh(order)
+ if(!history.some(eligible)) return {orders:history,shipmentSync}
  let snapshot:any
  try { snapshot=await pierState(env) }
  catch(error) {
@@ -100,7 +101,7 @@ export async function refreshShipments(env:Bindings,actor:Actor|undefined,histor
  }
  const updated:Order[]=[],errors=new Set<string>()
  for(const order of history) {
-  if(!needsRefresh(order)) { updated.push(order);continue }
+  if(!eligible(order)) { updated.push(order);continue }
   try { updated.push(await observeShipment(env,actor,order,snapshot)) }
   catch(error) {
    if(!(error instanceof Problem)) {

@@ -68,7 +68,7 @@ async function importConsent(request:Request,env:Bindings,p:any) {
 }
 async function privacyRequest(env:Bindings,a:Actor,p:any) {
  if(!['export','erasure'].includes(p.kind)||Object.keys(p).some(k=>k!=='kind'))fail('INPUT','Choose an export or erasure request.',400)
- const mine=await account(env,a),id=crypto.randomUUID(),at=new Date().toISOString(),value={retainedFinancialOrderIds:mine.orders.filter(o=>['paid','reserved','shipped','shortfall'].includes(o.status)).map(o=>o.id),providerFollowUp:['The owner must review Stripe and Pier records separately; this request sends no provider action.'],message:'Owner review required. Financial records remain; this request does not delete an account or send mail.'}
+ const mine=await account(env,a),id=crypto.randomUUID(),at=new Date().toISOString(),value={retainedFinancialOrderIds:mine.orders.filter(o=>['paid','reserved','shipped','shortfall','picked_up'].includes(o.status)).map(o=>o.id),providerFollowUp:['The owner must review Stripe and Pier records separately; this request sends no provider action.'],message:'Owner review required. Financial records remain; this request does not delete an account or send mail.'}
  await customerCommit(env,a,[env.DB.prepare('INSERT INTO st_customer_privacy_requests VALUES(?,?,?,\'requested\',?,?,NULL)').bind(id,a.email.toLowerCase(),p.kind,JSON.stringify(value),at),audit(env.DB,a,id,'customer.privacy-requested')])
  return {id,kind:p.kind,status:'requested',...value}
 }

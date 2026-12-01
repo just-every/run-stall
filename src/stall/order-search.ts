@@ -4,7 +4,7 @@ import { businessTimeZone } from './preferences'
 
 /** A partly shipped order is overdue once its latest recorded Pier dispatch is more than 7 x 24 hours old. */
 export const overdueAfterMs=7*86400000
-const statuses=['checkout_pending','awaiting_payment','paid','shortfall','reserved','shipped']
+const statuses=['checkout_pending','awaiting_payment','paid','shortfall','reserved','shipped','picked_up']
 const shopDay=(zone:string,at:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at))
 function calendarDate(value:string|null,name:string) {
  if(value===null||value==='') return undefined
@@ -39,5 +39,5 @@ export async function orderHistory(db:D1Database,orderId:string) {
  const events=await db.prepare('SELECT id,actor,action,at FROM st_audit WHERE subject=? ORDER BY rowid').bind(order.id).all<{id:string;actor:string;action:string;at:string}>()
  return {orderId:order.id,createdAt:order.createdAt,events:events.results,references:{
   checkout:order.checkout?.id,payment:order.payment?.source==='staff'?undefined:order.payment&&{sessionId:order.payment.sessionId,intentId:order.payment.intentId},reservation:order.reservation?.reference,
-  shipments:[order.shipment?.reference,...(order.shipment?.dispatches??[]).map(d=>d.reference)].filter(Boolean),refunds:order.refunds.filter(r=>r.stripeId).map(r=>r.stripeId)}}
+  shipments:[order.shipment?.reference,...(order.shipment?.dispatches??[]).map(d=>d.reference)].filter(Boolean),pickupDispatch:order.pickup?.collection?.dispatchId,refunds:order.refunds.filter(r=>r.stripeId).map(r=>r.stripeId)}}
 }

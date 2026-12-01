@@ -19,8 +19,35 @@ import { OrderNotes } from './order-notes'
 import { staffPaymentLabel,staffRefundLabel } from '../payment-labels'
 import { OrderHistory } from './order-history'
 import type { TrackingNotice } from '../model'
+import { pickupLabels, pickupSummary } from '../pickup'
+import { PickupPlace } from './pickup'
 
 type Editing = 'shipment' | 'refund' | null
+
+const pickupNotice = {
+  pending: 'Ready email confirmation is pending.',
+  sent: 'Ready email submitted.',
+  failed: 'Ready email could not be sent.',
+  uncertain: 'Ready email status is uncertain.',
+  off: 'Outbound mail is off.',
+}
+
+function PickupPanel({ order, busy, run, canApprove }: { order: Order; busy: boolean; run: Run; canApprove: boolean }) {
+  const can = useCan(), person = usePerson(), summary = pickupSummary(order)
+  const ready = order.pickup?.ready, collection = order.pickup?.collection
+  const action = ready ? 'pickup.collect' : 'pickup.ready'
+  return <section className="st-panel-block">
+    <div className="st-row"><h3>Local pickup</h3>{summary && <Badge value={pickupLabels[summary.status]} />}</div>
+    <PickupPlace place={order.shipping?.place} />
+    {ready && <p className="st-small">Marked ready by {person(ready.by)} · <When at={ready.at} /> · {pickupNotice[ready.notice]}</p>}
+    {collection?.completedAt && <p className="st-small">Collection recorded by {person(collection.by)} · <When at={collection.completedAt} /></p>}
+    {summary && order.status === 'reserved' && canApprove && can(action) && <div className="st-actions">
+      <button disabled={busy} onClick={() => void run(action, { orderId: order.id, revision: order.revision })}>
+        {collection ? 'Retry pickup dispatch' : ready ? 'Mark picked up' : 'Mark ready for pickup'}
+      </button>
+    </div>}
+  </section>
+}
 
 function ApprovalRecord({ approval }: { approval?: Approval }) { const person = usePerson(); return approval ? <p className="st-small">Approved by {person(approval.by)} · <When at={approval.at} /> · revision {shortId(approval.revision)}</p> : null }
 
@@ -101,13 +128,13 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {!!refunded && <p><span>Refunded</span><span>−{money(refunded)}</span></p>}
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address></section>}
-    <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> shipping reference</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
+    {order.shipping?.service.kind === 'pickup' && (!order.shipment || shipmentDraft) ? <PickupPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> shipping reference</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
       <p className="st-small">Pier handles stock and warehouse dispatch. Ship in Pier and refresh Stall to see the result. If you arrange delivery yourself, approve shipping here to record the dispatch in Pier.</p>
       {order.shipment && editing === 'shipment' ? <ShipForm order={order} busy={busy} run={run} initial={order.shipment.reference} onCancel={() => setEditing(null)} />
         : order.shipment ? <>{order.shipment.dispatches?.length ? <Dispatches order={order} /> : <p className="st-reference">{order.shipment.reference}</p>}{order.shipment.preparedBy !== 'pier' && <p className="st-small">Prepared by {person(order.shipment.preparedBy)}{shipmentDraft ? ' · awaiting approval' : ''}</p>}<ApprovalRecord approval={order.shipment.approval} /></>
         : order.status === 'reserved' && can('shipment.prepare') ? <><p className="st-small">No dispatch recorded yet. To ship from Stall, add the carrier’s reference for a person to approve.</p><ShipForm order={order} busy={busy} run={run} /></>
         : <p className="st-small">{order.status==='reserved'?'Your shop role does not include shipment preparation.':'Shipping opens once payment is confirmed and Pier holds the stock.'}</p>}
-    </section>
+    </section>}
     {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p>{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     {canApprove && can('order.note.add') && <OrderNotes order={order} busy={busy} run={run} owner={owner} />}

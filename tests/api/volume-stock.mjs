@@ -26,7 +26,11 @@ export function volumeStock(skus=Array.from({length:200},(_,i)=>`MAKER-${i}`)) {
     });
     shipments.set(commandId,{id:commandId,orderId:order.id,reference:payload.shipmentReference,createdAt:new Date().toISOString(),lines});
    }
-   return Response.json({result:shipments.get(commandId)});
+   const result=shipments.get(commandId);
+   assert.equal(result.orderId,payload.orderId);
+   assert.equal(result.reference,payload.shipmentReference);
+   assert.deepEqual(result.lines.map(({orderLineId,quantity})=>({orderLineId,quantity})),payload.lines);
+   return Response.json({result});
   }
   assert.equal(type,'order.channelPayment');
   payments.set(commandId,payload.payment);

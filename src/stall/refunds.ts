@@ -53,7 +53,8 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
 export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  const target=p.refundId?order.refunds.find(r=>r.id===p.refundId):order.refunds.at(-1),remedy=type==='refund.prepare'?p.kind==='address_change':target?.kind==='address_change'
- if(!order.payment||(remedy?order.shipment?.status==='shipped':order.shipment?.status!=='shipped')) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Ship the paid order before preparing a refund. Refunds do not restock items.')
+ const fulfilled=order.shipment?.status==='shipped'||order.status==='picked_up'
+ if(!order.payment||(remedy?fulfilled:!fulfilled)) fail('REFUND',remedy?'Only an unfulfilled payment can be refunded for a different address.':'Fulfill the paid order before preparing a refund. Refunds do not restock items.')
  if(type==='refund.prepare') {
   if(p.caseId!==undefined) return prepareReturnRefund(env,actor,order,p)
   if(p.retryRefundId!==undefined) fail('INPUT','Supply the return case to retry its refund.',400)

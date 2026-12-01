@@ -113,7 +113,7 @@ export async function riskCommand(env:Bindings,actor:Actor,type:string,p:any) {
  if(p.revision!==previous.revision) fail('CHANGED','Risk signals changed. Review the current observation.')
  if(!['held','advisory'].includes(previous.status)) fail('RISK_DECISION','This observation has no pending review.')
  const order=await readOrder(db,orderId)
- if(type==='risk.cancel'&&(order.status==='shipped'||['pending','partial','shipped'].includes(order.shipment?.status??''))) fail('FULFILLMENT_STARTED','Fulfillment has already been approved or shipped. Reconcile its existing shipment before canceling.')
+ if(type==='risk.cancel'&&(order.status==='shipped'||order.pickup?.collection||['pending','partial','shipped'].includes(order.shipment?.status??''))) fail('FULFILLMENT_STARTED','Fulfillment has already been approved or completed. Reconcile the existing dispatch before canceling.')
  const decision=type==='risk.release'?'release' as const:'cancel' as const,at=new Date().toISOString()
  const next:Risk={...previous,revision:crypto.randomUUID(),status:decision==='release'?'released':'canceled',reviewer:{id:actor.id,version:actor.version,at,decision}}
  await commit(db,actor,[
