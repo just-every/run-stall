@@ -68,7 +68,7 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   const dispatch=dispatchRecord(value)
   const saved=previousDispatches.get(dispatch.id)
   if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
-  else if(!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
+  else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
    &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))) {
    dispatch.trackingNotice={status:'queued',at:new Date().toISOString()}
   }

@@ -12,7 +12,13 @@ export const portabilityPolicy = {
  exportRow(table,row) {
   if(table==='st_analytics_visitors')return {...row,id_hash:inert(row.id_hash),privacy_hash:inert(row.privacy_hash)}
   if(table==='st_analytics_sessions') {const value=JSON.parse(row.value_json);return {...row,visitor_hash:inert(row.visitor_hash),value_json:JSON.stringify({...value,privacyHash:inert(value.privacyHash),restored:true})}}
-  if(table==='st_orders') {const value=JSON.parse(row.value_json);if(value.analytics)return {...row,value_json:JSON.stringify({...value,analytics:{...value.analytics,visitorHash:undefined,restored:true}})} }
+  if(table==='st_orders') {
+   const value=JSON.parse(row.value_json)
+   // A snapshot can predate a source-shop send. Keep the notice history without transferring send authority.
+   value.trackingMailRestored=true
+   if(value.analytics)value.analytics={...value.analytics,visitorHash:undefined,restored:true}
+   return {...row,value_json:JSON.stringify(value)}
+  }
   if(table==='st_analytics_cost_preferences')return {...row,enabled:0}
   if(table==='st_analytics_history_previews')return {...row,by_actor:inert(row.by_actor)}
   if(table==='st_buy_links')return {...row,restored:1}

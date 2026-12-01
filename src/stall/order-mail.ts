@@ -47,7 +47,7 @@ async function changeTrackingNotice(env: Bindings, order: Order, dispatchId: str
   const shipment = order.shipment
   const dispatch = shipment?.dispatches?.find(record => record.id === dispatchId)
   if (!shipment || dispatch?.trackingNotice?.status !== from) break
-  if (from === 'queued' && (order.erasedAt || !order.customerEmail || !dispatch.tracking.some(t => t.trackingCode || t.trackingUrl))) break
+  if (from === 'queued' && (order.trackingMailRestored || order.erasedAt || !order.customerEmail || !dispatch.tracking.some(t => t.trackingCode || t.trackingUrl))) break
   const dispatches = shipment.dispatches!.map(record => record.id === dispatchId ? { ...record, trackingNotice: notice } : record)
   try {
    return { order: await saveOrder(env, { ...order, shipment: { ...shipment, dispatches } }, `shipment.tracking-email-${notice.status}`, actor, 'mail'), changed: true }
@@ -63,7 +63,7 @@ async function changeTrackingNotice(env: Bindings, order: Order, dispatchId: str
 /** The revision-checked claim commits before sending. An interrupted or
  * uncertain attempt stays visible and a later reconciliation cannot send it again. */
 export async function sendTrackingNotices(env: Bindings, order: Order, actor?: Actor): Promise<Order> {
- if (actor?.agent || order.erasedAt || !order.customerEmail) return order
+ if (actor?.agent || order.trackingMailRestored || order.erasedAt || !order.customerEmail) return order
  const queued = order.shipment?.dispatches?.filter(dispatch => dispatch.trackingNotice?.status === 'queued')
  if (!queued?.length) return order
  const sender = operatorMail(env), from = env.MAIL_FROM

@@ -83,6 +83,39 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   assert.equal(messages().length,3);
  } finally { release.resolve();await h.close(); }
 });
+test('MAIL-001 restores tracking and notice history without granting mail authority',async()=>{
+ const stock=volumeStock(['MUG-BLUE']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const bindings={PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret};
+ const source=await installation({bindings:{...bindings,MAIL_PROVIDER:'none',MAIL_FROM:''},outboundService:edge.handle});
+ let destination;
+ try {
+  await publish(source,'MUG-BLUE','Blue ceramic mug',2450);
+  const recipient='tracking-restore@example.test';
+  const bought=await purchase(source,edge,{email:recipient,skus:['MUG-BLUE'],quantities:[2]});
+  assert.equal((await deliverWebhook(source,secret,edge.pay(bought.session.id))).response.status,200);
+  const {id,reservation}=await order(source,bought.orderId);
+  const native=stock.orders.get(reservation.id),line=native.lines[0];
+  const lines=[{orderLineId:line.id,itemId:line.itemId,quantity:'1'}];
+  const queuedDispatch={id:'pier-archive-1',orderId:native.id,reference:'FIRST PARCEL',tracking:[{trackingCode:'TRACK-ARCHIVE'}],lines};
+  const laterDispatch={id:'pier-archive-2',orderId:native.id,reference:'SECOND PARCEL',tracking:[],lines};
+  stock.shipments.push(queuedDispatch,laterDispatch);
+  const before=await order(source,id);
+  assert.equal(before.shipment.dispatches[0].trackingNotice.status,'queued');
+  assert.equal(before.shipment.dispatches[1].trackingNotice,undefined);
+  assert.deepEqual(source.messages,[]);
+  const saved=await archive(source);
+
+  laterDispatch.tracking=[{trackingUrl:'https://carrier.example.test/second-parcel'}];
+  destination=await installation({bindings,outboundService:edge.handle});
+  await restore(destination,saved);
+  const result=await destination.command('order.reconcile',{orderId:id});
+  assert.deepEqual(result.shipment.dispatches[0],before.shipment.dispatches[0]);
+  assert.deepEqual(result.shipment.dispatches[1].tracking,laterDispatch.tracking);
+  assert.equal(result.shipment.dispatches[1].trackingNotice,undefined);
+  await order(destination,id);
+  assert.deepEqual(destination.messages,[]);
+ } finally { await destination?.close();await source.close(); }
+});
 test('free shipping promotions reserve real checkout budgets atomically and redeem only verified paid orders',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex'),received=[];
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-801',STRIPE_WEBHOOK_SECRET:secret},outboundService:async request=>{

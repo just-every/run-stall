@@ -40,7 +40,9 @@ function Dispatches({ order }: { order: Order }) {
       {tracking.trackingUrl ? <a href={tracking.trackingUrl} target="_blank" rel="noreferrer">Track {tracking.trackingCode ?? 'shipment'}</a> : tracking.trackingCode ?? 'Tracking not supplied by Pier'}
     </p>)}
     {shipment.trackingNotice && <p className="st-small">
-      {order.erasedAt && shipment.trackingNotice.status === 'queued' ? 'Tracking email skipped after customer erasure' : <>{trackingNoticeLabel[shipment.trackingNotice.status]} · <When at={shipment.trackingNotice.at} /></>}
+      {shipment.trackingNotice.status === 'queued' && order.erasedAt ? 'Tracking email skipped after customer erasure'
+       : shipment.trackingNotice.status === 'queued' && order.trackingMailRestored ? 'Tracking email was queued at the time of export'
+       : trackingNoticeLabel[shipment.trackingNotice.status]} · <When at={shipment.trackingNotice.at} />
     </p>}
   </div>)}</>
 }
