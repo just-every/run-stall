@@ -19,10 +19,17 @@ Supported kinds:
 | `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. |
 | `refunds` | Every refund including drafts, pending, failed and canceled attempts, with line quantities, refund kind, explicit tax treatment/accounting category and approval evidence. Shipping and goodwill refunds have empty line arrays. |
 | `shipments` | Every locally recorded draft or shipment, including observed partial dispatches and retained tracking. |
+| `parcel-claims` | Each open or closed lost or damaged parcel claim, its order and dispatch, claim revision, staff assignment, evidence, carrier and insurance references, opening actor and time, and linked resolution with its decision, actor, time and reviewed revision. Dispatch and resolution are JSON cells. |
 | `reconciliation` | Per-order local payment/refund totals and checkout, intent, reservation and shipment references/status. |
 | `stripe-work` | Retained Stripe operation/order references, kind, claimed-write count, prepared/uncertain/response-observed status, timestamps, safe error code and observed provider ID. No intent hash or payload. |
 | `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. No intent fingerprint, payload or credential. |
 | `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` attempt/observation history; order lines/payments/refunds/shipments are nested under each order. |
+
+Complete JSON includes the same claim records under `parcelClaims`. Installation
+archives restore claim fields and order audit history. Staff IDs remain historical
+references. Reassign an open case to authorized staff at the receiving installation.
+Customer erasure removes the affected claims, including evidence and references.
+Order history retains the action, actor and time.
 
 There is no row limit or pagination truncation. Export reads all current product
 and order rows using the store readers. It is a current local read, not a

@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installation } from './harness.mjs';
+import { archive, installation, restore } from './harness.mjs';
+import { readCsv } from './csv-reader.mjs';
 import { storedOrder } from './parcel-claim-fixture.mjs';
 
 const claimsPath=orderId=>'/api/stall/orders/parcel-claims?orderId='+orderId;
 
 test('parcel claims reject stale or unauthorized changes and close a completed refund once',async()=>{
  const h=await installation();
+ let receiving;
  try {
   const staff=await h.signIn('parcel-support@example.test');
   const staffId=(await h.api('/auth/session',undefined,{as:staff})).operator.id;
@@ -33,7 +35,7 @@ test('parcel claims reject stale or unauthorized changes and close a completed r
   const claim=await h.command('order.claim.open',open,actor);
   await h.command('order.claim.open',open,{...actor,status:409});
   assert.deepEqual(claim.dispatch,{id:order.shipment.pierShipmentId,reference:order.shipment.reference});
-  const update={orderId:order.id,claimId:claim.id,revision:claim.revision,assigneeId:approvedBy,evidence:'Photo and packing slip reviewed.',carrierReference:'CARRIER-874',insuranceReference:'INS-432'};
+  const update={orderId:order.id,claimId:claim.id,revision:claim.revision,assigneeId:approvedBy,evidence:'= shipment photo, "packing slip"\nBoth reviewed.',carrierReference:'CARRIER-874',insuranceReference:'INS-432'};
   await h.command('order.claim.update',update,{as:ungranted,status:403});
   await h.command('order.claim.update',update,{...agent,status:403});
   const amended=await h.command('order.claim.update',update,actor);
@@ -58,13 +60,45 @@ test('parcel claims reject stale or unauthorized changes and close a completed r
   assert.deepEqual((await h.api(path,undefined,actor)).claims,[closed]);
   assert.deepEqual((await h.api('/api/stall/orders')).orders.find(value=>value.id===order.id),before);
   assert.deepEqual((await h.api('/api/stall/exports/records')).parcelClaims,[closed]);
+  const csvPath='/api/stall/exports/parcel-claims';
+  await h.api(csvPath,undefined,{...actor,status:403});
+  const csv=await h.request(csvPath);
+  assert.equal(csv.status,200);
+  const [row]=readCsv(await csv.text());
+  assert.deepEqual({...row,evidence:row.evidence.slice(1),dispatch:JSON.parse(row.dispatch),resolution:JSON.parse(row.resolution)},closed);
+  assert.equal(row.evidence,"'"+update.evidence);
   const history=await h.api('/api/stall/orders/history?orderId='+order.id);
   assert.equal(history.events.filter(event=>event.action==='order.claim.closed').length,1);
+
+  const openClaim=await h.command('order.claim.open',{...open,orderId:other.id,revision:other.revision,dispatchId:other.shipment.pierShipmentId},actor);
+  receiving=await installation();
+  await receiving.api(path,undefined,{status:404});
+  await restore(receiving,await archive(h));
+  const receivingOwner=(await receiving.api('/auth/session')).operator.id;
+  const restored=await receiving.api(path);
+  assert.deepEqual(restored.claims,[closed]);
+  assert.deepEqual((await receiving.api(claimsPath(other.id))).claims,[openClaim]);
+  assert.ok(!(staffId in restored.staff));
+  assert.ok(receivingOwner in restored.staff);
+  await receiving.api(path,undefined,{...actor,status:401});
+  assert.deepEqual((await receiving.api('/api/stall/orders/history?orderId='+order.id)).events,history.events);
+  assert.deepEqual((await receiving.api('/api/stall/orders')).orders.find(value=>value.id===order.id),before);
+  await receiving.command('order.claim.update',{...open,orderId:other.id,claimId:openClaim.id,revision:openClaim.revision},{status:400});
+  const reassigned=await receiving.command('order.claim.update',{orderId:other.id,claimId:openClaim.id,revision:openClaim.revision,assigneeId:receivingOwner,evidence:openClaim.evidence});
+  assert.equal(reassigned.assigneeId,receivingOwner);
+  assert.equal(reassigned.openedBy,staffId);
+
+  await h.command('staff.configure',{actorId:staffId,staffRole:'marketing'});
+  await h.api(path,undefined,{...actor,status:403});
+  await h.command('order.claim.close',close,{...actor,status:403});
   await h.command('customer.erase',{email:order.customerEmail,confirm:'ERASE'});
-  assert.deepEqual((await h.api(path,undefined,actor)).claims,[]);
+  assert.deepEqual((await h.api(path)).claims,[]);
   assert.deepEqual((await h.api('/api/stall/exports/records')).parcelClaims,[]);
-  await h.command('order.claim.close',close,{...actor,status:404});
- } finally { await h.close(); }
+  assert.deepEqual(readCsv(await (await h.request(csvPath)).text()),[]);
+  const claimEvents=events=>events.filter(event=>event.action.startsWith('order.claim.'));
+  assert.deepEqual(claimEvents((await h.api('/api/stall/orders/history?orderId='+order.id)).events),claimEvents(history.events));
+  await h.command('order.claim.close',close,{status:404});
+ } finally { await receiving?.close(); await h.close(); }
 });
 
 test('a lost parcel on a partial shipment can link a separately approved replacement',async()=>{

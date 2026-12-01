@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { ParcelClaim, ParcelClaimDesk } from '../parcel-claims'
 import { errorMessage, money, request } from './api'
 import { shortId, usePerson, When } from './presentation'
@@ -54,16 +54,42 @@ function OpenClaim({ order, desk, busy, run }: { order: Order; desk: ParcelClaim
  </details>
 }
 
+function ClaimAction({ title, label, submitLabel, revision, busy, save, children }: {
+ title: string; label: string; submitLabel: string; revision: string; busy: boolean
+ save: (form: FormData, reviewedRevision: string) => Promise<boolean>; children: ReactNode
+}) {
+ const details = useRef<HTMLDetailsElement>(null)
+ const [reviewedRevision, setReviewedRevision] = useState<string | null>(null)
+ const stale = reviewedRevision !== null && reviewedRevision !== revision
+ return <details ref={details} onToggle={event => {
+  if (event.currentTarget.open) setReviewedRevision(reviewed => reviewed ?? revision)
+ }}>
+  <summary>{title}</summary>
+  {reviewedRevision !== null && <form className="st-stack" aria-label={label} onSubmit={async event => {
+   event.preventDefault()
+   if (busy || stale) return
+   if (await save(new FormData(event.currentTarget), reviewedRevision)) {
+    if (details.current) details.current.open = false
+    setReviewedRevision(null)
+   }
+  }}>
+   {children}
+   {stale && <div className="st-stack">
+    <p role="status">This claim changed. Review the latest details above before applying your draft.</p>
+    <button type="button" className="st-secondary" disabled={busy} onClick={() => setReviewedRevision(revision)}>Use current claim revision</button>
+   </div>}
+   <div className="st-actions"><button className="st-secondary" disabled={busy || stale}>{submitLabel}</button></div>
+  </form>}
+ </details>
+}
+
 function CloseClaim({ order, claim, replacements, busy, run }: { order: Order; claim: ParcelClaim; replacements: ParcelClaimDesk['replacements']; busy: boolean; run: Run }) {
  const refunds = order.refunds.filter(refund => refund.approval && refund.status === 'succeeded')
  if (!refunds.length && !replacements.length) return <p className="st-small">To close this claim, complete an approved refund on this order or ship a separately approved replacement order for this customer.</p>
- return <details>
-  <summary>Close claim</summary>
-  <form className="st-stack" aria-label="Close parcel claim" onSubmit={event => {
-   event.preventDefault()
-   const form = new FormData(event.currentTarget)
+ return <ClaimAction title="Close claim" label="Close parcel claim" submitLabel="Record resolution" revision={claim.revision} busy={busy}
+  save={(form, revision) => {
    const selected = field(form, 'resolution'), separator = selected.indexOf(':')
-   void run('order.claim.close', { orderId: order.id, claimId: claim.id, revision: claim.revision, resolutionKind: selected.slice(0, separator), resolutionId: selected.slice(separator + 1), decision: field(form, 'decision') })
+   return run('order.claim.close', { orderId: order.id, claimId: claim.id, revision, resolutionKind: selected.slice(0, separator), resolutionId: selected.slice(separator + 1), decision: field(form, 'decision') })
   }}>
    <label>Approved resolution
     <select name="resolution" defaultValue="" required>
@@ -77,9 +103,7 @@ function CloseClaim({ order, claim, replacements, busy, run }: { order: Order; c
     </select>
    </label>
    <label>Decision<textarea name="decision" required maxLength={2000} rows={3} /></label>
-   <div className="st-actions"><button className="st-secondary" disabled={busy}>Record resolution</button></div>
-  </form>
- </details>
+ </ClaimAction>
 }
 
 function ClaimRecord({ claim, order, desk, busy, run }: { claim: ParcelClaim; order: Order; desk: ParcelClaimDesk; busy: boolean; run: Run }) {
@@ -101,15 +125,10 @@ function ClaimRecord({ claim, order, desk, busy, run }: { claim: ParcelClaim; or
     ? <a href={`#orders/${encodeURIComponent(resolution.id)}`}>Replacement order {shortId(resolution.id)}</a>
     : <p className="st-small">{refund ? `${money(refund.amountCents)} refund` : 'Refund'} · {shortId(resolution.id)}</p>}
   </> : <>
-   <details><summary>Edit claim</summary>
-    <form className="st-stack" aria-label="Update parcel claim" onSubmit={event => {
-     event.preventDefault()
-     void run('order.claim.update', { ...claimFields(new FormData(event.currentTarget)), orderId: order.id, claimId: claim.id, revision: claim.revision })
-    }}>
-     <ClaimFields claim={claim} staff={desk.staff} />
-     <div className="st-actions"><button className="st-secondary" disabled={busy}>Save claim</button></div>
-    </form>
-   </details>
+   <ClaimAction title="Edit claim" label="Update parcel claim" submitLabel="Save claim" revision={claim.revision} busy={busy}
+    save={(form, revision) => run('order.claim.update', { ...claimFields(form), orderId: order.id, claimId: claim.id, revision })}>
+    <ClaimFields claim={claim} staff={desk.staff} />
+   </ClaimAction>
    <CloseClaim order={order} claim={claim} replacements={desk.replacements} busy={busy} run={run} />
   </>}
  </div>
@@ -130,9 +149,10 @@ export function ParcelClaims({ order, busy, run }: { order: Order; busy: boolean
  }, [order, busy])
  return <section className="st-panel-block st-parcel-claims" aria-label="Parcel claims">
   <h3>Parcel claims</h3>
+  {loading && !desk && <p className="st-small" role="status">Loading parcel claims…</p>}
   {error && <p className="st-small" role="alert">{error}</p>}
   {desk && <>
-   {desk.claims.map(claim => <ClaimRecord key={claim.revision} claim={claim} order={order} desk={desk} busy={busy || loading || !!error} run={run} />)}
+   {desk.claims.map(claim => <ClaimRecord key={claim.id} claim={claim} order={order} desk={desk} busy={busy || loading || !!error} run={run} />)}
    <OpenClaim key={desk.claims.length} order={order} desk={desk} busy={busy || loading || !!error} run={run} />
   </>}
  </section>

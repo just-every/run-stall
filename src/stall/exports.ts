@@ -10,8 +10,9 @@ import { collections } from './collections'
 import { merchandising } from './merchandising'
 import { searchReport } from './search-report'
 import { shippingAssignments, shippingPlaces, shippingProfiles } from './shipping-profiles'
+import { parcelClaimRecords } from './parcel-claims'
 
-const kinds = ['products', 'customers', 'orders', 'lines', 'payments', 'refunds', 'shipments', 'reconciliation', 'stripe-work', 'pier-work', 'records'] as const
+const kinds = ['products', 'customers', 'orders', 'lines', 'payments', 'refunds', 'shipments', 'parcel-claims', 'reconciliation', 'stripe-work', 'pier-work', 'records'] as const
 type Row = Record<string, unknown>
 // Never spread stored/provider objects: only these commercial fields may leave.
 function fields(value: any, names: string[]): Row {
@@ -88,6 +89,7 @@ const columns: Record<string, string[]> = {
  payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'currency'],
  refunds: ['source', 'label', 'orderId', 'id', 'kind', 'taxTreatment', 'accountingCategory', 'amountCents', 'currency', 'reason', 'status', 'preparedBy', 'approval', 'startedAt', 'stripeId', 'lines'],
  shipments: ['orderId', 'id', 'reference', 'status', 'preparedBy', 'approval', 'pierShipmentId', 'dispatches'],
+ 'parcel-claims': ['id', 'orderId', 'revision', 'dispatch', 'kind', 'assigneeId', 'evidence', 'carrierReference', 'insuranceReference', 'openedBy', 'openedAt', 'resolution'],
  'pier-work': [...pierWorkFields],
  'stripe-work': ['id', 'orderId', 'kind', 'status', 'attempts', 'attemptedAt', 'observedAt', 'providerId', 'errorCode'],
  reconciliation: ['orderId', 'currency', 'status', 'totalCents', 'paidCents', 'succeededRefundCents', 'pendingRefundCents', 'netRecordedCents', 'checkoutSessionId', 'paymentIntentId', 'reservationId', 'shipmentStatus', 'pendingRefundIds'],
@@ -102,6 +104,10 @@ function cell(value: unknown): string {
 /** Local business data only. The HTTP caller must authorize the human owner. */
 export async function businessExport(db: D1Database, kind: string): Promise<Response> {
  if (!(kinds as readonly string[]).includes(kind)) fail('EXPORT_KIND', `Choose an export: ${kinds.join(', ')}.`, 400)
+ const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+  'content-type': kind === 'records' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+  'content-disposition': `attachment; filename="stall-${kind}.${kind === 'records' ? 'json' : 'csv'}"` }
+ if (kind === 'parcel-claims') return new Response(csv(columns[kind], await parcelClaimRecords(db)), { headers })
  const [catalogue, history, work, pier] = await Promise.all([products(db), orders(db), stripeWork(db), pierWork(db)])
  const productRecords = catalogue.map(product => ({ id: product.id, revision: product.revision,
   value: { ...productValue(product.value), ...(product.value.draft ? { draft: productValue(product.value.draft) } : {}) } }))
@@ -109,9 +115,6 @@ export async function businessExport(db: D1Database, kind: string): Promise<Resp
  const customerRecords = customers(history), reconciliationRecords = history.map(reconciliation)
  const workRecords = work.map(value => ({ ...workRecord(value), attemptedAt: utc(value.attemptedAt), observedAt: value.observedAt ? utc(value.observedAt) : null }))
  const pierRecords = pier.map(value => ({ ...pierWorkRecord(value), attemptedAt: utc(value.attemptedAt), observedAt: value.observedAt ? utc(value.observedAt) : null }))
- const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
-  'content-type': kind === 'records' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
-  'content-disposition': `attachment; filename="stall-${kind}.${kind === 'records' ? 'json' : 'csv'}"` }
  if (kind === 'records') return new Response(JSON.stringify({ schema: 'stall-business-export-v1', exportedAt: new Date().toISOString(),
   currency: shopCurrency, ...await businessExtensions(db), timeZone: await businessTimeZone(db), shipping: { profiles: await shippingProfiles(db), places: await shippingPlaces(db), assignments: await shippingAssignments(db) }, collections: (await collections(db)).map(entry => ({ id: entry.id, revision: entry.revision, value: entry.value })), merchandising: (await merchandising(db)).value, searchTerms: (await searchReport(db)).top, products: productRecords, customers: customerRecords, orders: orderRecords, reconciliation: reconciliationRecords, stripeWork: workRecords, pierWork: pierRecords }, null, 2), { headers })
  let rows: Row[]
@@ -131,6 +134,9 @@ export async function businessExport(db: D1Database, kind: string): Promise<Resp
   case 'shipments': rows = orderRecords.flatMap(order => order.shipment ? [{ orderId: order.id, ...order.shipment }] : []); break
   default: rows = reconciliationRecords
  }
- const names = columns[kind]
- return new Response([names.map(cell).join(','), ...rows.map(row => names.map(name => cell(row[name])).join(','))].join('\r\n') + '\r\n', { headers })
+ return new Response(csv(columns[kind], rows), { headers })
+}
+
+function csv(names: string[], rows: Row[]) {
+ return [names.map(cell).join(','), ...rows.map(row => names.map(name => cell(row[name])).join(','))].join('\r\n') + '\r\n'
 }

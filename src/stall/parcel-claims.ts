@@ -34,6 +34,11 @@ const availableDispatches = ({ shipment, shipping }: Order): Dispatch[] => {
 type Replacement = { id: string; createdAt: string; reference: string }
 export type ParcelClaimDesk = { claims: ParcelClaim[]; dispatches: Dispatch[]; staff: Record<string, string>; replacements: Replacement[] }
 
+export async function parcelClaimRecords(db: D1Database): Promise<ParcelClaim[]> {
+ const { results } = await db.prepare('SELECT value_json FROM st_parcel_claims ORDER BY id').all<{ value_json: string }>()
+ return results.map(({ value_json }) => JSON.parse(value_json) as ParcelClaim)
+}
+
 export async function parcelClaimDesk(env: Bindings, actor: Actor, orderId: string): Promise<ParcelClaimDesk> {
  requirePerson(actor)
  authorize(actor, claimsRight)
@@ -42,7 +47,7 @@ export async function parcelClaimDesk(env: Bindings, actor: Actor, orderId: stri
  const dispatches = order.erasedAt ? [] : availableDispatches(order)
  if (!dispatches.length) return { claims: [], dispatches, staff: {}, replacements: [] }
  const [claims, staff, replacements] = await Promise.all([
-  env.DB.prepare('SELECT value_json FROM st_parcel_claims WHERE order_id=? ORDER BY rowid').bind(order.id).all<{ value_json: string }>(),
+  env.DB.prepare("SELECT value_json FROM st_parcel_claims WHERE order_id=? ORDER BY json_extract(value_json,'$.openedAt'),id").bind(order.id).all<{ value_json: string }>(),
   env.DB.prepare(`SELECT o.id,COALESCE(NULLIF(o.display_name,''),o.email) AS name FROM oa_operators o WHERE ${eligibleStaff} ORDER BY name,o.id`).all<{ id: string; name: string }>(),
   env.DB.prepare(`SELECT id,json_extract(value_json,'$.createdAt') AS createdAt,json_extract(value_json,'$.shipment.reference') AS reference
     FROM st_orders WHERE id<>? AND lower(json_extract(value_json,'$.customerEmail'))=?
