@@ -1,18 +1,41 @@
 import assert from 'node:assert/strict'
+import { chromium } from '@playwright/test'
+import { installation } from '../api/harness.mjs'
 import { storedOrder } from '../api/parcel-claim-fixture.mjs'
-import { startJourney } from './journey-kit.mjs'
 
-let journey, failure
+const h = await installation({ useBuild: true })
+let browser
 try {
- journey = await startJourney({ name: 'parcel-claims', skus: [] })
- const { h, page, ready } = journey
+ browser = await chromium.launch({ headless: true })
+ const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+ // Serve the emitted Worker and its assets at the test installation's origin.
+ await context.route(h.origin + '/**', async route => {
+  const request = route.request(), method = request.method()
+  const response = await h.mf.dispatchFetch(request.url(), {
+   method, redirect: 'manual',
+   headers: { ...request.headers(), host: new URL(h.origin).host, cookie: h.cookie },
+   ...(!['GET', 'HEAD'].includes(method) ? { body: request.postDataBuffer() } : {}),
+  })
+  const headers = Object.fromEntries(response.headers)
+  delete headers['content-encoding']
+  delete headers['content-length']
+  await route.fulfill({ status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) })
+ })
+ const page = await context.newPage(), errors = []
+ page.on('pageerror', error => errors.push(error.message))
  const owner = (await h.api('/auth/session')).operator.id
  const order = await storedOrder(h, 'parcel-order')
  const draft = await h.command('refund.prepare', { orderId: order.id, revision: order.revision, kind: 'goodwill', amountCents: 500, reason: 'Parcel damage' })
  const approved = await h.command('refund.approve', { orderId: order.id, revision: draft.revision })
  const [refund] = approved.refunds
 
- await page.goto(ready.url + '/app#orders/' + order.id)
+ const setup = await h.mf.dispatchFetch(h.origin + '/setup', {
+  method: 'POST', redirect: 'manual',
+  headers: { 'content-type': 'application/x-www-form-urlencoded', origin: h.origin, cookie: h.cookie },
+  body: 'confirm=yes',
+ })
+ assert.equal(setup.status, 303)
+ await page.goto(h.origin + '/app#orders/' + order.id)
  const claims = page.getByRole('region', { name: 'Parcel claims' })
  await claims.getByText('Open a parcel claim', { exact: true }).click()
  const open = claims.getByRole('form', { name: 'Open a parcel claim' })
@@ -40,13 +63,14 @@ try {
  const current = (await h.api('/api/stall/orders')).orders.find(value => value.id === order.id)
  assert.deepEqual(current.shipment, order.shipment)
  assert.deepEqual(current.refunds, approved.refunds)
- await journey.capture('closed-claim', claims)
- assert.deepEqual(journey.errors, [])
- await journey.dev.assertRunning()
- console.log('PASS ORDER-004 parcel claim opened, edited and closed from the order panel at 1440px and 390px')
-} catch (error) {
- failure = error
- throw error
+ for (const width of [1440, 390]) {
+  await page.setViewportSize({ width, height: 1000 })
+  await claims.getByRole('heading', { name: 'Damaged parcel · Closed' }).waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Order panel overflows at ${width}px`)
+ }
+ assert.deepEqual(errors, [])
+ console.log('PASS ORDER-004 parcel claim opened, edited and closed in the built order panel, checked at 1440px and 390px')
 } finally {
- await journey?.finish(failure)
+ await browser?.close()
+ await h.close()
 }

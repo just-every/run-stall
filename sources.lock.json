@@ -360,7 +360,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "0857debde6eaf2ca9afe7f4173dd6438e3cbb9e570a504e11c30d8e2557c2c8c",
+      "sha256": "09735cd3dc8a9350ec12db21b05f42a4afab387222e7e6377cfaa976ac23a905",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -4116,7 +4116,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "b8bba0ce887626d68d01440aaf518443a0dbbb0bcc257f138fac0423f2b27272",
+      "sha256": "5a2384f53f1bfc1118dcc2ab6ddc1a83517fef14256ddd2ebb912e2df422cfb4",
       "executable": false
     },
     "tests/api/imports.test.mjs": {
@@ -4264,7 +4264,7 @@
       "executable": false
     },
     "tests/ui/parcel-claims-journey.mjs": {
-      "sha256": "7ddeeb6951278c2c1500b9cb41735358fcada80fabef3ed6844af4675efb5d51",
+      "sha256": "8582276392371b5e83437632cf8c312909694f50c3d89224b0039a5b8c21f7c7",
       "executable": false
     },
     "tests/ui/promotion-journey.mjs": {
@@ -4312,7 +4312,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "284d4b3f6d64230562cf1d243130b8851d6a99ee5224da975160a8bd1f6049ee",
+      "sha256": "b039b74c5c1f5dff2813a059ef3f925467525ea43db72060a438c60994797437",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

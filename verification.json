@@ -61,6 +61,7 @@
       "browser": true,
       "hosted": false,
       "commands": [
+        "pnpm run build",
         "node tests/ui/real-home.mjs tests/ui/parcel-claims-journey.mjs"
       ]
     },
