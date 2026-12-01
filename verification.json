@@ -46,6 +46,15 @@
       ]
     },
     {
+      "name": "storefront-cart-browser",
+      "browser": true,
+      "hosted": false,
+      "commands": [
+        "pnpm run build",
+        "node tests/ui/real-home.mjs tests/ui/storefront-cart-journey.mjs"
+      ]
+    },
+    {
       "name": "customer-browser",
       "browser": true,
       "hosted": false,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { addShopItem, fillShopAddress, routeStorefront } from './storefront-kit.mjs'
 import { execFile } from 'node:child_process'
 import { startOwnedDev, finishCleanup } from '../owned-dev.mjs'
 import { promisify } from 'node:util'
@@ -56,6 +57,7 @@ try {
   const response=await h.request(url.pathname+url.search,{method:req.method(),...(req.postData()?{body:JSON.parse(req.postData())}:{} )})
   await route.fulfill({status:response.status,headers:{'content-type':response.headers.get('content-type')??'application/json',...(response.headers.get('content-disposition')?{'content-disposition':response.headers.get('content-disposition')}:{})},body:Buffer.from(await response.arrayBuffer())})
  })
+ await routeStorefront(page, h)
  async function capture(name,selector) {
   if(process.env.STALL_PROOF==='ORDER-001a')return
   if(process.env.STALL_PROOF==='CATALOG-001'&&!name.startsWith('CATALOG-001'))return
@@ -220,9 +222,10 @@ try {
  await page.getByText('Height 100 mm. <img src=x onerror=alert(1)>',{exact:true}).waitFor()
  assert.equal(await page.locator('.st-product dt').filter({hasText:'Cost price'}).count(),0)
  await capture('CATALOG-001-shop','.st-product-grid')
- await page.getByLabel('Quantity for Stoneware mug').fill('1')
- await page.getByLabel('Quantity for Linen towel').fill('1')
+ await addShopItem(page, 'Stoneware mug')
+ await addShopItem(page, 'Linen towel')
  await page.getByLabel('Email for your order').fill('customer@example.test')
+ await fillShopAddress(page)
  await page.getByRole('button',{name:'Review order',exact:true}).click()
  await page.getByRole('button',{name:'Pay $48.75 with Stripe',exact:true}).waitFor()
  await capture('shop-review')
