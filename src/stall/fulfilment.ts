@@ -14,7 +14,7 @@ export async function liveApproval(env:Bindings,actor:Actor,a?:Approval,right='f
 export function exactRevision(order:Order,p:any) { if(p.revision!==order.revision) fail('CHANGED','The order changed. Review its current exact revision.') }
 export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any,preparation?:OrderWriteContext) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
- if(order.shipping?.service.kind==='delivery') fail('LOCAL_DELIVERY','Use the local delivery queue to fulfil this order.')
+ if(order.shipping?.service.kind==='delivery'&&(order.localDelivery||type==='shipment.prepare'||!order.shipment||order.shipment.status==='draft')) fail('LOCAL_DELIVERY','Use the local delivery queue to fulfil this order.')
  await assertRiskClear(env,order.id)
  const before=order
  order=await observeShipment(env,actor,order)

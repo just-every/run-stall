@@ -1,6 +1,6 @@
 // How the desk sorts orders into its tabs and pills. Every label is the order's
 // recorded state (src/stall/model.ts); nothing here changes an order.
-import type { DeliveryEvent, LocalDelivery } from '../model'
+import { usesLocalDelivery, type DeliveryEvent, type LocalDelivery } from '../model'
 import type { Order } from './types'
 import { humanLabel } from './presentation'
 
@@ -21,7 +21,7 @@ export const deliveryEventLabels: Record<DeliveryEvent['kind'], string> = {
 export function needs(order: Order): string | null {
   if (order.shipment?.status === 'partial') return 'Partly shipped'
   if (order.status === 'shortfall') return 'Shortfall'
-  if (order.shipping?.service.kind !== 'delivery' && order.shipment?.status === 'draft') return 'Shipping draft'
+  if (!usesLocalDelivery(order) && order.shipment?.status === 'draft') return 'Shipping draft'
   if (order.localDelivery?.status === 'ready_for_retry') return deliveryLabels.ready_for_retry
   if (order.localDelivery?.status === 'dispatch_pending') return deliveryLabels.dispatch_pending
   if (order.shipment?.status === 'pending') return 'Shipping pending'
@@ -33,7 +33,7 @@ export function needs(order: Order): string | null {
 
 /** The draft a person can approve now (shipping or a refund), with who prepared it. */
 export function draftOf(order: Order) {
-  const shipment = order.shipping?.service.kind !== 'delivery' && order.shipment?.status === 'draft' ? order.shipment : undefined
+  const shipment = !usesLocalDelivery(order) && order.shipment?.status === 'draft' ? order.shipment : undefined
   const refund = order.refunds.find(refund => refund.status === 'draft')
   return shipment ? { kind: 'shipment' as const, by: shipment.preparedBy } : refund ? { kind: 'refund' as const, by: refund.preparedBy, refund } : null
 }
@@ -46,7 +46,7 @@ export const pendingWork = (order: Order) => (!order.localDelivery && ['awaiting
 export const orderTabs = [
   { id: 'needs', label: 'Needs action', counted: true, keep: (order: Order) => needs(order) !== null },
   { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => ['paid', 'reserved', 'shortfall'].includes(order.status) },
-  { id: 'local-delivery', label: 'Local delivery', counted: true, keep: (order: Order) => order.shipping?.service.kind === 'delivery' && !!order.payment && order.status !== 'shipped' },
+  { id: 'local-delivery', label: 'Local delivery', counted: true, keep: (order: Order) => usesLocalDelivery(order) && !!order.payment && order.status !== 'shipped' },
   { id: 'shipped', label: 'Shipped', counted: false, keep: (order: Order) => order.status === 'shipped' && order.localDelivery?.status !== 'delivered' },
   { id: 'refunds', label: 'Refunds', counted: false, keep: (order: Order) => order.refunds.length > 0 },
   { id: 'checkout', label: 'Awaiting payment', counted: false, keep: (order: Order) => ['awaiting_payment', 'checkout_pending'].includes(order.status) },

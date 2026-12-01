@@ -2,7 +2,7 @@ import { historicalOrders } from './order-history'
 import { customerCases } from '../returns/cases'
 import type { Bindings } from '../../auth.server'
 import { current } from '../access'
-import { fail,text,type Actor,type Order } from '../model'
+import { fail,text,usesLocalDelivery,type Actor,type Order } from '../model'
 import { orders,readOrder } from '../store'
 import { businessTimeZone } from '../preferences'
 export async function customerActor(request:Request,env:Bindings) {
@@ -25,9 +25,9 @@ export async function customerCommit(env:Bindings,a:Actor,statements:D1PreparedS
 }
 export function customerOrder(o:Order,timeZone:string) {
  return {shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,
- ...(o.shipping?.service.kind==='delivery'?{localDelivery:{
+ ...(usesLocalDelivery(o)?{localDelivery:{
   status:o.localDelivery?.status==='dispatch_pending'?'ready':o.localDelivery?.status??'ready',
-  instructions:o.shipping.place?.instructions,timeZone,
+  instructions:o.shipping?.place?.instructions,timeZone,
   events:o.localDelivery?.events.map(({kind,at})=>({kind,at}))??[],
  }}:{}),
  lines:o.lines.map(({sku,name,quantity,unitCents,variant,personalization})=>({sku,name,quantity,unitCents,variant,personalization:personalization?.map(({fileId,fileName,...answer})=>answer)})),

@@ -1,3 +1,4 @@
+import { usesLocalDelivery } from '../model'
 import { Tooltip } from './tooltip'
 import { useCan } from './authority'
 // The selected order's panel (the owner's pick): customer, lines with any
@@ -36,7 +37,7 @@ function Dispatches({ order }: { order: Order }) {
 
 function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Order; busy: boolean; run: Run; canApprove: boolean; editing: Editing; edit: (to: Editing) => void }) {
   const can=useCan()
-  const local = order.shipping?.service.kind === 'delivery'
+  const local = usesLocalDelivery(order)
   const person = usePerson(), need = needs(order), draft = draftOf(order)
   const shipment = draft?.kind === 'shipment' ? order.shipment : undefined, refund = draft?.kind === 'refund' ? draft.refund : undefined
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
@@ -66,13 +67,12 @@ function LocalDeliveryPanel({ order, busy, run, canApprove }: { order: Order; bu
   const can = useCan(), person = usePerson()
   const [recordingFailure, setRecordingFailure] = useState(false), [reason, setReason] = useState('')
   const delivery = order.localDelivery, stage = delivery?.status
-  const existingShipment = order.shipment && order.shipment.status !== 'draft'
   const paidAndReserved = order.status === 'reserved' && !!order.shippingDetails?.address?.line1
     && !order.refunds.some(refund => ['pending', 'succeeded'].includes(refund.status))
   const payload = { orderId: order.id, revision: order.revision }
   const startLabel = stage === 'dispatch_pending' ? 'Reconcile stock dispatch'
     : stage === 'ready_for_retry' ? 'Send out for retry'
-    : !stage && paidAndReserved && !existingShipment ? 'Mark out for delivery' : null
+    : !stage && paidAndReserved ? 'Mark out for delivery' : null
   async function recordFailure(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (await run('delivery.fail', { ...payload, reason: reason.trim() })) {
@@ -83,8 +83,7 @@ function LocalDeliveryPanel({ order, busy, run, canApprove }: { order: Order; bu
   return <section className="st-panel-block st-stack" aria-label="Local delivery progress">
     <div className="st-row"><h3>Local delivery</h3>{stage && <Badge value={stage} tone={stage === 'delivered' ? 'good' : stage === 'ready_for_retry' ? 'need' : undefined}>{deliveryLabels[stage]}</Badge>}</div>
     {order.shipping?.place?.instructions && <p>Delivery instructions · {order.shipping.place.instructions}</p>}
-    {existingShipment ? <p className="st-small">A Pier shipment exists. Review the order history.</p>
-      : !stage && <p className="st-small">{paidAndReserved ? 'Stock is reserved. Mark this order out for delivery when it leaves with the driver.' : 'Local delivery opens when payment, reserved stock and a delivery address are recorded.'}</p>}
+    {!stage && <p className="st-small">{paidAndReserved ? 'Stock is reserved. Mark this order out for delivery when it leaves with the driver.' : 'Local delivery opens when payment, reserved stock and a delivery address are recorded.'}</p>}
     {stage === 'dispatch_pending' && <p className="st-small">Check the original stock dispatch before sending this order out.</p>}
     {delivery?.events.length ? <ol className="st-history">{delivery.events.map(event => <li key={event.revision}>
       {deliveryEventLabels[event.kind]} · {person(event.by)} · <When at={event.at} />
@@ -128,7 +127,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {!!refunded && <p><span>Refunded</span><span>−{money(refunded)}</span></p>}
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address></section>}
-    {order.shipping?.service.kind === 'delivery' ? <LocalDeliveryPanel key={order.localDelivery?.status} order={order} busy={busy} run={run} canApprove={canApprove} /> : <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> shipping reference</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
+    {usesLocalDelivery(order) ? <LocalDeliveryPanel key={order.localDelivery?.status} order={order} busy={busy} run={run} canApprove={canApprove} /> : <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> shipping reference</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
       <p className="st-small">Pier handles stock and warehouse dispatch. Ship in Pier and refresh Stall to see the result. If you arrange delivery yourself, approve shipping here to record the dispatch in Pier.</p>
       {order.shipment && editing === 'shipment' ? <ShipForm order={order} busy={busy} run={run} initial={order.shipment.reference} onCancel={() => setEditing(null)} />
         : order.shipment ? <>{order.shipment.dispatches?.length ? <Dispatches order={order} /> : <p className="st-reference">{order.shipment.reference}</p>}{order.shipment.preparedBy !== 'pier' && <p className="st-small">Prepared by {person(order.shipment.preparedBy)}{shipmentDraft ? ' · awaiting approval' : ''}</p>}<ApprovalRecord approval={order.shipment.approval} /></>

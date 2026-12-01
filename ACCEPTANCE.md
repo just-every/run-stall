@@ -322,7 +322,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `tests/api/shipping.test.mjs` covers quoted local delivery, staff authority, revision checks, recovery of an original Pier dispatch, failed attempts, retries, delivery confirmation, private shopper progress, return eligibility, export and erasure. `tests/api/demo.test.mjs` proves the demo retries a stop with its original stock dispatch. `tests/ui/local-delivery-journey.mjs` runs simulated demo checkout and the staff queue through a failed stop, retry and confirmed delivery, with one stock dispatch and shopper history at desktop and phone widths.
+  **Current evidence:** `tests/api/shipping.test.mjs` covers quoted local delivery, staff authority, revision checks, recovery of an original Pier dispatch, failed attempts, retries, delivery confirmation, private shopper progress, legacy shipment history, return eligibility, export and erasure. `tests/api/demo.test.mjs` proves the demo retries a stop with its original stock dispatch. `tests/ui/local-delivery-journey.mjs` runs simulated demo checkout and the staff queue through a failed stop, retry and confirmed delivery, with one stock dispatch and shopper history at desktop and phone widths.
 
   **Remaining gap:** Pickup fulfillment and uncollected-order handling, delivery windows and outbound notices, printable lists, bulk and native app actions, and other stock authorities remain open.
 

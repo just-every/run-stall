@@ -140,8 +140,8 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   await h.command('shipping.place',{kind:'delivery',value:{zipPrefixes:['787'],feeCents:500,minimumCents:0,instructions}});
   const lines=[{sku:'MUG',quantity:2}];
   const quoted=(await quote(h,[['MUG',2]],'78702')).services.find(service=>service.code==='local-delivery');
-  const buy=async(service,review)=>h.api('/api/stall/checkout',{customerEmail:service==='local-delivery'?buyer:'shipped@example.test',lines,shipping:{service,postalCode:'78702',quote:review},idempotencyKey:randomUUID()},{as:''});
-  const local=await buy('local-delivery',quoted.quote),shipped=await buy('standard');
+  const buy=async(service,review,customerEmail=buyer)=>h.api('/api/stall/checkout',{customerEmail,lines,shipping:{service,postalCode:'78702',quote:review},idempotencyKey:randomUUID()},{as:''});
+  const local=await buy('local-delivery',quoted.quote),shipped=await buy('standard',undefined,'shipped@example.test');
   const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===local.orderId);
   const read=async id=>(await state(h)).orders.find(value=>value.id===id);
   const shopper=await h.signIn(buyer),staff=await h.signIn('packer@example.test');
@@ -222,5 +222,21 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   assert.equal(erased.events[1].by,staffId);
   assert.equal(erased.events[1].reason,undefined);
   await h.api('/api/stall/guest-order',undefined,{as:'',headers:{'X-Stall-Order-Token':guest.token},status:404});
+
+  // Older local orders may already have a Pier shipment. Preserve that history.
+  const previous=await buy('local-delivery',quoted.quote,'legacy-buyer@example.test');
+  const previousSession=[...edge.sessions.values()].find(entry=>entry.client_reference_id===previous.orderId);
+  assert.equal((await deliverWebhook(h,secret,edge.pay(previousSession.id))).value.status,'reserved');
+  const held=await read(previous.orderId);
+  await stock.forward(new Request('https://stock.example.test/api/pier/commands',{method:'POST',body:JSON.stringify({
+   type:'dispatch.create',commandId:'legacy-local-dispatch',payload:{orderId:held.reservation.id,shipmentReference:'Legacy shipment',
+    lines:held.reservation.lines.map(line=>({orderLineId:line.id,quantity:line.quantity}))},
+  })}));
+  const observed=await read(previous.orderId),previousBuyer=await h.signIn('legacy-buyer@example.test');
+  const previousView=(await h.api('/api/stall/account/orders/'+observed.id,undefined,{as:previousBuyer})).order;
+  assert.equal(previousView.shipment.status,'shipped');
+  assert.equal(previousView.localDelivery,undefined);
+  await h.command('delivery.start',{orderId:observed.id,revision:observed.revision},{as:staff,status:409});
+  assert.equal(stock.shipments.size,2);
  }finally{await h.close()}
 });

@@ -1,3 +1,4 @@
+import { usesLocalDelivery } from '../model'
 import { useCan } from './authority'
 // The Orders workspace (the owner's pick): status tabs, a dense order table and
 // the selected order's panel. Rows a person must act on carry a tangerine dot;
@@ -26,7 +27,7 @@ const EmailLines = ({ email }: { email: string }) => { const at = email.indexOf(
 function OrderRow({ order, selected, now, onSelect }: { order: Order; selected: boolean; now: number; onSelect: () => void }) {
   const { businessTime, timeZoneLabel, whenLabel } = useBusinessTime()
   const [payment, paymentTone] = paymentPill(order), [fulfilment, fulfilmentTone] = fulfilmentPill(order), flagged = needs(order) !== null
-  const shipping = order.shipping?.service.kind === 'delivery' ? order.shipping.service.name : order.shipment && carrierOf(order.shipment.reference)
+  const shipping = usesLocalDelivery(order) ? order.shipping?.service.name : order.shipment && carrierOf(order.shipment.reference)
   return <tr className={selected ? 'is-selected' : undefined} onClick={onSelect}>
     <td data-label="Order"><button className="st-order-id" aria-pressed={selected} onClick={event => { event.stopPropagation(); onSelect() }}>{flagged && <span className="st-flag" title="Needs a person" aria-hidden="true" />}<span className="st-sr-only">Order </span>{shortId(order.id)}</button></td>
     <td data-label="Time" className="st-muted-cell"><time dateTime={order.createdAt} title={businessTime(order.createdAt)}>{whenLabel(order.createdAt, now)}<small>{timeZoneLabel(order.createdAt)}</small></time></td>
