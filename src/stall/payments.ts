@@ -22,10 +22,21 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
   // Store only the delivery fields the shop needs. Stripe holds the card and full payment record.
   const details=session.collected_information?.shipping_details
   const shippingDetails=details?.name&&details?.address?{name:String(details.name),address:{line1:details.address.line1??'',line2:details.address.line2??'',city:details.address.city??'',state:details.address.state??'',postal_code:details.address.postal_code??'',country:details.address.country??''}}:undefined
-  order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),...(shippingDetails?{shippingDetails}:{}),payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:new Date().toISOString()},status:'paid'},'payment.confirmed',actor,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]})
+  try {
+   order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),...(shippingDetails?{shippingDetails}:{}),payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:new Date().toISOString()},status:'paid'},'payment.confirmed',actor,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]})
+  } catch(error) {
+   if(order.stockHoldUntil===undefined) throw error
+   order=await readOrder(env.DB,order.id)
+   if(!order.payment) throw error
+   validateSession(order,session,true)
+  }
+ }
+ if(order.stockHoldUntil!==undefined) {
+  order=await reservePaid(env,order,actor)
+  await refreshRisk(env,order)
+  return sendConfirmation(env,order)
  }
  await refreshRisk(env,order)
- if(order.stockHoldUntil!==undefined) return sendConfirmation(env,await reservePaid(env,order,actor))
  order=await sendConfirmation(env,order)
  return reservePaid(env,order,actor)
 }

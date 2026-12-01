@@ -2,9 +2,10 @@ import type { Bindings } from '../auth.server'
 import { audit, changed, commit } from './access'
 import { listingState, sellables } from './listing'
 import { fail, integer, requirePerson, text, type Actor, type Line, type Order } from './model'
+import { riskBlock } from './risk'
 import { products, readOrder, saveOrder } from './store'
 
-import { stockReasons, type LocalStockBalance, type LocalStockMovement } from './stock-facts'
+import { stockLocation, stockReasons, type LocalStockBalance, type LocalStockMovement } from './stock-facts'
 
 export async function localStockBalances(db: D1Database, productSku?: string) {
  const select = 'SELECT product_id AS productSku, sku, on_hand AS onHand, committed, held, available, revision FROM st_local_stock_balance'
@@ -18,6 +19,14 @@ export async function localStockView(db: D1Database, productSku: string) {
   db.prepare('SELECT sku, before_count AS before, after_count AS after, reason, at FROM st_local_stock_movements WHERE product_id=? ORDER BY at DESC, rowid DESC LIMIT 50').bind(productSku).all<LocalStockMovement>(),
  ])
  return { balances, history: history.results }
+}
+
+export async function exportLocalStock(db: D1Database) {
+ const [balances, history] = await db.batch([
+  db.prepare('SELECT product_id AS productSku, sku, on_hand AS onHand, committed, held, available, revision FROM st_local_stock_balance ORDER BY product_id, sku'),
+  db.prepare('SELECT id, product_id AS productSku, sku, before_count AS before, after_count AS after, reason, at, order_id AS orderId FROM st_local_stock_movements ORDER BY at, rowid'),
+ ])
+ return { location: stockLocation, balances: balances.results, movements: history.results }
 }
 
 export async function setLocalStock(env: Bindings, actor: Actor, p: { productSku: unknown; sku: unknown; onHand: unknown; reason: unknown; revision: unknown }) {
@@ -71,8 +80,19 @@ export function holdLocalStock(db: D1Database, order: Order) {
   LEFT JOIN st_local_stock_balance stock USING (product_id, sku)`).bind(order.id, order.stockHoldUntil, order.stockHoldUntil, JSON.stringify(order.lines))]
 }
 
-export function checkLocalStockWrite(error: unknown) {
- if (String(error).includes('ST_LOCAL_STOCK_UNAVAILABLE')) fail('STOCK', 'There is not enough available stock. Refresh the shop.')
+export async function unavailableLocalStock(db: D1Database, lines: Pick<Line, 'sku' | 'productSku' | 'quantity'>[]) {
+ const hold = await db.prepare(`SELECT MIN(c.expires_at - unixepoch()) AS seconds
+  FROM json_each(?) request
+  JOIN st_local_stock_balance b ON b.product_id=COALESCE(json_extract(request.value,'$.productSku'),json_extract(request.value,'$.sku'))
+   AND b.sku=json_extract(request.value,'$.sku')
+  JOIN st_local_stock_claims c USING (product_id, sku)
+  WHERE b.available < json_extract(request.value,'$.quantity') AND b.on_hand-b.committed >= json_extract(request.value,'$.quantity')
+   AND c.status='held' AND c.expires_at>unixepoch()`).bind(JSON.stringify(lines)).first<{ seconds: number | null }>()
+ if (hold?.seconds) {
+  const minutes = Math.ceil(hold.seconds / 60)
+  fail('STOCK', `Another checkout is holding stock. The next hold expires in about ${minutes} minute${minutes === 1 ? '' : 's'}. Refresh to check availability.`)
+ }
+ fail('STOCK', 'There is not enough available stock. Refresh the shop.')
 }
 
 export function requireLiveStockHold(order: Order) {
@@ -83,28 +103,41 @@ export function requireLiveStockHold(order: Order) {
 
 export async function releaseLocalStock(env: Bindings, order: Order) {
  if (order.stockHoldUntil === undefined || order.payment || order.checkoutExpiredAt) return order
- return saveOrder(env, {...order, checkoutExpiredAt: new Date().toISOString()}, 'stock.hold-released', undefined, 'stripe', {
-  before: [env.DB.prepare("UPDATE st_local_stock_claims SET status='released' WHERE order_id=? AND status='held'").bind(order.id)],
- })
+ try {
+  return await saveOrder(env, {...order, checkoutExpiredAt: new Date().toISOString()}, 'stock.hold-released', undefined, 'local stock', {
+   before: [env.DB.prepare("UPDATE st_local_stock_claims SET status='released' WHERE order_id=? AND status='held'").bind(order.id)],
+  })
+ } catch (error) {
+  const latest = await readOrder(env.DB, order.id)
+  if (latest.payment || latest.checkoutExpiredAt) return latest
+  throw error
+ }
 }
 
-export async function reserveLocalStock(env: Bindings, order: Order, actor?: Actor) {
+export async function reserveLocalStock(env: Bindings, order: Order, actor?: Actor, retry = true): Promise<Order> {
  if (order.reservation || order.status === 'shortfall') return order
  const db = env.DB
  const active = "order_id=? AND status='held' AND expires_at>unixepoch()"
  const row = await db.prepare(`SELECT COUNT(*) AS count FROM st_local_stock_claims WHERE ${active}`).bind(order.id).first<{count: number}>()
- if (row?.count !== order.lines.length) return saveOrder(env, {...order, status: 'shortfall'}, 'stock.shortfall', actor, 'local stock')
  const reservation = {
   id: order.id,
   reference: 'Local stock',
   lines: order.lines.map(line => ({itemId: line.itemId, quantity: String(line.quantity), reserved: String(line.quantity)})),
  }
- return saveOrder(env, {...order, reservation, status: 'reserved'}, 'stock.reserved', actor, 'local stock', {
-  before: [
-   db.prepare(`UPDATE st_local_stock_claims SET status='committed' WHERE ${active}`).bind(order.id),
-   db.prepare('INSERT INTO st_guard(value) SELECT changes()=?').bind(order.lines.length),
-  ],
- })
+ try {
+  if (row?.count !== order.lines.length) return await saveOrder(env, {...order, status: 'shortfall'}, 'stock.shortfall', actor, 'local stock')
+  return await saveOrder(env, {...order, reservation, status: 'reserved'}, 'stock.reserved', actor, 'local stock', {
+   before: [
+    db.prepare(`UPDATE st_local_stock_claims SET status='committed' WHERE ${active}`).bind(order.id),
+    db.prepare('INSERT INTO st_guard(value) SELECT changes()=?').bind(order.lines.length),
+   ],
+  })
+ } catch (error) {
+  const current = await readOrder(db, order.id)
+  if (current.reservation || current.status === 'shortfall') return current
+  if (retry && (current.revision !== order.revision || order.stockHoldUntil! <= Date.now() / 1000)) return reserveLocalStock(env, current, actor, false)
+  throw error
+ }
 }
 
 export async function fulfillLocalStock(env: Bindings, actor: Actor, order: Order) {
@@ -113,6 +146,7 @@ export async function fulfillLocalStock(env: Bindings, actor: Actor, order: Orde
  try {
   return await saveOrder(env, {...order, status: 'shipped', shipment: {...shipment, status: 'shipped', fulfilledAt: at}}, 'shipment.shipped', actor, 'local stock', {
    before: [
+    db.prepare(`INSERT INTO st_guard(value) SELECT NOT ${riskBlock('st_orders.id')} FROM st_orders WHERE id=?`).bind(order.id),
     // The count adjustment trigger must see these claims as no longer committed.
     db.prepare("UPDATE st_local_stock_claims SET status='shipped' WHERE order_id=? AND status='committed'").bind(order.id),
     db.prepare('INSERT INTO st_guard(value) SELECT changes()=?').bind(order.lines.length),

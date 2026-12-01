@@ -9,6 +9,7 @@ import { observeShipment } from './shipment-sync'
 import { finishRefund } from './refunds'
 import { checkoutSession,validateSession } from './stripe'
 import { originalCheckout } from './stripe-recovery'
+import { releaseLocalStock } from './local-stock'
 import { observedStripeWork } from './integration-work'
 export async function reconcileOrder(env:Bindings,actor:Actor,p:any) {
  requirePerson(actor)
@@ -21,6 +22,7 @@ export async function reconcileOrder(env:Bindings,actor:Actor,p:any) {
   validateSession(order,session)
   await observedStripeWork(env.DB,`stall-checkout-${order.id}`,session.id)
   if(session.payment_status!=='paid') {
+   if(session.status==='expired'&&order.stockHoldUntil!==undefined) return releaseLocalStock(env,order)
    if(!order.checkout&&typeof session.url==='string') {
     const link=new URL(session.url)
     if(link.protocol!=='https:'||link.hostname!=='checkout.stripe.com') fail('STRIPE_RESPONSE','Stripe returned an invalid hosted checkout link.',502)

@@ -4,8 +4,8 @@ import { resolve, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { installation } from './harness.mjs'
-import { deliverWebhook, purchase, stripeEdge } from './network.mjs'
+import { archive, installation, restore } from './harness.mjs'
+import { deliverWebhook, publish, purchase, stripeEdge } from './network.mjs'
 
 test('DEMO-001: a lived-in demo seeds once and commerce/invitations send nothing', async () => {
  const outbound=[]
@@ -130,6 +130,7 @@ test('STOCK-003: demo shoppers race for the last store-managed unit and repeated
   const approval = { orderId: order.id, revision: draft.revision }
   const shipments = await Promise.all([h.command('shipment.approve', approval), h.command('shipment.approve', approval)])
   const shipped = await h.command('shipment.approve', approval)
+  assert.equal((await h.command('shipment.approve', { ...approval, revision: order.revision }, { status: 409 })).error.code, 'CHANGED')
   assert.ok(shipments.every(result => result.shipment.fulfilledAt === shipped.shipment.fulfilledAt))
   assert.equal(shipped.shipment.reference, 'USPS 940012345678')
   assert.equal(shipped.status, 'shipped')
@@ -155,6 +156,9 @@ test('STOCK-003: with Pier disconnected an unpaid checkout holds stock, releases
   const quantities = async () => { const { onHand, held, committed, available } = await balance(); return [onHand, held, committed, available] }
   assert.deepEqual(await quantities(), [1, 1, 0, 0])
   assert.equal(edge.sessions.size, 1)
+  const competing = await h.api('/api/stall/checkout', { customerEmail: 'competing@example.test', idempotencyKey: crypto.randomUUID(), lines: [{ sku, quantity: 1 }] }, { as: '', status: 409 })
+  assert.match(competing.error.message, /next hold expires in about \d+ minutes/)
+  assert.equal(edge.sessions.size, 1)
   const expired = await deliverWebhook(h, webhookKey, edge.expire(first.session.id), { type: 'checkout.session.expired' })
   assert.equal(expired.response.status, 200, JSON.stringify(expired.value))
   assert.deepEqual(await quantities(), [1, 0, 0, 1])
@@ -163,8 +167,69 @@ test('STOCK-003: with Pier disconnected an unpaid checkout holds stock, releases
   assert.equal(late.response.status, 200, JSON.stringify(late.value))
   assert.equal(late.value.status, 'shortfall')
   assert.deepEqual(await quantities(), [1, 1, 0, 0])
-  const paid = await deliverWebhook(h, webhookKey, edge.pay(other.session.id))
-  assert.equal(paid.value.status, 'reserved')
+  const session = edge.pay(other.session.id)
+  const results = await Promise.all([deliverWebhook(h, webhookKey, session), deliverWebhook(h, webhookKey, session)])
+  assert.ok(results.every(result => result.response.status === 200 && result.value.status === 'reserved'), JSON.stringify(results.map(result => result.value)))
   assert.deepEqual(await quantities(), [1, 0, 1, 0])
  } finally { await h.close() }
+})
+
+test('STOCK-003: local sales survive a Pier outage and stock restores with one fulfillment per commitment', async () => {
+ const webhookKey = 'stock-restore-fixture-signature'
+ const bindings = { STRIPE_SECRET_KEY: 'sk_test_stock_fixture', STRIPE_WEBHOOK_SECRET: webhookKey }
+ let pierUp = true
+ const edge = stripeEdge({ forward: async request => {
+  assert.equal(new URL(request.url).pathname, '/api/pier/state')
+  return pierUp ? Response.json({
+   items: [{ id: 'warehouse-cup', sku: 'WAREHOUSE' }], locations: [{ id: 'bin', kind: 'bin' }],
+   positions: [{ itemId: 'warehouse-cup', locationId: 'bin', status: 'sellable', available: '4' }],
+   parties: [{ id: 'shop', kind: 'customer' }],
+  }) : new Response('Pier offline', { status: 503 })
+ } })
+ const source = await installation({ bindings: { ...bindings, PIER_ORIGIN: 'https://pier.example.test', PIER_SESSION: 'pier_channel=stock-fixture', PIER_CUSTOMER_ID: 'shop' }, outboundService: edge.handle })
+ let destination
+ try {
+  await publish(source, 'WAREHOUSE', 'Warehouse cup', 1800)
+  const stock = await prepareStoreStock(source, 'LOCAL-RESTORE', { Blue: 2, White: 3 })
+  const sku = 'LOCAL-RESTORE-Blue'
+  assert.ok((await source.api('/api/stall/catalogue')).items.some(item => item.sku === 'WAREHOUSE'))
+  pierUp = false
+  const unavailable = await source.api('/api/stall/checkout', { customerEmail: 'buyer@example.test', idempotencyKey: crypto.randomUUID(), lines: [{ sku: 'WAREHOUSE', quantity: 1 }] }, { as: '', status: 503 })
+  assert.equal(unavailable.error.code, 'PIER_UNAVAILABLE')
+  const mixed = await source.api('/api/stall/catalogue')
+  assert.equal(mixed.pierUnavailable, true)
+  assert.deepEqual(mixed.items.map(item => item.sku), [sku, 'LOCAL-RESTORE-White'])
+  const checkout = await purchase(source, edge, { skus: [sku], quantities: [1] })
+  assert.equal((await deliverWebhook(source, webhookKey, edge.pay(checkout.session.id))).value.status, 'reserved')
+
+  destination = await installation({ bindings, outboundService: async () => assert.fail('Local fulfillment must not contact Pier or Stripe') })
+  const catalog = await (await source.request('/api/stall/imports/catalog.csv')).text()
+  const localRow = catalog.split('\n').find(row => row.startsWith('"product","LOCAL-RESTORE",'))
+  assert.ok(localRow)
+  const csv = 'Kind,ID,Value\n' + localRow + '\n'
+  const preview = await destination.api('/api/stall/imports/preview', { csv })
+  assert.match(preview.plan.entries[0].rejection, /missing the store-managed authority/)
+
+  await restore(destination, await archive(source))
+  const sourceRecord = await source.api('/api/stall/exports/records')
+  const restoredRecord = await destination.api('/api/stall/exports/records')
+  assert.deepEqual(restoredRecord.localStock, sourceRecord.localStock)
+  assert.equal(restoredRecord.localStock.location, 'Main stockroom')
+  const order = (await destination.api('/api/stall/state')).orders.find(row => row.id === checkout.orderId)
+  const editedCsv = csv.replace('Shop-made cups', 'Restored cups')
+  const review = await destination.api('/api/stall/imports/preview', { csv: editedCsv })
+  assert.equal(review.counts.mapped, 1)
+  const applied = await destination.api('/api/stall/imports/apply', { csv: editedCsv, fingerprint: review.fingerprint, reviewedAt: review.reviewedAt })
+  assert.equal(applied.state, 'completed')
+  assert.equal((await destination.api('/api/stall/catalogue')).products.find(row => row.sku === 'LOCAL-RESTORE').name, 'Restored cups')
+  const draft = await destination.command('shipment.prepare', { orderId: order.id, revision: order.revision, reference: 'Local shipment 1' })
+  const approval = { orderId: order.id, revision: draft.revision }
+  const shipped = await destination.command('shipment.approve', approval)
+  assert.equal((await destination.command('shipment.approve', approval)).shipment.fulfilledAt, shipped.shipment.fulfilledAt)
+  const records = await destination.api('/api/stall/exports/records')
+  assert.equal(records.orders.find(row => row.id === order.id).shipment.fulfilledAt, shipped.shipment.fulfilledAt)
+  assert.equal(records.orders.find(row => row.id === order.id).lines[0].stockAuthority, 'local')
+  assert.deepEqual(records.localStock.movements.filter(move => move.orderId === order.id).map(({ before, after, reason }) => [before, after, reason]), [[2, 1, 'fulfilled']])
+  assert.equal((await stock()).balances.find(row => row.sku === sku).committed, 1, 'the receiving installation has its own ledger')
+ } finally { await destination?.close(); await source.close() }
 })

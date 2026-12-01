@@ -26,7 +26,10 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
   return saveOrder(env,{...order,shipment:{id:order.shipment?.id??crypto.randomUUID(),reference:text(p.reference,'Shipment reference'),status:'draft',preparedBy:actorLabel(actor)}},'shipment.prepared',actor,'stripe',preparation)
  }
  requirePerson(actor)
- if(order.shipment?.status==='shipped') return order
+ if(order.shipment?.status==='shipped') {
+  if(order.stockHoldUntil!==undefined&&p.revision!==order.shipment.approval?.revision&&p.revision!==order.revision) fail('CHANGED','Review the current shipment before resuming.')
+  return order
+ }
  if(!order.shipment) fail('SHIPMENT','Prepare and review the shipment first.')
  if(order.shipment.status==='draft') {
   exactRevision(order,p)

@@ -5,7 +5,7 @@ import { shopperDetails } from './customers/checkout-details'
 import type { CommerceAuthority } from './commerce-authority'
 import type { Bindings } from '../auth.server'
 import { digest,systemAudit } from './access'
-import { checkoutStock, checkLocalStockWrite, holdLocalStock, requireLiveStockHold } from './local-stock'
+import { checkoutStock, holdLocalStock, requireLiveStockHold, unavailableLocalStock } from './local-stock'
 import { pierOrigin } from './pier'
 import { selectLines,priceSelection } from './order-selection'
 import { createCheckout,paymentsReady,validateSession } from './stripe'
@@ -54,7 +54,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   catch(error) {
    const winner=await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<any>()
    if(!winner) {
-    checkLocalStockWrite(error)
+    if(String(error).includes('ST_LOCAL_STOCK_UNAVAILABLE')) await unavailableLocalStock(env.DB,lines)
     if(qualified&&String(error).includes('ST_PROMOTION_')) fail('PROMOTION_CHANGED','Promotion availability or authority changed. Review a new quote before paying.')
     throw error
    }
@@ -87,6 +87,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
    }
   }
  }
+ if(!order.payment) requireLiveStockHold(order)
  // A demo's simulated Stripe Checkout is paid at once: confirm it as the webhook would.
  if(env.RER_DEMO==='1'&&!order.payment) order=await paidSession(env,order,order.checkout!.id)
  if(order.payment) return {orderId:order.id,url:'/order?checkout=success&orderId='+encodeURIComponent(order.id),status:order.status}

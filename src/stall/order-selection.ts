@@ -2,6 +2,7 @@ import { catalogue,decimal } from './pier'
 import { fail,integer,text,type Line } from './model'
 import { personalize } from './personalization'
 import { chooseShipping } from './shipping-quote'
+import { unavailableLocalStock } from './local-stock'
 import type { Bindings } from '../auth.server'
 
 export type Selected={sku:string;quantity:number;personalization?:Record<string,string>}
@@ -21,8 +22,11 @@ export async function priceLines(env:Bindings,selection:Selected[]) {
  const lines:Line[]=[]
  for(const line of selection) {
   const product=stock.items.find(item=>item.sku===line.sku)
-  if(!product) fail('PRODUCT','A selected product is no longer published.')
-  if(BigInt(line.quantity)*1000000n>decimal(product.available)) fail('STOCK','There is not enough available stock. Refresh the shop.')
+  if(!product) fail(stock.pierUnavailable?'PIER_UNAVAILABLE':'PRODUCT',stock.pierUnavailable?'Warehouse stock could not be checked for a selected item. Try again when Pier is available.':'A selected product is no longer published.',stock.pierUnavailable?503:409)
+  if(BigInt(line.quantity)*1000000n>decimal(product.available)) {
+   if(product.stockAuthority==='local') await unavailableLocalStock(env.DB,[{...line,productSku:product.productSku}])
+   fail('STOCK','There is not enough available stock. Refresh the shop.')
+  }
   integer(product.unitCents,'Product unit cents',1)
   const personalization=await personalize(env,product.personalization,line.sku,line.personalization),addOnCents=personalization.reduce((sum,answer)=>sum+answer.addOnCents,0)
   lines.push({...(product.stockAuthority?{stockAuthority:product.stockAuthority}:{}),sku:line.sku,quantity:line.quantity,itemId:product.itemId,name:product.name,description:product.description,unitCents:product.unitCents+addOnCents,...(product.productSku!==line.sku?{productSku:product.productSku}:{}),...(product.variant?{variant:product.variant.options}:{}),...(personalization.length?{personalization,addOnCents}:{})})

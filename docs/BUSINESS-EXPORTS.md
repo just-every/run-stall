@@ -83,6 +83,8 @@ Orders retain their original `shippingCents` (zero for historical orders without
 
 `pier-work` exports the original command/order IDs, command kind, Pier installation/customer, commercial provider correlation, status, attempt count, UTC attempt/observation times, provider result ID and safe error code. Complete business JSON includes the same `pierWork` records. It excludes intent fingerprints, payloads and credentials. These are historical observations, not proof of delivery; older orders may predate the journal.
 
+Business JSON includes `localStock` with Main stockroom balances and their movement history, including fulfillment order IDs. Order lines carry the local stock authority and shipments carry their fulfillment time. Both fields also appear in their corresponding CSVs. Restore quantities, claims and stock history with the complete Stall archive. The native catalog CSV carries listing fields and identifies store-managed sale SKUs so import can report a missing stock authority.
+
 ORDER-001: orders include attributable staff assignment history (operator IDs,
 actor and UTC time). Assignment carries no access authority, including after
 transfer. The complete JSON also names the saved IANA business time zone;

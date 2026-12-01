@@ -7,6 +7,7 @@ import { strictObject } from '../facts'
 import { collectionValue } from '../collections'
 import { checkListing, liveSkus } from '../listing-checks'
 import { pierState } from '../pier'
+import { localStockBalances } from '../local-stock'
 import { parseCSV, productImportDestination } from './csv'
 import { authorizeProductImport, importAuthority, productImportPrincipal } from './context'
 import { importError, stableId, validateProductValue } from './validation'
@@ -24,10 +25,14 @@ export function catalogContext(db: D1Database, actor: Actor, namespace: string, 
   authorization: { principalId: productImportPrincipal, predicate: action => importAuthority(actor, !['read', 'plan'].includes(action)) } }
 }
 export function catalogProduct(input: unknown, id: string): Omit<ProductValue, 'draft' | 'approval'> {
- const p = strictObject(input, ['sku', 'name', 'description', 'unitCents', 'details', 'publication', 'publishAt', 'stockMode'], 'Catalog product')
+ const p = strictObject(input, ['sku', 'name', 'description', 'unitCents', 'details', 'publication', 'publishAt', 'stockMode', 'localStockSkus'], 'Catalog product')
  if (p.sku !== id) importError('CATALOG_SKU', 'The product SKU must match its row ID.')
- if (p.stockMode !== 'pier') importError('CATALOG_STOCK', 'Only Pier-tracked stock is available. Quantity changes belong to the stock authority.')
+ if (p.stockMode !== 'pier' && p.stockMode !== 'preserve') importError('CATALOG_STOCK', 'Choose Pier stock or preserve the existing stock authority. Quantity changes belong to the stock authority.')
  const plain = validateProductValue({ sku: id, name: p.name, description: p.description, unitCents: p.unitCents, active: false, ...(p.details === undefined ? {} : { details: p.details }) }, true)
+ if (p.localStockSkus !== undefined && (p.stockMode !== 'preserve' || !Array.isArray(p.localStockSkus) ||
+  new Set(p.localStockSkus).size !== p.localStockSkus.length || p.localStockSkus.some(sku => !liveSkus(plain).includes(sku)))) {
+  importError('CATALOG_STOCK', 'Local stock SKUs must name distinct sale variants in this record.')
+ }
  if (!['draft', 'published', 'scheduled', 'archived'].includes(p.publication as string)) importError('CATALOG_PUBLICATION', 'Choose draft, published, scheduled or archived.')
  const active = p.publication === 'published' || p.publication === 'scheduled'
  if (p.publication === 'scheduled' && (typeof p.publishAt !== 'string' || !Number.isFinite(Date.parse(p.publishAt)))) importError('CATALOG_PUBLICATION', 'A scheduled product needs a valid publish time.')
@@ -53,7 +58,7 @@ function source(input: CatalogInput): SourceBundle {
   catch { payload = { rejection: 'Value must be a JSON object.', kind, id } }
   return { namespace, kind: catalogMapping, sourceId, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact, row } }
  })
- return { records, diagnostics: [{ severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Native catalog rows replace complete records, including prepared revisions. Publication is approved by this exact apply after current Pier validation. Tax and customs fields are merchant facts, not provider verification. Only Pier-tracked stock is supported; no quantities change.' }],
+ return { records, diagnostics: [{ severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Native catalog rows replace complete records, including prepared revisions. Publication checks each variant’s current stock authority. This file carries catalog fields only. Use a complete Stall archive to move quantities, holds and stock history.' }],
   artifacts: [{ name: artifact, sha256: hash, size: Buffer.byteLength(csv), original: { status: 'available', base64: Buffer.from(csv).toString('base64') } }] }
 }
 async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {
@@ -63,14 +68,19 @@ async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {
  const combined = products.filter(p => !pending.some(e => e.targetKind === 'product' && e.targetId === p.id))
  for (const effect of pending.filter(e => e.targetKind === 'product')) combined.push({ id: effect.targetId, value: effect.value as unknown as ProductValue, revision: 'reviewed' })
  let stock: any
+ const local = await localStockBalances(env.DB)
  for (const effect of pending) {
   if (effect.targetKind === 'product') {
    const product = effect.value as unknown as ProductValue
    await checkListing(env.DB, product, combined)
    if (product.active) {
-    stock ??= await pierState(env)
     const needed = liveSkus(product)
-    if (!needed.length || needed.some(sku => !stock.items?.some((item: any) => item.sku === sku && !item.archived))) importError('CATALOG_STOCK', `${effect.targetId}: every live variant must be active in Pier before publication.`)
+    const pierSkus = needed.filter(sku => !local.some(row => row.productSku === effect.targetId && row.sku === sku))
+    if (!needed.length) importError('CATALOG_STOCK', `${effect.targetId}: publication needs at least one live variant.`)
+    if (pierSkus.length) {
+     stock ??= await pierState(env)
+     if (pierSkus.some(sku => !stock.items?.some((item: any) => item.sku === sku && !item.archived))) importError('CATALOG_STOCK', `${effect.targetId}: every live variant must have local stock or be active in Pier before publication.`)
+    }
    }
   } else collectionValue(effect.value, new Set(combined.map(p => p.id)))
  }
@@ -87,6 +97,7 @@ async function prepare(env: Bindings, actor: Actor, input: CatalogInput) {
  const reviewedAt = input.reviewedAt ?? new Date().toISOString()
  if (!Number.isFinite(Date.parse(reviewedAt)) || new Date(reviewedAt).toISOString() !== reviewedAt) importError('CATALOG_REVIEW', 'Use the time returned by the dry run.')
  const scope = sha256(canonicalJson(native))
+ const local = await localStockBalances(env.DB)
  for (const record of bundle.records) {
   record.namespace = namespace
   const payload = record.payload as any
@@ -96,6 +107,9 @@ async function prepare(env: Bindings, actor: Actor, input: CatalogInput) {
    let value: unknown
    if (payload.kind === 'product') {
     const product = catalogProduct(payload.value, payload.id)
+    const stockSkus = liveSkus(product).filter(sku => local.some(row => row.productSku === payload.id && row.sku === sku))
+    if (payload.value.localStockSkus?.some((sku: string) => !stockSkus.includes(sku))) importError('CATALOG_STOCK', 'The destination is missing the store-managed authority named by this record. Restore the full Stall archive to move its stock.')
+    if (payload.value.stockMode === 'pier' && stockSkus.length) importError('CATALOG_STOCK', 'This destination uses store-managed stock. Preserve its stock authority to edit the listing.')
     value = { ...product, ...(product.active || product.archived ? { approval: { by: actor.id, version: actor.version, ...(actor.scopeRevision ? { scopeRevision: actor.scopeRevision } : {}), at: reviewedAt, revision: previous?.revision ?? 'new-catalog-record' } } : {}) }
    } else {
     strictObject(payload.value, ['handle', 'title', 'description', 'kind', 'published', 'skus', 'match', 'rules', 'sort'], 'Catalog collection')
@@ -142,12 +156,14 @@ export async function applyCatalog(env: Bindings, actor: Actor, input: CatalogIn
  return publishNativeCatalog(env, actor, prior ?? await createNativeCatalogJob(env, actor, plan))
 }
 
-export async function exportCatalog(db: D1Database) {
+export async function exportCatalog(db: Bindings['DB']) {
  const rows = await catalogTargets().list(db, productImportDestination)
+ const local = await localStockBalances(db)
  const cell = (value: string) => '"' + value.replaceAll('"', '""') + '"'
  const output = rows.map(row => {
   const p = row.value as unknown as ProductValue
-  const value = row.targetKind === 'product' ? { sku: p.sku, name: p.name, description: p.description, unitCents: p.unitCents, stockMode: 'pier',
+  const localStockSkus = row.targetKind === 'product' ? liveSkus(p).filter(sku => local.some(balance => balance.productSku === p.sku && balance.sku === sku)) : []
+  const value = row.targetKind === 'product' ? { sku: p.sku, name: p.name, description: p.description, unitCents: p.unitCents, ...(localStockSkus.length ? { stockMode: 'preserve', localStockSkus } : { stockMode: 'pier' }),
    publication: p.archived ? 'archived' : p.active && p.approval ? p.publishAt ? 'scheduled' : 'published' : 'draft', ...(p.publishAt ? { publishAt: p.publishAt } : {}), ...(p.details ? { details: p.details } : {}) } : row.value
   return [row.targetKind, row.targetId, JSON.stringify(value)].map(cell).join(',')
  })
