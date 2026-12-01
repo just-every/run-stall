@@ -6,7 +6,7 @@ import { CheckoutAnswers, useCheckoutAnswers } from './checkout-answers'
 import type { Cart, CartLine, CartShopper } from './customer-types'
 import { Notice } from './primitives'
 import { PromotionCode, usePromotionCode } from './promotion-code'
-import { ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
+import { deliveryEstimateLabel, ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
 import type { Item } from './shop'
 import { TaxCheckout, useTaxCheckout } from './tax-checkout'
 
@@ -18,7 +18,7 @@ type Review = {
     lines: { sku: string; name: string; quantity: number; unitCents: number }[]
     customerEmail: string
     shopper: CartShopper & { fieldLabels: Record<string, string> }
-    shipping: { service: { name: string } }
+    shipping: { service: { name: string }; estimate?: import('../model').DeliveryEstimate }
     subtotalCents: number
     discountCents: number
     giftCardCents: number
@@ -192,6 +192,7 @@ function ReviewedOrder({ data, heading }: { data: Review['review']; heading: Rea
     <div className="st-row"><span>Discount</span><strong>{data.discountCents > 0 ? '−' : ''}{money(data.discountCents)}</strong></div>
     <div className="st-row"><span>Gift cards · unavailable</span><strong>{money(data.giftCardCents)}</strong></div>
     <div className="st-row"><span>Shipping · {data.shipping.service.name}</span><strong>{money(data.shippingCents)}</strong></div>
+    {data.shipping.estimate && <p className="st-small">Estimated delivery {deliveryEstimateLabel(data.shipping.estimate)}</p>}
     <div className="st-row"><span>Tax · {data.taxStatus === 'calculated' ? 'calculated' : 'no tax recorded'}</span><strong>{money(data.taxCents)}</strong></div>
     <div className="st-total"><span>Total · USD</span><strong>{money(data.payableCents)}</strong></div>
     <p className="st-small">Payment opens on Stripe’s secure checkout. Your order is confirmed after payment is verified.</p>

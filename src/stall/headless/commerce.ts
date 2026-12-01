@@ -2,7 +2,7 @@ import { checkoutAnalytics } from '../analytics/capture'
 import type { Bindings } from '../../auth.server'
 import { digest,changed,systemAudit } from '../access'
 import { checkout } from '../checkout'
-import { fail,text,type Order } from '../model'
+import { fail,Problem,text,type Order } from '../model'
 import { selectLines,priceLines } from '../order-selection'
 import { postalCodeOf,quoteShipping } from '../shipping-quote'
 import { confirmReturn } from '../payments'
@@ -56,10 +56,21 @@ export async function buy(env:Bindings,a:App,c:Customer,request:Request,p:any) {
   previous=await work(env,a,key,c,'checkout',fingerprint)
  }
  if(!previous) fail('CONFLICT','Checkout preparation did not complete.')
+ const attempt=previous
+ if((await cart(env,a,c,found.id)).checkout_request!==attempt.id) fail('CART_LOCKED','Review the current quote and use a fresh checkout key.')
+ const guard=()=>env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_headless_carts WHERE id=? AND app_id=? AND customer_id=? AND revision=? AND checkout_request=?) THEN 1 ELSE 0 END').bind(found.id,a.id,c.id,found.revision,attempt.id)
  // No separate commerce engine: the same Stripe/Pier work ledger, verified
  // payment callbacks and idempotency rules apply to both storefronts.
  await fenced(env,a,c)
- const result=await checkout(env,{customerEmail:email,lines:JSON.parse(found.value_json),idempotencyKey:previous.commerce_key,expectedTotalCents:p.expectedTotalCents,...(code!==undefined?{promotionCode:code}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{})},{check:()=>fenced(env,a,c),statements:()=>[appGuard(env,a),customerGuard(env,c)]},undefined,undefined,await checkoutAnalytics(request,env))
+ let result:Awaited<ReturnType<typeof checkout>>
+ try {
+  result=await checkout(env,{customerEmail:email,lines:JSON.parse(found.value_json),idempotencyKey:attempt.commerce_key,expectedTotalCents:p.expectedTotalCents,...(code!==undefined?{promotionCode:code}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{})},{check:()=>fenced(env,a,c),statements:()=>[appGuard(env,a),customerGuard(env,c),guard()]},undefined,undefined,await checkoutAnalytics(request,env))
+ } catch(error) {
+  // Keep the original request bound to its key. Release only a cart for
+  // which no order was prepared, even if another request raced checkout.
+  if(error instanceof Problem&&error.code==='QUOTE_CHANGED') await fenced(env,a,c,[env.DB.prepare(`UPDATE st_headless_carts SET checkout_request=NULL WHERE id=? AND app_id=? AND customer_id=? AND checkout_request=? AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?)`).bind(found.id,a.id,c.id,attempt.id,await digest(attempt.commerce_key))])
+  throw error
+ }
  await fenced(env,a,c)
  return result
 }
@@ -80,8 +91,10 @@ export async function ownOrders(env:Bindings,a:App,c:Customer,url:URL) {
 }
 
 export async function cartQuote(env:Bindings,a:App,c:Customer,id:string,p:any) {
- const found=await cart(env,a,c,id),quote=await quoteShipping(env.DB,await priceLines(env,JSON.parse(found.value_json)),postalCodeOf(p.postalCode))
- const promotion=await promotionQuote(env,{lines:JSON.parse(found.value_json),customerEmail:c.actor.email,promotionCode:p.promotionCode,shipping:p.shipping??{postalCode:p.postalCode}},c.actor.email.toLowerCase())
+ const found=await cart(env,a,c,id),lines=JSON.parse(found.value_json),quote=await quoteShipping(env.DB,await priceLines(env,lines),postalCodeOf(p.postalCode))
+ const promotion=p.shipping!==undefined||quote.services.length===1
+  ? await promotionQuote(env,{lines,customerEmail:c.actor.email,promotionCode:p.promotionCode,shipping:p.shipping??{postalCode:p.postalCode}},c.actor.email.toLowerCase())
+  : undefined
  await fenced(env,a,c);return {...quote,...(promotion?{promotion}:{})}
 }
 export async function confirmCheckout(env:Bindings,a:App,c:Customer,p:any) {

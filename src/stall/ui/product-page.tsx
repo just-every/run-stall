@@ -14,6 +14,7 @@ import { CustomFields } from './product-details'
 import { Personalization, type Answers } from './personalization-form'
 import type { Catalogue, Item } from './shop'
 import { Tooltip } from './tooltip'
+import { ProductDelivery } from './shipping-options'
 
 const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => b[key] === value)
 export function ProductPage() {
@@ -44,11 +45,12 @@ function ProductDetailsPage({ preview }: { preview?: string }) {
   const remaining = Math.min(1000, Math.floor(Number(item?.available ?? 0))) - (previous?.quantity ?? 0)
   const tooLong = fields.some(field => field.type === 'text' && [...(answers[field.key]?.value ?? '')].length > field.maxLength!)
   const ready = !tooLong && !!item && Number.isSafeInteger(count) && count >= 1 && count <= remaining
+  const personalization = Object.fromEntries(fields.flatMap(field => answers[field.key]?.value ? [[field.key, answers[field.key].value]] : []))
+  const canEstimate = ready && count <= 1000 && fields.every(field => !field.required || personalization[field.key]?.trim())
   async function add() {
     if (preview || !item || busy) return
     setBusy(true); setError(''); setAdded('')
     try {
-      const personalization = Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer.value).map(([key, answer]) => [key, answer.value]))
       if (previous && !same(previous.personalization ?? {}, personalization)) {
         setError('This item is already in your basket with different personalization. Remove it before adding a new version.')
         return
@@ -81,6 +83,7 @@ function ProductDetailsPage({ preview }: { preview?: string }) {
       {product.attributes?.length ? <dl className="st-attributes">{product.attributes.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}</dl> : null}
       {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={!!preview || busy} />}
       <label>Quantity<input type="number" min="1" max={Math.max(1, remaining)} step="1" inputMode="numeric" disabled={!!preview} value={quantity} onChange={event => { setQuantity(event.target.value); setAdded('') }} /></label>
+      {!preview && <ProductDelivery lines={item && canEstimate ? [{ sku: item.sku, quantity: count, ...(fields.length ? { personalization } : {}) }] : []} />}
       {previous && <p className="st-small">{previous.quantity} already in your basket. <a href="/shop#basket">Edit your basket</a>.</p>}
       {(error || basket.problem) && <Notice error>{error || basket.problem}</Notice>}
       {basket.state?.cart?.locked && <Notice>Checkout has already started. <a href="/shop#basket">Open your basket</a>.</Notice>}

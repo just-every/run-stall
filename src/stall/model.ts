@@ -25,7 +25,8 @@ export const shipmentStarted=(shipment?:Shipment)=>!!shipment&&(shipment.status!
 // The shop sells in US dollars and ships within the United States (Stripe's codes).
 export const shopCurrency='usd'
 export const shopCountry='US'
-export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'};postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
+export type DeliveryEstimate={earliest:string;latest:string}
+export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'};postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];estimate?:DeliveryEstimate;place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
 export type OrderPickup={
  ready:{by:string;at:string;notice:'pending'|'sent'|'failed'|'uncertain'|'off'}
  collection?:Approval & {completedAt?:string;dispatchId?:string}
