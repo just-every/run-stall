@@ -24,6 +24,8 @@ rer dev just-every/run-stall
 
 Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-stall` does both in one line. If the installer prints an `export PATH=…` line, run it before the second line. To start Stall again later, run `cd run-stall && rer dev`.
 
+If you already cloned Stall to work on a branch, run `rer dev` from that checkout's root. This runs the branch you have checked out. If rer cannot fetch the pinned pnpm or Node from its usual download host, see [the npm registry fallback](RUN-LOCALLY.md#recover-from-a-tool-download-failure).
+
 RER installs the pinned dependencies and Node 22.20.0, builds and migrates local D1, prepares the local owner, and starts the app. Allow several minutes on the first run. Open the private `RER_OPEN` link in the terminal, then select **Finish setup**. Keep that link private. Open `/app` on the `RER_READY` origin for the shop desk, and `/shop` for the customer storefront. Repeat `rer dev` after an interruption; it resumes. Stop with `rer dev --stop` or Ctrl-C. Use `rer dev --port 8899` if another checkout occupies your saved app port.
 
 To claim the install with your own mailbox, run `npx -y @runeditrun/rer setup just-every/run-stall --owner-email you@example.com` in place of the start line, then `cd run-stall && rer dev`. Development mail is suppressed. Use the private `RER_OPEN` owner entry locally; ordinary invitations require a hosted installation with configured mail. The owner may invite administrators or members through Base's `/auth/invite` API (see [commands](docs/COMMANDS.md)); only owners/admins manage shop records, and members cannot use the desk APIs.
@@ -76,7 +78,7 @@ Dry run validates and builds with zero provider requests. Real deploy provisions
 
 ## Development and verification
 
-Package mode pins `@runeditrun/rer` **0.2.34**. This seed starts from the committed Base foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. [Source reuse](docs/SOURCES.md), [operations contract](SEED-COMMAND-CONTRACT.md), [agent guide](AGENTS.md).
+Package mode uses the exact `@runeditrun/rer` version pinned in [package.json](package.json). This seed starts from the committed Base foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. [Source reuse](docs/SOURCES.md), [operations contract](SEED-COMMAND-CONTRACT.md), [agent guide](AGENTS.md).
 
 ```sh
 rer check --profile first-party

@@ -9,6 +9,26 @@ the exact pnpm version declared in `package.json` when it is missing, using
 `$HOME/.rer/pnpm`; no global pnpm installation or sudo is needed.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
 
+## Recover from a tool download failure
+
+If rer cannot download pnpm or the exact Node release and your shell can reach
+the npm registry, install both pins into a temporary tools directory. Run this
+from the Stall checkout root in a shell with a working `node` and `npm`:
+
+```sh
+stall_tools=$(mktemp -d)
+stall_node=$(node -p 'require("./package.json").engines.node')
+stall_pnpm=$(node -p 'require("./package.json").packageManager')
+npm install --prefix "$stall_tools" --no-save "node@$stall_node" "$stall_pnpm"
+export PATH="$stall_tools/node_modules/.bin:$HOME/.local/bin:$PATH"
+node --version
+pnpm --version
+rer dev
+```
+
+Keep that `PATH` for testing and verification in the same shell. The temporary
+directory can be removed when you finish using these tools.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs
