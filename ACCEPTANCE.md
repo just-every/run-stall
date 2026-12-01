@@ -442,11 +442,11 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Buy, split-ship, deliver, return and refund an order through public doors; inspect the corresponding provider messages, safe order links and the PDF receipt, and confirm the default staff new-order email. With SMS consent verify shipment and delivery texts and STOP. Mark a pickup order ready and a local-delivery order out for delivery and delivered (SHIP-007), and verify one notice per step carrying the location, hours and instructions. Edit the order-confirmation template's logo, color and copy, preview it, send a test, and verify the next delivered confirmation matches. Add a sender domain, publish its DNS records and verify DKIM and SPF pass in the delivered message's headers; verify an unverified domain cannot be selected. Request a back-in-stock notice on a sold-out variant, restock it and verify exactly one message. Repeat callbacks, inject a bounce and lose a send response; verify deduplication, visible uncertainty and staff follow-up without falsely claiming inbox receipt.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/api/receipts.test.mjs` checks the PDF from the verified buyer’s account and a current private guest link after a catalog price change. It covers purchased lines, discounts, shipping, tax and paid total, plus refusal for an unpaid order, another shopper, a signed-out account request and revoked or expired links. `tests/ui/customer-order-status-journey.mjs` downloads the receipt from both order views.
 
-  **Remaining gap:** No implementation found. Shared sign-in mail infrastructure does not implement order and customer transactional notifications.
+  **Remaining gap:** Customer downloads cover processor-confirmed Stall orders. Message receipt links, branded templates, staff notifications, SMS, back-in-stock notices and durable delivery evidence remain open.
 
 - **RECOVERY-001 — Abandoned-checkout recovery to a valid basket.** Merchants configure consent-aware recovery timing, templates, frequency caps and incentives. An eligible abandoned checkout receives a secure expiring cart link; returning shoppers get current prices, stock, tax and delivery options with changes explained. Payment, unsubscribe, erasure or merchant pause cancels pending recovery; duplicate jobs do not resend. Reports attribute recovered orders and costs without counting unrelated purchases.
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

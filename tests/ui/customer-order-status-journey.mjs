@@ -35,7 +35,8 @@ try {
  let as=member
  await context.route('**/api/stall/**',async route=>{
   const incoming=route.request(),url=new URL(incoming.url())
-  const response=await h.request(url.pathname+url.search,{method:incoming.method(),as,...(incoming.postData()?{body:JSON.parse(incoming.postData())}:{})})
+  const guestToken=incoming.headers()['x-stall-order-token']
+  const response=await h.request(url.pathname+url.search,{method:incoming.method(),as,...(guestToken?{headers:{'X-Stall-Order-Token':guestToken}}:{}),...(incoming.postData()?{body:JSON.parse(incoming.postData())}:{})})
   await route.fulfill({status:response.status,headers:{'content-type':response.headers.get('content-type')??'application/json'},body:Buffer.from(await response.arrayBuffer())})
  })
  const card=page.getByRole('article',{name:'Order '+order.id,exact:true})
@@ -55,6 +56,25 @@ try {
  }
  await showOwnOrder()
  await inspect('CUSTOMER-001-current-tracking')
+ async function downloadReceipt() {
+  const [download] = await Promise.all([
+   page.waitForEvent('download'),
+   card.getByRole('button', { name: 'Download receipt (PDF)', exact: true }).click(),
+  ])
+  assert.equal(download.suggestedFilename(), `receipt-${order.id}.pdf`)
+  assert.equal(await download.failure(), null)
+ }
+ await page.setViewportSize({width:1440,height:1000})
+ await downloadReceipt()
+ await card.getByRole('button',{name:/Create guest order link/}).click()
+ await page.getByRole('link',{name:'Open guest order link'}).waitFor()
+ as=''
+ await page.getByRole('link',{name:'Open guest order link'}).click()
+ await page.getByRole('heading',{name:'Your guest order',exact:true}).waitFor()
+ await page.setViewportSize({width:390,height:1000})
+ await downloadReceipt()
+ as=member
+
  // The shipment is a day old, well inside the window.
  await h.command('return.policy.save',{revision:null,windowDays:30,condition:'Unused and in its packaging',feeCents:0,returnShipping:'The customer pays return postage',finalSaleSkus:[],exchanges:false})
  await showOwnOrder()

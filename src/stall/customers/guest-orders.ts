@@ -27,13 +27,17 @@ export function guestOrderGuard(env:Bindings,access:GuestOrderAccess) {
 }
 export async function guestOrderResponse(request:Request,env:Bindings):Promise<Response|null> {
  const path=new URL(request.url).pathname
- if(!['/api/stall/guest-order','/api/stall/account/guest-order-link'].includes(path))return null
+ if(!['/api/stall/guest-order','/api/stall/guest-order/receipt.pdf','/api/stall/account/guest-order-link'].includes(path))return null
  if(request.headers.has('authorization'))fail('CUSTOMER_AUTH','Use the native account or private order link.',401)
  if(request.headers.has('origin')&&request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s own order page.',403)
  await rate(env,'guest-order:'+await clientKey(env,request),120)
- if(path==='/api/stall/guest-order') {
+ if(path!=='/api/stall/account/guest-order-link') {
   if(request.method!=='GET')fail('METHOD','Use GET.',405)
   const access=await guestOrder(env,request.headers.get('x-stall-order-token'))
+  if (path === '/api/stall/guest-order/receipt.pdf') {
+   const { receiptResponse } = await import('./receipt')
+   return receiptResponse(env.DB, access.order)
+  }
   return json({order:customerOrder(access.order),returnCases:await customerCases(env.DB,[access.order.id]),orderId:access.order.id,expiresAt:new Date(access.expiresAt).toISOString()})
  }
  const actor=await customerActor(request,env)

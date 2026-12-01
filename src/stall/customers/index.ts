@@ -13,6 +13,12 @@ export async function customerResponse(request:Request,env:Bindings):Promise<Res
  if(path==='/api/stall/account'||path.startsWith('/api/stall/account/')) {
   const actor=await customerActor(request,env)
   if(path==='/api/stall/account'&&request.method==='GET')return json(await account(env,actor))
+  const receipt = /^\/api\/stall\/account\/orders\/([^/]+)\/receipt\.pdf$/.exec(path)
+  if (receipt && request.method === 'GET') {
+   const order = await ownOrder(env, actor, decodeURIComponent(receipt[1]))
+   const { receiptResponse } = await import('./receipt')
+   return receiptResponse(env.DB, order)
+  }
   if(path.startsWith('/api/stall/account/orders/')&&request.method==='GET'){const id=decodeURIComponent(path.slice('/api/stall/account/orders/'.length));return json({order:id.startsWith('history-')?(await ownHistoricalOrder(env,actor,id)).order:customerOrder(await ownOrder(env,actor,id))})}
   if(path==='/api/stall/account/addresses'&&['POST','DELETE'].includes(request.method))return json(await saveAddress(env,actor,await input(request),request.method==='DELETE'))
   return fail('NOT_FOUND','Unknown customer account door.',404)
