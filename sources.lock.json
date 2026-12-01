@@ -264,7 +264,7 @@
       "executable": false
     },
     "docs/CUSTOMERS.md": {
-      "sha256": "c9ca9d2a1c9c57882588616f6735dda9da0f9bb9d71b5396e7bfbd804ddbc9d2",
+      "sha256": "1c61fa1901462ed0475faa985c94afafbba2ae608f79e825b22c5e54315a9f61",
       "executable": false
     },
     "docs/GETTING-STARTED.md": {
@@ -3528,7 +3528,7 @@
       "executable": false
     },
     "src/stall/reviews/purchase-store.ts": {
-      "sha256": "8c8fb27195a023f46bc284dfac6ee40d00901b5bf763dad3734c8ea2ca04786b",
+      "sha256": "95ebe719156b511494dd49d8539867795c75638b431af570e53ea35b32f0fb88",
       "executable": false
     },
     "src/stall/reviews/purchases.ts": {
@@ -4156,7 +4156,7 @@
       "executable": false
     },
     "tests/api/reviews.test.mjs": {
-      "sha256": "66d20f0eaf2484d4c7f43fe330064d0af831c0fe686459884c7b2270786bfcac",
+      "sha256": "c4269ac61dda59688ea984447242a86f3e4a5224545d5504f8857487d6e4da13",
       "executable": false
     },
     "tests/api/shipping.test.mjs": {

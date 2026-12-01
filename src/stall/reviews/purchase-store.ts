@@ -5,7 +5,7 @@ import type { ModerationReview, ModerationStatus, ReviewLine } from './model'
 export const purchaseSource = 'native-purchase'
 export const purchaseSourceId = (orderId:string,sku:string) => JSON.stringify([orderId,sku])
 const paidPurchase = (order:Order) => !!order.payment && !analyticsTestOrder(order) && order.analyticsExcluded !== 'imported'
-export const needsReviewShipment = (order:Order) => paidPurchase(order) && !!order.reservation && order.status==='reserved' && order.shipment?.status!=='shipped'
+export const needsReviewShipment = (order:Order) => paidPurchase(order) && !!order.reservation && order.shipment?.status!=='shipped'
 export const fulfilledLine = (order:Order,sku:string) => paidPurchase(order) &&
  (order.shipment?.status === 'shipped' || (order.shipment?.status === 'partial' && !!order.shipment.fulfilledSkus?.includes(sku)))
 

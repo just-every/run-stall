@@ -8,7 +8,15 @@ import { volumeStock } from './volume-stock.mjs'
 
 test('REVIEWS-001: only a fulfilled line’s shopper can submit once, and publishing changes its product rating', async () => {
  const stockOrigin='https://stock.example.test', stock=volumeStock(['MUG-BLUE','MUG-GREEN'])
- const edge=stripeEdge({forward:stock.forward,livemode:true}), secret=randomBytes(32).toString('hex')
+ const edge=stripeEdge({livemode:true,forward:async request=>{
+  const command=request.method==='POST'?await request.clone().json():undefined
+  const response=await stock.forward(request)
+  if(command?.type!=='order.create') return response
+  const result=await response.json()
+  // The first reservation response was short one unit while stock was being replenished.
+  result.result.lines.find(line=>line.quantity==='2').reserved='1'
+  return Response.json(result)
+ }}), secret=randomBytes(32).toString('hex')
  const h=await installation({bindings:{PIER_ORIGIN:stockOrigin,PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle})
  const account='/api/stall/account', moderation='/api/stall/reviews/moderation'
  let destination
@@ -25,6 +33,7 @@ test('REVIEWS-001: only a fulfilled line’s shopper can submit once, and publis
   const bought=await purchase(h,edge,{skus:['MUG-BLUE','MUG-GREEN'],quantities:[1,2],email})
   const payment=await deliverWebhook(h,secret,edge.pay(bought.session.id))
   assert.ok(payment.response.ok,JSON.stringify(payment.value))
+  assert.equal(payment.value.status,'shortfall')
   const input={orderId:bought.orderId,sku:'MUG-BLUE',rating:5,body:'The blue glaze looks lovely in daylight.',reviewerName:'Morgan'}
   const submit=(payload=input,options={})=>h.api(`${account}/reviews`,payload,{as:shopper,...options})
   const history=async()=> (await h.api(account,undefined,{as:shopper})).orders.find(order=>order.id===bought.orderId).reviewLines
