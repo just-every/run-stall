@@ -4512,7 +4512,7 @@
       "executable": false
     },
     "tests/ui/review-import-journey.mjs": {
-      "sha256": "590cb9fcd9dadc2103b33c8c79bde746df3c419d15f67ebb9ac686a17d23cc1c",
+      "sha256": "72a6adb7811a49e1900d1bc94da1f3bb9861544c4e37a2735aceab63463c19d4",
       "executable": false
     },
     "tests/ui/risk-journey.mjs": {

@@ -205,8 +205,18 @@ try {
   const previewRedirect = redirects.getByRole('button', { name: 'Preview redirects', exact: true })
   const applyRedirect = redirects.getByRole('button', { name: 'Apply reviewed redirects', exact: true })
   const reader = redirects.getByLabel('Shopify redirects CSV file')
+  const redirectSource = redirects.getByLabel('Redirects CSV source')
+  async function submitRedirects(action, button) {
+    const [response] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === `/api/stall/imports/redirects/${action}` && response.request().method() === 'POST'),
+      button.click(),
+    ])
+    assert.equal(response.status(), 200, `Shopify redirects ${action} must succeed`)
+    return response.json()
+  }
   await reader.setInputFiles({ name: 'redirects.csv', mimeType: 'text/csv', buffer: Buffer.from(redirectCsv) })
-  await previewRedirect.click()
+  await expect(redirectSource).toHaveValue(redirectCsv)
+  assert.deepEqual((await submitRedirects('preview', previewRedirect)).counts, { ready: 2, unchanged: 0, errors: 1 })
   await expect(redirects.getByText('2 ready · 0 already applied · 1 rejected')).toBeVisible()
   const mugRedirect = redirects.getByRole('row').filter({ hasText: 'Stored as ' + oldPaths[0] })
   await expect(mugRedirect).toContainText(oldPaths[0] + '/')
@@ -215,17 +225,17 @@ try {
   await expect(redirects.getByRole('row').filter({ hasText: '/products/missing' })).toContainText('Choose a published Stall product')
   await reader.setInputFiles({ name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.of(0xff) })
   await expect(redirects.getByText('Choose a CSV encoded in UTF-8.')).toBeVisible()
-  await expect(redirects.getByLabel('Redirects CSV source')).toHaveValue(redirectCsv)
+  await expect(redirectSource).toHaveValue(redirectCsv)
   await expect(applyRedirect).toBeDisabled()
   await redirects.getByRole('checkbox', { name: 'Skip the rejected rows and apply the valid redirects.' }).check()
-  await applyRedirect.click()
+  assert.deepEqual(await submitRedirects('apply', applyRedirect), { added: 2, unchanged: 0, rejected: 1 })
   await expect(redirects.getByText('Redirects applied. Added 2 · Already applied 0.')).toBeVisible()
   await reader.setInputFiles({ name: 'redirects.csv', mimeType: 'text/csv', buffer: Buffer.from(redirectCsv) })
-  await previewRedirect.click()
+  assert.deepEqual((await submitRedirects('preview', previewRedirect)).counts, { ready: 0, unchanged: 2, errors: 1 })
   await expect(redirects.getByText('0 ready · 2 already applied · 1 rejected')).toBeVisible()
   await expect(applyRedirect).toBeDisabled()
   await redirects.getByRole('checkbox', { name: 'Skip the rejected rows and apply the valid redirects.' }).check()
-  await applyRedirect.click()
+  assert.deepEqual(await submitRedirects('apply', applyRedirect), { added: 0, unchanged: 2, rejected: 1 })
   await expect(redirects.getByText('Redirects applied. Added 0 · Already applied 2.')).toBeVisible()
   for (const path of oldPaths) {
     const first = await fetch(origin + path, { redirect: 'manual' })
