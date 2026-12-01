@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/app'
 import { Route as OrderRouteImport } from './routes/order'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as ShopHandleRouteImport } from './routes/shop_.$handle'
+import { Route as ShopContactRouteImport } from './routes/shop_.contact'
 
 const AppRoute = AppRouteImport.update({
   id: '/app',
@@ -34,18 +35,25 @@ const ShopHandleRoute = ShopHandleRouteImport.update({
   path: '/shop/$handle',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShopContactRoute = ShopContactRouteImport.update({
+  id: '/shop_/contact',
+  path: '/shop/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/app': typeof AppRoute
   '/order': typeof OrderRoute
   '/shop': typeof ShopRoute
   '/shop/$handle': typeof ShopHandleRoute
+  '/shop/contact': typeof ShopContactRoute
 }
 export interface FileRoutesByTo {
   '/app': typeof AppRoute
   '/order': typeof OrderRoute
   '/shop': typeof ShopRoute
   '/shop/$handle': typeof ShopHandleRoute
+  '/shop/contact': typeof ShopContactRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -53,13 +61,20 @@ export interface FileRoutesById {
   '/order': typeof OrderRoute
   '/shop': typeof ShopRoute
   '/shop_/$handle': typeof ShopHandleRoute
+  '/shop_/contact': typeof ShopContactRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/app' | '/order' | '/shop' | '/shop/$handle'
+  fullPaths: '/app' | '/order' | '/shop' | '/shop/$handle' | '/shop/contact'
   fileRoutesByTo: FileRoutesByTo
-  to: '/app' | '/order' | '/shop' | '/shop/$handle'
-  id: '__root__' | '/app' | '/order' | '/shop' | '/shop_/$handle'
+  to: '/app' | '/order' | '/shop' | '/shop/$handle' | '/shop/contact'
+  id:
+    | '__root__'
+    | '/app'
+    | '/order'
+    | '/shop'
+    | '/shop_/$handle'
+    | '/shop_/contact'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -67,6 +82,7 @@ export interface RootRouteChildren {
   OrderRoute: typeof OrderRoute
   ShopRoute: typeof ShopRoute
   ShopHandleRoute: typeof ShopHandleRoute
+  ShopContactRoute: typeof ShopContactRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -99,6 +115,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShopHandleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shop_/contact': {
+      id: '/shop_/contact'
+      path: '/shop/contact'
+      fullPath: '/shop/contact'
+      preLoaderRoute: typeof ShopContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -107,6 +130,7 @@ const rootRouteChildren: RootRouteChildren = {
   OrderRoute: OrderRoute,
   ShopRoute: ShopRoute,
   ShopHandleRoute: ShopHandleRoute,
+  ShopContactRoute: ShopContactRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

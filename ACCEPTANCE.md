@@ -54,11 +54,11 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Create and schedule a blog post and policy page through the desk, publish a product with SEO metadata, fetch its rendered HTML and sitemap, and rename its slug. Verify old URLs redirect once and unpublished content is absent from public search and feeds. Submit the contact form and confirm it reaches the merchant email with the shopper as reply-to and appears in the desk inbox; submit scripted spam and verify it is held, not delivered or lost. Sign up through the footer, confirm the subscriber has source, page and timestamp, and verify the same consented subscriber appears once in Mango and in a Klaviyo or Mailchimp test account; repeat the signup and verify no duplicate.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/ui/contact-journey.mjs` proves the public contact form and optional order reference, validation with input retained, one message in Customer requests and one simulated email with shopper Reply-To, and scripted honeypot and rate-limit submissions held in the desk. `tests/api/contact.test.mjs` covers concurrent duplicate and rate-limit handling, origin and staff authorization, desk intake with mail off, archive exclusion and email erasure.
 
-  **Remaining gap:** No implementation found. Target journey not implemented, including the contact form and newsletter signup.
+  **Remaining gap:** The contact inbox is local to the installation, keeps messages for 30 days and forwards clean submissions to the configured owner mailbox when the mail provider supports Reply-To. The managed RER relay lacks Reply-To. The honeypot and hourly limits of three submissions per sender and ten per observed network address hold messages for staff review. Turnstile, help-desk integrations, newsletter signup, and the broader content and search visibility work remain open.
 
 - **MOBILE-001 — Accessible mobile shopping and merchant work.** The complete catalog-to-receipt, account, return and merchant order workflows work at 390 and 1440 pixels with keyboard and screen-reader labels, visible focus, sufficient contrast and actionable errors. WCAG 2.2 AA is the target. Human-readable state and freshness distinguish unavailable data from zero stock or success; failed actions retain input and prevent duplicate submission.
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

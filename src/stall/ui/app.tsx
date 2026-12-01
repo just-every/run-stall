@@ -42,7 +42,7 @@ export function ShopDesk() {
     finally { lock.current = false; setBusy(false) }
   }
   const permissionActor=state?{...state.actor,agent:!!state.actor.agent}:{role:'member',agent:false}
-  const allowedViews:DeskView[]=state&&['owner','admin'].includes(state.actor.role)?['orders','products','shopfront','shipping','promotions','requests','customers','move-in','history',...(!state.actor.agent&&!state.actor.staffRole?['reports' as const]:[]),'settings']:[...(permits(permissionActor,'support')?['customers' as const]:[]),...(permits(permissionActor,'orders')?['orders' as const]:[]),...(permits(permissionActor,'catalog')?['products' as const,'move-in' as const]:[]),...((permits(permissionActor,'marketing')||permits(permissionActor,'catalog'))?['shopfront' as const]:[]),...(permits(permissionActor,'admin')?['shipping' as const]:[]),'settings']
+  const allowedViews:DeskView[]=state&&['owner','admin'].includes(state.actor.role)?['orders','products','shopfront','shipping','promotions','requests','customers','move-in','history',...(!state.actor.agent&&!state.actor.staffRole?['reports' as const]:[]),'settings']:[...(permits(permissionActor,'support')?['customers' as const,'requests' as const]:[]),...(permits(permissionActor,'orders')?['orders' as const]:[]),...(permits(permissionActor,'catalog')?['products' as const,'move-in' as const]:[]),...((permits(permissionActor,'marketing')||permits(permissionActor,'catalog'))?['shopfront' as const]:[]),...(permits(permissionActor,'admin')?['shipping' as const]:[]),'settings']
   const allowed=allowedViews.includes(view)
   const role = state?.actor.role.toLowerCase() ?? '', owner = role === 'owner', canApprove = !!state && !state.actor.agent && (['owner', 'admin'].includes(role)||!!state.actor.staffRole)
   const open = state?.orders.filter(order => orderTabs[1].keep(order) || needs(order)).length ?? 0
@@ -57,7 +57,7 @@ export function ShopDesk() {
       {allowed&&view === 'shopfront' && state.merchandising && <MerchandisingView data={state.merchandising} products={state.products} busy={busy} run={run} canApprove={canApprove} />}
       {allowed&&view === 'shipping' && state.shipping && (canApprove ? <ShippingView data={state.shipping} busy={busy} run={run} reload={reload} /> : <Section title="Shipping"><p>Only an owner or administrator can change shipping profiles.</p></Section>)}
       {allowed&&view === 'customers' && <CustomerDirectory canReviewRegistration={!state.actor.agent&&role==='owner'} canManage={!state.actor.agent&&['owner','admin'].includes(role)} query={query} />}
-      {allowed&&view === 'requests' && <RequestIntake />}
+      {allowed&&view === 'requests' && <RequestIntake canManageOrders={['owner','admin'].includes(role)} />}
       {allowed&&view === 'promotions' && <Promotions />}
       {allowed&&view === 'move-in' && (canApprove ? <MoveIn reload={reload} /> : <Section title="Move in from Shopify"><p>Only an owner or administrator can import products.</p></Section>)}
       {allowed&&view === 'reports' && <Analytics products={state.products} />}

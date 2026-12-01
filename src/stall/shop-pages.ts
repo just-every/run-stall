@@ -9,5 +9,6 @@ export async function unknownProductPage(request: Request, env: Bindings): Promi
  if (!match) return false
  let handle: string
  try { handle = decodeURIComponent(match[1]) } catch { return true }
+ if (handle === 'contact') return false
  return !(await products(env.DB).catch(() => [])).some(product => listingState(product.value) === 'published' && handleOf(product.value) === handle)
 }

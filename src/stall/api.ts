@@ -5,6 +5,7 @@ import { analyticsReportResponse } from './analytics/report-api'
 import { buyLinkResponse } from './buy-links'
 import { reviewResponse } from './reviews/api'
 import { registrationResponse,expireCustomerRegistrations } from './customers/registration'
+import { contactInbox,expireContactMessages,submitContact } from './contact'
 import { balanceResponse } from './customers/balances'
 import { proposalBundle, previewProposal, proposalCommand } from './proposals'
 import { recoverTaxTransaction } from './tax/transactions'
@@ -94,7 +95,7 @@ async function shippingQuote(env:Bindings,p:any) {
  return quoteShipping(env.DB,await priceLines(env,selectLines(p.lines)),postalCodeOf(p.postalCode))
 }
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
-async function body(request:Request):Promise<any> { try { const value=JSON.parse(await rawBody(request,100000));if(!value||typeof value!=='object'||Array.isArray(value)) fail('INPUT','A JSON object is required.',400);return value }catch(e) { if(e instanceof Problem) throw e;return fail('INPUT','Invalid JSON request.',400) } }
+async function body(request:Request,limit=100000):Promise<any> { try { const value=JSON.parse(await rawBody(request,limit));if(!value||typeof value!=='object'||Array.isArray(value)) fail('INPUT','A JSON object is required.',400);return value }catch(e) { if(e instanceof Problem) throw e;return fail('INPUT','Invalid JSON request.',400) } }
 export async function stallResponse(request:Request,original:Bindings):Promise<Response|null> {
  const path=new URL(request.url).pathname
  if(!path.startsWith('/api/stall/')) return null
@@ -102,6 +103,11 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   const base=runtimeBindings(original)
   // A demo uses its simulated providers; otherwise saved Settings connections fill unset secrets.
   const env=base.RER_DEMO==='1'?base:await withConnections(base)
+  if(path==='/api/stall/contact'&&request.method==='POST') {
+   if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s contact page.',403)
+   return json(await submitContact(env,request,await body(request,30000)),202)
+  }
+  if(path==='/api/stall/contact/inbox'&&request.method==='GET') return json(await contactInbox(env,await current(request,env)))
   const captured=await analyticsCaptureResponse(request,env);if(captured)return captured
   const reports=await analyticsReportResponse(request,env);if(reports)return reports
   const buyLinks=await buyLinkResponse(request,env);if(buyLinks)return buyLinks
@@ -268,7 +274,7 @@ export async function stallScheduled(original:Bindings) {
  const base=runtimeBindings(original)
  if(base.RER_DEMO==='1') return
  const env=await withConnections(base)
- await env.DB.batch(analyticsRetentionStatements(env.DB))
+ await env.DB.batch([...analyticsRetentionStatements(env.DB),expireContactMessages(env.DB)])
  await expireCustomerRegistrations(env)
  await checkAwaitingPayments(env)
  await releaseExpiredHolds(env)
