@@ -74,6 +74,10 @@ rer deploy
 
 Dry run validates and builds with zero provider requests. Real deploy provisions its Worker/D1, applies migrations, uploads the declared secrets, checks deployment health and claims the configured owner. Open the returned origin. Use email sign-in or `rer signin` from the checkout for the recorded hosted owner, then finish setup. Register that origin's `/api/stall/webhook` in Stripe and test in Stripe test mode before accepting live orders. Real provider delivery and account configuration are separate from the local/CI proof. `rer deploy --site` publishes the run site at run-stall.com from GitHub Actions; you do not need it to run your own shop.
 
+## Upgrade an adapted shop
+
+[Merge and rehearse a Stall release](docs/UPGRADING.md) using your shop’s source and a private installation archive.
+
 ## Development and verification
 
 Package mode pins `@runeditrun/rer` **0.2.34**. This seed starts from the committed Base foundation `ada9f574d8a7247edc3a1180b593ad182b1fbb37`. [Source reuse](docs/SOURCES.md), [operations contract](SEED-COMMAND-CONTRACT.md), [agent guide](AGENTS.md).

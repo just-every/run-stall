@@ -25,6 +25,7 @@ const ORDER: { file: string; section: string }[] = [
   { file: 'CONNECTIONS', section: 'Run your shop' },
   { file: 'MOVE-IN', section: 'Move in' },
   { file: 'BACKUP-RESTORE', section: 'Keep it safe' },
+  { file: 'UPGRADING', section: 'Keep it safe' },
   { file: 'COMMANDS', section: 'Agents' },
 ]
 type Article = { source: string; slug: string; path: string; title: string; description: string; markdown: string; section: string }
