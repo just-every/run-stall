@@ -4,8 +4,8 @@ import { sellables } from './listing'
 export const handleOf = (value: { sku: string; details?: { handle?: string } }) => value.details?.handle ?? (value.sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'product')
 const claims = (value: Omit<ProductValue, 'draft'>) => ({ skus: [value.sku, ...(value.details?.variants?.map(variant => variant.sku) ?? [])], handle: handleOf(value) })
 
-/** A draft may not take another product's SKU or handle, or promote a compare-at price at or below the price. */
-export async function checkListing(db: D1Database, draft: Omit<ProductValue, 'draft'>, all: Product[]) {
+/** A draft may not take another product's SKU or handle. */
+export function checkListingIdentity(draft: Omit<ProductValue, 'draft'>, all: Product[]) {
  const own = claims(draft)
  for (const other of all.filter(product => product.id !== draft.sku)) {
   for (const value of [other.value, ...(other.value.draft ? [other.value.draft] : [])]) {
@@ -14,6 +14,10 @@ export async function checkListing(db: D1Database, draft: Omit<ProductValue, 'dr
    if (own.handle === theirs.handle) fail('LISTING_HANDLE', `The handle ${own.handle} is already used by ${other.id}.`, 409)
   }
  }
+}
+
+export async function checkListing(db: D1Database, draft: Omit<ProductValue, 'draft'>, all: Product[]) {
+ checkListingIdentity(draft, all)
  const details = draft.details
  if (details?.compareAtCents !== undefined && details.compareAtCents <= draft.unitCents) fail('LISTING_PRICE', 'The compare-at price must be higher than the price.', 400)
  for (const variant of details?.variants ?? []) {

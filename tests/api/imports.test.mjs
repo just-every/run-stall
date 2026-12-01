@@ -126,10 +126,59 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   assert.equal(hiddenUndo.error.code, 'IMPORT_JOB_NOT_FOUND');
   assert.deepEqual(await product(other, mug.sku), otherMug);
 
-  await undo(h, job);
+  await h.command('collection.save', { handle: 'imported-kitchen', title: 'Imported kitchen', description: '', kind: 'manual', skus: ['WC-TOWEL-OAT'] });
+  await h.command('shipping.profile.save', { id: 'imported-oversized', value: {
+    name: 'Imported oversized', services: [{ code: 'standard', name: 'Standard', rate: { type: 'flat', cents: 600 } }],
+  } });
+  const assignment = { assignments: [{ sku: 'WC-TRAY-ASH', profile: 'imported-oversized' }] };
+  const assignmentReview = await h.command('shipping.assign', assignment);
+  await h.command('shipping.assign', { ...assignment, fingerprint: assignmentReview.fingerprint });
+  const undoReport = await undo(h, job);
+  assert.ok(undoReport.dispositions.find(item => item.targetId === 'WC-TOWEL-OAT').protectedBy.some(edge => edge.cause.table === 'st_collections'));
+  assert.ok(undoReport.dispositions.find(item => item.targetId === 'WC-TRAY-ASH').protectedBy.some(edge => edge.cause.table === 'st_shipping_assignments'));
+  assert.ok(await product(h, 'WC-TOWEL-OAT'));
+  assert.ok(await product(h, 'WC-TRAY-ASH'));
   assert.equal(await product(h, mug.sku), null);
   assert.deepEqual(await product(h, scoop.sku), originalScoop);
   assert.deepEqual(await product(other, mug.sku), otherMug);
+});
+
+test('WooCommerce Products CSV isolates bad rows and protects native listing claims', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const archived = await h.command('product.prepare', {
+    sku: 'KEEP', name: 'Keep as archived', description: '', unitCents: 1200, active: false, archived: true,
+  });
+  await h.command('product.prepare', {
+    sku: 'OTHER', name: 'Other product', description: '', unitCents: 1200, active: false, details: { handle: 'taken' },
+  });
+  const csv = [
+    'ID,Type,SKU,Name,Regular price,Meta: finish',
+    '1,simple,KEEP,Would replace archive,12,',
+    '2,simple,TAKEN,Would take a handle,14,',
+    '3,simple,SELF.ONE,First duplicate handle,9,',
+    '4,simple,SELF-ONE,Second duplicate handle,9,',
+    '5,simple,TRUNCATED,One field missing,12.50',
+    '6,simple,ZERO,Zero regular price,0,',
+    '7,simple,NEW,New product,12.50,glaze',
+  ].join('\r\n');
+  const preview = await h.api(`${base}/preview`, { csv });
+  const rejected = preview.diagnostics.filter(item => item.code === 'REJECTED');
+  assert.deepEqual(rejected.map(item => item.location.row), [2, 3, 4, 5, 6, 7]);
+  const reasons = [/publication settings/, /handle taken/, /same Stall product handle/, /same Stall product handle/,
+    /Expected 6 columns, found 5/, /Regular price must be positive/];
+  for (const [i, reason] of reasons.entries()) assert.match(rejected[i].message, reason);
+  assert.ok(preview.diagnostics.some(item => item.field === 'Meta: finish' && item.message.includes('stays in the original CSV')));
+  assert.equal(preview.counts.mapped, 1);
+  const body = { csv, fingerprint: preview.fingerprint, excludedRows: rejected.map(item => item.location.row) };
+  await h.api(`${base}/apply`, { ...body, excludedRows: body.excludedRows.slice(1) }, { status: 409 });
+  const job = await h.api(`${base}/apply`, body);
+  assert.equal(job.state, 'completed');
+  assert.deepEqual((await product(h, 'KEEP')).value, archived.value);
+  assert.equal((await product(h, 'NEW')).value.unitCents, 1250);
+  assert.equal(await product(h, 'TAKEN'), null);
+  const journal = await h.api(`${base}/${job.id}`);
+  assert.equal(journal.rejectedRows[0].sourceId, '1');
 });
 
 test('WooCommerce Products CSV resume preserves a same-revision native edit to a pending SKU', async t => {
@@ -147,6 +196,7 @@ test('WooCommerce Products CSV resume preserves a same-revision native edit to a
   await h.db.prepare("UPDATE st_products SET value_json=json_set(value_json,'$.name','Fresh edit') WHERE id=?").bind(sku).run();
   const blocked = await h.api(`${base}/apply`, input, { status: 409 });
   assert.equal(blocked.error.code, 'IMPORT_REVIEW_CHANGED');
+  assert.match(blocked.error.message, /new source namespace/);
   assert.deepEqual(await product(h, sku), { ...reviewed, value: { ...reviewed.value, name: 'Fresh edit' } });
   assert.equal(await product(h, 'WC-BOTTLE'), null, 'the refused batch writes no products');
   assert.equal((await h.api(`${base}/${job.id}`)).job.checkpoint, 10);

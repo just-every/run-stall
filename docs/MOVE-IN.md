@@ -19,7 +19,9 @@ existing or planned Pier **SKU**, a **Name**, and a plain-text **Description**
 (falling back to **Short description**). Product **ID** identifies the source row
 in the preview and journal. Rows with missing SKUs, duplicate IDs or SKUs, and
 unsupported types such as variable products and variations are reported by CSV
-line. Expand **WooCommerce field coverage** in the dry run to see every
+line. Rows that conflict with a native listing, including a SKU or handle
+already in use, are listed for review so the rest of the file can be staged.
+Expand **WooCommerce field coverage** in the dry run to see every
 populated column kept only in the source, including extension columns, and
 which descriptions were converted to plain text. Customers and orders use separate exports.
 Review and approve staged listings in **Products** after confirming their SKUs
@@ -28,8 +30,9 @@ in Pier.
 The journal retains the field coverage, rejected lines, and undo controls.
 Use **Download original WooCommerce CSV** to recover the exact uploaded file.
 Uploading the same file with the same namespace reopens the existing review and
-job. To deliberately import the file again after undo, enter a new source
-namespace. A sample is in [fixtures/woocommerce-products.csv](../fixtures/woocommerce-products.csv).
+job. If a later product edit stops a partial apply, review undo for the existing
+job and run a new dry run with a new source namespace. A sample is in
+[fixtures/woocommerce-products.csv](../fixtures/woocommerce-products.csv).
 
 ## Move in from Shopify
 

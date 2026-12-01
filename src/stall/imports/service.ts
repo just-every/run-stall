@@ -4,9 +4,10 @@ import {
   type D1Database, type ImportPlan, type Json,
 } from '../../modules/import-kit/src/d1/index';
 import { productImportContext, productImportPrincipal, authorizeProductImport } from './context';
-import type { Actor } from '../model';
+import { Problem, type Actor, type Product, type ProductValue } from '../model';
+import { checkListingIdentity, handleOf } from '../listing-checks';
 import { productImportDestination, productImportMappingVersion, productImportSource, supportedProductMappings, legacyProductMappingVersion } from './csv';
-import { importError, stableId, validateProductValue } from './validation';
+import { importError, stableId, validateProductValue, type ProductValue as ImportedProduct } from './validation';
 import { productTargets, orderDependencySQL } from './targets';
 import { nativeCatalogJob, nativeCatalogJobs, nativeJournalReceipt, undoNativeCatalog } from './native-journal';
 import type { Bindings } from '../../auth.server';
@@ -57,6 +58,22 @@ function reviewedExclusions(input: ProductImportInput, plan: ImportPlan) {
     importError('IMPORT_DIAGNOSTICS', 'Resolve all blocking dry-run errors before applying.');
 }
 
+async function wooCommerceListingConflict(db: D1Database, product: ImportedProduct, prior: ProductValue | undefined,
+  products: Product[], repeatedHandle: boolean) {
+  if (prior?.active) return 'This SKU is already published. Edit it in Products.';
+  if (prior?.details || prior?.approval || prior?.draft?.details || prior?.draft?.active ||
+      prior?.archived || prior?.draft?.archived || prior?.publishAt || prior?.draft?.publishAt)
+    return 'This SKU has native product details, approval or publication settings. Edit it in Products to preserve them.';
+  if (repeatedHandle) return 'Another WooCommerce SKU generates the same Stall product handle.';
+  try { checkListingIdentity(product, products); }
+  catch (error) {
+    if (error instanceof Problem && ['LISTING_SKU', 'LISTING_HANDLE'].includes(error.code)) return error.message;
+    throw error;
+  }
+  const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(product.sku).first();
+  if (dependency) return 'An order refers to this SKU. Preserve its catalog reference.';
+}
+
 async function preparePlan(source: ReturnType<typeof readSource>, context: ReturnType<typeof productImportContext>) {
   const db = context.storage.database;
   let installationScope: string | undefined;
@@ -68,20 +85,36 @@ async function preparePlan(source: ReturnType<typeof readSource>, context: Retur
   }
   const native = await context.storage.targets.list(db, context.destination);
   const existing = new Map(native.map(row => [row.targetId, row]));
+  const products = installationScope ? native.map(row => ({ id: row.targetId, value: row.value as unknown as ProductValue, revision: row.revision })) : [];
+  const handles = new Map<string, number>();
+  if (installationScope) for (const record of source.records) {
+    if (record.kind !== 'woocommerce-product') continue;
+    const handle = handleOf(record.payload as ImportedProduct);
+    handles.set(handle, (handles.get(handle) ?? 0) + 1);
+  }
   const replacesDetails = source.diagnostics.some(diagnostic => diagnostic.code === 'IMPORT_DETAILS_REPLACEMENT');
   for (const record of source.records) {
     record.namespace = context.namespace;
     if (record.kind.endsWith('-rejected')) continue;
     const product = validateProductValue(record.payload, true);
     const previous = existing.get(product.sku);
-    if (previous && (previous.value as Record<string, Json>).active !== false)
-      importError('IMPORT_PUBLISHED_PRODUCT', 'Unpublish this product through the native workflow before importing it.');
-    const priorValue = previous?.value as Record<string, Json> | undefined;
-    const pending = priorValue?.draft as Record<string, Json> | undefined;
-    if ((priorValue?.details || pending?.details) && !replacesDetails)
-      importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.');
-    const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(product.sku).first();
-    if (dependency) importError('IMPORT_ORDER_DEPENDENCY', 'An order refers to this SKU. Preserve its catalog reference.');
+    const priorValue = previous?.value as unknown as ProductValue | undefined;
+    if (installationScope) {
+      const rejection = await wooCommerceListingConflict(db, product, priorValue, products, (handles.get(handleOf(product)) ?? 0) > 1);
+      if (rejection) {
+        record.kind = 'woocommerce-product-rejected';
+        record.payload = { rejection, installationScope };
+        record.payloadHash = sha256(canonicalJson(record.payload));
+        continue;
+      }
+    } else {
+      if (previous && priorValue?.active !== false)
+        importError('IMPORT_PUBLISHED_PRODUCT', 'Unpublish this product through the native workflow before importing it.');
+      if ((priorValue?.details || priorValue?.draft?.details) && !replacesDetails)
+        importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.');
+      const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(product.sku).first();
+      if (dependency) importError('IMPORT_ORDER_DEPENDENCY', 'An order refers to this SKU. Preserve its catalog reference.');
+    }
     // Bind the complete before-image into the reviewed fingerprint, including
     // edits whose writer failed to change revision. The kit fences it on apply.
     record.payload = { product, previous: (previous ?? null) as unknown as Json, ...(installationScope ? { installationScope } : {}) };
@@ -129,7 +162,7 @@ export async function applyProductImport(db: D1Database, actor: Actor, input: Pr
   if (prior) {
     const retained = await stored(prior.id, context, 'apply');
     reviewedExclusions(input, retained.plan);
-    context.storage.targets = productTargets(false, { plan: retained.plan, jobId: prior.id });
+    context.storage.targets = productTargets(false, { plan: retained.plan, jobId: prior.id }, false, mapping === wooCommerceMapping);
     return resumeD1Import(prior.id, context);
   }
   const plan = await preparePlan(source, context);
@@ -138,7 +171,7 @@ export async function applyProductImport(db: D1Database, actor: Actor, input: Pr
   // Recheck the reviewed before-images immediately before creating custody.
   // Batch publication additionally fences each complete native snapshot.
   const job = await createD1ImportJob(plan, context);
-  context.storage.targets = productTargets(false, { plan, jobId: job.id });
+  context.storage.targets = productTargets(false, { plan, jobId: job.id }, false, mapping === wooCommerceMapping);
   return applyD1ImportBatches(job.id, context);
 }
 

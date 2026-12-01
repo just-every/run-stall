@@ -50,7 +50,10 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
   async function dryRun() {
     const next = await request<Preview>('/api/stall/imports/preview', input)
     setPreview(next); setApplied(next.existingJob ?? null); setExcludeRejected(!!next.existingJob)
-    if (next.existingJob) setNotice(`This file already has a reviewed import in this namespace. Job ${shortId(next.existingJob.id)} is ${humanLabel(next.existingJob.state)}. View it in History.`)
+    if (next.existingJob) {
+      setJournal(await request<Journal>(`/api/stall/imports/${encodeURIComponent(next.existingJob.id)}`))
+      setNotice(`This file already has a reviewed import in this namespace. Job ${shortId(next.existingJob.id)} is ${humanLabel(next.existingJob.state)}.`)
+    }
   }
   async function apply() {
     if (!preview) return
@@ -89,7 +92,7 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
       <p className="st-small">Upload the WooCommerce Products export as downloaded, or prepare the six-column Shopify CSV described in the guide. Use USD prices and SKUs that match Pier. Both sources stage products for approval.</p>
       <label>Choose a CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
         const file = event.target.files?.[0]
-        if (file) void act(async () => { const value = decodeCSV(await file.arrayBuffer()); changed(); setCsv(value) })
+        if (file) void act(async () => { changed(); setCsv(''); setCsv(decodeCSV(await file.arrayBuffer())) })
       }} /></label>
       <label>CSV source<textarea value={csv} rows={9} spellCheck={false} disabled={busy} onChange={event => { changed(); setCsv(event.target.value) }} /></label>
       <label>Source namespace (optional)<input value={namespace} disabled={busy} onChange={event => { changed(); setNamespace(event.target.value) }} /><small>Keep the same namespace when resuming this source.</small></label>

@@ -91,7 +91,7 @@ export function wooCommerceProductSource(csv: string, namespace = defaultNamespa
       },
       ...[...omitted].map(([field, rows]) => ({
         severity: 'warning' as const, code: wooCommerceCoverageCode, field,
-        message: `${field || '(unnamed column)'} stays in the original CSV (${rows} product rows).`,
+        message: `“${field || '(unnamed column)'}” stays in the original CSV (${rows} product rows).`,
       })),
       ...[...transformed].map(([field, rows]) => ({
         severity: 'warning' as const, code: wooCommerceCoverageCode, field,
