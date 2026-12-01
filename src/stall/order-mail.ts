@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { digest } from './access'
 import { readOrder, saveOrder } from './store'
+import { shopName } from './storefront-brand'
 import { shopCurrency, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 const usd = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: shopCurrency.toUpperCase() }).format(cents / 100)
@@ -13,7 +14,7 @@ export const lineDetail = (line: Line) => [...(line.variant ? [Object.entries(li
 export function confirmationText(order: Order) {
  const promotion=order.bankTransfer?order.promotion:undefined
  const shippingCents=(order.shippingCents??0)+(promotion?.shippingDiscountCents??0)
- return ['Thank you. Your payment is confirmed.', '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${usd(line.quantity * line.unitCents)}`, ...lineDetail(line).map(detail => `   ${detail}`)]),
+ return [shopName === 'Stall' ? 'Thank you. Your payment is confirmed.' : `Thank you for shopping with ${shopName}. Your payment is confirmed.`, '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${usd(line.quantity * line.unitCents)}`, ...lineDetail(line).map(detail => `   ${detail}`)]),
   '', `Shipping: ${usd(shippingCents)}`, ...(promotion?[`Discount: ${usd(-promotion.discountCents)}`]:[]), `Total: ${usd(order.totalCents)}`,
   ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${usd(order.totalCents)}`, `Store credit remaining after purchase: ${usd(order.payment.remainingCreditCents)}`] : [])].join('\n')
 }
@@ -44,7 +45,7 @@ export async function sendConfirmation(env: Bindings, order: Order): Promise<Ord
   if (!sender && env.MAIL_PROVIDER === 'none') off = true
   if (sender && env.MAIL_FROM) {
    const text = confirmationText(order), html = `<pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`
-   const result = await sender.send({ deliveryId: `stall-confirmation-${order.id}`, from: env.MAIL_FROM, to: [order.customerEmail], subject: 'Your order is confirmed', text, html, headers: { 'Auto-Submitted': 'auto-generated' } })
+   const result = await sender.send({ deliveryId: `stall-confirmation-${order.id}`, from: env.MAIL_FROM, to: [order.customerEmail], subject: shopName === 'Stall' ? 'Your order is confirmed' : `Your ${shopName} order is confirmed`, text, html, headers: { 'Auto-Submitted': 'auto-generated' } })
    if (result.status === 'accepted' || result.status === 'development') status = 'sent'
   }
  } catch { /* The order stays paid; the recorded status shows the notice did not go out. */ }

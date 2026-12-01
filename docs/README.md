@@ -5,6 +5,7 @@ Stall is a shop of your own for a US maker or small shop whose stock lives in Pi
 | Start here | What it covers |
 | --- | --- |
 | [Getting started](GETTING-STARTED.md) | Run locally, finish setup, connect providers and take your first test order. |
+| [Adapt Stall](EXTEND-YOUR-SHOP.md) | Choose catalog fields, set a staff workflow and verify a customized shop. |
 | [Products](PRODUCTS.md) | Prepare a product, publish the reviewed revision and change a listing. |
 | [Collections, menus and search](SHOPFRONT.md) | Group products, build menus, tune search and read the search report. |
 | [Orders, shipping and refunds](ORDERS.md) | Follow payment and stock, approve shipping, refund a line and recover pending work. |
@@ -15,7 +16,7 @@ Stall is a shop of your own for a US maker or small shop whose stock lives in Pi
 | [Risk review](RISK-REVIEW.md) | Configure advisory processor holds and record explicit fulfillment decisions. |
 | [Workflows](WORKFLOWS.md) | Configure current-source rules, quiet hours and attributable staff follow-up. |
 | [Headless storefront API](HEADLESS-API.md) | Use scoped v1 customer/cart/checkout APIs and signed minimal events. |
-| [Backup and restore](BACKUP-RESTORE.md) | Download an archive, restore into an empty installation and handle customer erasure. |
+| [Backup and restore](BACKUP-RESTORE.md) | Save a customized shop, rehearse recovery and upgrades, and handle customer erasure. |
 
 The Shop desk is at `/app`; customers shop at `/shop`. Owners and administrators manage shop records. In **Settings**, the archive (**Your installation, your data**), customer erasure and agent credentials are available to the owner.
 

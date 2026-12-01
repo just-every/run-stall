@@ -5,6 +5,7 @@ import { humanLabel, shortId, usePerson, When } from './presentation'
 import { HydrationUnit } from '../../base/hydration/unit'
 import type { Tone } from './order-status'
 import { HeaderMenu } from './menus'
+import { shopName } from '../storefront-brand'
 export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) { return <div className={`st-notice ${error ? 'st-error' : ''}`} role={error ? 'alert' : 'status'}>{children}</div> }
 export function Section({ children, id, title, className = '' }: { children: ReactNode; id?: string; title: string; className?: string }) { return <HydrationUnit><section className={`st-panel st-stack ${className}`} id={id}><h2>{title}</h2>{children}</section></HydrationUnit> }
 export function Empty({ children }: { children: ReactNode }) { return <div className="st-empty"><span className="st-empty-mark" aria-hidden="true"><img src="/brand/mark.svg" width="40" height="41" alt="" /></span><div>{children}</div></div> }
@@ -23,7 +24,7 @@ export function Badge({ children, value, tone = toneOf(value) }: { children?: Re
 export function Brand({ href, logoUrl }: { href: string; logoUrl?: string }) {
   return <a className="st-brand" href={href}>
     {logoUrl ? <><img className="st-theme-logo" src={logoUrl} width="148" height="40" referrerPolicy="no-referrer" alt="" /><span className="st-sr-only">Shop home</span></>
-      : <><img src="/brand/mark.svg" width="32" height="33" alt="" /><span data-rer-name>Stall</span></>}
+      : <><img src="/brand/mark.svg" width="32" height="33" alt="" /><span data-rer-name>{shopName}</span></>}
   </a>
 }
 /** The storefront's and order page's header: the lockup and the two doors. */

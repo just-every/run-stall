@@ -29,7 +29,7 @@ export const providers = (state: State): Record<string, [string, string]> => sta
 export function Settings({ state, owner, busy, run, reload }: { state: State; owner: boolean; busy: boolean; run: Run; reload: () => Promise<void> }) {
   const canEditTheme = !state.actor.agent && permits({ ...state.actor, agent: false }, 'admin')
   if (!['owner', 'admin'].includes(state.actor.role)) {
-    const account = <Section title="Your staff account"><p>{state.actor.email} · {state.actor.staffRole?.replace('_',' ')}</p><p>Your permissions are checked on every action. Ask the owner to change your shop role.</p><a href="/auth/settings/identity">Account settings</a><Workflows />{state.actor.staffRole==='administrator'&&<ShopTimeZone timeZone={state.timeZone??defaultTimeZone} busy={busy} run={run} />}</Section>
+    const account = <Section title="Your staff account"><p>{state.actor.email} · {state.actor.staffRole?.replace('_',' ')}</p><p>Your permissions are checked on every action. Ask the owner to change your shop role.</p><a href="/auth/settings/identity">Account settings</a><Workflows settings={state} />{state.actor.staffRole==='administrator'&&<ShopTimeZone timeZone={state.timeZone??defaultTimeZone} busy={busy} run={run} />}</Section>
     return canEditTheme ? <div className="st-settings"><StorefrontThemeEditor />{account}</div> : account
   }
   return <div className="st-settings">
@@ -49,7 +49,7 @@ export function Settings({ state, owner, busy, run, reload }: { state: State; ow
     {owner && <><TaxSettings /><TaxCommerceControls /><TaxReports /></>}
     <RiskReview state={state} busy={busy} run={run} />
     <ReturnPolicy busy={busy} run={run} />
-    <Workflows />
+    <Workflows settings={state} />
     <Operations />
     <Section title="Your account"><div className="st-row"><p>{state.people[state.actor.id] ?? state.actor.email}<small>{state.actor.email} · {state.actor.role}</small></p><a className="st-button st-secondary" href="/auth/settings/identity">Account settings</a></div></Section>
     {owner && <><StaffAccess run={run} busy={busy} /><AgentCredential /><BusinessExports /><Portability reload={reload} /><CustomerErasure busy={busy} run={run} /></>}

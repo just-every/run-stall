@@ -1,3 +1,5 @@
+import { shopAccent, storefrontCopy } from './storefront-brand'
+
 export const typography = {
   modern: 'Modern sans serif',
   editorial: 'Editorial serif',
@@ -18,9 +20,9 @@ export const starters = {
   classic: {
     label: 'Classic',
     theme: {
-      starter: 'classic', logoUrl: '', accent: '#c2410c', heroColor: '#ffffff',
-      typography: 'modern', heroTitle: 'Choose something good.',
-      heroText: 'Available products, current stock, and a clear total in US dollars.', heroImageUrl: '',
+      starter: 'classic', logoUrl: '', accent: shopAccent ?? '#c2410c', heroColor: '#ffffff',
+      typography: 'modern', heroTitle: storefrontCopy.heading,
+      heroText: storefrontCopy.description, heroImageUrl: '',
     },
   },
   studio: {
