@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { audit,changed,commit } from './access'
 import { products } from './store'
 import { productDetails } from './product-details'
+import { localStockBalances } from './local-stock'
 import { pierState } from './pier'
 import { checkListing,liveSkus } from './listing-checks'
 import { approval,fail,integer,requirePerson,text,type Actor,type ProductValue } from './model'
@@ -26,10 +27,15 @@ export async function productCommand(env:Bindings,actor:Actor,type:string,p:any)
   if(!prior?.value.draft||p.revision!==prior.revision) fail('CHANGED','Approve the exact prepared product revision.')
   await checkListing(env.DB,prior.value.draft,await products(env.DB))
   if(prior.value.draft.active) {
-   const stock=await pierState(env),needed=liveSkus(prior.value.draft)
+   const needed=liveSkus(prior.value.draft)
    if(!needed.length) fail('LISTING_VARIANTS','Keep at least one variant that is not archived.',400)
-   const missing=needed.find(need=>!Array.isArray(stock.items)||!stock.items.some((item:any)=>item.sku===need&&!item.archived))
-   if(missing) fail('PIER_SKU',`${missing} must exist and be active in Pier before publication.`)
+   const local=new Set((await localStockBalances(env.DB,sku)).map(row=>row.sku))
+   const pierSkus=needed.filter(need=>!local.has(need))
+   if(pierSkus.length) {
+    const stock=await pierState(env)
+    const missing=pierSkus.find(need=>!Array.isArray(stock.items)||!stock.items.some((item:any)=>item.sku===need&&!item.archived))
+    if(missing) fail('PIER_SKU',`${missing} must exist and be active in Pier before publication. For store-managed stock, set an on-hand count in the product desk.`)
+   }
   }
   value={...prior.value.draft,approval:approval(actor,prior.revision)}
  }

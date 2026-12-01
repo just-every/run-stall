@@ -8,6 +8,7 @@ import { assertOriginalPier,fullyReserved,pierState,reserveOrder } from './pier'
 import { stripe,checkoutSession,signedEvent,validateSession } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { startPaymentCheck,completePaymentCheck } from './operations'
+import { releaseLocalStock, reserveLocalStock } from './local-stock'
 import { observeShipment } from './shipment-sync'
 import { observedStripeWork } from './integration-work'
 import { lineDetail,sendConfirmation } from './order-mail'
@@ -24,6 +25,7 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
   order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),...(shippingDetails?{shippingDetails}:{}),payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:new Date().toISOString()},status:'paid'},'payment.confirmed',actor,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]})
  }
  await refreshRisk(env,order)
+ if(order.stockHoldUntil!==undefined) return sendConfirmation(env,await reservePaid(env,order,actor))
  order=await sendConfirmation(env,order)
  return reservePaid(env,order,actor)
 }
@@ -34,8 +36,9 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  if(!order.payment) fail('PAYMENT','The order has no verified payment.')
  if(order.shipment?.status==='shipped') return order
  requireQuotedDestination(order)
- assertOriginalPier(env,order)
  if(actor) await live(env,actor)
+ if(order.stockHoldUntil!==undefined) return reserveLocalStock(env,order,actor)
+ assertOriginalPier(env,order)
  order=await observeShipment(env,actor,order)
  if(order.shipment?.status==='shipped'||order.shipment?.status==='partial') return order
  let result:any
@@ -77,8 +80,10 @@ export async function webhook(request:Request,env:Bindings) {
   await env.DB.prepare('UPDATE st_events SET completed_at=? WHERE id=? AND digest=?').bind(new Date().toISOString(),event.id,hash).run()
   return {received:true}
  }
- if(!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type)) return {received:true,ignored:true}
+ const ended=event.type==='checkout.session.expired'||event.type==='checkout.session.async_payment_failed'
+ if(!ended&&!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type)) return {received:true,ignored:true}
  const session=event.data?.object
+ if(ended&&typeof session?.metadata?.stall_order_id!=='string') return {received:true,ignored:true}
  if(typeof session?.metadata?.stall_order_id!=='string'||typeof session.id!=='string') fail('PAYMENT_MISMATCH','Stripe event is missing its order reference.',400)
  const orderId=session.metadata.stall_order_id,hash=await digest(body)
  const previous=await env.DB.prepare('SELECT * FROM st_events WHERE id=?').bind(event.id).first<any>()
@@ -87,17 +92,21 @@ export async function webhook(request:Request,env:Bindings) {
  await env.DB.prepare('INSERT OR IGNORE INTO st_events(id,digest,order_id) VALUES(?,?,?)').bind(event.id,hash,orderId).run()
  let order=await readOrder(env.DB,orderId)
  validateSession(order,session)
- if(session.payment_status!=='paid') return {received:true,pending:true}
- order=await paidSession(env,order,session.id)
+ if(session.payment_status!=='paid') {
+  if(!ended) return {received:true,pending:true}
+  order=await releaseLocalStock(env,order)
+ } else order=await paidSession(env,order,session.id)
  await env.DB.prepare('UPDATE st_events SET completed_at=? WHERE id=? AND digest=?').bind(new Date().toISOString(),event.id,hash).run()
  return {received:true,status:order.status}
 }
 /** Ask Stripe whether this order's Checkout Session is paid, and confirm it if so.
  * A local shop's only confirmation besides Reconcile; an online shop's safety net. */
 export async function confirmFromStripe(env:Bindings,order:Order):Promise<Order> {
- if(order.payment||!order.checkout) return order
+ if(order.payment) return order.stockHoldUntil!==undefined&&order.status==='paid'?reservePaid(env,order):order
+ if(!order.checkout) return order
  const session=await checkoutSession(env,order.checkout.id)
  validateSession(order,session)
+ if(session.status==='expired') return releaseLocalStock(env,order)
  return session.payment_status==='paid'?paidSession(env,order,session.id):order
 }
 /** The customer's return from Stripe: confirm the payment by asking Stripe. */
@@ -124,7 +133,7 @@ export async function checkAwaitingPayments(env:Bindings) {
  }
  try {
   const since=new Date(Date.now()-25*3600000).toISOString()
-  const rows=(await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.status')='awaiting_payment' AND json_extract(value_json,'$.createdAt')>? ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20").bind(since).all<{id:string}>()).results
+  const rows=(await env.DB.prepare("SELECT id FROM st_orders WHERE (json_extract(value_json,'$.status')='awaiting_payment' OR (json_extract(value_json,'$.status')='paid' AND json_type(value_json,'$.stockHoldUntil')='integer')) AND json_extract(value_json,'$.checkoutExpiredAt') IS NULL AND json_extract(value_json,'$.createdAt')>? ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20").bind(since).all<{id:string}>()).results
   for(const row of rows) {
    result.checked++
    try { if((await confirmFromStripe(env,await readOrder(env.DB,row.id))).payment) result.confirmed++ }

@@ -2,7 +2,7 @@ import { fail,type Actor } from './model'
 export const staffRoles=['catalog','fulfillment','customer_support','marketing','finance','administrator'] as const
 export type StaffRole=typeof staffRoles[number]
 export const commandPermission:Record<string,string>={
- 'product.prepare':'catalog','product.approve':'catalog','collection.save':'catalog','collection.delete':'catalog',
+ 'stock.set':'catalog','product.prepare':'catalog','product.approve':'catalog','collection.save':'catalog','collection.delete':'catalog',
  'menu.save':'marketing','search.synonyms':'marketing','search.pin':'marketing',
  'shipment.prepare':'fulfillment','shipment.approve':'fulfillment','order.assign':'fulfillment',
  'order.note.add':'support','order.tag.add':'support','order.tag.remove':'support',

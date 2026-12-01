@@ -25,7 +25,7 @@ export async function priceLines(env:Bindings,selection:Selected[]) {
   if(BigInt(line.quantity)*1000000n>decimal(product.available)) fail('STOCK','There is not enough available stock. Refresh the shop.')
   integer(product.unitCents,'Product unit cents',1)
   const personalization=await personalize(env,product.personalization,line.sku,line.personalization),addOnCents=personalization.reduce((sum,answer)=>sum+answer.addOnCents,0)
-  lines.push({sku:line.sku,quantity:line.quantity,itemId:product.itemId,name:product.name,description:product.description,unitCents:product.unitCents+addOnCents,...(product.productSku!==line.sku?{productSku:product.productSku}:{}),...(product.variant?{variant:product.variant.options}:{}),...(personalization.length?{personalization,addOnCents}:{})})
+  lines.push({...(product.stockAuthority?{stockAuthority:product.stockAuthority}:{}),sku:line.sku,quantity:line.quantity,itemId:product.itemId,name:product.name,description:product.description,unitCents:product.unitCents+addOnCents,...(product.productSku!==line.sku?{productSku:product.productSku}:{}),...(product.variant?{variant:product.variant.options}:{}),...(personalization.length?{personalization,addOnCents}:{})})
  }
  return lines
 }

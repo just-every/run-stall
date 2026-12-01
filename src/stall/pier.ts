@@ -2,12 +2,13 @@ import { netLineCents } from './promotions/paid-values'
 import type { Bindings } from '../auth.server'
 import { fail,type Line,type Order } from './model'
 import { products } from './store'
-import { listingState } from './listing'
-import { listingEntries } from './listing-view'
+import { listingState, sellables } from './listing'
+import { listingEntries, type ListingStock } from './listing-view'
 import { demoEffect } from '../modules/demo/index.mjs'
 import { demoPier } from './demo/providers'
 import { paymentsReady } from './stripe'
 import { pierWrite } from './pier-work'
+import { localStockBalances } from './local-stock'
 const SCALE=1000000n
 export function decimal(value:string):bigint {
  if(typeof value!=='string'||!/^\d{1,10}(\.\d{1,6})?$/.test(value)) fail('PIER_RESPONSE','Pier returned an invalid stock quantity.',502)
@@ -47,19 +48,29 @@ export async function catalogue(env:Bindings) {
  const now=Date.now(),listings=(await products(env.DB)).filter(p=>listingState(p.value,now)==='published')
  // An unpublished shop has no stock promises to ask Pier about.
  if(!listings.length) return {items:[],products:[],observedAt:new Date().toISOString(),checkoutReady:false}
- const state=await pierState(env)
- if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
- if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
- const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
- const stock=(sku:string)=>{
-  const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
-  if(!item) return null
-  return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
+ const local=new Map((await localStockBalances(env.DB)).map(row=>[JSON.stringify([row.productSku,row.sku]),row]))
+ const stockKey=(productSku:string,sku:string)=>JSON.stringify([productSku,sku])
+ const live=listings.flatMap(p=>sellables(p.value).map(item=>stockKey(p.id,item.sku)))
+ const hasLocal=live.some(key=>local.has(key)), needsPier=live.some(key=>!local.has(key))
+ let pierStock:(sku:string)=>ListingStock|null=()=>null
+ if(needsPier&&(pierConfigured(env)||!hasLocal)) {
+  const state=await pierState(env)
+  if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
+  if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
+  const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
+  pierStock=(sku:string)=>{
+   const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
+   if(!item) return null
+   return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
+  }
  }
- const entries=listings.map(p=>listingEntries(p.value,stock)).filter(entry=>entry.items.length)
+ const entries=listings.map(p=>listingEntries(p.value,sku=>{
+  const key=stockKey(p.id,sku), balance=local.get(key)
+  return balance?{itemId:'local:'+key,available:String(balance.available),stockAuthority:'local'}:pierStock(sku)
+ })).filter(entry=>entry.items.length)
  return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env)}
 }
-export function assertOriginalPier(env:Bindings,order:Order) { if(pierOrigin(env)!==order.pierOrigin||env.PIER_CUSTOMER_ID!==order.pierCustomerId) fail('PIER_CHANGED','Reconnect the original Pier installation and shop customer before reconciling this order.') }
+export function assertOriginalPier(env:Bindings,order:Order): asserts order is Order & {pierOrigin:string;pierCustomerId:string} { if(!order.pierOrigin||!order.pierCustomerId||pierOrigin(env)!==order.pierOrigin||env.PIER_CUSTOMER_ID!==order.pierCustomerId) fail('PIER_CHANGED','Reconnect the original Pier installation and shop customer before reconciling this order.') }
 async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWrite>[2],providerCorrelation:string) {
  assertOriginalPier(env,o)
  return pierWrite(env,{orderId:o.id,pierOrigin:o.pierOrigin,pierCustomerId:o.pierCustomerId,providerCorrelation},command,
@@ -83,7 +94,7 @@ export async function reserveExchange(env:Bindings,o:Order,caseId:string,lines:{
  const stock=await catalogue(env)
  const wanted=lines.map(line=>{
   const item=stock.items.find(entry=>entry.sku===line.sku)
-  if(!item||(!journaled&&BigInt(line.quantity)*SCALE>decimal(item.available))) fail('EXCHANGE_STOCK',`${line.sku} is no longer available in the requested quantity. Refuse the exchange or offer a return.`)
+  if(!item||item.stockAuthority==='local'||(!journaled&&BigInt(line.quantity)*SCALE>decimal(item.available))) fail('EXCHANGE_STOCK',`${line.sku} is no longer available in the requested quantity. Refuse the exchange or offer a return.`)
   return {itemId:item.itemId,quantity:line.quantity,unitCents:line.unitCents}
  })
  const result=await commandWork(env,o,{commandId,type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:wanted.map(l=>({itemId:l.itemId,quantity:String(l.quantity),price:(l.unitCents/100).toFixed(2)}))}},caseId)

@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { installation } from './harness.mjs'
+import { deliverWebhook, purchase, stripeEdge } from './network.mjs'
 
 test('DEMO-001: a lived-in demo seeds once and commerce/invitations send nothing', async () => {
  const outbound=[]
@@ -70,4 +71,100 @@ test('DEMO-001: an ordinary installation stays empty and production build/deploy
    assert.ok(events.some(e=>e.event==='error'&&e.code==='safety_refusal'&&/RER_DEMO/.test(e.message)),`production ${verb} must name demo mode as the refusal`)
   }
  }finally{await fresh.close();await rm(home,{recursive:true,force:true})}
+})
+
+async function prepareStoreStock(h, sku, counts) {
+ const draft = await h.command('product.prepare', {
+  sku, name: 'Shop-made cups', description: '', unitCents: 2400, active: true,
+  details: {
+   options: [{ name: 'Glaze', values: ['Blue', 'White'] }],
+   variants: ['Blue', 'White'].map(glaze => ({ sku: `${sku}-${glaze}`, options: { Glaze: glaze } })),
+  },
+ })
+ for (const [glaze, onHand] of Object.entries(counts)) {
+  await h.command('stock.set', { productSku: sku, sku: `${sku}-${glaze}`, revision: null, onHand, reason: 'received' })
+ }
+ await h.command('product.approve', { sku, revision: draft.revision })
+ return async () => h.api('/api/stall/stock?productSku=' + encodeURIComponent(sku))
+}
+
+test('STOCK-003: demo shoppers race for the last store-managed unit and repeated fulfillment deducts once', async () => {
+ const outbound = []
+ const h = await installation({ entry: resolve('tests/api/demo-worker.ts'), bindings: { RER_DEMO: '1' }, outboundService: async request => {
+  outbound.push(new URL(request.url).host)
+  return new Response('demo requests must not leave', { status: 599 })
+ } })
+ try {
+  const stock = await prepareStoreStock(h, 'LOCAL-CUP', { Blue: 2, White: 3 })
+  const blue = 'LOCAL-CUP-Blue', white = 'LOCAL-CUP-White'
+  const original = (await stock()).balances.find(row => row.sku === blue)
+  const adjustment = { productSku: 'LOCAL-CUP', sku: blue, onHand: 1, reason: 'damaged', revision: original.revision }
+  await h.command('stock.set', adjustment)
+  assert.equal((await h.command('stock.set', adjustment, { status: 409 })).error.code, 'CHANGED')
+  await h.api('/api/stall/stock?productSku=LOCAL-CUP', undefined, { as: '', status: 401 })
+  await h.command('stock.set', adjustment, { as: '', status: 401 })
+
+  const cart = email => ({
+   customerEmail: email, idempotencyKey: crypto.randomUUID(),
+   lines: [{ sku: blue, quantity: 1 }], expectedTotalCents: 2400,
+  })
+  const shoppers = [cart('first@example.test'), cart('second@example.test')]
+  const checkouts = await Promise.all(shoppers.map(body => h.request('/api/stall/checkout', { as: '', method: 'POST', body })))
+  const results = await Promise.all(checkouts.map(response => response.json()))
+  assert.deepEqual(checkouts.map(response => response.status).sort(), [200, 409], JSON.stringify(results))
+  assert.equal(results.find(result => result.error)?.error.code, 'STOCK')
+  const paid = results.find(result => result.orderId)
+  assert.equal(paid.status, 'reserved')
+  assert.deepEqual((await stock()).balances.map(({ sku, onHand, committed, available }) => [sku, onHand, committed, available]), [[blue, 1, 1, 0], [white, 3, 0, 3]])
+  const available = (await h.api('/api/stall/catalogue', undefined, { as: '' })).items
+  assert.equal(available.find(item => item.sku === blue).available, '0')
+  assert.equal(available.find(item => item.sku === white).available, '3')
+
+  const order = (await h.api('/api/stall/state')).orders.find(order => order.id === paid.orderId)
+  assert.equal(order.pierOrigin, undefined)
+  assert.ok(order.payment)
+  const committed = (await stock()).balances.find(row => row.sku === blue)
+  assert.equal((await h.command('stock.set', { ...adjustment, onHand: 0, revision: committed.revision }, { status: 409 })).error.code, 'STOCK_COMMITTED')
+  const draft = await h.command('shipment.prepare', { orderId: order.id, revision: order.revision, reference: 'USPS 940012345678' })
+  assert.equal((await h.command('shipment.approve', { orderId: order.id, revision: order.revision }, { status: 409 })).error.code, 'CHANGED')
+  const approval = { orderId: order.id, revision: draft.revision }
+  const shipments = await Promise.all([h.command('shipment.approve', approval), h.command('shipment.approve', approval)])
+  const shipped = await h.command('shipment.approve', approval)
+  assert.ok(shipments.every(result => result.shipment.fulfilledAt === shipped.shipment.fulfilledAt))
+  assert.equal(shipped.shipment.reference, 'USPS 940012345678')
+  assert.equal(shipped.status, 'shipped')
+  const state = await stock()
+  assert.deepEqual(state.balances.map(({ sku, onHand, committed, available }) => [sku, onHand, committed, available]), [[blue, 0, 0, 0], [white, 3, 0, 3]])
+  assert.deepEqual(state.history.filter(move => move.sku === blue).map(({ before, after, reason }) => [before, after, reason]), [[1, 0, 'fulfilled'], [2, 1, 'damaged'], [0, 2, 'received']])
+  assert.deepEqual(outbound, [])
+ } finally { await h.close() }
+})
+
+test('STOCK-003: with Pier disconnected an unpaid checkout holds stock, releases on expiry and fences late payment', async () => {
+ const webhookKey = 'stock-fixture-signature'
+ const edge = stripeEdge({ forward: () => assert.fail('Only Stripe should be called') })
+ const h = await installation({ bindings: { STRIPE_SECRET_KEY: 'sk_test_stock_fixture', STRIPE_WEBHOOK_SECRET: webhookKey }, outboundService: edge.handle })
+ try {
+  assert.equal((await h.api('/api/stall/state')).connections.pier, false)
+  const stock = await prepareStoreStock(h, 'NO-PIER', { Blue: 1, White: 0 })
+  const sku = 'NO-PIER-Blue'
+  assert.equal((await h.api('/api/stall/catalogue', undefined, { as: '' })).checkoutReady, true)
+  const first = await purchase(h, edge, { skus: [sku], quantities: [1] })
+  assert.equal(first.status, 'awaiting_payment')
+  const balance = async () => (await stock()).balances.find(row => row.sku === sku)
+  const quantities = async () => { const { onHand, held, committed, available } = await balance(); return [onHand, held, committed, available] }
+  assert.deepEqual(await quantities(), [1, 1, 0, 0])
+  assert.equal(edge.sessions.size, 1)
+  const expired = await deliverWebhook(h, webhookKey, edge.expire(first.session.id), { type: 'checkout.session.expired' })
+  assert.equal(expired.response.status, 200, JSON.stringify(expired.value))
+  assert.deepEqual(await quantities(), [1, 0, 0, 1])
+  const other = await purchase(h, edge, { skus: [sku], quantities: [1], email: 'other@example.test' })
+  const late = await deliverWebhook(h, webhookKey, edge.pay(first.session.id))
+  assert.equal(late.response.status, 200, JSON.stringify(late.value))
+  assert.equal(late.value.status, 'shortfall')
+  assert.deepEqual(await quantities(), [1, 1, 0, 0])
+  const paid = await deliverWebhook(h, webhookKey, edge.pay(other.session.id))
+  assert.equal(paid.value.status, 'reserved')
+  assert.deepEqual(await quantities(), [1, 0, 1, 0])
+ } finally { await h.close() }
 })

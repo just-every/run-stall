@@ -2,6 +2,7 @@ import { assertRiskClear } from './risk'
 import type { Bindings } from '../auth.server'
 import { live } from './access'
 import { decimal,dispatchOrder } from './pier'
+import { fulfillLocalStock } from './local-stock'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
 import { approval,actorLabel,fail,requirePerson,text,type Actor,type Approval,type Order } from './model'
@@ -16,6 +17,7 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  const before=order
  order=await observeShipment(env,actor,order)
  if(order.shipment?.status==='partial') fail('PART_ALREADY_SHIPPED',`Pier already shipped part of this order (${order.shipment.reference}). Finish the remaining lines in Pier, then refresh Stall.`)
+ if(order.stockHoldUntil!==undefined&&order.shipment?.status==='shipped'&&type==='shipment.prepare') fail('ALREADY_SHIPPED','This order is already fulfilled.')
  if(order.shipment?.status==='shipped'&&(type==='shipment.prepare'||before.shipment?.status!=='shipped')) fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}). Refresh Stall to see its shipment; do not ship it again.`)
  if(type==='shipment.prepare') {
   exactRevision(order,p)
@@ -28,7 +30,13 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  if(!order.shipment) fail('SHIPMENT','Prepare and review the shipment first.')
  if(order.shipment.status==='draft') {
   exactRevision(order,p)
-  order=await saveOrder(env,{...order,shipment:{...order.shipment,status:'pending',approval:approval(actor,order.revision)}},'shipment.approved',actor)
+  try { order=await saveOrder(env,{...order,shipment:{...order.shipment,status:'pending',approval:approval(actor,order.revision)}},'shipment.approved',actor) }
+  catch(error) {
+   if(order.stockHoldUntil===undefined) throw error
+   const current=await readOrder(env.DB,order.id)
+   if(current.shipment?.id!==order.shipment?.id||current.shipment?.approval?.revision!==p.revision) throw error
+   order=current
+  }
  } else {
   if(p.revision!==order.revision&&p.revision!==order.shipment.approval?.revision) fail('CHANGED','Review the current shipment before resuming.')
   if(p.revision===order.revision&&(order.shipment.approval?.by!==actor.id||order.shipment.approval?.version!==actor.version)) order=await saveOrder(env,{...order,shipment:{...order.shipment,approval:approval(actor,order.revision)}},'shipment.reapproved',actor)
@@ -42,6 +50,7 @@ export async function finishShipment(env:Bindings,actor:Actor,order:Order) {
  if(observed.shipment?.status==='shipped') return observed
  if(observed.shipment?.status==='partial') fail('PART_ALREADY_SHIPPED',`Pier already shipped part of this order (${observed.shipment.reference}). Finish the remaining lines in Pier, then refresh Stall.`)
  await assertRiskClear(env,order.id)
+ if(order.stockHoldUntil!==undefined) return fulfillLocalStock(env,actor,order)
  const result=await dispatchOrder(env,order)
  validateShipment(order,result)
  return saveOrder(env,{...order,status:'shipped',shipment:{...order.shipment,status:'shipped',pierShipmentId:result.id}},'shipment.shipped',actor)

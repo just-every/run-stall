@@ -1,5 +1,9 @@
-import type { Media, Option, Variant } from '../listing'
-import { money } from './api'
+import { useCallback, useEffect, useState } from 'react'
+import { sellables, type Media, type Option, type Variant } from '../listing'
+import { stockLocation, stockReasons, type LocalStockBalance, type LocalStockMovement } from '../stock-facts'
+import { errorMessage, money, request } from './api'
+import { useBusinessTime } from './presentation'
+import type { Product, Run } from './types'
 
 export type VariantRow = { sku: string; options: Record<string, string>; price: string; compare: string; cost: string; weight: string; length: string; width: string; height: string; hsCode: string; origin: string; customs: string; mediaId: string; archived: boolean }
 export type OptionRow = { name: string; values: string }
@@ -40,7 +44,7 @@ export function VariantsEditor({ sku, options, setOptions, variants, setVariants
     setVariants(made)
   }
   return <fieldset className="st-stack" disabled={busy}><legend>Options and variants</legend>
-    <p className="st-small">Each variant is its own SKU and must exist in Pier before publication. Leave a price blank to use the product price.</p>
+    <p className="st-small">Each variant has its own SKU. After preparing a revision, set an opening count in Stock or use a matching active SKU in Pier. Leave a price blank to use the product price.</p>
     {options.map((option, index) => <div className="st-editor-grid" key={index}>
       <label>Option {index + 1} name<input maxLength={40} value={option.name} placeholder="Size" onChange={event => setOptions(options.map((row, at) => at === index ? { ...row, name: event.target.value } : row))} /></label>
       <label>Option {index + 1} values (comma separated)<input value={option.values} placeholder="S, M, L" onChange={event => setOptions(options.map((row, at) => at === index ? { ...row, values: event.target.value } : row))} /></label>
@@ -64,4 +68,58 @@ export function VariantsEditor({ sku, options, setOptions, variants, setVariants
     </fieldset>)}
     {variants.length > 0 && <p className="st-small">{variants.filter(row => !row.archived).length} of {variants.length} variants on sale{variants.some(row => row.price) ? ` · from ${money(Math.min(...variants.filter(row => row.price && !row.archived).map(row => cents(row.price, 'Price'))))}` : ''}.</p>}
   </fieldset>
+}
+
+function StockCount({ productSku, sku, balance, busy, save }: { productSku: string; sku: string; balance?: LocalStockBalance; busy: boolean; save: Run }) {
+  const [count, setCount] = useState(balance ? String(balance.onHand) : '')
+  const [reason, setReason] = useState('')
+  return <form className="st-stack" onSubmit={event => {
+    event.preventDefault()
+    void save('stock.set', { productSku, sku, onHand: Number(count), reason, revision: balance?.revision ?? null })
+  }}>
+    <h4>{sku}</h4>
+    {balance ? <p>{balance.onHand} on hand · {balance.committed} committed · {balance.available} available{balance.held > 0 && ` · ${balance.held} held at checkout`}</p>
+      : <p className="st-small">Pier-managed. Save an opening count for store-managed stock.</p>}
+    <div className="st-editor-grid">
+      <label>On hand<input type="number" min={0} max={100000000} step={1} required disabled={busy} value={count} onChange={event => setCount(event.target.value)} /></label>
+      <label>Reason<select required disabled={busy} value={reason} onChange={event => setReason(event.target.value)}>
+        <option value="">Choose a reason</option>{stockReasons.map(value => <option key={value}>{value}</option>)}
+      </select></label>
+    </div>
+    <div><button type="submit" disabled={busy}>{balance ? 'Save count' : 'Start tracking in Stall'}</button></div>
+  </form>
+}
+
+export function VariantStockEditor({ product, busy, run }: { product: Product; busy: boolean; run: Run }) {
+  const [stock, setStock] = useState<{ balances: LocalStockBalance[]; history: LocalStockMovement[] }>()
+  const [error, setError] = useState(''), [loading, setLoading] = useState(false)
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try { setStock(await request<NonNullable<typeof stock>>('/api/stall/stock?productSku=' + encodeURIComponent(product.id))) }
+    catch (error) { setError(errorMessage(error)) }
+    finally { setLoading(false) }
+  }, [product.id])
+  useEffect(() => { void reload() }, [reload])
+  const skus = [...new Set([...sellables(product.value), ...(product.value.draft ? sellables(product.value.draft) : [])].map(item => item.sku))]
+  const { shortTime } = useBusinessTime()
+  async function save(type: string, payload: unknown) {
+    const saved = await run(type, payload)
+    if (saved) await reload()
+    return saved
+  }
+  return <details className="st-panel-block"><summary>Stock · {stockLocation}</summary>
+    <div className="st-stack">
+      <p className="st-small">For a new variant, prepare the product revision before setting an opening count. Take a live Pier-managed listing offline before switching it to Stall.</p>
+      <div><button type="button" className="st-secondary" disabled={loading} onClick={() => void reload()}>Refresh counts</button></div>
+      {error && <p role="alert">{error}</p>}
+      {stock && skus.map(sku => {
+        const balance = stock.balances.find(row => row.sku === sku)
+        return <StockCount key={JSON.stringify([sku, balance?.revision])} productSku={product.id} sku={sku} balance={balance} busy={busy || loading} save={save} />
+      })}
+      {!!stock?.history.length && <details><summary>Recent stock movements</summary><ul>
+        {stock.history.map((move, index) => <li key={index}>{move.sku} · {move.before} → {move.after} · {move.reason} · {shortTime(move.at)}</li>)}
+      </ul></details>}
+    </div>
+  </details>
 }

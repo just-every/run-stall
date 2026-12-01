@@ -69,8 +69,8 @@ export function matches(order: Order, query: string) {
 export function statusLine(order: Order) {
   return order.shipment?.status === 'partial' ? 'Pier shipped part of this order. Finish the remaining lines in Pier, then refresh Stall.'
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
-    : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.'
+    : order.status === 'shortfall' ? (order.stockHoldUntil !== undefined ? 'Payment verified without an active stock hold. Review the payment in Stripe and resolve it with the shopper.' : 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.')
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'
-    : order.status === 'reserved' ? 'Stock reserved. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping here for a person to review.'
-    : order.status === 'shipped' ? 'Shipping has been confirmed by Pier.' : 'Review the recorded provider state below.'
+    : order.status === 'reserved' ? (order.stockHoldUntil !== undefined ? 'Stock committed. Pick and pack the order, then prepare shipping here.' : 'Stock reserved. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping here for a person to review.')
+    : order.status === 'shipped' ? (order.stockHoldUntil !== undefined ? 'Fulfillment recorded and stock deducted.' : 'Shipping has been confirmed by Pier.') : 'Review the recorded provider state below.'
 }

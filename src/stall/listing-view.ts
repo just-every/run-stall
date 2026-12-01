@@ -2,8 +2,10 @@ import type { ProductValue } from './model'
 import { sellables } from './listing'
 import { handleOf } from './listing-checks'
 
+export type ListingStock = { itemId: string; available: string; stockAuthority?: 'local' }
+
 /** The shopper's view of one live listing: its stocked variants plus the product facts the page shows. */
-export function listingEntries(value: Omit<ProductValue, 'draft'>, stock: (sku: string) => { itemId: string; available: string } | null) {
+export function listingEntries(value: Omit<ProductValue, 'draft'>, stock: (sku: string) => ListingStock | null) {
  const details = value.details
  const items = sellables(value).flatMap(entry => {
   const held = stock(entry.sku)

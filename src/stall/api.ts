@@ -1,3 +1,4 @@
+import { localStockView, setLocalStock } from './local-stock'
 import { analyticsLabels } from './analytics/model'
 import { analyticsCaptureResponse } from './analytics/capture-api'
 import { checkoutAnalytics,analyticsRetentionStatements } from './analytics/capture'
@@ -185,6 +186,10 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    if(path==='/api/stall/merchandising/preview'&&request.method==='POST')return json(await previewProposal(env,await body(request)))
   }
   if(path==='/api/stall/search-report'&&request.method==='GET') { authorize(actor,'marketing');requirePerson(actor);return json(await searchReport(env.DB)) }
+  if(path==='/api/stall/stock'&&request.method==='GET') {
+   authorize(actor,'catalog');requirePerson(actor);await live(env,actor)
+   return json(await localStockView(env.DB,text(new URL(request.url).searchParams.get('productSku'),'Product SKU',100)))
+  }
   if(path==='/api/stall/media'&&request.method==='POST') { authorize(actor,'catalog');return json(await uploadMedia(env,actor,request)) }
   if(path.startsWith('/api/stall/uploads/')&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);return await uploadResponse(env,decodeURIComponent(path.slice(19))) }
   if(path==='/api/stall/packing-slip'&&request.method==='GET') { authorize(actor,'fulfillment');requirePerson(actor);return await packingSlip(env.DB,text(new URL(request.url).searchParams.get('orderId'),'Order')) }
@@ -238,6 +243,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type.startsWith('return.')) result=await returnCommand(env,actor,type,payload)
    else if(type==='staff.configure') result=await staffCommand(env,actor,payload)
    else if(['merch.prepare','merch.approve'].includes(type)) result=await proposalCommand(env,actor,type,payload)
+   else if(type==='stock.set') result=await setLocalStock(env,actor,payload)
    else if(['product.prepare','product.approve'].includes(type)) result=await productCommand(env,actor,type,payload)
    else if(['shipment.prepare','shipment.approve'].includes(type)) result=await shipmentCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
