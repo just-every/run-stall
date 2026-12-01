@@ -7,7 +7,7 @@ import { createRefund,retrieveRefund } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { refundValue } from './refund-values'
 import { exactRevision,liveApproval } from './fulfilment'
-import { staffRefundLabel } from './payment-labels'
+import { staffRefundLabel,storeCreditRefundLabel } from './payment-labels'
 import { observedStripeWork } from './integration-work'
 import { refundCredit } from './customers/balances'
 function refundResult(order:Order,r:Refund,result:any):Refund {
@@ -55,7 +55,7 @@ export async function finishRefund(env:Bindings,actor:Actor,order:Order,r:Refund
  refundAuthority(actor,r.amountCents,r.preparedBy)
  await liveApproval(env,actor,r.approval,'finance')
  if(order.payment?.source==='store_credit') {
-  const next:Refund={...r,status:'succeeded',label:'Refunded to store credit'}
+  const next:Refund={...r,status:'succeeded',source:'store_credit',label:storeCreditRefundLabel}
   order=await saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},'refund.store-credit-restored',actor,'store_credit',{
    before:refundCredit(env.DB,order.id,r.id,r.amountCents,actor.id,new Date().toISOString())
   })

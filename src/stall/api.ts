@@ -65,9 +65,11 @@ import { orderHistory,searchOrders } from './order-search'
 import { eraseCustomer } from './erasure'
 import { connectionCommand,connectionDetails,withConnections } from './connections'
 // Agent/connector readers retain commerce draft context, without staff annotations or staff-as-provider payment evidence.
-function agentRecord({notes,tags,manualPayment,...record}:any) { return {...record,...(manualPayment?{manualPayment:{...manualPayment,reference:undefined},payment:undefined}:{})} }
-function privateOrder(actor:import('./model').Actor,{requestDigest,checkoutKey,checkout,analytics,...rest}:any) {
- const record={...rest,...(analytics&&!actor.agent&&!actor.staffRole?{analytics:analyticsLabels(analytics)}:{})}
+const withoutCreditBalance=(payment:import('./model').Payment|undefined)=>payment?.source==='store_credit'?{source:payment.source,paidAt:payment.paidAt}:payment
+function agentRecord({notes,tags,manualPayment,payment,...record}:any) { return {...record,payment:withoutCreditBalance(payment),...(manualPayment?{manualPayment:{...manualPayment,reference:undefined},payment:undefined}:{})} }
+function privateOrder(actor:import('./model').Actor,{requestDigest,checkoutKey,checkout,analytics,payment,...rest}:any) {
+ const mayReadBalance=!actor.agent&&['owner','admin'].includes(actor.role)
+ const record={...rest,payment:mayReadBalance?payment:withoutCreditBalance(payment),...(analytics&&!actor.agent&&!actor.staffRole?{analytics:analyticsLabels(analytics)}:{})}
  if(actor.agent)return agentRecord(record)
  if(permits(actor,'support'))return record
  const {notes,tags,manualPayment,...visible}=record

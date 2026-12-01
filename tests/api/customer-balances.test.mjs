@@ -5,6 +5,7 @@ import { installation,archive,restore } from './harness.mjs';
 import { publish } from './network.mjs';
 import { volumeStock } from './volume-stock.mjs';
 import { taxEdge } from './tax-edge.mjs';
+import { readCsv } from './csv-reader.mjs';
 
 test('PROMO-002: two $12 credit checkouts against $20 pay once and refund once',async()=>{
  const stock=volumeStock(['MUG-BLUE']);
@@ -54,12 +55,22 @@ test('PROMO-002: two $12 credit checkouts against $20 pay once and refund once',
   assert.equal(orders.length,1);
   assert.equal(orders[0].payment.source,'store_credit');
   assert.equal(orders[0].status,'reserved');
+  const fulfiller=await h.signIn('synthetic-stall-1513@example.test');
+  const {operator}=await h.api('/auth/session',undefined,{as:fulfiller});
+  await h.command('staff.configure',{actorId:operator.id,staffRole:'fulfillment',refundLimitCents:0});
+  await h.api('/api/stall/customer-balances?email='+email,undefined,{as:fulfiller,status:403});
+  const staffView=(await h.api('/api/stall/state',undefined,{as:fulfiller})).orders[0];
+  assert.deepEqual(staffView.payment,{source:'store_credit',paidAt:orders[0].payment.paidAt});
+  const agent=await h.api('/api/stall/agent-token',{});
+  const agentView=(await h.api('/api/stall/state',undefined,{as:'',headers:{authorization:'Bearer '+agent.token}})).orders[0];
+  assert.deepEqual(agentView.payment,staffView.payment);
   assert.equal(stock.orders.size,1);
   assert.equal(stock.payments.size,0);
   const promo=(await h.api('/api/stall/promotions')).promotions.find(p=>p.id===promotion.id);
   assert.equal(promo.usedUses,1);
   assert.equal(promo.reservedUses,0);
-  let order=await h.command('shipment.prepare',{orderId,revision:orders[0].revision,reference:'Store credit order'});
+  let order=await h.command('shipment.prepare',{orderId,revision:orders[0].revision,reference:'Store credit order'},{as:fulfiller});
+  assert.deepEqual(order.payment,staffView.payment);
   order=await h.command('shipment.approve',{orderId,revision:order.revision});
   order=await h.command('refund.prepare',{orderId,revision:order.revision,lines:[{sku:'MUG-BLUE',quantity:1}],reason:'Refund the purchase to the original credit'});
   const approval={orderId,revision:order.revision,refundId:order.refunds.at(-1).id};
@@ -67,6 +78,7 @@ test('PROMO-002: two $12 credit checkouts against $20 pay once and refund once',
   for(let attempt=0;attempt<2;attempt++) {
    const refunded=await h.command('refund.approve',approval);
    assert.equal(refunded.refunds.at(-1).status,'succeeded');
+   assert.equal(refunded.refunds.at(-1).source,'store_credit');
    assert.equal(refunded.refunds.at(-1).label,'Refunded to store credit');
    const balance=await mine();
    assert.equal(balance.creditCents,2000);
@@ -74,6 +86,34 @@ test('PROMO-002: two $12 credit checkouts against $20 pay once and refund once',
    assert.equal(balance.ledger.length,3);
   }
   assert.deepEqual((await h.api(receipt,{orderId},{as:buyer})).summary.storeCredit,{appliedCents:1200,remainingCents:800});
+  const records=await h.api('/api/stall/exports/records');
+  const [exported]=records.orders;
+  assert.deepEqual(exported.payment,{source:'store_credit',paidAt:orders[0].payment.paidAt,remainingCreditCents:800});
+  assert.equal(exported.refunds[0].source,'store_credit');
+  assert.equal(exported.refunds[0].label,'Refunded to store credit');
+  const ledger=records.customerBalances.ledger;
+  const debit=ledger.find(entry=>entry.action==='redeem'),refund=ledger.find(entry=>entry.action==='refund');
+  assert.equal(debit.command_id,'checkout:'+orderId);
+  assert.equal(refund.command_id,'refund:'+approval.refundId);
+  assert.equal(debit.account_id,refund.account_id);
+  const [paymentRow]=readCsv(await (await h.request('/api/stall/exports/payments')).text());
+  assert.deepEqual([paymentRow.orderId,paymentRow.source,paymentRow.amountCents,paymentRow.remainingCreditCents,paymentRow.intentId],[orderId,'store_credit','1200','800','']);
+  const [refundRow]=readCsv(await (await h.request('/api/stall/exports/refunds')).text());
+  assert.deepEqual([refundRow.id,refundRow.source,refundRow.amountCents,refundRow.label],[approval.refundId,'store_credit','1200','Refunded to store credit']);
+  const destination=await installation();
+  try {
+   assert.deepEqual(await destination.api(base+'/store-credit',undefined,{as:buyer}),{creditCents:0});
+   await restore(destination,await archive(h));
+   const restored=await destination.api('/api/stall/exports/records');
+   assert.deepEqual(restored.customerBalances,records.customerBalances);
+   assert.deepEqual(restored.orders[0].payment,exported.payment);
+   assert.deepEqual(restored.orders[0].refunds,exported.refunds);
+   await destination.api(receipt,{orderId},{as:buyer,status:401});
+   const restoredBuyer=await destination.signIn(email);
+   assert.equal((await destination.api(own,undefined,{as:restoredBuyer})).creditCents,2000);
+   assert.deepEqual((await destination.api(receipt,{orderId},{as:restoredBuyer})).summary.storeCredit,{appliedCents:1200,remainingCents:800});
+   await destination.api(base+'/checkout',winner.purchase,{as:restoredBuyer,status:409});
+  }finally{await destination.close()}
   // The losing cart can be reviewed again after the balance has been restored.
   assert.equal((await h.api(base+'/review',loser.purchase,{as:buyer})).review.totalCents,1200);
  }finally{await h.close()}
