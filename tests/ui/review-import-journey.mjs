@@ -1,97 +1,45 @@
 import assert from 'node:assert/strict'
 import { chromium, expect } from '@playwright/test'
-import { execFile, spawn } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
-import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { promisify } from 'node:util'
+import { installation } from '../api/harness.mjs'
 import { volumeStock } from '../api/volume-stock.mjs'
-import { solidPng } from '../api/network.mjs'
+import { sendFile, solidPng } from '../api/network.mjs'
 import { finishCleanup } from '../owned-dev.mjs'
 
 // Run after `rer build`. The emitted Worker owns sessions, migrations and import data.
 // Only the external stock desk is simulated; API coverage proves retired source media.
-const exec = promisify(execFile), persist = await mkdtemp(join(tmpdir(), 'stall-review-import-'))
 const screenshots = resolve(process.env.STALL_SCREENSHOTS ?? './test-results/reviews'), stock = volumeStock(['synthetic-stall-1511'])
+const ownerEmail = 'synthetic-stall-1512@example.test'
 stock.setAvailable('synthetic-stall-1511', '12')
-let worker, browser, edge, page, journeyError, cleaning, workerError
-const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
+let shop, browser, page, journeyError, cleaning
 function cleanup() {
   return cleaning ??= (async () => {
-    await browser?.close()
-    if (worker?.pid && worker.exitCode === null && worker.signalCode === null) {
-      const exited = new Promise(resolve => worker.once('exit', resolve))
-      worker.kill('SIGTERM')
-      let timer
-      try {
-        if (!await Promise.race([exited.then(() => true), new Promise(resolve => { timer = setTimeout(() => resolve(false), 10000) })])) {
-          worker.kill('SIGKILL')
-          await exited
-        }
-      } finally { clearTimeout(timer) }
-    }
-    if (edge?.listening) { edge.closeAllConnections(); await new Promise((resolve, reject) => edge.close(error => error ? reject(error) : resolve())) }
-    await rm(persist, { recursive: true, force: true })
+    try { await browser?.close() } finally { await shop?.close() }
   })()
 }
 const interrupted = () => { void cleanup().then(() => process.exit(1), () => process.exit(1)) }
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, interrupted)
 try {
   await mkdir(screenshots, { recursive: true })
-  // Each answer closes its socket: the Worker must never reuse one this server already timed out (keep-alive race).
-  edge = createServer(async (incoming, outgoing) => {
-    try {
-      const options = { method: incoming.method }
-      if (incoming.method === 'POST') {
-        const chunks = []
-        for await (const chunk of incoming) chunks.push(chunk)
-        options.body = Buffer.concat(chunks)
-      }
-      const response = await stock.forward(new Request('https://stock.example.test' + incoming.url, options))
-      outgoing.writeHead(response.status, { 'content-type': 'application/json', connection: 'close' }); outgoing.end(await response.text())
-    } catch { outgoing.writeHead(502); outgoing.end('Stock edge request refused') }
-  })
-  await new Promise(resolve => edge.listen(0, '127.0.0.1', resolve))
-  const edgeOrigin = `http://127.0.0.1:${edge.address().port}`
-  const portSocket = createServer()
-  await new Promise(resolve => portSocket.listen(0, '127.0.0.1', resolve))
-  const port = portSocket.address().port
-  await new Promise(resolve => portSocket.close(resolve))
-  const origin = `http://127.0.0.1:${port}`, setup = randomBytes(32).toString('hex')
-  const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }, config = 'dist/server/wrangler.json'
-  await exec(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'foundation', '--local', '--persist-to', persist, '--config', config], { env })
-  const bindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'true', RER_DEMO: '0', RER_DEV_ORIGIN: '', OWNER_EMAIL: 'synthetic-stall-1512@example.test', SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'development', PIER_ORIGIN: edgeOrigin, PIER_SESSION: 'synthetic-stall-1513', PIER_CUSTOMER_ID: 'shop' }
-  const args = ['node_modules/wrangler/bin/wrangler.js', 'dev', '--inspector-port', '0', '--local', '--persist-to', persist, '--ip', '127.0.0.1', '--config', config, '--port', String(port), ...Object.entries(bindings).flatMap(([key, value]) => ['--var', `${key}:${value}`])]
-  worker = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })
-  // Runtime output may contain synthetic credentials; consume it without logging it.
-  worker.stdout.resume(); worker.stderr.resume(); worker.once('error', error => { workerError = error.code ?? 'spawn' })
-  let ready = false
-  for (let attempt = 0; attempt < 160; attempt++) {
-    assert.ok(!workerError && worker.exitCode === null && worker.signalCode === null, 'The owned emitted Worker stopped before readiness')
-    try { ready = (await fetch(origin + '/health')).ok } catch {}
-    if (ready) break
-    await pause(250)
-  }
-  assert.ok(ready, 'The emitted Worker did not become healthy')
-  let cookie = ''
-  async function request(path, { body, method = body === undefined ? 'GET' : 'POST', bytes, mime } = {}) {
-    return fetch(origin + path, { method, redirect: 'manual', headers: { origin, ...(cookie ? { cookie } : {}), 'content-type': mime ?? 'application/json' }, ...(bytes ? { body: bytes } : body === undefined ? {} : { body: JSON.stringify(body) }) })
-  }
-  async function api(path, body, options) {
-    const response = await request(path, { body, ...options }), value = await response.json()
+  // Serve the emitted Worker directly in Miniflare so browser POSTs do not cross Wrangler's dev proxy.
+  shop = await installation({ built: true, bindings: {
+    AUTH_LOCAL: 'true', MAIL_PROVIDER: 'development', OWNER_EMAIL: ownerEmail,
+    PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'synthetic-stall-1513', PIER_CUSTOMER_ID: 'shop',
+  }, outboundService: stock.forward })
+  const { origin, cookie, request } = shop
+  const publicRequest = path => request(path, { as: '' })
+  async function api(path, body) {
+    const response = await request(path, body === undefined ? {} : { method: 'POST', body }), value = await response.json()
     assert.ok(response.ok, `${path} failed (${response.status}): ${value.error?.code ?? 'unknown'}`)
     return value
   }
   const command = async (type, payload) => (await api('/api/stall/commands', { type, payload })).result
-  const boot = await request('/auth/bootstrap', { body: { token: setup, displayName: 'Studio owner' } })
-  assert.equal(boot.status, 303)
-  cookie = boot.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
   assert.ok(cookie, 'Native owner bootstrap returned no session')
   const media = []
   for (const [index, color] of [[1, [155, 122, 83]], [2, [87, 128, 141]]]) {
-    const uploaded = await request('/api/stall/media', { method: 'POST', bytes: solidPng(400, 400, color), mime: 'image/png' })
+    const uploaded = await sendFile(shop, '/api/stall/media', solidPng(400, 400, color), 'image/png')
     assert.equal(uploaded.status, 200)
     media.push({ id: (await uploaded.json()).id, kind: 'image', alt: index === 1 ? 'Studio mug from the front' : 'Studio mug handle and glaze' })
   }
@@ -104,7 +52,7 @@ try {
   await command('product.approve', { sku, revision: product.revision })
   const native = await api('/api/stall/reviews', { productId: sku, rating: 4, title: 'Native review', body: 'Already here', reviewerName: 'Native shopper', date: '2024-01-01T00:00:00Z' })
   const publicReviews = async () => {
-    const response = await fetch(origin + '/api/stall/reviews?handle=studio-mug')
+    const response = await publicRequest('/api/stall/reviews?handle=studio-mug')
     assert.equal(response.status, 200)
     return response.json()
   }
@@ -113,7 +61,7 @@ try {
   assert.equal(initial.reviews[0].id, native.id)
 
   browser = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}), headless: true, args: ['--no-sandbox', '--use-mock-keychain', '--password-store=basic'] })
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce', ignoreHTTPSErrors: true })
   await context.addCookies(cookie.split('; ').map(value => {
     const split = value.indexOf('=')
     return { name: value.slice(0, split), value: value.slice(split + 1), url: origin, httpOnly: true, sameSite: 'Lax' }
@@ -151,7 +99,7 @@ try {
   }
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 })
-    await tooltipProof(page.getByRole('button', { name: 'Account menu for Studio owner', exact: true }), 'Account menu')
+    await tooltipProof(page.getByRole('button', { name: 'Account menu for Supplier', exact: true }), 'Account menu')
   }
   await page.getByRole('navigation', { name: 'Shop desk', exact: true }).getByRole('link', { name: 'Move in', exact: true }).click()
   const moveIn = page.locator('#move-in')
@@ -238,14 +186,14 @@ try {
   assert.deepEqual(await submitRedirects('apply', applyRedirect), { added: 0, unchanged: 2, rejected: 1 })
   await expect(redirects.getByText('Redirects applied. Added 0 · Already applied 2.')).toBeVisible()
   for (const path of oldPaths) {
-    const first = await fetch(origin + path, { redirect: 'manual' })
+    const first = await publicRequest(path)
     assert.equal(first.status, 301, path)
     assert.equal(first.headers.get('location'), '/shop/studio-mug')
-    const destination = await fetch(origin + first.headers.get('location'), { redirect: 'manual' })
+    const destination = await publicRequest(first.headers.get('location'))
     assert.equal(destination.status, 200, path + ' follows exactly one redirect')
     assert.match(await destination.text(), /Studio mug/)
   }
-  assert.equal((await fetch(origin + '/products/missing', { redirect: 'manual' })).status, 404)
+  assert.equal((await publicRequest('/products/missing')).status, 404)
   console.log('MIGRATE-001 emitted Worker journey passed: reviewed redirect CSV and one hop to the published listing')
 
   const desk = page.getByRole('region', { name: 'Bring your reviews', exact: true })
@@ -339,7 +287,7 @@ try {
   assert.equal(all.reviews.length, 5)
   assert.ok(all.reviews.every(review => review.verifiedPurchase === false))
   async function productDocument() {
-    const response = await fetch(origin + '/shop/studio-mug'), html = await response.text()
+    const response = await publicRequest('/shop/studio-mug'), html = await response.text()
     assert.equal(response.status, 200)
     const scripts = [...html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]))
     const structured = scripts.find(value => value['@type'] === 'Product')
@@ -474,7 +422,7 @@ try {
   const purchaseReview = 'The mug feels balanced and the glaze is beautiful.'
   await command('shipping.configure', { shippingCents: 0 })
   const order = await command('order.manual', {
-    idempotencyKey: randomUUID(), customerEmail: bindings.OWNER_EMAIL, name: 'Studio shopper',
+    idempotencyKey: randomUUID(), customerEmail: ownerEmail, name: 'Studio shopper',
     address: { line1: '1 Studio Lane', city: 'Austin', state: 'TX', postal_code: '78702', country: 'US' },
     lines: [{ sku, quantity: 1 }], expectedTotalCents: 2800, amountCents: 2800, method: 'cash', receivedOn: '2025-01-01',
   })
@@ -489,7 +437,7 @@ try {
   await capture('REVIEWS-001-order-history', page.getByRole('article', { name: `Order ${order.id}` }))
   await page.getByRole('button', { name: 'Submit review', exact: true }).click()
   await expect(page.getByText('Review submitted and awaiting moderation.', { exact: false })).toBeVisible()
-  const duplicate = await request('/api/stall/account/reviews', { body: input })
+  const duplicate = await request('/api/stall/account/reviews', { method: 'POST', body: input })
   assert.equal(duplicate.status, 409)
   assert.equal((await duplicate.json()).error.code, 'REVIEW_DUPLICATE')
   const pendingProduct = await productDocument()
@@ -520,5 +468,9 @@ try {
   console.log('PASS MIGRATE-002: Squarespace file upload, invalid replacement clears review, explicit exclusions, exact retained-source resume, replay and journal coverage.')
   console.log('PASS MIGRATE-007: emitted Worker, native sessions and public uploads, both CSV dry runs, explicit remap and orphan exclusion, reviewed apply, original dates and replies, source claims without native purchase verification, public Product, Review and AggregateRating data, duplicate rerun and scoped undo at 1440 and 390. Browser CSV uploads omit source photos; API coverage proves media copying after source retirement.')
   console.log('PASS REVIEWS-001: order history submission, private pending review, staff approval, verified purchase badge and updated Product JSON-LD at 1440 and 390.')
-} catch (error) { journeyError = error; if (page) { console.log('Review journey failure at ' + new URL(page.url()).pathname + new URL(page.url()).hash); console.log(await page.locator('main select').evaluateAll(elements => elements.map(element => ({ label: element.labels?.[0]?.textContent, name: element.getAttribute('aria-label') })))); await page.screenshot({ path: join(screenshots, 'failure.png'), fullPage: true }).catch(() => {}) } throw error }
+} catch (error) {
+  journeyError = error
+  if (page) await page.screenshot({ path: join(screenshots, 'failure.png'), fullPage: true }).catch(() => {})
+  throw error
+}
 finally { try { await finishCleanup(cleanup, journeyError) } finally { for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, interrupted) } }
