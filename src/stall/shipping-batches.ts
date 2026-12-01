@@ -4,16 +4,58 @@ import { exactRevision, finishShipment } from './fulfilment'
 import { actorLabel, approval, fail, Problem, text, type Actor, type Approval, type Order, type Shipment } from './model'
 import { decimal, fullyReserved, pierState } from './pier'
 import { assertRiskClear, riskBlock } from './risk'
-import { shippingBatchLimit, type BatchSelection, type BatchOrder, type BatchOutcome, type BatchReview, type ShippingBatch } from './shipping-batch-model'
+import { shippingBatchLimit, type BatchDetails, type BatchHistory, type BatchSelection, type BatchOrder, type BatchOutcome, type BatchReview, type ShippingBatch } from './shipping-batch-model'
 import { observeShipment } from './shipment-sync'
 import { readOrder } from './store'
 
-export async function readBatch(db:D1Database,id:string):Promise<ShippingBatch> {
- const row=await db.prepare('SELECT revision,value_json,approval_json FROM st_shipping_batches WHERE id=?').bind(id)
-  .first<{revision:string;value_json:string;approval_json:string|null}>()
- if(!row) fail('NOT_FOUND','Packing batch not found.',404)
+type BatchRow={id:string;revision:string;value_json:string;approval_json:string|null}
+function decodeBatch(row:BatchRow):ShippingBatch {
  const review=JSON.parse(row.value_json) as BatchSelection & { preparedBy:string }
- return {...review,id,revision:row.revision,approval:row.approval_json?JSON.parse(row.approval_json) as Approval:undefined}
+ return {...review,id:row.id,revision:row.revision,approval:row.approval_json?JSON.parse(row.approval_json) as Approval:undefined}
+}
+
+export async function readBatch(db:D1Database,id:string):Promise<ShippingBatch> {
+ const row=await db.prepare('SELECT * FROM st_shipping_batches WHERE id=?').bind(id).first<BatchRow>()
+ if(!row) fail('NOT_FOUND','Packing batch not found.',404)
+ return decodeBatch(row)
+}
+
+export async function batchHistory(db:D1Database,before:string|null):Promise<BatchHistory> {
+ const {results}=await db.prepare(`SELECT id,json_extract(approval_json,'$.at') AS approvedAt,
+    json_array_length(value_json,'$.eligible') AS orderCount
+   FROM st_shipping_batches WHERE approval_json IS NOT NULL
+    AND (? IS NULL OR (json_extract(approval_json,'$.at'),id)<
+     (SELECT json_extract(approval_json,'$.at'),id FROM st_shipping_batches WHERE id=?))
+   ORDER BY approvedAt DESC,id DESC LIMIT 21`).bind(before,before).all<BatchHistory['batches'][number]>()
+ const batches=results.slice(0,20)
+ return {batches,next:results.length>20?batches.at(-1)?.id:undefined}
+}
+
+function batchOutcome(orderId:string,batchId:string,shipment?:Pick<Shipment,'batchId'|'status'>):BatchOutcome {
+ if(shipment?.batchId!==batchId||!['pending','shipped'].includes(shipment.status))
+  return {orderId,status:'changed',reason:'This order’s shipment changed. Review it in the order desk.'}
+ return {orderId,status:shipment.status==='shipped'?'shipped':'pending'}
+}
+
+export async function batchDetails(db:D1Database,id:string):Promise<BatchDetails> {
+ const {approval,...batch}=await readBatch(db,id)
+ if(!approval) fail('NOT_FOUND','Approved packing batch not found.',404)
+ const {results}=await db.prepare(`SELECT entry.value AS orderId,
+    json_extract(o.value_json,'$.shipment.batchId') AS batchId,
+    json_extract(o.value_json,'$.shipment.status') AS status
+   FROM json_each(?) AS entry LEFT JOIN st_orders AS o ON o.id=entry.value
+   ORDER BY entry.key`).bind(JSON.stringify(batch.eligible.map(order=>order.orderId)))
+  .all<{orderId:string;batchId:string;status:Shipment['status']}>()
+ return {...batch,approvedBy:approval.by,approvedAt:approval.at,
+  outcomes:results.map(({orderId,...shipment})=>batchOutcome(orderId,id,shipment))}
+}
+
+export async function exportedBatches(db:D1Database) {
+ const {results}=await db.prepare('SELECT * FROM st_shipping_batches ORDER BY id').all<BatchRow>()
+ return results.map(row=>{
+  const {approval,...batch}=decodeBatch(row)
+  return {...batch,approval:approval?{by:approval.by,version:approval.version,revision:approval.revision,at:approval.at}:undefined}
+ })
 }
 
 function checkOrder(order:Order) {
@@ -22,7 +64,8 @@ function checkOrder(order:Order) {
  if(order.shipment?.status==='pending') fail('APPROVED_SHIPMENT','Dispatch is already approved. Resume the original shipment.')
  if(order.shipping&&order.shipping.service.kind!=='ship') fail('NO_SHIPPING','This order is for pickup or local delivery.')
  if(!order.payment) fail('PAYMENT_REQUIRED','Payment has not been recorded or verified.')
- if(order.refunds.filter(refund=>refund.status==='succeeded').reduce((sum,refund)=>sum+refund.amountCents,0)>=order.totalCents)
+ const refunded=order.refunds.filter(refund=>refund.status==='succeeded').reduce((sum,refund)=>sum+refund.amountCents,0)
+ if(refunded>0&&refunded>=order.totalCents)
   fail('REFUNDED','Payment was fully refunded.')
  if(order.status!=='reserved'||!order.reservation) fail('STOCK_NOT_RESERVED','Stock is not fully reserved.')
  const to=order.shippingDetails, address=to?.address
@@ -114,16 +157,21 @@ async function recordApproval(env:Bindings,actor:Actor,batch:ShippingBatch) {
 export async function approveBatch(env:Bindings,actor:Actor,id:string,revision:string) {
  const batch=await readBatch(env.DB,id)
  if(revision!==batch.revision) fail('CHANGED','The packing batch changed. Review it before approving.')
- if(!batch.approval) await recordApproval(env,actor,batch)
+ if(!batch.approval) {
+  try { await recordApproval(env,actor,batch) }
+  catch(error) {
+   // A concurrent approval of this exact batch can win the transaction.
+   if(!(await readBatch(env.DB,id)).approval) throw error
+  }
+ }
  const outcomes:BatchOutcome[]=[]
  for(const entry of batch.eligible) {
   try {
    const order=await readOrder(env.DB,entry.orderId)
-   if(order.shipment?.batchId!==batch.id) fail('CHANGED','This order’s shipment changed. Review it in the order desk.')
+   const current=batchOutcome(entry.orderId,batch.id,order.shipment)
+   if(current.status!=='pending') { outcomes.push(current); continue }
    const result=await finishShipment(env,actor,order)
-   if(result.shipment?.batchId!==batch.id||result.shipment.status!=='shipped')
-    fail('SHIPMENT','Check this order’s dispatch in Pier before resuming.')
-   outcomes.push({orderId:entry.orderId,status:'shipped'})
+   outcomes.push(batchOutcome(entry.orderId,batch.id,result.shipment))
   } catch(error) {
    outcomes.push({orderId:entry.orderId,status:'pending',
     reason:error instanceof Problem?error.message:'The shipment changed during dispatch. Retry this packing batch to check its status.'})

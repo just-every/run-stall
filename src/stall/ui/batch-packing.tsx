@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { errorMessage, request } from './api'
 import { Notice } from './primitives'
 import { shortId } from './presentation'
-import type { BatchOutcome, BatchReview } from '../shipping-batch-model'
+import type { BatchDetails, BatchHistory, BatchOutcome, BatchReview } from '../shipping-batch-model'
 
 export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
   orderIds: string[]; busy: boolean; lockSelection: (locked: boolean) => void; refresh: () => void
@@ -14,8 +14,30 @@ export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
   const [dispatchAttempted, setDispatchAttempted] = useState(false)
   const [outcomes, setOutcomes] = useState<BatchOutcome[]>([])
   const [error, setError] = useState('')
-  const complete = outcomes.length > 0 && outcomes.every(order => order.status === 'shipped')
+  const [history, setHistory] = useState<BatchHistory>()
+  const canDispatch = !dispatchAttempted || !outcomes.length || outcomes.some(order => order.status === 'pending')
   const disabled = busy || working
+
+  async function loadHistory(before?: string) {
+    setWorking(true); setError('')
+    try {
+      const result = await request<BatchHistory>(`/api/stall/packing-batches${before ? '?before=' + encodeURIComponent(before) : ''}`)
+      setHistory(previous => ({ ...result, batches: before && previous ? [...previous.batches, ...result.batches] : result.batches }))
+    } catch (error) { setError(errorMessage(error)) }
+    finally { setWorking(false) }
+  }
+
+  async function openBatch(id: string) {
+    setWorking(true); setError(''); lockSelection(true)
+    try {
+      const result = await request<BatchDetails>(`/api/stall/packing-batches?id=${encodeURIComponent(id)}`)
+      setReview(result)
+      setEditing(false)
+      setDispatchAttempted(true)
+      setOutcomes(result.outcomes)
+    } catch (error) { setError(errorMessage(error)); lockSelection(false) }
+    finally { setWorking(false) }
+  }
 
   async function reviewBatch() {
     setWorking(true); setError(''); lockSelection(true)
@@ -56,7 +78,17 @@ export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
     {!review && <div className="st-actions">
       <span>{orderIds.length ? `${orderIds.length} selected` : 'Select orders in the table to pack together.'}</span>
       <button disabled={disabled || !orderIds.length} onClick={() => void reviewBatch()}>Review batch</button>
+      <button className="st-secondary" disabled={disabled} aria-expanded={!!history}
+        onClick={() => history ? setHistory(undefined) : void loadHistory()}>Packing history</button>
     </div>}
+    {!review && history && <>
+      {history.batches.length ? <ul>{history.batches.map(batch => <li key={batch.id}>
+        <button className="st-secondary" disabled={disabled} onClick={() => void openBatch(batch.id)}>
+          Batch {shortId(batch.id)} · {batch.orderCount} {batch.orderCount === 1 ? 'order' : 'orders'} · {new Date(batch.approvedAt).toLocaleString()}
+        </button>
+      </li>)}</ul> : <p>No approved batches yet.</p>}
+      {history.next && <button className="st-secondary" disabled={disabled} onClick={() => void loadHistory(history.next)}>Load older batches</button>}
+    </>}
     {review && <>
       {review.eligible.length > 0 && <>
         <h3>Tracking references</h3>
@@ -72,18 +104,20 @@ export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
       </>}
       {outcomes.length > 0 && <div aria-live="polite">
         <h3>Dispatch results</h3>
-        <ul>{outcomes.map(order => <li key={order.orderId}>Order {shortId(order.orderId)} · {order.status === 'shipped' ? 'Dispatched' : order.reason}</li>)}</ul>
+        <ul>{outcomes.map(order => <li key={order.orderId}>Order {shortId(order.orderId)} · {order.status === 'shipped' ? 'Dispatched' : order.reason ?? 'Awaiting dispatch'}</li>)}</ul>
       </div>}
       <div className="st-actions">
         {editing && review.eligible.length > 0 && <button disabled={disabled || review.eligible.some(order => !references[order.orderId]?.trim())}
           onClick={() => void reviewBatch()}>Review tracking references</button>}
         {review.id && !editing && <>
           <a href={`/api/stall/packing-slip?batchId=${encodeURIComponent(review.id)}`} target="_blank" rel="noreferrer">Print pick list and packing slips<span className="st-sr-only"> (new tab)</span></a>
-          {!complete && <button disabled={disabled} onClick={() => void approve()}>{dispatchAttempted ? 'Retry dispatch' : 'Approve dispatch'}</button>}
+          {canDispatch && <button disabled={disabled} onClick={() => void approve()}>{dispatchAttempted ? 'Retry dispatch' : 'Approve dispatch'}</button>}
           {!dispatchAttempted && <button className="st-secondary" disabled={disabled} onClick={() => setEditing(true)}>Edit tracking references</button>}
         </>}
         {!dispatchAttempted && <button className="st-secondary" disabled={disabled} onClick={editSelection}>Edit selection</button>}
-        {dispatchAttempted && error && <button className="st-secondary" disabled={disabled} onClick={editSelection}>Review selection again</button>}
+        {dispatchAttempted && <button className="st-secondary" disabled={disabled} onClick={() => {
+          editSelection(); void loadHistory()
+        }}>Back to batches</button>}
       </div>
     </>}
   </section>

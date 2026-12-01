@@ -13,12 +13,15 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
  const stock=volumeStock(['MUG-BLUE']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
  const bindings={PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret};
  const h=await installation({bindings,outboundService:edge.handle});
- let anotherShop;
+ let anotherShop,restoredShop;
  try {
   await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
   const buy=quantity=>purchase(h,edge,{skus:['MUG-BLUE'],quantities:[quantity]});
   const pay=bought=>deliverWebhook(h,secret,edge.pay(bought.session.id));
-  const first=await buy(2),second=await buy(3),alreadyShipped=await buy(1),unpaid=await buy(1),noStock=await buy(1);
+  const gift=await h.api('/api/stall/checkout',{customerEmail:'gift@example.test',lines:[{sku:'MUG-BLUE',quantity:2}],idempotencyKey:randomUUID(),
+   shopper:{note:'Use paper & tape',giftMessage:'Thank you <3',giftReceipt:true}},{as:''});
+  const first={...gift,session:[...edge.sessions.values()].find(session=>session.client_reference_id===gift.orderId)};
+  const second=await buy(3),alreadyShipped=await buy(1),unpaid=await buy(1),noStock=await buy(1);
   for(const bought of [first,second,alreadyShipped]) assert.equal((await pay(bought)).response.status,200);
   edge.loseNextPierResponse('order.create');
   assert.equal((await pay(noStock)).response.status,503);
@@ -57,6 +60,7 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   assert.equal((await getOrder(first.orderId)).shipment,undefined);
 
   const batch=await review(selection),document='/api/stall/packing-slip?batchId='+batch.id;
+  const historyPath='/api/stall/packing-batches',detailPath=historyPath+'?id='+batch.id;
   const member=await h.signIn('staff-without-fulfillment@example.test');
   const agent=await h.api('/api/stall/agent-token',{});
   await approve(batch,{as:member,status:403});
@@ -64,10 +68,15 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   await approve({...batch,revision:randomUUID()},{status:409});
   assert.equal((await h.request(document,{as:''})).status,401);
   assert.equal((await h.request(document,{as:member})).status,403);
+  await h.api(historyPath,undefined,{as:'',status:401});
+  await h.api(detailPath,undefined,{as:member,status:403});
+  await h.api(detailPath,undefined,{status:404});
   const operator=(await h.api('/auth/session',undefined,{as:member})).operator;
   await h.command('staff.configure',{actorId:operator.id,staffRole:'fulfillment'});
   anotherShop=await installation({bindings,outboundService:edge.handle});
   assert.equal((await anotherShop.request(document)).status,404);
+  await anotherShop.api(detailPath,undefined,{status:404});
+  assert.deepEqual((await anotherShop.api(historyPath)).batches,[]);
   const print=await h.request(document,{as:member});
   assert.equal(print.status,200);
   assert.equal(print.headers.get('cache-control'),'private, no-store');
@@ -78,6 +87,14 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   assert.ok(html.indexOf(first.orderId)<html.indexOf(second.orderId),'the slips follow the reviewed order');
   assert.ok(batch.skipped.every(order=>!html.includes(order.orderId)));
   assert.ok(html.includes('UPS &#60;PACK-002&#62;')&&!html.includes(warehouseReference));
+  const [,giftSlip,regularSlip]=html.split('<h2>Packing slip</h2>');
+  assert.match(giftSlip,/Order note: Use paper &#38; tape/);
+  assert.match(giftSlip,/Gift message: Thank you &#60;3/);
+  assert.doesNotMatch(giftSlip,/Unit price|\$24\.50/);
+  assert.match(regularSlip,/\$24\.50/);
+  const single=await (await h.request('/api/stall/packing-slip?orderId='+first.orderId)).text();
+  assert.match(single,/Gift message: Thank you &#60;3/);
+  assert.doesNotMatch(single,/Unit price|\$24\.50/);
   assert.equal(stock.shipments.size,1,'review and printing have no dispatch effect');
 
   const dispatches=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
@@ -87,6 +104,12 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   assert.deepEqual(attempt.outcomes.map(({orderId,status})=>[orderId,status]),[[first.orderId,'pending'],[second.orderId,'shipped']]);
   assert.match(attempt.outcomes[0].reason,/Pier returned HTTP 503/);
   assert.equal(stock.shipments.size,3);
+  const pending=await h.api(detailPath,undefined,{as:member});
+  assert.equal(pending.approvedBy,operator.id);
+  assert.deepEqual(pending.skipped,batch.skipped);
+  assert.deepEqual(pending.outcomes,[{orderId:first.orderId,status:'pending'},{orderId:second.orderId,status:'shipped'}]);
+  assert.deepEqual((await h.api(historyPath,undefined,{as:member})).batches,[{id:batch.id,approvedAt:pending.approvedAt,orderCount:2}]);
+  assert.deepEqual((await h.api(historyPath+'?before='+batch.id)).batches,[]);
   const expected=[first,second].map(order=>({orderId:order.orderId,status:'shipped'}));
   assert.deepEqual((await approve(batch,{as:member})).outcomes,expected);
   assert.deepEqual((await approve(batch)).outcomes,expected);
@@ -103,7 +126,24 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
    assert.equal(order.shipment.batchId,batch.id);
   }
   assert.equal(await (await h.request(document)).text(),html,'the combined document can be reprinted');
+
+  const records=app=>app.api('/api/stall/exports/records');
+  const exported=await records(h);
+  const batchRecord=exported.shipping.batches.find(record=>record.id===batch.id);
+  assert.deepEqual(batchRecord.eligible,batch.eligible);
+  assert.deepEqual(batchRecord.skipped,batch.skipped);
+  assert.equal(batchRecord.approval.by,operator.id);
+  assert.ok(exported.orders.filter(order=>order.shipment?.batchId===batch.id).length===2);
+  assert.match(await (await h.request('/api/stall/exports/shipments')).text(),new RegExp(batch.id));
+
+  restoredShop=await installation();
+  await restore(restoredShop,await archive(h));
+  assert.deepEqual((await records(restoredShop)).shipping.batches,exported.shipping.batches);
+  assert.deepEqual((await restoredShop.api(detailPath)).outcomes,expected);
+  assert.equal(await (await restoredShop.request(document)).text(),html);
+  assert.equal(dispatches().length,previous+2);
  } finally {
+  await restoredShop?.close();
   await anotherShop?.close();
   await h.close();
  }

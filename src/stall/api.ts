@@ -46,7 +46,7 @@ import { uploadMedia,mediaResponse } from './media'
 import { uploadPersonalization,uploadResponse } from './personalization'
 import { priceLines,selectLines,validateLine } from './order-selection'
 import { packingBatch,packingSlip } from './packing-slip'
-import { approveBatch,readBatch,reviewBatch } from './shipping-batches'
+import { approveBatch,batchDetails,batchHistory,readBatch,reviewBatch } from './shipping-batches'
 import { collectionCommand,collections } from './collections'
 import { merchandising,merchandisingCommand } from './merchandising'
 import { discover,readFilters,suggest,type Source } from './discover'
@@ -188,6 +188,12 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/search-report'&&request.method==='GET') { authorize(actor,'marketing');requirePerson(actor);return json(await searchReport(env.DB)) }
   if(path==='/api/stall/media'&&request.method==='POST') { authorize(actor,'catalog');return json(await uploadMedia(env,actor,request)) }
   if(path.startsWith('/api/stall/uploads/')&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);return await uploadResponse(env,decodeURIComponent(path.slice(19))) }
+  if(path==='/api/stall/packing-batches'&&request.method==='GET') {
+   authorize(actor,'fulfillment');requirePerson(actor);await live(env,actor)
+   const search=new URL(request.url).searchParams
+   if(search.has('id')) return json(await batchDetails(env.DB,text(search.get('id'),'Packing batch')))
+   return json(await batchHistory(env.DB,search.get('before')))
+  }
   if(path==='/api/stall/packing-slip'&&request.method==='GET') {
    authorize(actor,'fulfillment');requirePerson(actor);await live(env,actor)
    const search=new URL(request.url).searchParams
