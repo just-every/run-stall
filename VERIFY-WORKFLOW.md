@@ -76,11 +76,12 @@ runner reads `SEED_VERIFY_SHARD` and executes the selected entry's commands.
 Missing, unknown or duplicate shard declarations fail explicitly. There is no
 catch-all successful skip for an unrecognised selection.
 
-The source shard checks `test-budget.json` against the tests declared in both
-tiers and the separate hosted demo acceptance journey. The count includes each
-`node:test` case and nested subtest, plus one per standalone journey. Run
-`node scripts/check-test-budget.mjs --count` after editing the suite and record
-the result in `test-budget.json`. The fleet cap is 200.
+The source shard enforces the fleet cap of 200 from the test files themselves,
+including journeys run outside Verify. It counts `node:test` case declarations
+and nested subtests in `tests/**/*.mjs`, and counts standalone scripts once
+(`*.test.mjs`, executable browser journeys, the runtime smoke test and the
+fresh-clone journey). A wrapper or imported helper is covered by its journey.
+Run `node scripts/check-test-budget.mjs --count` to report the current count.
 
 With no `SEED_VERIFY_SHARD`, `verify:app` executes every command in both arrays.
 The normal local `rer verify` therefore keeps full verification, including the

@@ -856,7 +856,7 @@
       "executable": false
     },
     "scripts/check-test-budget.mjs": {
-      "sha256": "e2fac458915100a5c0cf78389fa791eefebd2d145312c2ac1b4bfa766a3b2dc5",
+      "sha256": "769a8fd7b8e784a3ce99fdeb6624237e046180319c73dca2866e25113f937f56",
       "executable": false
     },
     "scripts/contract-docs.mjs": {
@@ -4063,10 +4063,6 @@
       "sha256": "626bdba8975625771b9dd3333f291592f568d4c628752105a09ae381bf4ddb5f",
       "executable": false
     },
-    "test-budget.json": {
-      "sha256": "4b9c4a64cf4190461322f339386201f47fc7593e886ef5c597d81174cbe3eef4",
-      "executable": false
-    },
     "tests/api/analytics-fixture.mjs": {
       "sha256": "1f5a45d4b3ad35188041be1fa2106967c902f136699c060f854ea049810a1fa3",
       "executable": false
@@ -4177,6 +4173,10 @@
     },
     "tests/runtime.mjs": {
       "sha256": "6812e79c57524d14fe7a4cd5b5606e8c1a065ae8d8f1c7600d3fe54e9cd7cf6d",
+      "executable": false
+    },
+    "tests/test-budget.test.mjs": {
+      "sha256": "e0826053910f8db49ca112c5bd2128f40a2bf807ec4095393ba1b6160135270f",
       "executable": false
     },
     "tests/ui/analytics-journey.mjs": {
@@ -4296,11 +4296,11 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "4d3c03522550925e8f8d21a4e042d268d901a7bcb41648888c81c8925fe09f00",
+      "sha256": "323afb7e01f094aff4ec103791be324a50b3e2eb2a5c61f6f9d09e301cb9e280",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "a486dcd1757ca5696f938db1f84e7be2965330d42406b5743aa85bacb399d690",
+      "sha256": "f850283a6481cbf0070e549c9cd5b3a6a211f84f19981d7aa544eed7e63f5cef",
       "executable": false
     },
     "vite.config.ts": {
