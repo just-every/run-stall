@@ -47,6 +47,15 @@ Refunds require a paid order with confirmed shipping. The desk prepares a partia
 
 A refund changes money only. Handle a physical return and any restock separately in Pier. **Activity** and **Payment, stock reservation & provider details** retain actors and provider references.
 
+## Record a lost or damaged parcel claim
+
+On an order with a recorded parcel dispatch, open **Parcel claims → Open a parcel claim**. Choose the dispatch, select lost or damaged, assign a staff member and describe the evidence. Enter the carrier claim number or insurance reference when you have it. File and follow up with the carrier or insurer directly, then use **Edit claim** to update the case in Stall.
+
+To close the claim, record the decision and select a completed, approved refund from the original order or a separately approved, shipped order for the same customer. The claim links to the selected record. It leaves the original shipment, refund and replacement order intact. Owners, administrators, and staff with fulfillment or customer-support access can manage claims. Case actions appear in **Full order history**.
+
+If someone changes the claim while you edit, the desk keeps your draft. Review
+the latest details, choose **Use current claim revision**, then save the draft.
+
 ## Recover pending provider work
 
 Use **Reconcile** on the existing order when a payment, reservation, shipment or refund needs attention. A recorded approval can remain pending while a provider is unavailable.

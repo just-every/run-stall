@@ -14,6 +14,7 @@ import { toolsResponse } from './stall/tools'
 import { databaseReadiness } from './stall/operations'
 import { seedDemo } from './demo'
 import { shopRedirect, unknownProductPage } from './stall/shop-pages'
+import { portabilityPolicy } from './stall/portability-policy.mjs'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', async (context) => {
@@ -30,11 +31,19 @@ function noTransform(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
+async function archiveMigrations(db: D1Database) {
+  const [{ default: evidence }, { workerMigrations }] = await Promise.all([
+    import('virtual:rer-legacy-migration-evidence'),
+    import('@runeditrun/rer/modules/portability/worker-history'),
+  ])
+  return workerMigrations(db, portabilityPolicy, evidence)
+}
+
 export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
-    const tools = await toolsResponse(request, env)
+    const tools = await toolsResponse(request, env, archiveMigrations)
     if (tools) return tools
     const stall = await stallResponse(request, env)
     if (stall) return stall

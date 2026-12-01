@@ -49,6 +49,7 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   ...await customerRegistrationErasureStatements(env.DB,address),
   ...balanceErasureStatements(env.DB,address),
   ...historyErasureStatements(env.DB,address),
+  env.DB.prepare("DELETE FROM st_parcel_claims WHERE order_id IN (SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=?)").bind(address),
   ...workflowErasureStatements(env.DB,address),
   ...headlessErasureStatements(env.DB,address),
   env.DB.prepare("UPDATE st_promotion_allocations SET customer_key='erased:'||order_id WHERE order_id IN (SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=?)").bind(address),

@@ -5,8 +5,8 @@ The owner invites an account from Settings → Staff permissions (native email s
 | Shop role | Current workflows |
 | --- | --- |
 | Catalog | Product drafts and publication, media, collections, bulk product import and undo |
-| Fulfillment | Order search/history, internal notes/tags, assignment, shipping drafts/approval, packing slips |
-| Customer support | Order search/history, internal notes/tags and review moderation |
+| Fulfillment | Order search/history, internal notes/tags, assignment, parcel claims, shipping drafts/approval, packing slips |
+| Customer support | Order search/history, internal notes/tags, parcel claims and review moderation |
 | Marketing | Menus, search synonyms/pins and search report |
 | Finance | Orders, already-paid manual sales, refund drafts/approval within the configured limit |
 | Administrator | All of the above plus shop/shipping settings and operations |

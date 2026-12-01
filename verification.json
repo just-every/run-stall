@@ -17,7 +17,7 @@
       "browser": false,
       "hosted": false,
       "commands": [
-        "pnpm exec node --test --test-concurrency=1 tests/api/commerce.test.mjs tests/api/data.test.mjs tests/api/dev-invitations.test.mjs tests/api/demo.test.mjs tests/api/operations.test.mjs tests/api/returns.test.mjs tests/api/storefront-theme.test.mjs"
+        "pnpm exec node --test --test-concurrency=1 tests/api/commerce.test.mjs tests/api/data.test.mjs tests/api/dev-invitations.test.mjs tests/api/demo.test.mjs tests/api/operations.test.mjs tests/api/returns.test.mjs tests/api/storefront-theme.test.mjs tests/api/parcel-claims.test.mjs"
       ]
     },
     {
@@ -55,6 +55,15 @@
         "node tests/ui/real-home.mjs tests/ui/order-drafts-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/recovery-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/store-credit-journey.mjs"
+      ]
+    },
+    {
+      "name": "parcel-claims-browser",
+      "browser": true,
+      "hosted": false,
+      "commands": [
+        "pnpm run build",
+        "node tests/ui/real-home.mjs tests/ui/parcel-claims-journey.mjs"
       ]
     },
     {

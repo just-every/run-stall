@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
-export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,onProgress=()=>{}}={}) {
+export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,throughMigration,onProgress=()=>{}}={}) {
  const root=source;
  onProgress('bundle');
  const bundled=built?null:await build({entryPoints:[entry??join(root,'tests/api/worker.ts')],nodePaths:[resolve('node_modules')],bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'}});
@@ -47,7 +47,15 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   mf=new Miniflare({...options,resourcePersistencePath:directory});
   await mf.ready;onProgress('runtime ready');
   const db=await mf.getD1Database('DB');
-  for(const file of (await readdir(join(root,'migrations/core'))).filter(f=>f.endsWith('.sql')).sort()) await db.batch(unstable_splitSqlQuery(await readFile(join(root,'migrations/core',file),'utf8')).map(sql=>db.prepare(sql)));
+  const migrations=(await readdir(join(root,'migrations/core'))).filter(file=>file.endsWith('.sql')).sort();
+  if(throughMigration) assert.ok(migrations.includes(throughMigration),'requested migration exists');
+  if(built) await db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)').run();
+  for(const file of migrations) {
+   const statements=unstable_splitSqlQuery(await readFile(join(root,'migrations/core',file),'utf8')).map(sql=>db.prepare(sql));
+   if(built) statements.push(db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file));
+   await db.batch(statements);
+   if(file===throughMigration) break;
+  }
   onProgress('migrations ready');
   let cookie='';
   const request=(path,{method='GET',body,as=cookie,headers={}}={})=>mf.dispatchFetch(origin+path,{method,redirect:'manual',headers:{origin,host:new URL(origin).host,'content-type':'application/json',...(as?{cookie:as}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});

@@ -133,6 +133,9 @@
 .st-sums p:first-child { color: var(--ink); font-weight: 600; font-size: 16px; }
 .st-sums .st-money { flex-shrink: 0; white-space: nowrap; }
 .st-sums strong { font: 700 19px/1.2 var(--font-head); }
+.st-claim { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 0; overflow-wrap: anywhere; }
+.st-claim-evidence { white-space: pre-wrap; color: var(--body); }
+.st-parcel-claims select { min-width: 0; width: 100%; }
 .st-reference { font-weight: 500; overflow-wrap: anywhere; }
 .st-ship-form fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .st-ship-form legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; }
