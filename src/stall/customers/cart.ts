@@ -29,6 +29,16 @@ export async function cartContext(request:Request,env:Bindings):Promise<CartCont
  return {analytics:await checkoutAnalytics(request,env),actor,guestHash:await digest(token),client:await clientKey(env,request),cookie:`stall_cart=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${new URL(env.AUTH_ORIGIN).protocol==='https:'?'; Secure':''}`}
 }
 function ownership(ctx:CartContext) {return ctx.actor?{sql:'owner_email=?',value:ctx.actor.email.toLowerCase()}:{sql:'owner_email IS NULL AND guest_hash=?',value:ctx.guestHash}}
+// Reorders and merchant buy links have their own storefront entry points.
+const storefrontCart = (owner:string) => `SELECT * FROM st_shop_carts WHERE ${owner} AND json_type(value_json,'$.source') IS NULL AND json_type(value_json,'$.reorder') IS NULL ORDER BY updated_at DESC,rowid DESC LIMIT 1`
+async function storefront(env:Bindings,ctx:CartContext) {
+ const own=ownership(ctx),row=await env.DB.prepare(storefrontCart(own.sql)).bind(own.value).first<NativeCart>()
+ const accountEmail=ctx.actor?.email.toLowerCase()
+ if(ctx.actor)await customerCommit(env,ctx.actor)
+ const guest=accountEmail?await env.DB.prepare(storefrontCart("owner_email IS NULL AND guest_hash=? AND checkout_key IS NULL AND json_extract(value_json,'$.customerEmail')=?")).bind(ctx.guestHash,accountEmail).first<NativeCart>():null
+ return {cart:row?cartPublic(row):null,accountEmail,guest:guest?{id:guest.id,revision:guest.revision}:null,
+  resumeToken:row?.checkout_key&&!row.checkout_key.startsWith('restored:')&&row.checkout_intent?row.review_digest:null}
+}
 export async function cartRead(env:Bindings,ctx:CartContext,id?:string):Promise<NativeCart|null> {
  // A signed-in browser may also hold an explicitly selected guest cart. Only
  // its existing HttpOnly capability can choose that separate guest context.
@@ -48,7 +58,7 @@ export async function cartCreate(env:Bindings,ctx:CartContext,value:any,guards:D
  await cartWrite(env,ctx,[...guards,env.DB.prepare('INSERT INTO st_shop_carts VALUES(?,?,?,?,?,?,NULL,NULL,NULL,NULL)').bind(id,ctx.actor?.email.toLowerCase()??null,ctx.actor?null:ctx.guestHash,revision,JSON.stringify(value),stamp),env.DB.prepare('INSERT INTO st_audit VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),id,ctx.actor?'customer:'+ctx.actor.id:'guest','cart.created',stamp)])
  return (await cartRead(env,ctx,id))!
 }
-async function save(env:Bindings,ctx:CartContext,p:any) {
+async function save(env:Bindings,ctx:CartContext,p:any,storefrontOnly=false) {
  if(Object.keys(p).some(k=>!['cartId','revision','lines','customerEmail','shopper','shipping','promotionCode','taxQuoteId','taxTotalCents','source'].includes(k)))fail('INPUT','Use the supported cart fields only.',400)
  const previous=p.cartId?await cartRead(env,ctx,text(p.cartId,'Cart ID',100)):null
  if(previous&&(previous.revision!==p.revision||previous.checkout_key))fail('CART_LOCKED','Cart changed or checkout already started. Review or copy it before changing it.')
@@ -58,8 +68,11 @@ async function save(env:Bindings,ctx:CartContext,p:any) {
  const source=previous?JSON.parse(previous.value_json).source:undefined
  const lineage=previous?JSON.parse(previous.value_json).reorder:undefined
  const value={...(source?{source}:{}),...(lineage?{reorder:lineage}:{}),...(p.taxQuoteId?{taxQuoteId:text(p.taxQuoteId,'Tax quote ID',36),taxTotalCents:integer(p.taxTotalCents,'Tax-inclusive total cents',50,99999999)}:{}),lines:selection(p.lines??[]),customerEmail:address,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{}),...(p.promotionCode!==undefined?{promotionCode:promotionCode(p.promotionCode)}:{})}
- if(!previous)return cartPublic(await cartCreate(env,ctx,value))
  const own=ownership(ctx)
+ if(!previous) {
+  const guards=storefrontOnly?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM (${storefrontCart(own.sql)}) WHERE checkout_key IS NULL) THEN 0 ELSE 1 END`).bind(own.value)]:[]
+  return cartPublic(await cartCreate(env,ctx,value,guards))
+ }
  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET value_json=?,revision=?,updated_at=?,review_digest=NULL WHERE id=? AND revision=? AND checkout_key IS NULL AND ${own.sql}`).bind(JSON.stringify(value),crypto.randomUUID(),new Date().toISOString(),previous.id,previous.revision,own.value),changed(env.DB)])
  return cartPublic((await cartRead(env,ctx,previous.id))!)
 }
@@ -101,14 +114,16 @@ async function buy(env:Bindings,ctx:CartContext,p:any) {
  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET order_id=? WHERE id=? AND checkout_key=? AND ${own.sql}`).bind(result.orderId,row.id,locked.checkout_key,own.value)])
  return result
 }
-async function claim(env:Bindings,ctx:CartContext,p:any) {
+async function claim(env:Bindings,ctx:CartContext,p:any,storefrontOnly=false) {
  if(!ctx.actor||p.confirm!==true)fail('CUSTOMER_AUTH','Sign in and explicitly confirm this guest cart handoff.',403)
  const row=await env.DB.prepare('SELECT * FROM st_shop_carts WHERE id=? AND guest_hash=? AND owner_email IS NULL').bind(text(p.cartId,'Cart ID',100),ctx.guestHash).first<NativeCart>()
  if(!row||row.revision!==p.revision||row.checkout_key)fail('NOT_FOUND','A current uncommitted guest cart was not found.',404)
  const value=JSON.parse(row.value_json),address=ctx.actor.email.toLowerCase()
- if(value.customerEmail&&value.customerEmail!==address)fail('CUSTOMER_AUTH','The guest cart belongs to a different mailbox. Start a new cart.',403)
+ if(value.customerEmail!==address)fail('CUSTOMER_AUTH','The guest cart needs the same email as your verified account.',403)
+ const accountBasket=storefrontCart('owner_email=?')
+ const guards=storefrontOnly?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM (${accountBasket}) WHERE checkout_key IS NULL AND json_array_length(value_json,'$.lines')>0) THEN 0 ELSE 1 END`).bind(address)]:[]
  value.customerEmail=address
- await customerCommit(env,ctx.actor,[env.DB.prepare('UPDATE st_shop_carts SET owner_email=?,guest_hash=NULL,value_json=?,revision=?,review_digest=NULL,updated_at=? WHERE id=? AND owner_email IS NULL AND guest_hash=? AND revision=? AND checkout_key IS NULL').bind(address,JSON.stringify(value),crypto.randomUUID(),new Date().toISOString(),row.id,ctx.guestHash,row.revision),changed(env.DB),audit(env.DB,ctx.actor,row.id,'cart.claimed')]);return cartPublic((await cartRead(env,ctx,row.id))!)
+ await customerCommit(env,ctx.actor,[...guards,env.DB.prepare('UPDATE st_shop_carts SET owner_email=?,guest_hash=NULL,value_json=?,revision=?,review_digest=NULL,updated_at=? WHERE id=? AND owner_email IS NULL AND guest_hash=? AND revision=? AND checkout_key IS NULL').bind(address,JSON.stringify(value),crypto.randomUUID(),new Date().toISOString(),row.id,ctx.guestHash,row.revision),changed(env.DB),audit(env.DB,ctx.actor,row.id,'cart.claimed')]);return cartPublic((await cartRead(env,ctx,row.id))!)
 }
 export async function cartResponse(request:Request,env:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname
@@ -121,13 +136,15 @@ export async function cartResponse(request:Request,env:Bindings):Promise<Respons
  if(!['/api/stall/cart','/api/stall/cart/review','/api/stall/cart/checkout','/api/stall/cart/claim','/api/stall/cart/copy','/api/stall/cart/reorder'].includes(path))return null
  const ctx=await cartContext(request,env)
  await rate(env,'native-cart:'+ctx.guestHash,120)
+ const storefrontOnly=url.searchParams.get('storefront')==='1'
+ if(path==='/api/stall/cart'&&request.method==='GET'&&storefrontOnly)return json(await storefront(env,ctx),ctx)
  if(path==='/api/stall/cart'&&request.method==='GET')return json({cart:await cartRead(env,ctx,url.searchParams.get('cartId')??undefined).then(r=>r?cartPublic(r):null)},ctx)
  const p=await input(request)
  if(path==='/api/stall/cart/reorder'&&request.method==='POST')return json(await reorder(env,ctx,p),ctx)
- if(path==='/api/stall/cart'&&request.method==='POST')return json({cart:await save(env,ctx,p)},ctx)
+ if(path==='/api/stall/cart'&&request.method==='POST')return json({cart:await save(env,ctx,p,storefrontOnly)},ctx)
  if(path==='/api/stall/cart/review'&&request.method==='POST')return json(await review(env,ctx,p),ctx)
  if(path==='/api/stall/cart/checkout'&&request.method==='POST')return json(await buy(env,ctx,p),ctx)
- if(path==='/api/stall/cart/claim'&&request.method==='POST')return json({cart:await claim(env,ctx,p)},ctx)
+ if(path==='/api/stall/cart/claim'&&request.method==='POST')return json({cart:await claim(env,ctx,p,storefrontOnly)},ctx)
  if(path==='/api/stall/cart/copy'&&request.method==='POST') {const row=(await cartRead(env,ctx,text(p.cartId,'Cart ID',100)))!;return json({cart:cartPublic(await cartCreate(env,ctx,JSON.parse(row.value_json)))},ctx)}
  return fail('NOT_FOUND','Unknown cart operation.',404)
 }

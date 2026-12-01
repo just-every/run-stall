@@ -6,13 +6,13 @@ type Purchase={lines:{sku:string;quantity:number;personalization?:Record<string,
 type Mode={enabled:boolean;requiresReview?:boolean;shopperConsent:string}
 type Quote={quoteId:string;calculationId:string;taxCents:number;totalCents:number;expiresAt:number;exempt:boolean;jurisdictions:{level:string;name:string;state:string;ratePercent:string;amountCents:number}[];unallocatedTaxCents:number}
 type Destination={line1:string;line2:string;city:string;state:string;postal_code:string;country:'US'}
-export function useTaxCheckout(purchase:Purchase,zip:string,setZip:(value:string)=>void,initialDestination?:{line1:string;line2?:string;city:string;state:string}) {
+export function useTaxCheckout(purchase:Purchase,zip:string,setZip:(value:string)=>void,initialDestination?:{line1:string;line2?:string;city:string;state:string}, useDeliveryAddress=false) {
  const [mode,setMode]=useState<Mode>(),[destination,setDestination]=useState<Destination>({line1:'',line2:'',city:'',state:'',postal_code:'',country:'US'}),[consent,setConsent]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false),[result,setResult]=useState<{key:string;value:Quote}>(),[clock,setClock]=useState(Date.now())
  useEffect(()=>{if(initialDestination)setDestination(value=>({...value,line1:initialDestination.line1,line2:initialDestination.line2??'',city:initialDestination.city,state:initialDestination.state}))},[initialDestination?.line1,initialDestination?.line2,initialDestination?.city,initialDestination?.state])
  const [recovery,setRecovery]=useState({quoteId:'',calculationId:''})
  const generation=useRef(0),attempt=useRef<{key:string;id:string}|undefined>(undefined)
  useEffect(()=>{let active=true;request<Mode>('/api/stall/tax/mode').then(value=>{if(active)setMode(value)}).catch(error=>{if(active)setError(errorMessage(error))});return()=>{active=false}},[])
- const address={...destination,postal_code:zip.trim()},key=JSON.stringify({purchase,address}),current=result?.key===key&&result.value.expiresAt*1000>clock?result.value:undefined
+ const address=useDeliveryAddress&&initialDestination?{line1:initialDestination.line1,line2:initialDestination.line2??'',city:initialDestination.city,state:initialDestination.state,country:'US' as const,postal_code:zip.trim()}:{...destination,postal_code:zip.trim()},key=JSON.stringify({purchase,address}),current=result?.key===key&&result.value.expiresAt*1000>clock?result.value:undefined
  useEffect(()=>{generation.current++;setConsent(false);setResult(undefined);setError('')},[key])
  useEffect(()=>{if(!current)return;const timer=setTimeout(()=>setClock(Date.now()),Math.max(1,Math.min(60000,current.expiresAt*1000-Date.now())));return()=>clearTimeout(timer)},[current,clock])
  async function quote() {
@@ -24,14 +24,15 @@ export function useTaxCheckout(purchase:Purchase,zip:string,setZip:(value:string
  }
  return {recovery,setRecovery,requiresReview:!!mode?.requiresReview,enabled:mode?.enabled??false,loading:!mode,blocked:!mode||!!mode.requiresReview||(mode.enabled&&!current),quote:current,error,busy,consent,setConsent,disclosure:mode?.shopperConsent??'',address,change:(field:keyof Destination,value:string)=>{if(field==='postal_code')setZip(value);else setDestination(current=>({...current,[field]:value}))},calculate:quote}
 }
-export function TaxCheckout({state,disabled}:{state:ReturnType<typeof useTaxCheckout>;disabled:boolean}) {
+export function TaxCheckout({state,disabled,useDeliveryAddress=false}:{state:ReturnType<typeof useTaxCheckout>;disabled:boolean;useDeliveryAddress?:boolean}) {
  if(state.loading)return <p role="status">Checking tax checkout availability…{state.error&&<span role="alert"> {state.error}</span>}</p>
  if(state.requiresReview)return <Notice error>The shop owner needs to review restored tax settings before checkout can accept payments.</Notice>
  if(!state.enabled)return null
  return <div className="st-stack" aria-label="Sales tax quote">
-  <fieldset className="st-stack" disabled={disabled||state.busy}><legend>US address for sales tax</legend>
+  <fieldset className="st-stack" disabled={disabled||state.busy}><legend>{useDeliveryAddress?'Sales tax for your delivery address':'US address for sales tax'}</legend>
+   {!useDeliveryAddress&&<>
    {([['line1','Street address','address-line1'],['line2','Address line 2','address-line2'],['city','City','address-level2'],['state','State','address-level1'],['postal_code','ZIP code','postal-code']] as const).map(([key,label,complete])=><label key={key}>{label}<input autoComplete={complete} required={key!=='line2'} maxLength={key==='state'?2:key==='postal_code'?10:200} value={state.address[key]} onChange={event=>state.change(key,event.target.value)} /></label>)}
-   <p>Country: United States</p>
+   <p>Country: United States</p></>}
    <label className="st-check"><input type="checkbox" checked={state.consent} onChange={event=>state.setConsent(event.target.checked)} />{state.disclosure}</label>
    <button type="button" className="st-secondary" disabled={!state.consent} onClick={()=>void state.calculate()}>{state.busy?'Calculating sales tax…':'Calculate sales tax'}</button>
   </fieldset>

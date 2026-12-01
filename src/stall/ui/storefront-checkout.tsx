@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { AddressFields, blankAddress } from './address-book'
+import { money, request, errorMessage } from './api'
+import { cartReference, type useBasket } from './basket'
+import { CheckoutAnswers, useCheckoutAnswers } from './checkout-answers'
+import type { Cart, CartLine, CartShopper } from './customer-types'
+import { Notice } from './primitives'
+import { PromotionCode, usePromotionCode } from './promotion-code'
+import { ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
+import type { Item } from './shop'
+import { TaxCheckout, useTaxCheckout } from './tax-checkout'
+
+type Basket = ReturnType<typeof useBasket>
+type Review = {
+  reviewToken: string
+  revision: string
+  review: {
+    lines: { sku: string; name: string; quantity: number; unitCents: number }[]
+    customerEmail: string
+    shopper: CartShopper & { fieldLabels: Record<string, string> }
+    shipping: { service: { name: string } }
+    subtotalCents: number
+    discountCents: number
+    giftCardCents: number
+    shippingCents: number
+    taxStatus: string
+    taxCents: number
+    payableCents: number
+  }
+}
+const signin = '/signin?returnTo=%2Fshop%23basket'
+
+export function StorefrontBasket({ basket, items, checkoutReady }: { basket: Basket; items: Item[]; checkoutReady: boolean }) {
+  const { state, busy, problem } = basket
+  const cart = state?.cart
+  const hasAccountItems = !!cart?.value.lines.length && !cart.locked
+  return <section id="basket" className="st-checkout st-stack" aria-labelledby="basket-title">
+    <h3 id="basket-title">Your basket</h3>
+    {problem && <Notice error>{problem}</Notice>}
+    {!state && (problem ? <button type="button" className="st-secondary" onClick={() => void basket.reload()}>Reload basket</button> : <p role="status">Loading your basket…</p>)}
+    {state?.accountEmail && <p className="st-small">Signed in as {state.accountEmail}</p>}
+    {state?.guest && <Notice>
+      <p>A guest basket on this browser matches your verified email.</p>
+      {hasAccountItems
+        ? <p>Finish or empty your account basket before moving the guest basket.</p>
+        : <button type="button" disabled={busy} onClick={() => void basket.claim()}>Move guest basket to your account</button>}
+    </Notice>}
+    {cart?.locked ? <LockedCheckout basket={basket} cart={cart} />
+      : cart?.value.lines.length ? <Checkout key={cart.id} basket={basket} cart={cart} items={items} checkoutReady={checkoutReady} />
+      : state && <p>Choose a product to start your basket. {!state.accountEmail && <a href={signin}>Sign in to your account</a>}</p>}
+  </section>
+}
+
+function BasketLine({ line, item, basket, disabled }: { line: CartLine; item?: Item; basket: Basket; disabled: boolean }) {
+  const [quantity, setQuantity] = useState(String(line.quantity))
+  useEffect(() => { setQuantity(String(line.quantity)) }, [line.quantity])
+  const count = Number(quantity)
+  const valid = Number.isSafeInteger(count) && count >= 1 && count <= Math.min(1000, Number(item?.available ?? 0))
+  const name = item?.name ?? line.sku
+  return <li className="st-stack">
+    <strong>{name} × {line.quantity}</strong>
+    {!item && <small>This product is no longer available to purchase.</small>}
+    {item?.personalization?.filter(field => line.personalization?.[field.key]).map(field =>
+      <small key={field.key}>{field.label}: {field.type === 'file' ? 'File attached' : line.personalization?.[field.key]}{field.addOnCents ? ` (+${money(field.addOnCents)} each)` : ''}</small>)}
+    <form className="st-row" onSubmit={event => { event.preventDefault(); if (valid) void basket.setLine({ ...line, quantity: count }) }}>
+      <label>Quantity<span className="st-sr-only"> in basket for {name}</span><input type="number" min="1" max={Math.min(1000, Number(item?.available ?? 0))} value={quantity} disabled={disabled || !item || Number(item.available) <= 0} onChange={event => setQuantity(event.target.value)} /></label>
+      <button className="st-secondary" disabled={disabled || !valid || count === line.quantity}>Update<span className="st-sr-only"> {name} quantity</span></button>
+      <button type="button" className="st-link" disabled={disabled} onClick={() => void basket.setLine({ ...line, quantity: 0 })}>Remove<span className="st-sr-only"> {name}</span></button>
+    </form>
+  </li>
+}
+
+function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart: Cart; items: Item[]; checkoutReady: boolean }) {
+  const [email, setEmail] = useState(basket.state?.accountEmail ?? cart.value.customerEmail)
+  const [address, setAddress] = useState(cart.value.shopper?.address ?? blankAddress)
+  const [receipt, setReview] = useState<Review>()
+  const [problem, setProblem] = useState('')
+  const [working, setWorking] = useState(false)
+  const emailInput = useRef<HTMLInputElement>(null)
+  const reviewHeading = useRef<HTMLHeadingElement>(null)
+  const accountEmail = basket.state?.accountEmail
+  const busy = working || basket.busy
+  const questions = useCheckoutAnswers(cart.value.shopper)
+  const us = address.country === 'US'
+  const zip = zipOf(address.postal_code)
+  const delivery = useShippingQuote(us ? cart.value.lines : [], address.postal_code, cart.value.shipping?.service)
+  const shipping = delivery.chosen && { service: delivery.chosen.code, quote: delivery.chosen.quote, postalCode: zip }
+  const purchase = { lines: cart.value.lines, customerEmail: email.trim(), shipping }
+  const promotion = usePromotionCode(purchase, cart.value.promotionCode)
+  const promotionCode = promotion.code.trim()
+  const tax = useTaxCheckout({ ...purchase, ...(promotionCode ? { promotionCode } : {}) }, address.postal_code,
+    postal_code => { setAddress(current => ({ ...current, postal_code })); changed() }, address, true)
+
+  const review = receipt?.revision === cart.revision ? receipt : undefined
+  function changed() { setReview(undefined); setProblem('') }
+  useEffect(() => { setReview(undefined) }, [shipping?.quote, tax.quote?.quoteId])
+  useEffect(() => { if (review) reviewHeading.current?.focus() }, [review])
+
+  function details(): CartShopper {
+    return {
+      address,
+      fieldsRevision: questions.definition?.revision,
+      answers: Object.fromEntries((questions.definition?.fields ?? []).map(field => [field.key, questions.answers[field.key] ?? ''])),
+      note: questions.note, giftMessage: questions.giftMessage, giftReceipt: questions.giftReceipt,
+    }
+  }
+
+  async function signIn() {
+    if (!emailInput.current?.reportValidity()) return
+    const saved = await basket.save({ lines: cart.value.lines, customerEmail: email.trim(), shopper: details(), shipping, promotionCode: promotionCode || undefined })
+    if (saved) location.assign(signin)
+  }
+
+  async function reviewOrder(event: FormEvent) {
+    event.preventDefault()
+    if (busy || !questions.definition || (us && (!shipping || !zip || tax.blocked || promotion.blocked))) return
+    setWorking(true)
+    changed()
+    try {
+      const saved = await basket.save({
+        lines: cart.value.lines, customerEmail: email.trim(), shopper: details(), shipping,
+        promotionCode: promotionCode || undefined,
+        ...(tax.quote && us ? { taxQuoteId: tax.quote.quoteId, taxTotalCents: tax.quote.totalCents } : {}),
+      })
+      if (saved) setReview(await request<Review>('/api/stall/cart/review', cartReference(saved)))
+    } catch (error) {
+      setProblem(errorMessage(error))
+      delivery.reload()
+      void questions.reload()
+    } finally { setWorking(false) }
+  }
+
+  async function pay() {
+    if (busy || !review) return
+    setWorking(true)
+    setProblem('')
+    try { await openPayment(cart, review.reviewToken) }
+    catch (error) {
+      setReview(undefined)
+      setProblem(errorMessage(error))
+      const current = await basket.reload()
+      if (current?.cart?.locked) basket.setProblem(errorMessage(error))
+      else {
+        delivery.reload()
+        void questions.reload()
+      }
+      setWorking(false)
+    }
+  }
+
+  return <>
+    <ul className="st-lines">{cart.value.lines.map(line => <BasketLine key={line.sku} line={line} item={items.find(item => item.sku === line.sku && item.active !== false)} basket={basket} disabled={busy} />)}</ul>
+    {problem && <Notice error>{problem}</Notice>}
+    {!review && <form className="st-stack" onSubmit={event => void reviewOrder(event)}>
+      <label>Email for your order<input ref={emailInput} type="email" autoComplete="email" maxLength={254} required readOnly={!!accountEmail} disabled={busy} value={email} onChange={event => { setEmail(event.target.value); changed() }} /></label>
+      {!accountEmail && <button type="button" className="st-secondary" disabled={busy} onClick={() => void signIn()}>Save email and sign in</button>}
+      <fieldset className="st-stack" disabled={busy}><legend>Delivery address</legend>
+        <AddressFields value={address} change={value => { setAddress(value); changed() }} />
+      </fieldset>
+      {us ? <>
+        <ShippingChoice state={delivery} zip={address.postal_code} busy={busy} />
+        {delivery.unasked && shipping && <div className="st-row"><span>{delivery.chosen?.name}</span><strong>{money(delivery.chosen!.cents)}</strong></div>}
+        <PromotionCode state={promotion} busy={busy} changed={changed} />
+        <TaxCheckout state={tax} disabled={busy || !shipping || !zip || !email || !address.line1 || !address.city || !address.state || promotion.blocked} useDeliveryAddress />
+      </> : <Notice>This shop accepts payments for US addresses only. You can save your Canadian address and basket.</Notice>}
+      <CheckoutAnswers state={questions} disabled={busy} changed={changed} />
+      <button disabled={busy || !questions.definition || !!questions.problem || (us && (!checkoutReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
+    </form>}
+    {review && <>
+      <ReviewedOrder data={review.review} heading={reviewHeading} />
+      <div className="st-actions">
+        <button type="button" disabled={busy} onClick={() => void pay()}>{working ? 'Opening Stripe…' : `Pay ${money(review.review.payableCents)} with Stripe`}</button>
+        <button type="button" className="st-secondary" disabled={busy} onClick={changed}>Edit order</button>
+      </div>
+    </>}
+  </>
+}
+
+function ReviewedOrder({ data, heading }: { data: Review['review']; heading: React.Ref<HTMLHeadingElement> }) {
+  const address = data.shopper.address
+  const answers = Object.entries(data.shopper.answers ?? {})
+  return <div className="st-stack" aria-label="Reviewed order totals">
+    <h3 ref={heading} tabIndex={-1}>Review your order</h3>
+    <p>{data.customerEmail}</p>
+    {address && <address>{address.name}<br />{address.line1}<br />{address.line2 && <>{address.line2}<br /></>}{address.city}, {address.state} {address.postal_code} · {address.country}</address>}
+    {data.shopper.note && <p>Order note: {data.shopper.note}</p>}
+    {data.shopper.giftMessage && <p>Gift message: {data.shopper.giftMessage}</p>}
+    {data.shopper.giftReceipt && <p>Gift receipt requested</p>}
+    {!!answers.length && <dl className="st-stack">{answers.map(([key, value]) => <div key={key}><dt>{data.shopper.fieldLabels[key]}</dt><dd>{value}</dd></div>)}</dl>}
+    <ul className="st-lines">{data.lines.map(line => <li key={line.sku}><span>{line.name} × {line.quantity}</span><strong>{money(line.unitCents * line.quantity)}</strong></li>)}</ul>
+    <div className="st-row"><span>Product subtotal</span><strong>{money(data.subtotalCents)}</strong></div>
+    <div className="st-row"><span>Discount</span><strong>{data.discountCents > 0 ? '−' : ''}{money(data.discountCents)}</strong></div>
+    <div className="st-row"><span>Gift cards · unavailable</span><strong>{money(data.giftCardCents)}</strong></div>
+    <div className="st-row"><span>Shipping · {data.shipping.service.name}</span><strong>{money(data.shippingCents)}</strong></div>
+    <div className="st-row"><span>Tax · {data.taxStatus === 'calculated' ? 'calculated' : 'no tax recorded'}</span><strong>{money(data.taxCents)}</strong></div>
+    <div className="st-total"><span>Total · USD</span><strong>{money(data.payableCents)}</strong></div>
+    <p className="st-small">Payment opens on Stripe’s secure checkout. Your order is confirmed after payment is verified.</p>
+  </div>
+}
+
+async function openPayment(cart: Cart, reviewToken: string) {
+  const result = await request<{ url: string }>('/api/stall/cart/checkout', { ...cartReference(cart), reviewToken })
+  const url = new URL(result.url, location.origin)
+  if (!(url.protocol === 'https:' && url.hostname === 'checkout.stripe.com') && !(url.origin === location.origin && url.pathname === '/order')) {
+    throw Error('Payment could not open. Contact the shop.')
+  }
+  location.assign(url.href)
+}
+
+function LockedCheckout({ basket, cart }: { basket: Basket; cart: Cart }) {
+  const [busy, setBusy] = useState(false), [problem, setProblem] = useState('')
+  const token = basket.state?.resumeToken
+  async function resume() {
+    if (!token || busy) return
+    setBusy(true)
+    setProblem('')
+    try { await openPayment(cart, token) }
+    catch (error) { setProblem(errorMessage(error)); setBusy(false) }
+  }
+  return <>
+    {problem && <Notice error>{problem}</Notice>}
+    {token ? <>
+      <p>Checkout has already started for this basket.</p>
+      <button type="button" disabled={busy || basket.busy} onClick={() => void resume()}>{busy ? 'Opening Stripe…' : 'Continue to Stripe'}</button>
+      {cart.orderId && <button type="button" className="st-secondary" disabled={busy || basket.busy} onClick={() => void basket.start()}>Start a new basket</button>}
+    </> : <>
+      <p>This saved basket needs a fresh review before payment.</p>
+      <button type="button" disabled={basket.busy} onClick={() => void basket.copy(cart)}>Copy items to a new basket</button>
+    </>}
+  </>
+}

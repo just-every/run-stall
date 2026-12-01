@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { errorMessage, money, request } from './api'
 import { Notice } from './primitives'
 
-type Input = { lines: { sku: string; quantity: number; personalization?: Record<string, string> }[]; customerEmail: string; shipping?: { service: string; postalCode?: string; quote: string }; subtotal: number; shippingCents: number }
+type Input = { lines: { sku: string; quantity: number; personalization?: Record<string, string> }[]; customerEmail: string; shipping?: { service: string; postalCode?: string; quote: string }; subtotal?: number; shippingCents?: number }
 type Quote = { applicable: boolean; message: string; discountCents: number; totalCents: number;promotion?:{kind:string};lineDiscounts?:{sku:string;discountCents:number}[];explanations?:{id:string;applied:boolean;reason:string}[] }
-export function usePromotionCode(input: Input) {
-  const [code, setCode] = useState(''), [result, setResult] = useState<{ key: string; quote?: Quote; error?: string }>(), [loading, setLoading] = useState(false)
+export function usePromotionCode(input: Input, initialCode = '') {
+  const [code, setCode] = useState(initialCode), [result, setResult] = useState<{ key: string; quote?: Quote; error?: string }>(), [loading, setLoading] = useState(false)
   const generation = useRef(0)
   const invalidate = () => { generation.current++; setResult(undefined) }
   const key = JSON.stringify({ ...input, code: code.trim() }), current = result?.key === key ? result : undefined
@@ -17,7 +17,7 @@ export function usePromotionCode(input: Input) {
     setLoading(true); setResult(undefined)
     try {
       const quote = await request<Quote>('/api/stall/promotions/quote', { lines: input.lines, customerEmail: input.customerEmail, shipping: input.shipping, ...(code.trim()?{promotionCode:code.trim()}:{}) })
-      if (quote.totalCents + quote.discountCents !== input.subtotal + input.shippingCents) throw new Error('Prices changed. Refresh availability and review your order again.')
+      if (input.subtotal !== undefined && input.shippingCents !== undefined && quote.totalCents + quote.discountCents !== input.subtotal + input.shippingCents) throw new Error('Prices changed. Refresh availability and review your order again.')
       if (generation.current === attempt) setResult({ key, quote })
     } catch (error) { if (generation.current === attempt) setResult({ key, error: errorMessage(error) }) }
     finally { setLoading(false) }

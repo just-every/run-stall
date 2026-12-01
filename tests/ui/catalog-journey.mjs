@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { fillShopAddress, routeStorefront } from './storefront-kit.mjs'
 import { chromium } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -43,6 +44,7 @@ try {
    : await h.request(url.pathname + url.search, { method: req.method(), ...(req.postData() ? { body: JSON.parse(req.postData()) } : {}) })
   await route.fulfill({ status: response.status, headers: { 'content-type': response.headers.get('content-type') ?? 'application/json', ...(response.headers.get('content-disposition') ? { 'content-disposition': response.headers.get('content-disposition') } : {}) }, body: Buffer.from(await response.arrayBuffer()) })
  })
+ await routeStorefront(page, h)
  await page.goto(ready.openUrl)
  await page.waitForURL(url => ['/setup', '/app'].includes(url.pathname))
  if (new URL(page.url()).pathname === '/setup') { await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Finish setup', exact: true }).click() }
@@ -145,6 +147,7 @@ try {
  await page.getByRole('link', { name: 'Review your basket and check out' }).click()
  await page.getByText('Engraving: Sam (+$5.00 each)').waitFor()
  await page.getByLabel('Email for your order').fill('sam@example.test')
+ await fillShopAddress(page)
  await page.getByRole('button', { name: 'Review order', exact: true }).click()
  await page.getByRole('button', { name: 'Pay $31.00 with Stripe', exact: true }).waitFor()
  await capture('basket', page.locator('.st-checkout'))

@@ -5,7 +5,7 @@ import { ProductReviews } from './product-reviews'
 import { useLoaderData, useParams } from '@tanstack/react-router'
 import { HydrationUnit } from '../../base/hydration/unit'
 import { request, errorMessage, money } from './api'
-import { readBasket, writeBasket } from './basket'
+import { useBasket } from './basket'
 import { Chrome, Empty, Notice, Section } from './primitives'
 import { FooterMenu } from './menus'
 import { CustomFields } from './product-details'
@@ -15,6 +15,7 @@ import { Tooltip } from './tooltip'
 
 const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => b[key] === value)
 export function ProductPage() {
+  const basket = useBasket()
   const seo = useLoaderData({ from: '/shop_/$handle' })
   const { handle = '' } = useParams({ strict: false }) as { handle?: string }
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
@@ -34,10 +35,9 @@ export function ProductPage() {
     setBusy(true); setError(''); setAdded('')
     try {
       const personalization = Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer.value).map(([key, answer]) => [key, answer.value]))
-      const line = await request<{ name: string; unitCents: number; addOnCents: number; personalization: { label: string; value: string; addOnCents: number }[] }>('/api/stall/catalogue/validate', { sku: item.sku, quantity: count, ...(fields.length ? { personalization } : {}) })
-      const detail = line.personalization.map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}`)
-      writeBasket([...readBasket().filter(entry => entry.sku !== item.sku), { sku: item.sku, quantity: count, ...(line.personalization.length ? { personalization, addOnCents: line.addOnCents, detail } : {}) }])
-      setAdded(`${line.name} is in your basket${line.addOnCents ? ` with ${money(line.addOnCents)} of personalization per item` : ''}.`)
+      const line = await request<{ name: string; addOnCents: number; personalization: { label: string; value: string; addOnCents: number }[] }>('/api/stall/catalogue/validate', { sku: item.sku, quantity: count, ...(fields.length ? { personalization } : {}) })
+      const saved = await basket.setLine({ sku: item.sku, quantity: count, ...(line.personalization.length ? { personalization } : {}) })
+      if (saved) setAdded(`${line.name} is in your basket${line.addOnCents ? ` with ${money(line.addOnCents)} of personalization per item` : ''}.`)
     } catch (failure) { setError(errorMessage(failure)) } finally { setBusy(false) }
   }
   const media = product?.media ?? [], current = media[shown]
@@ -61,9 +61,10 @@ export function ProductPage() {
       {product.attributes?.length ? <dl className="st-attributes">{product.attributes.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}</dl> : null}
       {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={busy} />}
       <label>Quantity<input type="number" min="1" step="1" inputMode="numeric" value={quantity} onChange={event => { setQuantity(event.target.value); setAdded('') }} /></label>
-      {error && <Notice error>{error}</Notice>}
-      {added && <Notice>{added} <a href="/shop">Review your basket and check out</a>.</Notice>}
-      <div className="st-actions"><button type="button" disabled={busy || !ready} onClick={() => void add()}>{busy ? 'Checking…' : item ? `Add to basket · ${money(unit * (count || 1))}` : 'Add to basket'}</button><a className="st-secondary st-button" href="/shop">Back to the shop</a></div>
+      {(error || basket.problem) && <Notice error>{error || basket.problem}</Notice>}
+      {basket.state?.cart?.locked && <Notice>Checkout has already started. <a href="/shop#basket">Open your basket</a>.</Notice>}
+      {added && <Notice>{added} <a href="/shop#basket">Review your basket and check out</a>.</Notice>}
+      <div className="st-actions"><button type="button" disabled={busy || basket.busy || !ready || !basket.state || basket.state.cart?.locked} onClick={() => void add()}>{busy ? 'Checking…' : item ? `Add to basket · ${money(unit * (count || 1))}` : 'Add to basket'}</button><a className="st-secondary st-button" href="/shop">Back to the shop</a></div>
     </div></section></HydrationUnit>}
     {!product && error && !loading && <Notice error>{error}</Notice>}
     <ProductReviews reviews={seo.reviews} />

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { addShopItem, fillShopAddress, routeStorefront } from './storefront-kit.mjs'
 import { chromium } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -43,6 +44,7 @@ try {
    : await h.request(url.pathname + url.search, { method: req.method(), ...(req.postData() ? { body: JSON.parse(req.postData()) } : {}) })
   await route.fulfill({ status: response.status, headers: { 'content-type': response.headers.get('content-type') ?? 'application/json', ...(response.headers.get('content-disposition') ? { 'content-disposition': response.headers.get('content-disposition') } : {}) }, body: Buffer.from(await response.arrayBuffer()) })
  })
+ await routeStorefront(page, h)
  await page.goto(ready.openUrl)
  await page.waitForURL(url => ['/setup', '/app'].includes(url.pathname))
  if (new URL(page.url()).pathname === '/setup') { await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Finish setup', exact: true }).click() }
@@ -106,25 +108,30 @@ try {
  await page.getByRole('region', { name: 'Shipping profile' }).getByText('Now: Oversized.').waitFor()
  // The shop: mixed baskets are priced by profile for a ZIP code.
  await page.goto(ready.url + '/shop')
- const qty = async (name, value) => page.getByLabel(`Quantity for ${name}`, { exact: true }).fill(String(value))
- await qty('Linen tee', 1); await qty('Oak desk', 1)
- await page.getByLabel('ZIP code for shipping options', { exact: true }).fill('10001')
+ await addShopItem(page, 'Linen tee'); await addShopItem(page, 'Oak desk')
+ await page.getByLabel('Email for your order').fill('shipping-customer@example.test')
+ await fillShopAddress(page, { city: 'New York', state: 'NY', postalCode: '10001' })
  await page.getByRole('radio', { name: /^UPS Ground · \$31\.00/ }).check()
  await page.getByRole('radio', { name: /^Local pickup/ }).waitFor()
  await page.getByRole('radio', { name: /^Local delivery · \$15\.00/ }).waitFor()
  assert.equal(await page.getByRole('radio', { name: /USPS Priority/ }).count(), 0, 'the oversized profile does not allow USPS Priority')
+ await page.getByRole('button', { name: 'Review order', exact: true }).click()
  await page.locator('.st-total', { hasText: '$356.00' }).waitFor()
- await qty('Sticker pack', 1)
+ await page.getByRole('button', { name: 'Edit order' }).click()
+ await addShopItem(page, 'Sticker pack')
+ await page.getByRole('button', { name: 'Review order', exact: true }).click()
  await page.locator('.st-total', { hasText: '$361.00' }).waitFor()
  assert.ok((await page.locator('.st-checkout').innerText()).includes('UPS Ground'), 'the free-shipping item leaves the UPS Ground charge unchanged')
  await capture('basket', page.locator('.st-checkout'))
- await qty('Armchair', 1)
+ await page.getByRole('button', { name: 'Edit order' }).click()
+ await addShopItem(page, 'Armchair')
  await page.getByText(/Armchair can only be picked up or delivered locally/).waitFor()
  assert.equal(await page.getByRole('radio', { name: /^UPS Ground/ }).count(), 0, 'shipped services disappear')
  await page.getByRole('radio', { name: /^Local pickup/ }).waitFor()
  await capture('furniture-basket', page.locator('.st-checkout'))
- await qty('Armchair', 0); await qty('Sticker pack', 0)
- await page.getByLabel('ZIP code for shipping options', { exact: true }).fill('99501')
+ await page.getByRole('button', { name: 'Remove Armchair', exact: true }).click()
+ await page.getByRole('button', { name: 'Remove Sticker pack', exact: true }).click()
+ await page.getByLabel('Postal code', { exact: true }).fill('99501')
  await page.getByText(/Oak desk cannot be shipped to ZIP 99501/).waitFor()
  await capture('unserved', page.locator('.st-checkout'))
  assert.deepEqual(errors, [])
