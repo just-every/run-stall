@@ -62,11 +62,12 @@ function InspectionForm({item,reload}:{item:StaffCase;reload:()=>Promise<void>})
 function InspectedReturn({item,reload,run}:{item:StaffCase;reload:()=>Promise<void>;run:Run}) {
  const [reason,setReason]=useState(''),[busy,setBusy]=useState(false)
  const groups=item.inspection?.groups??[],refund=item.linkedRefund
+ const retry=refund?.status==='failed'||refund?.status==='canceled'
  const approved=groups.reduce((sum,group)=>sum+(group.approved?group.quantity:0),0)
  async function prepare(event:FormEvent) {
   event.preventDefault()
   setBusy(true)
-  try{if(await run('refund.prepare',{caseId:item.id,orderId:item.orderId,revision:item.orderRevision,reason}))await reload()}
+  try{if(await run('refund.prepare',{caseId:item.id,orderId:item.orderId,revision:item.orderRevision,reason,...(retry?{retryRefundId:refund.id}:{})})){setReason('');await reload()}}
   finally{setBusy(false)}
  }
  return <section className="st-stack" aria-label="Return inspection and refund">
@@ -75,14 +76,14 @@ function InspectedReturn({item,reload,run}:{item:StaffCase;reload:()=>Promise<vo
    {item.lines.find(line=>line.sku===group.sku)?.name??group.sku} × {group.quantity} · {humanLabel(group.condition)} · {humanLabel(group.disposition)} · {group.approved?'Approved for refund':'Declined for refund'}
   </li>)}</ul>
   <p>Complete the recorded dispositions in your stock system.</p>
-  {refund?<p>Linked refund {money(refund.amountCents)} · <Badge value={refund.status} /> {['draft','pending'].includes(refund.status)&&
-   <a href={orderLink(item.orderId)}>{refund.status==='draft'?'Review and approve on the order':'Reconcile on the order'}</a>}</p>
-   :approved>0?<form className="st-stack" onSubmit={event=>void prepare(event)}>
+  {refund&&<p>Linked refund {money(refund.amountCents)} · <Badge value={refund.status} /> {['draft','pending'].includes(refund.status)&&
+   <a href={orderLink(item.orderId)}>{refund.status==='draft'?'Review and approve on the order':'Reconcile on the order'}</a>}</p>}
+  {(!refund||retry)&&(approved>0?<form className="st-stack" onSubmit={event=>void prepare(event)}>
     <p>{approved} {approved===1?'unit approved':'units approved'} for refund. Review the calculated amount on the order before approving.</p>
     {!!item.policyAtRequest.feeCents&&<p>The draft uses the original item value and tax. The published return fee requires separate handling.</p>}
     <label>Refund reason<input required maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} /></label>
-    <button disabled={busy||!reason.trim()}>Prepare return refund</button>
-   </form>:<p>No received units were approved for refund.</p>}
+    <button disabled={busy||!reason.trim()}>{retry?'Prepare replacement refund':'Prepare return refund'}</button>
+   </form>:<p>No received units were approved for refund.</p>)}
  </section>
 }
 /** The owner or an administrator reads each request with its reasons and records one explained decision. */

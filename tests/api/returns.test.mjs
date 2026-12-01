@@ -192,7 +192,9 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   edge.loseNextRefundResponse()
   await h.command('refund.approve',approval,{status:503})
   assert.equal((await accountCase()).refund,null,'an uncertain provider response is not confirmation')
-  assert.equal((await staffCase(id)).linkedRefund.status,'pending')
+  const pendingCase=await staffCase(id)
+  assert.equal(pendingCase.linkedRefund.status,'pending')
+  assert.equal((await h.command('refund.prepare',{...prepare,revision:pendingCase.orderRevision,retryRefundId:refund.id},{status:409})).error.code,'RETURN_REFUND_RETRY')
   const confirmed=await h.command('refund.approve',approval)
   assert.deepEqual(await h.command('refund.approve',approval),confirmed)
   assert.deepEqual(await h.command('refund.prepare',prepare),confirmed)
@@ -214,14 +216,55 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   const inspectedLegacy=await h.command('return.inspect',{caseId:otherCase.id,revision:(await staffCase(otherCase.id)).revision,groups:[damaged]})
   assert.equal(inspectedLegacy.receiptId,legacy.id)
   assert.equal((await h.command('refund.prepare',{...prepare,caseId:otherCase.id,orderId:foreignOrder.id,revision:foreignOrder.revision},{status:409})).error.code,'RETURN_INSPECTION')
-  assert.equal((await h.api('/api/stall/returns')).receipts.length,2,'both cases retain one receipt each')
+
+  const retryOrder=await shippedOrder(1),retryCase=await request(retryOrder.id,1)
+  await accept(await staffCase(retryCase.id))
+  await h.command('return.inspect',{caseId:retryCase.id,revision:(await staffCase(retryCase.id)).revision,groups:[resellable]})
+  const initial={...prepare,caseId:retryCase.id,orderId:retryOrder.id,revision:retryOrder.revision}
+  const initialDraft=await h.command('refund.prepare',initial),failedId=initialDraft.refunds[0].id
+  edge.failNextRefund()
+  const failed=await h.command('refund.approve',{orderId:retryOrder.id,revision:initialDraft.revision,refundId:failedId})
+  assert.equal(failed.refunds[0].status,'failed')
+  const shopperRetryCase=async()=>(await h.api('/api/stall/account',undefined,{as:shopper})).returnCases.find(item=>item.id===retryCase.id)
+  assert.equal((await shopperRetryCase()).refund,null)
+  assert.deepEqual(await h.command('refund.prepare',initial),failed,'replay of the original preparation does not retry a failure')
+  const retry={...initial,revision:failed.revision,retryRefundId:failedId,reason:'Retry after confirmed failure.'}
+  await h.command('refund.prepare',{...retry,retryRefundId:refund.id},{status:409})
+  await h.command('refund.prepare',{...retry,revision:initialDraft.revision},{status:409})
+  const [replacement,replacementReplay]=await Promise.all([h.command('refund.prepare',retry),h.command('refund.prepare',retry)])
+  assert.deepEqual(replacement,replacementReplay)
+  const replacementId=replacement.refunds[1].id
+  const replacementApproval={orderId:retryOrder.id,revision:replacement.revision,refundId:replacementId}
+  const resolved=await h.command('refund.approve',replacementApproval)
+  assert.deepEqual(await h.command('refund.approve',replacementApproval),resolved)
+  assert.deepEqual(await h.command('refund.prepare',retry),resolved)
+  assert.deepEqual(resolved.refunds.map(r=>[r.id,r.returnCaseId,r.status,r.amountCents]),[
+   [failedId,retryCase.id,'failed',unitCents],[replacementId,retryCase.id,'succeeded',unitCents],
+  ])
+  assert.equal((await staffCase(retryCase.id)).linkedRefund.id,replacementId)
+  assert.deepEqual((await shopperRetryCase()).refund,outcome)
+  assert.deepEqual([...edge.refunds.values()].filter(r=>r.payment_intent===retryOrder.payment.intentId).map(r=>[r.status,r.amount]),[
+   ['failed',unitCents],['succeeded',unitCents],
+  ])
+
+  assert.equal((await h.api('/api/stall/returns')).receipts.length,3,'each case retains one receipt')
   const exported=await h.api('/api/stall/exports/records')
   assert.deepEqual(exported.returns.receipts.find(r=>r.id===first.receiptId).inspection,first.inspection)
   assert.equal(exported.orders.find(o=>o.id===order.id).refunds[0].returnCaseId,id)
+  const csv=await h.request('/api/stall/exports/refunds')
+  assert.equal(csv.status,200)
+  const [header,...refundRows]=(await csv.text()).trim().split(/\r?\n/)
+  assert.ok(header.includes('returnCaseId'))
+  assert.ok(refundRows.find(row=>row.includes(refund.id))?.includes(id))
   destination=await installation()
   await restore(destination,await archive(h))
-  const restored=(await destination.api('/api/stall/returns')).cases.find(item=>item.id===id)
+  const restoredCases=(await destination.api('/api/stall/returns')).cases
+  const restored=restoredCases.find(item=>item.id===id)
   assert.deepEqual(restored.inspection,first.inspection)
   assert.equal(restored.linkedRefund.id,refund.id)
+  assert.equal(restoredCases.find(item=>item.id===retryCase.id).linkedRefund.id,replacementId)
+  const restoredRecords=await destination.api('/api/stall/exports/records')
+  assert.deepEqual(restoredRecords.returns.receipts,exported.returns.receipts)
+  assert.deepEqual(restoredRecords.orders.find(o=>o.id===retryOrder.id).refunds,exported.orders.find(o=>o.id===retryOrder.id).refunds)
  }finally{await destination?.close();await h.close()}
 })

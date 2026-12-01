@@ -10,7 +10,7 @@ import type { Approval, Order, Run } from './types'
 import { money } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { countryName, humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
-import { draftOf, needs, pendingWork, shortBy, statusLine } from './order-status'
+import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { RecoverForm, ShipForm } from './order-forms'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
@@ -40,16 +40,17 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
   const shipment = draft?.kind === 'shipment' ? order.shipment : undefined, refund = draft?.kind === 'refund' ? draft.refund : undefined
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
     : refund && canApprove && can('refund.approve') ? <button disabled={busy} onClick={() => void run('refund.approve', { orderId: order.id, revision: order.revision, refundId: refund.id })}>Approve {money(refund.amountCents)} refund · revision {shortId(order.revision)}</button> : null
-  const failed = order.refunds.some(refund => refund.status === 'failed')
+  const unresolved = unresolvedRefund(order)
+  const retry = unresolved?.status === 'failed' || unresolved?.status === 'canceled'
   return <>
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
       {shipment ? <p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to ship the reserved stock.</p>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">From a return inspection</a></>}</p>
-        : <p>{statusLine(order)}</p>}
+        : !retry && <p>{statusLine(order)}</p>}
       {order.shipment?.status === 'pending' && <p>Approval recorded; Pier confirmation is pending. Reconcile to retry safely.</p>}
       {order.refunds.some(refund => refund.status === 'pending') && <p>Reconcile this order to retrieve Stripe’s latest refund result.</p>}
-      {failed && <p>Stripe did not complete a refund. Prepare a new refund if one is still owed.</p>}
+      {retry && <p>Stripe did not complete the refund. {unresolved.returnCaseId ? <a href="#requests">Prepare a replacement on the return case</a> : 'Prepare a new refund if one is still owed.'}</p>}
     </div></div>}
     {!need && <p className="st-next">{statusLine(order)}</p>}
     {editing === 'refund' && refund && <div className="st-panel-edit"><RefundForm order={order} busy={busy} run={run} initial={refund} onCancel={() => edit(null)} /></div>}

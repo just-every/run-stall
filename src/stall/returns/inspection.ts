@@ -40,8 +40,9 @@ const receiptFor=(db:D1Database,caseId:string,orderId:string)=>
  db.prepare('SELECT id,lines_json,inspection_json FROM st_return_receipts WHERE request_id=? AND order_id=?').bind(caseId,orderId).first<Receipt>()
 export const parseInspection=(value:string|null):Inspection|null=>value?JSON.parse(value):null
 export const approvedQuantities=(inspection:Inspection)=>quantities(inspection.groups.filter(group=>group.approved))
+export const canRetryReturnRefund=(status:Refund['status'])=>status==='failed'||status==='canceled'
 export function linkedRefund(refundsJson:string|null,caseId:string) {
- const refund=(JSON.parse(refundsJson??'[]') as Refund[]).find(refund=>refund.returnCaseId===caseId)
+ const refund=(JSON.parse(refundsJson??'[]') as Refund[]).findLast(refund=>refund.returnCaseId===caseId)
  return refund?{id:refund.id,amountCents:refund.amountCents,status:refund.status,source:refund.source??'stripe',lines:refund.lines}:null
 }
 

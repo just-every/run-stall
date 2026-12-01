@@ -3,13 +3,20 @@
 import type { Order } from './types'
 import { humanLabel } from './presentation'
 
+export function unresolvedRefund(order: Order) {
+  return order.refunds.find(refund => refund.status === 'draft' || refund.status === 'pending')
+    ?? order.refunds.find(refund => refund.returnCaseId
+      ? (refund.status === 'failed' || refund.status === 'canceled') && refund === order.refunds.findLast(attempt => attempt.returnCaseId === refund.returnCaseId)
+      : refund.status === 'failed')
+}
+
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
   if (order.shipment?.status === 'partial') return 'Partly shipped'
   if (order.status === 'shortfall') return 'Shortfall'
   if (order.shipment?.status === 'draft') return 'Shipping draft'
   if (order.shipment?.status === 'pending') return 'Shipping pending'
-  const refund = order.refunds.find(refund => ['draft', 'pending', 'failed'].includes(refund.status))
+  const refund = unresolvedRefund(order)
   if (refund) return `Refund ${refund.status}`
   if (order.status === 'paid') return 'Not reserved'
   return null
@@ -45,7 +52,7 @@ export function paymentPill(order: Order): [string, Tone] {
 }
 export function fulfilmentPill(order: Order): [string, Tone] {
   const need = needs(order)
-  if (need) return [need, need === 'Refund failed' ? 'bad' : 'need']
+  if (need) return [need, ['Refund failed', 'Refund canceled'].includes(need) ? 'bad' : 'need']
   return [order.payment ? humanLabel(order.status) : '—', undefined]
 }
 /** The carrier or service of a shipping reference ("USPS Ground Advantage 9400 …" gives "USPS Ground Advantage"). */

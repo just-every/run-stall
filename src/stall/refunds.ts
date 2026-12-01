@@ -10,7 +10,7 @@ import { exactRevision,liveApproval } from './fulfilment'
 import { staffRefundLabel } from './payment-labels'
 import { observedStripeWork } from './integration-work'
 import { live } from './access'
-import { returnRefundQuantities } from './returns/inspection'
+import { canRetryReturnRefund,returnRefundQuantities } from './returns/inspection'
 function refundResult(order:Order,r:Refund,result:any):Refund {
  if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==r.amountCents||result.currency!==shopCurrency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
  return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status}
@@ -21,13 +21,18 @@ async function paidAtReviewedAddress(env:Bindings,order:Order) {
 }
 async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
  requirePerson(actor)
- if(Object.keys(p).some(key=>!['orderId','revision','caseId','reason'].includes(key)))
+ if(Object.keys(p).some(key=>!['orderId','revision','caseId','reason','retryRefundId'].includes(key)))
   fail('INPUT','Supply the return case, reviewed order and reason. Refund quantities come from the inspection.',400)
  const caseId=text(p.caseId,'Return case',100),reason=text(p.reason,'Refund reason',500)
+ const retryId=p.retryRefundId===undefined?undefined:text(p.retryRefundId,'Refund to retry',100)
  if(order.erasedAt) fail('NOT_FOUND','Return case not found.',404)
  const lines=await returnRefundQuantities(env.DB,caseId,order.id)
  function existingRefund(current:Order) {
-  const saved=current.refunds.find(refund=>refund.returnCaseId===caseId)
+  const attempts=current.refunds.filter(refund=>refund.returnCaseId===caseId)
+  const previous=retryId===undefined?-1:attempts.findIndex(refund=>refund.id===retryId)
+  if(retryId!==undefined&&(previous===-1||!canRetryReturnRefund(attempts[previous].status)))
+   fail('RETURN_REFUND_RETRY','Only a failed or canceled refund on this case can be retried.')
+  const saved=attempts[previous+1]
   if(saved&&saved.reason!==reason) fail('RETURN_REFUND_RECORDED','This case already has a refund with a different reason.')
   return saved
  }
