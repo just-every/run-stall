@@ -20,18 +20,18 @@ Stall checks the verified payment's session, amount and currency before recordin
 
 ## Ship a reserved order
 
-Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, pick, pack and dispatch the order there. In Stall select **Refresh shop**: the order moves to **Shipped** once all purchased units have dispatched, with Pier's shipment references, dispatch times, carrier tracking links and delivery status when Pier supplies them. The open desk also checks every minute. A partial dispatch stays unfulfilled and says **Partly shipped**; finish the remaining lines in Pier. Stall never sends another dispatch just to refresh this information.
+Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, pick, pack and dispatch the parcel there, then select **Refresh shop** in Stall. The open desk also checks every minute. The order shows Pier's shipment references, dispatch times, carrier tracking links and delivery status when Pier supplies them. It stays **Partly shipped** until Pier confirms dispatch of all purchased quantities.
 
-Choose one place to dispatch each order. For delivery you arrange yourself, Stall offers this alternative:
+For delivery you arrange yourself, prepare each parcel in Stall.
 
 1. Check the purchased lines and **Delivery address**.
-2. Under **Prepare shipping**, enter a **Shipping reference**, such as your tracking reference, then select **Prepare shipping for approval**.
-3. Review the saved **Shipping · draft** reference and order lines. Select **Approve shipping · revision …**.
-4. Check for **shipped** and **Shipping has been confirmed by Pier.** If confirmation is pending, use **Reconcile**.
+2. Under **Shipping**, enter a distinct **Shipping reference** such as the tracking reference. Set the quantities for this parcel and use zero to leave a line for later. Select **Prepare shipping for approval**.
+3. Review the saved reference and quantities under **Parcel for approval**. Select **Approve shipping · revision …**.
+4. Check **Remaining to ship** before preparing the next parcel. If Pier confirmation is pending, use **Reconcile** to recover the original dispatch before preparing another parcel.
 
-To change a prepared shipping reference or refund before approval, select **Edit** beside the approve button and prepare it again; the new draft replaces the old one. **Needs action** lists drafts the shop agent prepared first, each with its **Agent note**.
+To change a prepared parcel or refund before approval, select **Edit** and prepare it again. **Needs action** lists drafts the shop agent prepared first, each with its **Agent note**.
 
-Approval dispatches the reserved lines through Pier. Stall prices shipping at checkout from your [shipping profiles](SHIPPING.md) and keeps the service, ZIP code and charge on the order; it does not book a courier, fetch live carrier rates or print labels, so arrange the physical delivery yourself.
+Approval dispatches the reviewed quantities through Pier. Stall prices shipping at checkout from your shipping profiles and keeps the service, ZIP code and charge on the order. Arrange physical delivery before approving each dispatch. [Shipping profiles](SHIPPING.md)
 
 Before preparing or approving, Stall checks Pier for an existing dispatch. An order already shipped there names its shipment instead of offering another shipment. A revoked or unrecognized connection key shows Pier's exact reason. After a Pier restore, create a new Stall key in **Pier → Channels**, then paste it into **Stall → Settings → Connect Pier**. If the restored Pier lacks an order or a dispatch Stall already recorded, restore its original business history before shipping again. When a refresh cannot check Pier, Orders shows the reason and clearly marks its shipment information as the last recorded state.
 

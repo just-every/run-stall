@@ -256,7 +256,7 @@
       "executable": false
     },
     "docs/COMMANDS.md": {
-      "sha256": "dd3752b0abcd254e4b4eaf2a04d3aa7e2a9d27ac9f0af5a9fee814a7adf89aa1",
+      "sha256": "69cfc17cdf7402c575ea33218ea1abe07621e20a45e9938607d2a39ed206af73",
       "executable": false
     },
     "docs/CONNECTIONS.md": {
@@ -288,7 +288,7 @@
       "executable": false
     },
     "docs/ORDERS.md": {
-      "sha256": "2cfb74b348054914507e0f2e764a401a0f62cbe1eed3f3ecd62b0c6187e7321f",
+      "sha256": "251bd69487b42fa6046afb2a61bc00ac2cd4439d1962d911ee6cabc87cd60932",
       "executable": false
     },
     "docs/PRODUCTS.md": {
@@ -3196,7 +3196,7 @@
       "executable": false
     },
     "src/stall/exports.ts": {
-      "sha256": "ce87540d65a405c5cc851257e10c3eaaf13e9d8f4ba991f97ad876df4423b799",
+      "sha256": "dee8feca762fd753409400d17176e827c0798f56bd3560b8a4f46ffe850f71e2",
       "executable": false
     },
     "src/stall/facts.ts": {
@@ -4064,7 +4064,7 @@
       "executable": false
     },
     "tests/api/commerce.test.mjs": {
-      "sha256": "4c20ec8d29f3aed87a1a1b72445adb530385d50af1ef8b71556ef2d4a228561f",
+      "sha256": "277b8461cab91f3d406a146e523ff0fd17be0a57495ab3cf09d3229c9f73718e",
       "executable": false
     },
     "tests/api/csv-reader.mjs": {

@@ -511,6 +511,7 @@ test('shop purchase, signed paid reservation, shipment and partial refund reconc
    await aged(7*86400000-3600000);assert.deepEqual(await overdue(),[]);
    await aged(7*86400000+3600000);assert.deepEqual(await overdue(),[value.id]);
    assert.deepEqual((await h.api('/api/stall/orders?overdue=partial&status=shipped')).orders,[]);
+   value=await order(h,value.id);
    const refused=await h.command('shipment.prepare',{orderId:value.id,revision:value.revision,reference:'DO-NOT-SHIP-TWICE'},{status:409});
    assert.equal(refused.error.code,'PART_ALREADY_SHIPPED');
    const remaining=value.lines.find(line=>line.itemId===native.lines[1].itemId);
