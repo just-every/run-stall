@@ -11,8 +11,13 @@ const quote=(h,lines,postalCode,opts={})=>h.api('/api/stall/shipping/quote',{lin
 const money=(result,code)=>result.services.find(service=>service.code===code)?.cents;
 
 test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment and later edits',async()=>{
- const stock=volumeStock(['TEE','DESK']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
- const h=await installation({entry:fileURLToPath(new URL('./shipping-clock-worker.ts',import.meta.url)),bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ let onStockRead,destination;
+ const stock=volumeStock(['TEE','DESK']),edge=stripeEdge({forward:async request=>{
+  if(request.method==='GET')await onStockRead?.();
+  return stock.forward(request);
+ }}),secret=randomBytes(32).toString('hex');
+ const setup={entry:fileURLToPath(new URL('./shipping-clock-worker.ts',import.meta.url)),bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle};
+ const h=await installation(setup);
  try {
   for(const [sku,name] of [['TEE','Linen tee'],['DESK','Oak desk']]) {
    const draft=await h.command('product.prepare',{sku,name,description:'',unitCents:2500,active:true});
@@ -28,7 +33,7 @@ test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment 
   await save({...value,services:[{...standard,transit:{minDays:3,maxDays:1}}]},'unsaved',{status:400});
   const member=await h.signIn('member@example.test');
   await save(value,'unsaved',{as:member,status:403});
-  await save(value,'unsaved');
+  const original=await save(value,'unsaved');
   const time=at=>({as:'',headers:{'x-test-shipping-time':at}});
   const before=time('2026-05-22T17:59:59Z'),cutoff=time('2026-05-22T18:00:00Z'),after=time('2026-05-22T18:01:00Z');
   const beforeService=(await quote(h,[['TEE']],'10001',before)).services[0];
@@ -58,9 +63,28 @@ test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment 
   assert.deepEqual((await h.api('/api/stall/cart?cartId='+cart.id,undefined,cartAfter)).cart,cart);
   assert.equal(edge.sessions.size,0);
 
+  // The first stock read is cart revalidation. On the second the reviewed
+  // service disappears after the cart has locked and before an order exists.
+  let stockReads=0,alternate;
+  onStockRead=async()=>{
+   if(++stockReads!==2)return;
+   onStockRead=undefined;
+   alternate=await save({...value,services:[{...standard,code:'ground'}]},original.revision);
+  };
+  const removed=await h.api('/api/stall/cart/checkout',{...cartRef,reviewToken:reviewed.reviewToken},{...cartBefore,status:409});
+  assert.equal(removed.error.code,'QUOTE_CHANGED');
+  assert.ok(alternate,'the service disappeared during order preparation');
+  assert.deepEqual((await h.api('/api/stall/cart?cartId='+cart.id,undefined,cartBefore)).cart,cart);
+  assert.equal(edge.sessions.size,0);
+  const oldDirect=await h.api('/api/stall/checkout',purchase(beforeService),{...before,status:409});
+  assert.equal(oldDirect.error.code,'QUOTE_CHANGED');
+  await save(value,alternate.revision);
+  const freshBefore=(await quote(h,[['TEE']],'10001',before)).services[0];
+  const freshAfter=(await quote(h,[['TEE']],'10001',after)).services[0];
+
   const orders=[];
   const address={line1:'1 Main St',line2:null,city:'New York',state:'NY',postal_code:'10001',country:'US'};
-  for(const [service,at] of [[beforeService,before],[afterService,after]]) {
+  for(const [service,at] of [[freshBefore,before],[freshAfter,after]]) {
    const input=purchase(service),{orderId}=await h.api('/api/stall/checkout',input,at);
    const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===orderId);
    const delivered=await deliverWebhook(h,secret,edge.pay(session.id,address));
@@ -78,16 +102,28 @@ test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment 
   await h.command('shipping.configure',{shippingCents:700});
   assert.deepEqual((await quote(h,[['TEE']],'10001',before)).services[0].estimate,beforeService.estimate,'the simple rate editor preserves timing');
   const latest=(await state(h)).shipping.profiles.find(profile=>profile.id==='general');
-  await save({...latest.value,calendar:{...calendar,handlingDays:3,holidays:[]},services:[{...standard,transit:{minDays:4,maxDays:5}}]},latest.revision);
-  assert.notDeepEqual((await quote(h,[['TEE']],'10001',before)).services[0].estimate,beforeService.estimate);
-  const recorded=(await state(h)).orders,exported=(await h.api('/api/stall/exports/records')).orders;
+  const updated=await save({...latest.value,calendar:{...calendar,handlingDays:3,holidays:[]},zones:[{name:'East',zipPrefixes:['1']}],services:[{...standard,transit:{minDays:4,maxDays:5}}]},latest.revision);
+  const updatedQuote=await quote(h,[['TEE']],'10001',before);
+  assert.notDeepEqual(updatedQuote.services[0].estimate,beforeService.estimate);
+  assert.equal((await quote(h,[['TEE']],undefined,before)).estimateNeedsPostalCode,true);
+  const recorded=(await state(h)).orders,exported=await h.api('/api/stall/exports/records');
+  assert.deepEqual(exported.shipping.profiles.find(profile=>profile.id==='general'),updated);
   for(const {orderId,input,estimate} of orders) {
    assert.deepEqual(recorded.find(order=>order.id===orderId).shipping.estimate,estimate);
-   assert.deepEqual(exported.find(order=>order.id===orderId).shipping.estimate,estimate);
+   assert.deepEqual(exported.orders.find(order=>order.id===orderId).shipping.estimate,estimate);
    assert.equal((await h.api('/api/stall/checkout',input,after)).orderId,orderId,'retry recovers the original purchase after calendar edits');
   }
   assert.equal(edge.sessions.size,2);
- } finally { await h.close(); }
+  destination=await installation(setup);
+  const foreignOwner=await destination.request('/api/stall/exports/records',{as:h.cookie});
+  assert.equal(foreignOwner.status,401);
+  await restore(destination,await archive(h));
+  const restored=await state(destination);
+  assert.deepEqual(restored.shipping.profiles,exported.shipping.profiles);
+  assert.equal(restored.timeZone,exported.timeZone);
+  for(const {orderId,estimate} of orders) assert.deepEqual(restored.orders.find(order=>order.id===orderId).shipping.estimate,estimate);
+  assert.deepEqual(await quote(destination,[['TEE']],'10001',before),updatedQuote);
+ } finally { if(destination)await destination.close(); await h.close(); }
 });
 
 test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines before payment, and bulk reassignment invalidates open quotes while paid orders keep their profile revision and charge',async()=>{

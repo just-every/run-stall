@@ -3132,7 +3132,7 @@
       "executable": false
     },
     "src/stall/customers/cart.ts": {
-      "sha256": "da8bb7febb1a503bff71557a1364e3791b1aff29178514c47a51c0e4025b20a6",
+      "sha256": "a0fad6201865d52ce156d9d25fb111e333a37513421c68159e83346f81fcdcde",
       "executable": false
     },
     "src/stall/customers/checkout-details.ts": {
@@ -3556,7 +3556,7 @@
       "executable": false
     },
     "src/stall/shipping-quote.ts": {
-      "sha256": "a62074652748a7bcea0c6baf080abe1dc8e3e9c4362ba0db749f8a668b6e116d",
+      "sha256": "4a8cc599756acc964a8253928ef48dc75bdd89869c079f49fed32a198e9d6b44",
       "executable": false
     },
     "src/stall/shop-pages.ts": {
@@ -3944,7 +3944,7 @@
       "executable": false
     },
     "src/stall/ui/shipping-options.tsx": {
-      "sha256": "bec78af0e867e51bd3cdf2d973f2fe68c072049101a813e0d3b595dbebd18210",
+      "sha256": "dc10735d165aed9398276301637c56aa85387023aacbf971da995f833e0be678",
       "executable": false
     },
     "src/stall/ui/shipping-places.tsx": {
@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "670240dfac680f7f2047d841842dd00d2b75b6b6e341055498011a13518abf6b",
+      "sha256": "42951e869cf47d0d6183ed691735c49f220be4726b72c9f9eb004a27fc02a35d",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {
@@ -4268,7 +4268,7 @@
       "executable": false
     },
     "tests/ui/shipping-journey.mjs": {
-      "sha256": "12e41dfb19588735882b940d11981f28958c02d3b3a591327c554ff8afe13603",
+      "sha256": "042fea74af765b015a0e9c774dbace167ec988f64ccf1cd631ce245557807a25",
       "executable": false
     },
     "tests/ui/staff-journey.mjs": {

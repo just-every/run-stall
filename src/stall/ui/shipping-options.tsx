@@ -41,11 +41,15 @@ export function ShippingChoice({ state, zip, setZip, busy }: { state: ReturnType
 
 export function ProductDelivery({ lines }: { lines: QuoteLine[] }) {
   const [zip, setZip] = useState('')
-  const { quote } = useShippingQuote(lines, zip)
+  const [editingZip, setEditingZip] = useState(false)
+  const { quote, loading, problem } = useShippingQuote(lines, zip)
   const estimates = quote?.services.filter(service => service.estimate) ?? []
-  if (!lines.length || (!zip && !quote?.needsPostalCode && !estimates.length)) return null
+  const showZip = quote?.estimateNeedsPostalCode || zip || editingZip
+  if (!lines.length || (!showZip && !estimates.length)) return null
   return <div className="st-stack" aria-live="polite">
-    {(quote?.needsPostalCode || zip) && <label>ZIP code for delivery estimates<input inputMode="numeric" autoComplete="postal-code" maxLength={10} value={zip} onChange={event => setZip(event.target.value)} /></label>}
+    {showZip && <label>ZIP code for delivery estimates<input inputMode="numeric" autoComplete="postal-code" maxLength={10} value={zip} onChange={event => setZip(event.target.value)} onFocus={() => setEditingZip(true)} onBlur={() => setEditingZip(false)} /></label>}
+    {showZip && loading && <p className="st-small">Checking delivery estimates…</p>}
+    {showZip && problem && <p className="st-small">{problem}</p>}
     {quote?.unserved.map(line => <p key={line.sku} className="st-small">{line.name} does not ship to ZIP {quote.postalCode}.</p>)}
     {estimates.map(service => <p className="st-small" key={service.code}>Estimated delivery {deliveryEstimateLabel(service.estimate!)} · {service.name}</p>)}
   </div>

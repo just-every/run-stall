@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installation } from '../api/harness.mjs'
-import { stripeEdge, deliverWebhook, sendFile, png, solidPng } from '../api/network.mjs'
+import { stripeEdge, sendFile } from '../api/network.mjs'
 import { volumeStock } from '../api/volume-stock.mjs'
 import { startOwnedDev, finishCleanup } from '../owned-dev.mjs'
 
@@ -33,7 +33,7 @@ try {
  const ready = await dev.ready
  const stock = volumeStock(['TEE', 'DESK-A', 'DESK-B', 'STICKERS', 'CHAIR']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
  h = await installation({ entry: fileURLToPath(new URL('../api/shipping-clock-worker.ts', import.meta.url)), bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret }, outboundService: edge.handle })
- browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
+ browser = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}), headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' }), page = await context.newPage(), errors = []
  let quoteTime = '2026-05-22T17:59:59Z'
  page.on('pageerror', error => errors.push(error.message))
@@ -122,11 +122,14 @@ try {
  await page.goto(ready.url + '/shop')
  await page.getByRole('link', { name: 'Oak desk', exact: true }).click()
  await page.getByRole('heading', { name: 'Oak desk', level: 1 }).waitFor()
- await page.getByLabel('ZIP code for delivery estimates', { exact: true }).fill('10001')
+ const productZip = page.getByLabel('ZIP code for delivery estimates', { exact: true })
+ await productZip.fill('10001')
  const mixedEstimate = /Estimated delivery May 28\s*–\s*29, 2026/
  await page.getByText(mixedEstimate).waitFor()
  await capture('product-estimate', page.locator('.st-pdp-info'))
- await page.getByLabel('ZIP code for delivery estimates', { exact: true }).fill('99501')
+ await productZip.fill('')
+ assert.equal(await productZip.evaluate(input => input === document.activeElement), true, 'clearing the ZIP preserves keyboard focus')
+ await productZip.pressSequentially('99501')
  await page.getByText('Oak desk does not ship to ZIP 99501.').waitFor()
  assert.equal(await page.getByText(mixedEstimate).count(), 0)
  await page.getByRole('link', { name: 'Back to the shop', exact: true }).click()

@@ -94,18 +94,18 @@ async function buy(env:Bindings,ctx:CartContext,p:any) {
   const key=crypto.randomUUID();intent={...quoted.intent,expectedTotalCents:quoted.review.totalCents,idempotencyKey:key}
   await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET checkout_key=?,checkout_intent=? WHERE id=? AND revision=? AND review_digest=? AND checkout_key IS NULL AND ${own.sql}`).bind(key,JSON.stringify(intent),row.id,row.revision,quoted.digest,own.value),changed(env.DB)])
  } else {if(!row.checkout_intent)fail('CART_LOCKED','Recover the existing checkout before continuing.');intent=JSON.parse(row.checkout_intent)}
- const locked=(await cartRead(env,ctx,row.id))!
- const guard=()=>env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_shop_carts WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}) THEN 1 ELSE 0 END`).bind(row.id,row.revision,locked.checkout_key,own.value)
+ const checkoutKey=intent.idempotencyKey
+ const guard=()=>env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_shop_carts WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}) THEN 1 ELSE 0 END`).bind(row.id,row.revision,checkoutKey,own.value)
  const source=JSON.parse(row.value_json).source
  let result:Awaited<ReturnType<typeof checkout>>
  try {
   result=await checkout(env,intent,{...(['checkout_link','buy_button'].includes(source?.channel)?{channel:source.channel as 'checkout_link'|'buy_button'}:{}),check:async()=>{await cartRead(env,ctx,row.id)},statements:()=>[guard(),...(ctx.actor?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND o.status='active' AND lower(o.email)=? AND s.revoked_at IS NULL AND s.expires_at>?) THEN 1 ELSE 0 END`).bind(ctx.actor.sessionId!,ctx.actor.id,ctx.actor.version,ctx.actor.email.toLowerCase(),Date.now())]:[])]},ctx.actor?undefined:ctx.client,ctx.actor?.email.toLowerCase(),ctx.analytics)
  } catch(error) {
   // A cutoff or settings change can land between cart review and order preparation.
-  if(error instanceof Problem&&error.code==='QUOTE_CHANGED') await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET checkout_key=NULL,checkout_intent=NULL,review_digest=NULL WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql} AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?)`).bind(row.id,row.revision,locked.checkout_key,own.value,await digest(intent.idempotencyKey))])
+  if(error instanceof Problem&&error.code==='QUOTE_CHANGED') await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET checkout_key=NULL,checkout_intent=NULL,review_digest=NULL WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql} AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?)`).bind(row.id,row.revision,checkoutKey,own.value,await digest(checkoutKey))])
   throw error
  }
- await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET order_id=? WHERE id=? AND checkout_key=? AND ${own.sql}`).bind(result.orderId,row.id,locked.checkout_key,own.value)])
+ await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET order_id=? WHERE id=? AND checkout_key=? AND ${own.sql}`).bind(result.orderId,row.id,checkoutKey,own.value)])
  return result
 }
 async function claim(env:Bindings,ctx:CartContext,p:any) {
