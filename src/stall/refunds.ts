@@ -30,6 +30,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  if(!order.payment||(remedy&&order.shipment?.status==='shipped')) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Confirm payment before preparing a refund.')
  const requiresShipment=()=>fail('REFUND','Ship the paid order before refunding physical items or shipping. Digital items can be refunded after payment.')
  if(type!=='refund.prepare'&&!remedy&&order.shipment?.status!=='shipped'&&!digitalRefund(order,target))requiresShipment()
+ if(!remedy&&order.shipment?.status!=='shipped'&&order.tax&&!order.tax.transactionId) fail('TAX_RECOVERY','Resolve the original sales tax transaction or use the different-address refund before refunding individual items.')
  if(type==='refund.prepare') {
   exactRevision(order,p)
   if(order.refunds.some(r=>r.status==='pending')) fail('REFUND_PENDING','Reconcile the pending refund before preparing another.')

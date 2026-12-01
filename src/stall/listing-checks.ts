@@ -25,7 +25,8 @@ export async function checkListing(db: D1Database, draft: Omit<ProductValue, 'dr
  if (downloads.length) {
   const ids = JSON.stringify(downloads.map(file => file.id))
   const found = (await db.prepare('SELECT id,name FROM st_digital_files WHERE id IN (SELECT value FROM json_each(?))').bind(ids).all<{ id: string; name: string }>()).results
-  if (downloads.some(file => !found.some(row => row.id === file.id && row.name === file.name))) fail('LISTING_FILE', 'Upload each private file again: one of this product’s files is missing.', 409)
+  const missing = downloads.find(file => !found.some(row => row.id === file.id && row.name === file.name))
+  if (missing) fail('LISTING_FILE', `Product ${draft.sku} references a private file missing from this installation: ${missing.name}.`, 409)
  }
  const media = details?.media?.map(item => item.id) ?? []
  if (media.length) {

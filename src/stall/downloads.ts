@@ -58,7 +58,10 @@ export async function downloadResponse(request: Request, env: Bindings, path: st
  const [, id, take] = match
  const { order, guard } = await downloadAccess(request, env, id)
  if (order.erasedAt || !order.customerEmail || !order.payment || order.payment.source === 'staff') return unavailable()
- if (order.tax && !order.tax.transactionId) await requireTaxDestination(env, order.tax, paidTaxAddress(order))
+ if (order.tax && !order.tax.transactionId) {
+  await requireTaxDestination(env, order.tax, paidTaxAddress(order))
+  fail('TAX_RECOVERY', 'The shop is still confirming sales tax for this order. Contact the shop if your downloads remain unavailable.')
+ }
  const expiresAt = Date.parse(order.payment.paidAt) + lifetimeMs
  if (!Number.isFinite(expiresAt)) return unavailable()
  const headers = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' }

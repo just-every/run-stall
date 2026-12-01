@@ -54,7 +54,10 @@ function source(input: CatalogInput): SourceBundle {
   catch { payload = { rejection: 'Value must be a JSON object.', kind, id } }
   return { namespace, kind: catalogMapping, sourceId, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact, row } }
  })
- return { records, diagnostics: [{ severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Native catalog rows replace complete records, including prepared revisions. Publication is approved by this exact apply after current Pier validation. Tax and customs fields are merchant facts, not provider verification. Physical stock is tracked in Pier; no quantities change.' }],
+ return { records, diagnostics: [
+  { severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Native catalog rows replace complete records, including prepared revisions. Publication is approved by this exact apply after current Pier validation. Tax and customs fields are merchant facts, not provider verification. Physical stock is tracked in Pier; no quantities change.' },
+  { severity: 'warning', code: 'CATALOG_ASSETS', message: 'Catalog CSV carries media and private download references. Use a Stall archive to move their files and the order history to a new installation.' }
+ ],
   artifacts: [{ name: artifact, sha256: hash, size: Buffer.byteLength(csv), original: { status: 'available', base64: Buffer.from(csv).toString('base64') } }] }
 }
 async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {

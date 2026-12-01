@@ -145,11 +145,21 @@ test('EXTEND-001: verified mixed checkout ships only the kit and protects, limit
 
   const receiving=await installation();
   try {
+   const live=await checkout(h,edge,[{sku:digital,quantity:1}],1250);
+   await pay(h,edge,live);
+   const [liveLink]=await links(h,live);
+   assert.equal((await h.request(liveLink.url,{as:live.cookie})).status,200);
    await restore(receiving,await archive(h));
    const receivingBuyer=await receiving.signIn(buyer);
    assert.equal((await receiving.request(active.url,{as:refunded.cookie})).status,404);
    assert.equal((await links(receiving,order,{as:receivingBuyer}))[0].state,'exhausted');
    assert.equal((await links(receiving,refunded,{as:receivingBuyer}))[0].state,'refunded');
+   assert.equal((await receiving.request(liveLink.url,{as:live.cookie})).status,404);
+   const [restoredLink]=await links(receiving,live,{as:receivingBuyer});
+   assert.equal(restoredLink.remaining,2);
+   const restored=await receiving.request(restoredLink.url,{as:receivingBuyer});
+   assert.equal(restored.status,200);
+   assert.deepEqual(Buffer.from(await restored.arrayBuffer()),Buffer.from('Replacement version'));
   }finally{await receiving.close()}
  }finally{await h.close()}
 });
@@ -174,11 +184,14 @@ test('EXTEND-001: a native digital-only cart needs no Pier or delivery address a
   assert.ok(order.cookie);
   assert.equal(order.session.shipping_address_collection,null);
   assert.equal(order.session.total_details.amount_shipping,0);
+  const erase=opts=>h.command('customer.erase',{email:buyer,confirm:'ERASE'},opts);
+  await erase({status:409});
   const verified=await pay(h,edge,order);
   assert.equal(verified.value.status,'paid');
   const paid=await findOrder(h,order.id);
   assert.equal(paid.reservation,undefined);
   assert.equal(paid.shippingDetails,undefined);
+  assert.equal((await h.api('/api/stall/operations')).outstanding.total,0);
   await h.command('shipment.prepare',{orderId:order.id,revision:paid.revision,reference:'No shipment'},{status:409});
   const [link]=await links(h,order);
   // Advance the recorded payment age without sleeping for seven days.
@@ -187,7 +200,36 @@ test('EXTEND-001: a native digital-only cart needs no Pier or delivery address a
   const refused=await h.api(link.url,undefined,{as:order.cookie,status:410});
   assert.match(refused.error.message,/expired/);
   assert.equal((await links(h,order))[0].url,undefined);
+  const fresh=await checkout(h,edge,lines,1250);
+  await pay(h,edge,fresh);
+  const [active]=await links(h,fresh);
+  assert.equal(active.state,'available');
+  await erase();
+  assert.equal((await h.request(active.url,{as:fresh.cookie})).status,404);
+  assert.equal((await findOrder(h,fresh.id)).customerEmail,null);
  }finally{await h.close()}
+});
+
+test('EXTEND-001: catalog CSV keeps private file references and identifies missing attachments on another installation',async()=>{
+ const h=await installation(),receiving=await installation();
+ try {
+  const file=await upload(h);
+  await publish(h,product(file,false));
+  const exported=await h.request('/api/stall/imports/catalog.csv');
+  assert.equal(exported.status,200);
+  const csv=await exported.text();
+  assert.ok(csv.includes(file.id));
+  assert.ok(!csv.includes(fileBytes.toString('base64')));
+  const preview=await h.api('/api/stall/imports/preview',{csv});
+  assert.ok(preview.diagnostics.some(diagnostic=>diagnostic.code==='CATALOG_ASSETS'));
+  await h.api('/api/stall/imports/apply',{csv,fingerprint:preview.fingerprint,reviewedAt:preview.reviewedAt});
+  const saved=(await h.api('/api/stall/state')).products.find(product=>product.id==='PATTERN');
+  assert.deepEqual(saved.value.details.variants[0].digitalFile,file);
+  const missing=await receiving.api('/api/stall/imports/preview',{csv},{status:409});
+  assert.equal(missing.error.code,'LISTING_FILE');
+  assert.match(missing.error.message,/PATTERN.*private-pattern\.zip/);
+  assert.deepEqual((await receiving.api('/api/stall/state')).products,[]);
+ }finally{await Promise.all([h.close(),receiving.close()])}
 });
 
 test('EXTEND-001: taxed digital checkout uses the reviewed billing address without collecting shipping',async()=>{
@@ -226,6 +268,15 @@ test('EXTEND-001: taxed digital checkout uses the reviewed billing address witho
   const rejected=await deliverWebhook(h,signing,wrong.session);
   assert.equal(rejected.value.error.code,'TAX_DESTINATION_CHANGED');
   await h.api(downloadPath(wrong.id),undefined,{as:wrong.cookie,status:409});
+  let mismatch=await findOrder(h,wrong.id);
+  const blocked=await h.command('refund.prepare',{orderId:wrong.id,revision:mismatch.revision,lines,reason:'Wrong address'},{status:409});
+  assert.equal(blocked.error.code,'TAX_RECOVERY');
+  const outstanding=(await h.api('/api/stall/operations')).outstanding;
+  assert.equal(outstanding.counts.reservation,0);
+  assert.equal(outstanding.counts.digitalTax,1);
+  mismatch=await h.command('refund.prepare',{orderId:wrong.id,revision:mismatch.revision,kind:'address_change',reason:'Wrong address'});
+  await h.command('refund.approve',{orderId:wrong.id,revision:mismatch.revision});
+  assert.equal((await h.api('/api/stall/operations')).outstanding.total,0);
 
   const order=await buy(await quote(),destination);
   const verified=await deliverWebhook(h,signing,order.session);
@@ -234,5 +285,8 @@ test('EXTEND-001: taxed digital checkout uses the reviewed billing address witho
   const [link]=await links(h,order);
   assert.equal(link.state,'available');
   assert.deepEqual(Buffer.from(await (await h.request(link.url,{as:order.cookie})).arrayBuffer()),fileBytes);
+  await h.command('customer.erase',{email:buyer,confirm:'ERASE'});
+  assert.equal((await h.request(link.url,{as:order.cookie})).status,404);
+  assert.equal((await findOrder(h,order.id)).taxBillingAddress,undefined);
  }finally{await h.close()}
 });
