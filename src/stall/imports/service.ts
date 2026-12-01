@@ -206,7 +206,22 @@ export async function getProductImport(db: D1Database, actor: Actor, id: string)
   const retained = await stored(id, context);
   await authorizeProductImport(db, actor);
   return { job, originals, undoReport, rejectedRows: rejectedRows(retained.plan),
-    ...(context.mappingVersion === wooCommerceMapping ? { sourceCoverage: retained.plan.diagnostics.filter(item => item.code === wooCommerceCoverageCode) } : {}) };
+    ...(context.mappingVersion === wooCommerceMapping ? {
+      job: undoReport.job,
+      sourceCoverage: retained.plan.diagnostics.filter(item => item.code === wooCommerceCoverageCode),
+      rows: retained.plan.entries.map((entry, index) => {
+        const effect = entry.effects[0];
+        const disposition = undoReport.dispositions.find(item => item.targetId === effect?.targetId);
+        return {
+          row: entry.source.location.row,
+          sourceId: entry.source.sourceId,
+          outcome: entry.erased ? 'erased' : entry.rejection ? 'excluded' : disposition?.disposition ??
+            (index < undoReport.job.checkpoint ? 'applied' : 'pending'),
+          ...(effect ? { sku: effect.targetId, reviewedValue: effect.value } : {}),
+          ...(entry.rejection ? { reason: entry.rejection } : {}),
+        };
+      }),
+    } : {}) };
 }
 
 export async function undoProductImport(db: D1Database, actor: Actor, id: string) {

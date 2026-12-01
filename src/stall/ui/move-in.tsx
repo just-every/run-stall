@@ -107,7 +107,7 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
       <SourceCoverage items={coverage} />
       {excludedRows.length > 0 && <label className="st-checkbox"><input type="checkbox" disabled={busy || !!applied} checked={excludeRejected} onChange={event => setExcludeRejected(event.target.checked)} />Exclude the {excludedRows.length} rejected CSV rows listed above; apply only the valid reviewed rows.</label>}
       <label>Reviewed fingerprint<input readOnly value={preview.fingerprint} className="st-mono" /></label>
-      <RecordDetail value={preview.plan.entries.map(entry => ({ sourceId: entry.source.sourceId, before: (entry.source.payload as { previous?: unknown }).previous, effects: entry.effects, unmapped: entry.unmapped, rejection: entry.rejection }))} label="Review planned product changes" />
+      <RecordDetail value={preview.plan.entries.map(entry => ({ row: entry.source.location.row, sourceId: entry.source.sourceId, before: (entry.source.payload as { previous?: unknown }).previous, effects: entry.effects, unmapped: entry.unmapped, rejection: entry.rejection }))} label="Review planned product changes" />
       <p>Applying writes these product changes. Existing staged product details may be updated. Rejected rows make no product changes and remain in the journal and original source. Each request processes a bounded batch; resume until complete.</p>
       <div className="st-actions"><button disabled={busy || (!canApply && !resume)} onClick={() => void act(apply)}>{resume ? 'Resume apply' : applied?.state === 'completed' ? 'Import completed' : 'Apply reviewed import'}</button></div>
       </>}

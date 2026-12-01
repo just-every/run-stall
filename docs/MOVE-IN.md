@@ -27,7 +27,7 @@ which descriptions were converted to plain text. Customers and orders use separa
 Review and approve staged listings in **Products** after confirming their SKUs
 in Pier.
 
-The journal retains the field coverage, rejected lines, and undo controls.
+The journal retains the field coverage, row outcomes, and undo controls.
 Use **Download original WooCommerce CSV** to recover the exact uploaded file.
 Uploading the same file with the same namespace reopens the existing review and
 job. If a later product edit stops a partial apply, review undo for the existing

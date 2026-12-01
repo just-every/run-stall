@@ -91,6 +91,10 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   assert.equal(started.checkpoint, 10);
   const pending = await h.api(`${base}/${started.id}`);
   assert.deepEqual(pending.sourceCoverage, coverage);
+  assert.deepEqual(pending.rows.find(row => row.sku === mug.sku), {
+    row: 2, sourceId: '4101', sku: mug.sku, outcome: 'applied', reviewedValue: mug,
+  });
+  assert.equal(pending.rows.find(row => row.sku === scoop.sku).outcome, 'pending');
   const original = pending.originals.find(item => item.name === 'woocommerce-products.csv');
   assert.equal(Buffer.from(original.original.base64, 'base64').toString('utf8'), csv);
   const resumedBody = { ...body, csv: Buffer.from(original.original.base64, 'base64').toString('utf8') };
@@ -139,6 +143,10 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   assert.ok(await product(h, 'WC-TOWEL-OAT'));
   assert.ok(await product(h, 'WC-TRAY-ASH'));
   assert.equal(await product(h, mug.sku), null);
+  const finalRows = (await h.api(`${base}/${job.id}`)).rows;
+  assert.equal(finalRows.find(row => row.sku === mug.sku).outcome, 'reversed');
+  assert.equal(finalRows.find(row => row.sku === 'WC-TOWEL-OAT').outcome, 'retained');
+  assert.equal(finalRows.find(row => row.row === 15).outcome, 'excluded');
   assert.deepEqual(await product(h, scoop.sku), originalScoop);
   assert.deepEqual(await product(other, mug.sku), otherMug);
 });

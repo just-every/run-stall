@@ -280,7 +280,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "ae829ad2226cd51173899df1cf96eaacd7045069e7685b419c77d9959c6fd903",
+      "sha256": "27fe5e579366ca913665fd4b58767909d6b96f9fbc161914980851f98d2e16b3",
       "executable": false
     },
     "docs/OPERATIONS.md": {
@@ -3284,7 +3284,7 @@
       "executable": false
     },
     "src/stall/imports/service.ts": {
-      "sha256": "088a3b7b3cdc7bbfb247e3c9c739b6e49abcc7b4cc728bc14573ca098275db66",
+      "sha256": "dd3a198d15cb7a4e9e653eed834dca91c0fed75634c79bcd5d859a14d1a8289b",
       "executable": false
     },
     "src/stall/imports/targets.ts": {
@@ -3788,7 +3788,7 @@
       "executable": false
     },
     "src/stall/ui/move-in.tsx": {
-      "sha256": "a37f503bc2d224e271e082eb7bfcaa3f492e6180f10d3073e4eebfd1673d16cc",
+      "sha256": "0babd3c42dddd723536f7325a95e60621b2a1c2b8e06cad1bb583e689882198a",
       "executable": false
     },
     "src/stall/ui/operations.tsx": {
@@ -4116,7 +4116,7 @@
       "executable": false
     },
     "tests/api/imports.test.mjs": {
-      "sha256": "d23883dde166abd677d9909a10d7eae0ac56ea79a0c63fab06d583182625b336",
+      "sha256": "e2dd717b6d82014a0d38b345136793e65c85a3aefa02599e21ac3a54e32796c9",
       "executable": false
     },
     "tests/api/local-payments.test.mjs": {
