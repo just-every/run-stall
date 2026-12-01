@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Diagnostic, ImportJob, ImportPlan } from '../../modules/import-kit/src/types'
 import { request, errorMessage } from './api'
 import { RecordDetail, Notice, Section } from './primitives'
-import { ImportJournal, type Journal } from './import-journal'
+import { ImportJournal, SourceCoverage, type Journal } from './import-journal'
 import { Dialog } from './dialog'
 import { ReviewImport } from './review-import'
 
@@ -78,6 +78,8 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
   }
   const resume = applied && !['completed', 'undone', 'rolled_back', 'undoing'].includes(applied.state)
   const excludedRows = preview?.plan.entries.filter(entry => entry.rejection).map(entry => entry.source.location.row!) ?? []
+  const coverage = preview?.diagnostics.filter(item => item.code === 'IMPORT_WOOCOMMERCE_FIELD') ?? []
+  const diagnostics = preview?.diagnostics.filter(item => item.code !== 'IMPORT_WOOCOMMERCE_FIELD') ?? []
   const canApply = preview && preview.counts.mapped > 0 && (!excludedRows.length || excludeRejected) && !preview.diagnostics.some(diagnostic => diagnostic.severity === 'error' && diagnostic.code !== 'REJECTED') && !applied
   return <Section id="move-in" title="Move in">
     <p>Stage products from Shopify or WooCommerce, or use a native catalog file for complete product and collection edits. Native catalog publication is approved by the exact reviewed apply after current Pier validation.</p><div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => void act(downloadCatalog)}>Export native catalog CSV</button><a href="/docs/move-in">Catalog file guide</a></div>
@@ -98,7 +100,8 @@ export function MoveIn({ reload }: { reload: () => Promise<void> }) {
       {!preview && <p>Run a dry run to review the product changes before applying them.</p>}
       {preview && <>
       <dl className="st-counts">{Object.entries(preview.counts).filter(([, value]) => typeof value === 'number').map(([key, value]) => <div key={key}><dt>{humanLabel(key)}</dt><dd>{String(value)}</dd></div>)}</dl>
-      {preview.diagnostics.length ? <ul className="st-diagnostics">{preview.diagnostics.map((diagnostic, index) => <li key={index}><strong>{humanLabel(diagnostic.severity)}: {humanLabel(diagnostic.code)}</strong><p>{diagnostic.message}</p>{diagnostic.location?.row && <small>CSV row {diagnostic.location.row}</small>}</li>)}</ul> : <p>No diagnostics reported.</p>}
+      {diagnostics.length ? <ul className="st-diagnostics">{diagnostics.map((diagnostic, index) => <li key={index}><strong>{humanLabel(diagnostic.severity)}: {humanLabel(diagnostic.code)}</strong><p>{diagnostic.message}</p>{diagnostic.location?.row && <small>CSV row {diagnostic.location.row}</small>}</li>)}</ul> : <p>No diagnostics reported.</p>}
+      <SourceCoverage items={coverage} />
       {excludedRows.length > 0 && <label className="st-checkbox"><input type="checkbox" disabled={busy || !!applied} checked={excludeRejected} onChange={event => setExcludeRejected(event.target.checked)} />Exclude the {excludedRows.length} rejected CSV rows listed above; apply only the valid reviewed rows.</label>}
       <label>Reviewed fingerprint<input readOnly value={preview.fingerprint} className="st-mono" /></label>
       <RecordDetail value={preview.plan.entries.map(entry => ({ sourceId: entry.source.sourceId, before: (entry.source.payload as { previous?: unknown }).previous, effects: entry.effects, unmapped: entry.unmapped, rejection: entry.rejection }))} label="Review planned product changes" />

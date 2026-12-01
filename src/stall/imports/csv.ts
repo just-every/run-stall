@@ -45,7 +45,7 @@ export function productPriceCents(value: string, column: string): number {
   if (!/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/.test(value)) importError('CSV_PRICE', `${column} must be a positive decimal with at most two decimal places and no currency symbol.`);
   const [whole, fraction = ''] = value.split('.');
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents) || cents < 1) importError('CSV_PRICE', 'Variant Price must be positive and fit safely in cents.');
+  if (!Number.isSafeInteger(cents) || cents < 1) importError('CSV_PRICE', `${column} must be positive and fit safely in cents.`);
   return cents;
 }
 // Ambiguous source identities refuse the entire file even when another value

@@ -65,7 +65,12 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   assert.deepEqual(mappedMug.effects, [{ targetKind: 'product', targetId: mug.sku, value: mug }]);
   const mappedScoop = preview.plan.entries.find(entry => entry.source.sourceId === '4112');
   assert.deepEqual(mappedScoop.source.payload.previous.value, originalScoop.value);
-  assert.match(preview.diagnostics.find(item => item.code === 'IMPORT_WOOCOMMERCE_LISTINGS').message, /sale prices and dates/i);
+  const coverage = preview.diagnostics.filter(item => item.code === 'IMPORT_WOOCOMMERCE_FIELD');
+  for (const field of ['Date sale price starts', 'Date sale price ends', 'Sale price', 'Published', 'Stock', 'Categories',
+    'Visibility in catalog', 'MPN', 'Purchase note', 'Weight (lbs)', 'Images', 'Short description']) {
+    assert.ok(coverage.some(item => item.field === field && item.message.includes('stays in the original CSV')), field);
+  }
+  assert.ok(coverage.some(item => item.field === 'Description' && item.message.includes('converted to plain text')));
   const rejected = preview.diagnostics.filter(item => item.code === 'REJECTED');
   const rejectedRows = rejected.map(item => item.location.row);
   assert.deepEqual(rejectedRows, [15, 16, 17, 18, 19, 20, 21, 22, 23]);
@@ -85,6 +90,7 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   assert.equal(started.state, 'applying');
   assert.equal(started.checkpoint, 10);
   const pending = await h.api(`${base}/${started.id}`);
+  assert.deepEqual(pending.sourceCoverage, coverage);
   const original = pending.originals.find(item => item.name === 'woocommerce-products.csv');
   assert.equal(Buffer.from(original.original.base64, 'base64').toString('utf8'), csv);
   const resumedBody = { ...body, csv: Buffer.from(original.original.base64, 'base64').toString('utf8') };

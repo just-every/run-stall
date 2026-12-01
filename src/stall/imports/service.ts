@@ -12,7 +12,7 @@ import { nativeCatalogJob, nativeCatalogJobs, nativeJournalReceipt, undoNativeCa
 import type { Bindings } from '../../auth.server';
 import { catalogMapping, catalogContext } from './native-catalog';
 import { stored } from '../../modules/import-kit/src/d1/jobs';
-import { wooCommerceMapping, wooCommerceProductFile, wooCommerceProductSource } from './woocommerce';
+import { wooCommerceCoverageCode, wooCommerceMapping, wooCommerceProductFile, wooCommerceProductSource } from './woocommerce';
 
 export type ProductImportInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[] };
 
@@ -172,7 +172,8 @@ export async function getProductImport(db: D1Database, actor: Actor, id: string)
   const undoReport = await readD1ImportUndoReport(id, context, { limit: 200 });
   const retained = await stored(id, context);
   await authorizeProductImport(db, actor);
-  return { job, originals, undoReport, rejectedRows: rejectedRows(retained.plan) };
+  return { job, originals, undoReport, rejectedRows: rejectedRows(retained.plan),
+    ...(context.mappingVersion === wooCommerceMapping ? { sourceCoverage: retained.plan.diagnostics.filter(item => item.code === wooCommerceCoverageCode) } : {}) };
 }
 
 export async function undoProductImport(db: D1Database, actor: Actor, id: string) {
