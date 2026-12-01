@@ -164,7 +164,7 @@
   ],
   "files": {
     ".github/workflows/demo-acceptance.yml": {
-      "sha256": "7d8032d91008fb45b22424aa25ec41576bbd3bcc0b2113bb19a30107c5c42c1d",
+      "sha256": "dd13f326ea220904fd26798dad683358175a36e98acfcbbc4d86cbf651f92bb3",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -4300,7 +4300,7 @@
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "c9fa4c63dfedbd08713ce629c7809f5d1ede550b8560df894fee39110b5ded13",
+      "sha256": "a486dcd1757ca5696f938db1f84e7be2965330d42406b5743aa85bacb399d690",
       "executable": false
     },
     "vite.config.ts": {

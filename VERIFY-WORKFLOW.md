@@ -7,14 +7,18 @@ Base's matching `export/` templates. They also receive the seed's
 Existing editions own their workflows: copy or merge these files, preserving
 their product-specific checks and supported Node and package-manager versions.
 
-The two workflows use the same declared shards:
+Verify and Nightly journeys use the same declared shards. Demo acceptance runs
+separately because it needs the admitted hosted test environment.
 
 | Workflow | Triggers | Coverage |
 | --- | --- | --- |
 | Verify | Pushes to every branch and manual dispatch | `push` shards |
 | Nightly journeys | Nightly schedule and manual dispatch | Both `push` and `nightly` shards |
+| Demo acceptance | Manual dispatch on the ref to verify | Hosted DEMO-001 journey |
 
-Branch pushes are the only automatic Verify trigger for a new commit. The nightly workflow calls Verify with the full tier. Verify plans its matrix
+Branch pushes are the only automatic test workflow trigger for a new commit.
+Dispatch Demo acceptance on the ref whose commit needs same-SHA hosted
+evidence. The nightly workflow calls Verify with the full tier. Verify plans its matrix
 from `verification.json`, then runs the shards in parallel on Ubuntu 24.04.
 Push shards have a 12-minute timeout; the nightly workflow allows longer for the
 full installation journeys. The final `verify` aggregate remains the stable

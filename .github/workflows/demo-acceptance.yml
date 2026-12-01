@@ -1,11 +1,5 @@
 name: Demo acceptance
 on:
-  push:
-    branches: [main, sx-stall-r1-demo]
-    paths:
-      - 'tests/api/demo.test.mjs'
-      - 'tests/ui/demo-journey.mjs'
-      - '.github/workflows/demo-acceptance.yml'
   workflow_dispatch:
 permissions:
   contents: read
