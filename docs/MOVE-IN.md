@@ -184,6 +184,29 @@ Publication and undo are separate human decisions. An agent can prepare and
 review a move-in, but cannot grant itself either decision.
 
 
+## Move in from Squarespace Commerce
+
+In Squarespace, open **Products → Physical → Export all**, or select a group of
+products and click **Export**. Upload the original Products CSV in Stall under
+**Shop desk → Move in**, then select **Run dry run**. Stall recognizes the
+Squarespace headers and uses `squarespace-products` as the default namespace.
+Use a USD store export and keep each file within 200 rows and 256 KiB. [Squarespace
+export instructions](https://support.squarespace.com/hc/en-us/articles/360000694948-Export-products-to-a-csv)
+
+Stall stages single-SKU physical products with their title, plain-text description
+and USD price. An active sale becomes the draft price. The preview identifies
+unsupported variants, services, duplicate identities and invalid values by CSV
+line. Images, source IDs, visibility, categories, measurements and stock stay
+in the retained CSV. Review the mapped drafts and acknowledge any excluded rows
+before applying. Approve publication separately once the matching SKUs exist in
+Pier. [Example export](../fixtures/squarespace-products.csv)
+
+Uploading the same file with the same namespace reopens its job in **History**.
+Use **Resume apply from retained source** for pending batches or **Review undo**
+to reverse untouched changes. The API uses the same preview and apply endpoints
+above. On replay, preview also returns `existingJob`. The Products CSV covers
+listing metadata only.
+
 ## Complete native catalog files
 
 From **Move in**, choose **Export native catalog CSV**. This downloads current

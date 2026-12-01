@@ -472,8 +472,8 @@ The per-clause rows below record the current implementation, named public-door p
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 0 | 0 | 1 |
-| Target and push further | 23 | 28 | 27 | 78 |
-| All | 24 | 28 | 27 | 79 |
+| Target and push further | 23 | 29 | 26 | 78 |
+| All | 24 | 29 | 26 | 79 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -527,7 +527,7 @@ The per-clause rows below record the current implementation, named public-door p
 | `ANALYTICS-001` | Sales, conversion and contribution margin | target | partial | `tests/api/commerce.test.mjs` — “first-party analytics attributes consented sessions and verified orders without replayed, bot or invented visits” proves UTM, search, direct, source dimensions, exact conversion and consent unknowns; “sales reports reconcile refunds, ranked products, historical imports, exact costs and CSV drilldowns” proves refund money, history replay, channel and date totals, reference drilldown, exact margin, both rankings and exports; “analytics reports refuse foreign authority and restore historical observation without visitor or cost authority” proves access and inert archive restore; “checkout links retain explicit guest tax consent and reserve promotions against tax-inclusive payments” proves exact tax and shipping discount observations with test-payment exclusion. `tests/ui/analytics-journey.mjs` proves Reports, consent, cost settings, historical preview, drilldown, CSV and account tooltips at 1440 and 390. | ct approval pending for the adopted 30-day capture retention, minimized commercial source retention and native owner or administrator report-access boundary above. Native accounting posting evidence remains ACCOUNT-001; absent references are labelled unknown. No original acceptance point is waived. |
 | `ACCOUNT-001` | Reconciled QuickBooks Online and NetSuite posting | target | missing |  | No implementation found. Target journey not implemented. |
 | `MIGRATE-001` | Full reviewed Shopify migration | target | partial | `src/stall/imports/csv.ts`; `src/stall/imports/service.ts`; `tests/api/imports.test.mjs` | Only a bounded six-column product CSV stages simple unpublished products; full Shopify objects, media, variants, customers, orders, content pages, blogs, menus, discounts and redirects are absent. |
-| `MIGRATE-002` | Squarespace Commerce migration | target | missing |  | No implementation found. Target journey not implemented. |
+| `MIGRATE-002` | Squarespace Commerce migration | target | partial | `src/stall/imports/squarespace.ts`; `tests/api/squarespace-imports.mjs`; `docs/MOVE-IN.md` | The native Products CSV stages single-SKU physical listings with reviewed exclusions, exact source custody, replay and undo. Variants, media, customers, orders, content, redirects and API-based cutover remain outstanding. |
 | `MIGRATE-003` | BigCommerce migration | target | missing |  | No implementation found. Target journey not implemented. |
 | `MIGRATE-004` | WooCommerce and extension migration | target | missing |  | No implementation found. Target journey not implemented. |
 | `MIGRATE-005` | Open-engine and creator-store move-in | target | missing |  | No implementation found. Target journey not implemented. |

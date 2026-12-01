@@ -79,7 +79,7 @@ export function squarespaceProductSource(csv: string, namespace = namespaceDefau
         unitCents = saleCents;
       }
       const payload = validateProductValue({
-        sku: productSku, name: title, description: plainDescription(field(cells, 'Description')), unitCents, active: false,
+        sku: productSku, name: title, description: plainDescription(field(cells, 'Description').replace(/\r\n?/g, '\n')), unitCents, active: false,
       });
       return { namespace, kind: 'squarespace-product', sourceId: productSku, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location };
     } catch (error) {

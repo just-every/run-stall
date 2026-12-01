@@ -5,7 +5,8 @@ import {
 } from '../../modules/import-kit/src/d1/index';
 import { productImportContext, productImportPrincipal, authorizeProductImport } from './context';
 import type { Actor } from '../model';
-import { productImportDestination, productImportMappingVersion, productImportSource, supportedProductMappings, legacyProductMappingVersion } from './csv';
+import { productImportDestination, productImportMappingVersion, productImportSource, supportedProductMappings as shopifyMappings, legacyProductMappingVersion } from './csv';
+import { isSquarespaceProductCSV, squarespaceMapping, squarespaceProductSource } from './squarespace';
 import { importError, stableId, validateProductValue } from './validation';
 import { productTargets, orderDependencySQL } from './targets';
 import { nativeCatalogJob, nativeCatalogJobs, nativeJournalReceipt, undoNativeCatalog } from './native-journal';
@@ -15,9 +16,20 @@ import { stored } from '../../modules/import-kit/src/d1/jobs';
 
 export type ProductImportInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[] };
 
-function namespaceFor(source: ReturnType<typeof productImportSource>, mapping = productImportMappingVersion) {
+const supportedProductMappings = [...shopifyMappings, squarespaceMapping];
+
+function namespaceFor(source: ReturnType<typeof productImportSource>, mapping: string) {
   const name = source.records[0].namespace, hash = source.artifacts[0].sha256;
   return mapping === legacyProductMappingVersion ? `${name}:${hash}` : `${mapping}:${name}:${hash}`;
+}
+
+function productOperationKey(review: string) {
+  return `stall-product-import:${review}`;
+}
+
+function priorProductImport(db: D1Database, operationKey: string) {
+  return db.prepare('SELECT id,namespace,mapping_version,fingerprint FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
+    .bind(productImportDestination, productImportPrincipal, operationKey).first<{ id: string; namespace: string; mapping_version: string; fingerprint: string }>();
 }
 
 function rejectedRows(plan: ImportPlan) {
@@ -33,18 +45,16 @@ function reviewedExclusions(input: ProductImportInput, plan: ImportPlan) {
     importError('IMPORT_DIAGNOSTICS', 'Resolve all blocking dry-run errors before applying.');
 }
 
-async function preparePlan(db: D1Database, actor: Actor, input: ProductImportInput) {
-  await authorizeProductImport(db, actor);
-  const source = productImportSource(input.csv, input.namespace);
+async function preparePlan(db: D1Database, actor: Actor, source: ReturnType<typeof productImportSource>, mapping: string) {
   // A source identity names one immutable export. Product target IDs remain the
   // caller's stable, non-email IDs, permitting later exports to supersede them.
-  const namespace = namespaceFor(source);
-  const context = productImportContext(db, actor, namespace);
+  const namespace = namespaceFor(source, mapping);
+  const context = productImportContext(db, actor, namespace, false, mapping);
   const native = await context.storage.targets.list(db, context.destination);
   const existing = new Map(native.map(row => [row.targetId, row]));
   for (const record of source.records) {
     record.namespace = namespace;
-    if (record.kind === 'shopify-product-rejected') continue;
+    if (record.kind.endsWith('-rejected')) continue;
     const product = validateProductValue(record.payload, true);
     const previous = existing.get(record.sourceId);
     if (previous && (previous.value as Record<string, Json>).active !== false)
@@ -52,7 +62,7 @@ async function preparePlan(db: D1Database, actor: Actor, input: ProductImportInp
     const priorValue = previous?.value as Record<string, Json> | undefined;
     const pending = priorValue?.draft as Record<string, Json> | undefined;
     if ((priorValue?.details || pending?.details) && !source.diagnostics.some(diagnostic => diagnostic.code === 'IMPORT_DETAILS_REPLACEMENT'))
-      importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that the six-column CSV cannot carry. Edit it in Products; this import would discard those details.');
+      importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.');
     const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(record.sourceId).first();
     if (dependency) importError('IMPORT_ORDER_DEPENDENCY', 'An order refers to this SKU. Preserve its catalog reference.');
     // Bind the complete before-image into the reviewed fingerprint, including
@@ -61,9 +71,9 @@ async function preparePlan(db: D1Database, actor: Actor, input: ProductImportInp
     record.payloadHash = sha256(canonicalJson(record.payload));
   }
   const plan = await planD1Import(source, {
-    version: productImportMappingVersion,
+    version: mapping,
     map(record) {
-      if (record.kind === 'shopify-product-rejected') return { effects: [], rejection: (record.payload as { rejection: string }).rejection };
+      if (record.kind.endsWith('-rejected')) return { effects: [], rejection: (record.payload as { rejection: string }).rejection };
       const payload = record.payload as { product: Json; previous: { revision: string } | null };
       return { effects: [{ targetKind: 'product', targetId: record.sourceId, value: payload.product,
         ...(payload.previous ? { expectedRevision: payload.previous.revision } : {}) }] };
@@ -73,21 +83,36 @@ async function preparePlan(db: D1Database, actor: Actor, input: ProductImportInp
 }
 
 export async function dryRunProductImport(db: D1Database, actor: Actor, input: ProductImportInput) {
-  const { plan } = await preparePlan(db, actor, input);
+  await authorizeProductImport(db, actor);
+  const squarespace = isSquarespaceProductCSV(input.csv);
+  const mapping = squarespace ? squarespaceMapping : productImportMappingVersion;
+  const source = squarespace ? squarespaceProductSource(input.csv, input.namespace) : productImportSource(input.csv, input.namespace);
+  if (squarespace) {
+    const namespace = namespaceFor(source, mapping);
+    const prior = await priorProductImport(db, productOperationKey(namespace));
+    if (prior) {
+      const context = productImportContext(db, actor, namespace, false, mapping);
+      const { job, plan } = await stored(prior.id, context);
+      await authorizeProductImport(db, actor);
+      return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics, existingJob: job };
+    }
+  }
+  const { plan } = await preparePlan(db, actor, source, mapping);
   return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics };
 }
 
 export async function applyProductImport(db: D1Database, actor: Actor, input: ProductImportInput & { fingerprint: string }) {
   await authorizeProductImport(db, actor, true);
   if (typeof input.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(input.fingerprint)) importError('IMPORT_APPROVAL', 'Supply the exact fingerprint approved after dry-run.');
-  const operationKey = `stall-product-import:${input.fingerprint}`;
-  const prior = await db.prepare('SELECT id,namespace,mapping_version FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
-    .bind(productImportDestination, productImportPrincipal, operationKey).first<{ id: string; namespace: string; mapping_version: string }>();
-  const mapping = prior?.mapping_version ?? productImportMappingVersion;
-  if (!(supportedProductMappings as readonly string[]).includes(mapping)) importError('IMPORT_MAPPING', 'This import mapping is not supported.');
-  const source = productImportSource(input.csv, input.namespace, mapping);
+  const squarespace = isSquarespaceProductCSV(input.csv);
+  const legacyKey = productOperationKey(input.fingerprint);
+  const legacyJob = squarespace ? null : await priorProductImport(db, legacyKey);
+  const mapping = squarespace ? squarespaceMapping : legacyJob?.mapping_version ?? productImportMappingVersion;
+  const source = squarespace ? squarespaceProductSource(input.csv, input.namespace) : productImportSource(input.csv, input.namespace, mapping);
   const namespace = namespaceFor(source, mapping);
-  if (prior && prior.namespace !== namespace) importError('IMPORT_REVIEW_CHANGED', 'Resume with the exact retained source and namespace.');
+  const operationKey = squarespace ? productOperationKey(namespace) : legacyKey;
+  const prior = squarespace ? await priorProductImport(db, operationKey) : legacyJob;
+  if (prior && (prior.namespace !== namespace || prior.fingerprint !== input.fingerprint)) importError('IMPORT_REVIEW_CHANGED', 'Resume with the exact retained source, namespace and fingerprint.');
   const context = productImportContext(db, actor, namespace, false, mapping);
   context.reviewedFingerprint = input.fingerprint;
   context.operationKey = operationKey;
@@ -97,7 +122,7 @@ export async function applyProductImport(db: D1Database, actor: Actor, input: Pr
     context.storage.targets = productTargets(false, { plan: retained.plan, jobId: prior.id });
     return resumeD1Import(prior.id, context);
   }
-  const prepared = await preparePlan(db, actor, input);
+  const prepared = await preparePlan(db, actor, source, mapping);
   if (prepared.plan.fingerprint !== input.fingerprint) importError('IMPORT_REVIEW_CHANGED', 'The source or product state changed. Dry-run and approve the new fingerprint.');
   reviewedExclusions(input, prepared.plan);
   // Recheck the reviewed before-images immediately before creating custody.
