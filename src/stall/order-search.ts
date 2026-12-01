@@ -13,7 +13,7 @@ function calendarDate(value:string|null,name:string) {
 }
 /** When Pier last shipped part of the order; an unstamped dispatch falls back to payment, then placement. */
 export const lastDispatchAt=(order:Order)=>order.shipment?.dispatches?.map(d=>d.shippedAt).filter((at):at is string=>!!at).sort().at(-1)??order.payment?.paidAt??order.createdAt
-export const overduePartial=(order:Order,now:number)=>order.shipment?.status==='partial'&&now-Date.parse(lastDispatchAt(order))>overdueAfterMs
+export const overduePartial=(order:Order,now:number)=>order.shipment?.status!=='shipped'&&(order.shipment?.status==='partial'||!!order.shipment?.dispatches?.length)&&now-Date.parse(lastDispatchAt(order))>overdueAfterMs
 
 /** Filters combine; every given filter must match. Dates are the shop time zone's calendar days of placement, both ends inclusive. */
 export async function searchOrders(db:D1Database,query:URLSearchParams,now=Date.now()):Promise<{timeZone:string;total:number;orders:Omit<Order,'requestDigest'|'checkoutKey'>[]}> {

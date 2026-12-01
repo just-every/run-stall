@@ -17,8 +17,10 @@ export type Personalized={key:string;label:string;type:'text'|'choice'|'file';va
 export type Line={productSku?:string;variant?:Record<string,string>;personalization?:Personalized[];addOnCents?:number;description?:string;sku:string;name:string;itemId:string;quantity:number;unitCents:number}
 export type RefundKind='lines'|'shipping'|'goodwill'|'address_change'
 export type Refund={kind?:RefundKind;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff';label?:string}
-export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[]}
-export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;pierShipmentId?:string;dispatches?:PierDispatch[]}
+export type ShipmentLine={orderLineId:string;itemId:string;quantity:string}
+export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];lines?:ShipmentLine[];parcel?:{id:string;preparedBy:string;approval:Approval}}
+export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;pierShipmentId?:string;dispatches?:PierDispatch[];lines?:ShipmentLine[]}
+export const shipmentStarted=(shipment?:Shipment)=>!!shipment&&(shipment.status!=='draft'||!!shipment.dispatches?.length)
 // The shop sells in US dollars and ships within the United States (Stripe's codes).
 export const shopCurrency='usd'
 export const shopCountry='US'

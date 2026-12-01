@@ -1,33 +1,62 @@
 import { assertRiskClear } from './risk'
 import type { Bindings } from '../auth.server'
 import { live } from './access'
-import { decimal,dispatchOrder } from './pier'
+import { allocateShipment,approvedShipmentLines,decimal,dispatchOrder,matchesShipment,remainingShipmentLines,SCALE } from './pier'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
-import { approval,actorLabel,fail,requirePerson,text,type Actor,type Approval,type Order } from './model'
+import { approval,actorLabel,fail,integer,requirePerson,text,type Actor,type Approval,type Order } from './model'
 export async function liveApproval(env:Bindings,actor:Actor,a?:Approval,right='fulfillment') {
  await live(env,actor)
  if(!a||!await env.DB.prepare(`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))` ).bind(a.by,a.version,a.scopeRevision??'',right).first()) fail('APPROVAL_REVOKED','The recorded approver no longer has authority. Review with a current approver.')
 }
 export function exactRevision(order:Order,p:any) { if(p.revision!==order.revision) fail('CHANGED','The order changed. Review its current exact revision.') }
+function parcelLines(order:Order,selection:unknown) {
+ if(selection===undefined) {
+  if(order.shipment?.dispatches?.length) fail('PART_ALREADY_SHIPPED','Pier already shipped part of this order. Choose the remaining quantities for this parcel.')
+  return remainingShipmentLines(order)
+ }
+ if(!Array.isArray(selection)||!selection.length||selection.length>order.lines.length) fail('INPUT','Choose at least one order line for the parcel.',400)
+ const wanted=new Map<string,bigint>()
+ for(const entry of selection) {
+  const line=order.lines.find(line=>line.sku===entry?.sku)
+  if(!line||wanted.has(line.itemId)) fail('INPUT','Choose each order line at most once.',400)
+  wanted.set(line.itemId,BigInt(integer(entry.quantity,'Parcel quantity',1))*SCALE)
+ }
+ return allocateShipment(order,wanted)
+}
+function assertParcelAvailable(order:Order) {
+ const remaining=new Map(remainingShipmentLines(order).map(line=>[line.orderLineId,decimal(line.quantity)]))
+ if(approvedShipmentLines(order).some(line=>decimal(line.quantity)>(remaining.get(line.orderLineId)??0n))||
+  order.shipment?.dispatches?.some(dispatch=>dispatch.reference===order.shipment?.reference))
+  fail('SHIPMENT_CHANGED','Pier already dispatched stock or used the reference for this parcel. Review the dispatch history before continuing.')
+}
 export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any,preparation?:OrderWriteContext) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  await assertRiskClear(env,order.id)
  const before=order
  order=await observeShipment(env,actor,order)
- if(order.shipment?.status==='partial') fail('PART_ALREADY_SHIPPED',`Pier already shipped part of this order (${order.shipment.reference}). Finish the remaining lines in Pier, then refresh Stall.`)
- if(order.shipment?.status==='shipped'&&(type==='shipment.prepare'||before.shipment?.status!=='shipped')) fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}). Refresh Stall to see its shipment; do not ship it again.`)
  if(type==='shipment.prepare') {
+  if(order.shipment?.status==='shipped') fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}).`)
   exactRevision(order,p)
   if(order.status!=='reserved'||!order.payment||!order.reservation) fail('SHIPMENT','Only paid orders with fully reserved stock can be shipped.')
-  if(order.shipment&&order.shipment.status!=='draft') fail('SHIPMENT','This order already has an approved shipment.')
-  return saveOrder(env,{...order,shipment:{id:order.shipment?.id??crypto.randomUUID(),reference:text(p.reference,'Shipment reference'),status:'draft',preparedBy:actorLabel(actor)}},'shipment.prepared',actor,'stripe',preparation)
+  if(order.shipment?.status==='pending') fail('SHIPMENT','Reconcile the approved parcel before preparing the next one.')
+  const reference=text(p.reference,'Shipment reference')
+  const dispatches=order.shipment?.dispatches
+  if(dispatches?.some(dispatch=>dispatch.reference===reference)) fail('SHIPMENT_REFERENCE','This order already has a dispatch with that reference. Enter a distinct reference for this parcel.')
+  const lines=parcelLines(order,p.lines)
+  if(!lines.length) fail('SHIPMENT_QUANTITY','No reserved quantities remain to ship.')
+  return saveOrder(env,{...order,shipment:{id:order.shipment?.status==='draft'?order.shipment.id:crypto.randomUUID(),reference,status:'draft',preparedBy:actorLabel(actor),lines,...(dispatches?{dispatches}:{})}},'shipment.prepared',actor,'stripe',preparation)
  }
  requirePerson(actor)
- if(order.shipment?.status==='shipped') return order
- if(!order.shipment) fail('SHIPMENT','Prepare and review the shipment first.')
+ if(order.shipment?.dispatches?.some(dispatch=>dispatch.parcel?.approval.revision===p.revision)) return order
+ if(order.shipment?.status==='shipped') {
+  if(before.shipment?.status==='shipped') return order
+  fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}).`)
+ }
+ if(!order.shipment||order.shipment.status==='partial') fail('SHIPMENT','Prepare and review the next parcel first.')
  if(order.shipment.status==='draft') {
   exactRevision(order,p)
+  assertParcelAvailable(order)
   order=await saveOrder(env,{...order,shipment:{...order.shipment,status:'pending',approval:approval(actor,order.revision)}},'shipment.approved',actor)
  } else {
   if(p.revision!==order.revision&&p.revision!==order.shipment.approval?.revision) fail('CHANGED','Review the current shipment before resuming.')
@@ -39,21 +68,16 @@ export async function finishShipment(env:Bindings,actor:Actor,order:Order) {
  if(order.shipment?.status!=='pending') return order
  await liveApproval(env,actor,order.shipment.approval)
  const observed=await observeShipment(env,actor,order)
- if(observed.shipment?.status==='shipped') return observed
- if(observed.shipment?.status==='partial') fail('PART_ALREADY_SHIPPED',`Pier already shipped part of this order (${observed.shipment.reference}). Finish the remaining lines in Pier, then refresh Stall.`)
+ if(observed.shipment?.status!=='pending') return observed
+ assertParcelAvailable(observed)
  await assertRiskClear(env,order.id)
- const result=await dispatchOrder(env,order)
- validateShipment(order,result)
- return saveOrder(env,{...order,status:'shipped',shipment:{...order.shipment,status:'shipped',pierShipmentId:result.id}},'shipment.shipped',actor)
+ const result=await dispatchOrder(env,observed)
+ validateShipment(observed,result)
+ const shipped=await observeShipment(env,actor,observed)
+ if(!shipped.shipment?.dispatches?.some(dispatch=>dispatch.id===result.id&&dispatch.parcel?.id===observed.shipment?.id))
+  fail('PIER_RESPONSE','Pier did not confirm the approved parcel in its dispatch history. Reconcile this shipment.',502)
+ return shipped
 }
 export function validateShipment(order:Order,result:any) {
- if(order.promotion?.lineDiscounts?.some(l=>l.discountCents>0)) {
-  const reserved=order.reservation?.lines??[]
-  if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==order.shipment?.reference||!Array.isArray(result.lines)||result.lines.length!==reserved.length||!reserved.every(original=>{const matches=result.lines.filter((x:any)=>x.orderLineId===original.id&&x.itemId===original.itemId);return matches.length===1&&decimal(matches[0].quantity)===decimal(original.quantity)}))fail('PIER_RESPONSE','Pier shipment does not match the approved discounted order. Reconcile this shipment.',502)
-  return
- }
- if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==order.shipment?.reference||!Array.isArray(result.lines)||result.lines.length!==order.lines.length||!order.lines.every(l=>{
-  const matches=result.lines.filter((x:any)=>x.itemId===l.itemId)
-  return matches.length===1&&decimal(matches[0].quantity)===BigInt(l.quantity)*1000000n
- })) fail('PIER_RESPONSE','Pier shipment does not match the approved order. Reconcile this shipment.',502)
+ if(!matchesShipment(order,result)) fail('PIER_RESPONSE','Pier shipment does not match the approved parcel. Reconcile this shipment.',502)
 }

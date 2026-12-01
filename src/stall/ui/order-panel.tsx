@@ -11,7 +11,8 @@ import { money } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { countryName, humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
 import { draftOf, needs, pendingWork, shortBy, statusLine } from './order-status'
-import { RecoverForm, ShipForm } from './order-forms'
+import { parcelQuantity, RecoverForm, remainingQuantity, ShipForm } from './order-forms'
+import type { ShipmentLine } from '../model'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
 import { OrderAssignment } from './order-assignment'
@@ -23,10 +24,17 @@ type Editing = 'shipment' | 'refund' | null
 
 function ApprovalRecord({ approval }: { approval?: Approval }) { const person = usePerson(); return approval ? <p className="st-small">Approved by {person(approval.by)} · <When at={approval.at} /> · revision {shortId(approval.revision)}</p> : null }
 
+function ParcelContents({ order, lines }: { order: Order; lines?: ShipmentLine[] }) {
+  const contents = order.lines.map(line => ({ ...line, quantity: lines ? parcelQuantity(line.itemId, lines) : line.quantity })).filter(line => line.quantity > 0)
+  return <ul className="st-small st-parcel-lines">{contents.map(line => <li key={line.sku}>{line.sku} × {line.quantity}</li>)}</ul>
+}
+
 function Dispatches({ order }: { order: Order }) {
   return <>{order.shipment?.dispatches?.map(shipment => <div key={shipment.id}>
     <p className="st-reference">{shipment.reference}</p>
     <p className="st-small">Dispatched in Pier{shipment.shippedAt && <> · <When at={shipment.shippedAt} /></>}{shipment.deliveryStatus && <> · {humanLabel(shipment.deliveryStatus)}</>}</p>
+    {shipment.lines && <ParcelContents order={order} lines={shipment.lines} />}
+    <ApprovalRecord approval={shipment.parcel?.approval} />
     {shipment.tracking.map((tracking, index) => <p className="st-small" key={index}>
       {tracking.carton !== undefined && <>Carton {tracking.carton} · </>}
       {tracking.trackingUrl ? <a href={tracking.trackingUrl} target="_blank" rel="noreferrer">Track {tracking.trackingCode ?? 'shipment'}</a> : tracking.trackingCode ?? 'Tracking not supplied by Pier'}
@@ -44,7 +52,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
   return <>
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
-      {shipment ? <p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to ship the reserved stock.</p>
+      {shipment ? <p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}</p>
         : <p>{statusLine(order)}</p>}
       {order.shipment?.status === 'pending' && <p>Approval recorded; Pier confirmation is pending. Reconcile to retry safely.</p>}
@@ -68,6 +76,8 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
   const [editing, setEditing] = useState<Editing>(null)
   const refunded = order.refunds.filter(refund => refund.status === 'succeeded').reduce((sum, refund) => sum + refund.amountCents, 0)
   const shipmentDraft = order.shipment?.status === 'draft'
+  const activeParcel = shipmentDraft || order.shipment?.status === 'pending'
+  const canPrepare = can('shipment.prepare')
   return <div className="st-panel-body">
     <div className="st-panel-head"><h2>Order {shortId(order.id)}{needs(order) && <span className="st-flag" title="Needs a person" aria-hidden="true" />}</h2><div className="st-step-buttons"><Tooltip label="Previous order"><button className="st-secondary" aria-label="Previous order" disabled={!previous} onClick={previous}><Icon name="left" /></button></Tooltip><Tooltip label="Next order"><button className="st-secondary" aria-label="Next order" disabled={!next} onClick={next}><Icon name="right" /></button></Tooltip></div></div>
     <div className="st-panel-customer"><div><h3>{details?.name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{details?.name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
@@ -87,12 +97,14 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {!!refunded && <p><span>Refunded</span><span>−{money(refunded)}</span></p>}
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address></section>}
-    <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> shipping reference</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
-      <p className="st-small">Pier handles stock and warehouse dispatch. Ship in Pier and refresh Stall to see the result. If you arrange delivery yourself, approve shipping here to record the dispatch in Pier.</p>
-      {order.shipment && editing === 'shipment' ? <ShipForm order={order} busy={busy} run={run} initial={order.shipment.reference} onCancel={() => setEditing(null)} />
-        : order.shipment ? <>{order.shipment.dispatches?.length ? <Dispatches order={order} /> : <p className="st-reference">{order.shipment.reference}</p>}{order.shipment.preparedBy !== 'pier' && <p className="st-small">Prepared by {person(order.shipment.preparedBy)}{shipmentDraft ? ' · awaiting approval' : ''}</p>}<ApprovalRecord approval={order.shipment.approval} /></>
-        : order.status === 'reserved' && can('shipment.prepare') ? <><p className="st-small">No dispatch recorded yet. To ship from Stall, add the carrier’s reference for a person to approve.</p><ShipForm order={order} busy={busy} run={run} /></>
-        : <p className="st-small">{order.status==='reserved'?'Your shop role does not include shipment preparation.':'Shipping opens once payment is confirmed and Pier holds the stock.'}</p>}
+    <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' && canPrepare ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> parcel</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
+      {(order.status === 'reserved' || order.shipment) && <><h4>Remaining to ship</h4><ul className="st-small st-parcel-lines">{order.lines.map(line => <li key={line.sku}>{line.sku} · {remainingQuantity(order, line)} remaining</li>)}</ul></>}
+      <Dispatches order={order} />
+      {shipmentDraft && editing === 'shipment' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} initial={order.shipment} onCancel={() => setEditing(null)} />
+        : activeParcel && order.shipment ? <><h4>{shipmentDraft ? 'Parcel for approval' : 'Approved parcel'}</h4><p className="st-reference">{order.shipment.reference}</p><ParcelContents order={order} lines={order.shipment.lines} /><p className="st-small">Prepared by {person(order.shipment.preparedBy)}</p><ApprovalRecord approval={order.shipment.approval} /></>
+        : order.status === 'reserved' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} />
+        : !order.shipment && <p className="st-small">{order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.'}</p>}
+      {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
     </section>
     {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p>{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />

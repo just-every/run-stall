@@ -1,6 +1,6 @@
 import { netLineCents } from './promotions/paid-values'
 import type { Bindings } from '../auth.server'
-import { fail,type Line,type Order } from './model'
+import { fail,type Line,type Order,type ShipmentLine } from './model'
 import { products } from './store'
 import { listingState } from './listing'
 import { listingEntries } from './listing-view'
@@ -8,7 +8,7 @@ import { demoEffect } from '../modules/demo/index.mjs'
 import { demoPier } from './demo/providers'
 import { paymentsReady } from './stripe'
 import { pierWrite } from './pier-work'
-const SCALE=1000000n
+export const SCALE=1000000n
 export function decimal(value:string):bigint {
  if(typeof value!=='string'||!/^\d{1,10}(\.\d{1,6})?$/.test(value)) fail('PIER_RESPONSE','Pier returned an invalid stock quantity.',502)
  const [whole,fraction='']=value.split('.');return BigInt(whole)*SCALE+BigInt(fraction.padEnd(6,'0'))
@@ -96,12 +96,44 @@ export function fullyReserved(result:any,lines:Line[],splitLines=false) {
   return (splitLines?matches.length>=1&&matches.length<=2:matches.length===1)&&matches.reduce((n:bigint,x:any)=>n+decimal(x.quantity),0n)===BigInt(l.quantity)*SCALE&&matches.reduce((n:bigint,x:any)=>n+decimal(x.reserved),0n)===BigInt(l.quantity)*SCALE&&matches.every((x:any)=>decimal(x.quantity)>0n&&decimal(x.cancelled)===0n&&decimal(x.dispatched)===0n)
  })
 }
-export async function dispatchOrder(env:Bindings,o:Order) {
- assertOriginalPier(env,o)
- if(!o.reservation||!o.shipment) fail('RESERVATION','Reserve stock and prepare a shipment first.')
- const lines=o.reservation.lines.map(line=>{
+export function reservedShipmentLines(o:Order):ShipmentLine[] {
+ return (o.reservation?.lines??[]).map(line=>{
   if(typeof line?.id!=='string'||!o.lines.some(l=>l.itemId===line.itemId))fail('PIER_RESPONSE','Pier order line is missing. Reconcile this order first.',502)
-  return {orderLineId:line.id,quantity:String(line.quantity)}
+  return {orderLineId:line.id,itemId:line.itemId,quantity:line.quantity}
  })
+}
+export function remainingShipmentLines(o:Order):ShipmentLine[] {
+ const shipped=new Map<string,bigint>()
+ for(const dispatch of o.shipment?.dispatches??[]) for(const line of dispatch.lines??[])
+  shipped.set(line.orderLineId,(shipped.get(line.orderLineId)??0n)+decimal(line.quantity))
+ return reservedShipmentLines(o).flatMap(line=>{
+  const remaining=decimal(line.quantity)-(shipped.get(line.orderLineId)??0n)
+  return remaining>0n?[{...line,quantity:format(remaining)}]:[]
+ })
+}
+export function allocateShipment(o:Order,wanted:Map<string,bigint>):ShipmentLine[] {
+ const quantities=new Map(wanted)
+ const lines=remainingShipmentLines(o).flatMap(line=>{
+  const requested=quantities.get(line.itemId)??0n,available=decimal(line.quantity)
+  if(!requested) return []
+  const take=requested<available?requested:available
+  quantities.set(line.itemId,requested-take)
+  return [{...line,quantity:format(take)}]
+ })
+ if([...quantities.values()].some(quantity=>quantity>0n)) fail('SHIPMENT_QUANTITY','The parcel exceeds the quantities remaining to ship. Review its quantities.')
+ return lines
+}
+// Drafts made before parcel selection still approve the original whole reservation.
+export const approvedShipmentLines=(o:Order)=>o.shipment?.lines??reservedShipmentLines(o)
+export function matchesShipment(o:Order,result:any) {
+ const lines=approvedShipmentLines(o)
+ return typeof result?.id==='string'&&result.orderId===o.reservation?.id&&result.reference===o.shipment?.reference&&Array.isArray(result.lines)&&result.lines.length===lines.length&&lines.every(line=>{
+  const matches=result.lines.filter((candidate:any)=>candidate.orderLineId===line.orderLineId&&candidate.itemId===line.itemId)
+  return matches.length===1&&decimal(matches[0].quantity)===decimal(line.quantity)
+ })
+}
+export async function dispatchOrder(env:Bindings,o:Order) {
+ if(!o.reservation||!o.shipment) fail('RESERVATION','Reserve stock and prepare a shipment first.')
+ const lines=approvedShipmentLines(o).map(({orderLineId,quantity})=>({orderLineId,quantity}))
  return commandWork(env,o,{commandId:`stall-ship-${o.shipment.id}`,type:'dispatch.create',payload:{orderId:o.reservation.id,shipmentReference:o.shipment.reference,lines}},o.reservation.id)
 }

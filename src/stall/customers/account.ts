@@ -25,7 +25,7 @@ export async function customerCommit(env:Bindings,a:Actor,statements:D1PreparedS
 export function customerOrder(o:Order) {
  return {shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,
  lines:o.lines.map(({sku,name,quantity,unitCents,variant,personalization})=>({sku,name,quantity,unitCents,variant,personalization:personalization?.map(({fileId,fileName,...answer})=>answer)})),
- shipment:o.shipment?{status:o.shipment.status,dispatches:o.shipment.dispatches?.map(({shippedAt,deliveryStatus,tracking})=>({shippedAt,deliveryStatus,tracking}))}:null,
+ shipment:o.shipment?{status:o.shipment.status!=='shipped'&&o.shipment.dispatches?.length?'partial':o.shipment.status,dispatches:o.shipment.dispatches?.map(({shippedAt,deliveryStatus,tracking})=>({shippedAt,deliveryStatus,tracking}))}:null,
  refunds:o.refunds.map(({id,status,amountCents,lines})=>({id,status,amountCents,lines}))}
 }
 export async function ownOrder(env:Bindings,a:Actor,id:string) {

@@ -513,7 +513,10 @@ test('shop purchase, signed paid reservation, shipment and partial refund reconc
    assert.deepEqual((await h.api('/api/stall/orders?overdue=partial&status=shipped')).orders,[]);
    const refused=await h.command('shipment.prepare',{orderId:value.id,revision:value.revision,reference:'DO-NOT-SHIP-TWICE'},{status:409});
    assert.equal(refused.error.code,'PART_ALREADY_SHIPPED');
+   const remaining=value.lines.find(line=>line.itemId===native.lines[1].itemId);
+   const draft=await h.command('shipment.prepare',{orderId:value.id,revision:value.revision,reference:'STALL PARCEL',lines:[{sku:remaining.sku,quantity:1}]});
    const second=await pier.command('dispatch.create',{orderId:native.id,shipmentReference:'WAREHOUSE-TWO',lines:[{orderLineId:native.lines[1].id,quantity:'1'}]});
+   assert.equal((await h.command('shipment.approve',{orderId:value.id,revision:draft.revision},{status:409})).error.code,'ALREADY_SHIPPED');
    value=await h.command('order.reconcile',{orderId:value.id});
    assert.equal(value.status,'shipped');
    assert.deepEqual(value.shipment.dispatches.map(s=>s.id).sort(),[first.id,second.id].sort());
@@ -536,6 +539,72 @@ test('shop purchase, signed paid reservation, shipment and partial refund reconc
    assert.ok(revoked.error.message.includes(provider.error.message));
   });
  }finally {if(h) await h.close();await pier.close();}
+});
+
+test('SHIP-003: the order desk approves two exact parcels and recovers a lost first dispatch',async()=>{
+ const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
+ const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
+  await publish(h,'TOWEL-NAT','Natural linen towel',1800);
+  const bought=await purchase(h,edge,{quantities:[2,1],expectedTotalCents:6700});
+  assert.equal((await deliverWebhook(h,secret,edge.pay(bought.session.id))).response.status,200);
+  let value=await order(h,bought.orderId);
+  const orderId=value.id,reservationId=value.reservation.id;
+  const mug=value.lines.find(line=>line.sku==='MUG-BLUE'),towel=value.lines.find(line=>line.sku==='TOWEL-NAT');
+  const mugId=value.reservation.lines.find(line=>line.itemId===mug.itemId).id,towelId=value.reservation.lines.find(line=>line.itemId===towel.itemId).id;
+  const dispatches=async()=>(await pier.api('/api/pier/state')).shipments.filter(dispatch=>dispatch.orderId===reservationId);
+  const commands=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
+  const mugParcel=[{sku:mug.sku,quantity:1}];
+  const original={orderId,revision:value.revision,reference:'USPS FIRST PARCEL'};
+  for(const lines of [[],[{sku:'MISSING',quantity:1}],[{sku:mug.sku,quantity:1.5}],[{sku:mug.sku,quantity:0}],[...mugParcel,...mugParcel]]) {
+   await h.command('shipment.prepare',{...original,lines},{status:400});
+  }
+  await h.command('shipment.prepare',{...original,lines:[{sku:mug.sku,quantity:3}]},{status:409});
+  const first=await h.command('shipment.prepare',{...original,lines:mugParcel});
+  const reviewed=await h.command('shipment.prepare',{...original,revision:first.revision,lines:mugParcel});
+  const firstApproval={orderId,revision:reviewed.revision};
+  await h.command('shipment.approve',{orderId,revision:first.revision},{status:409});
+  assert.deepEqual(reviewed.shipment.lines,[{orderLineId:mugId,itemId:mug.itemId,quantity:'1'}]);
+  assert.equal(commands().length,0);
+  edge.loseNextPierResponse('dispatch.create');
+  await h.command('shipment.approve',firstApproval,{status:503});
+  assert.equal((await dispatches()).length,1);
+
+  // Replay the exact approval before a desk refresh can recover it.
+  value=await h.command('shipment.approve',firstApproval);
+  assert.equal(value.status,'reserved');
+  assert.equal(value.shipment.status,'partial');
+  assert.equal(value.shipment.dispatches[0].parcel.approval.revision,firstApproval.revision);
+  assert.deepEqual(value.shipment.dispatches[0].lines,reviewed.shipment.lines);
+  assert.equal(commands().length,1);
+  const firstDispatchId=value.shipment.dispatches[0].id;
+  const second={orderId,revision:value.revision,reference:'USPS SECOND PARCEL'};
+  await h.command('shipment.prepare',{...second,lines:[{sku:mug.sku,quantity:2}]},{status:409});
+  await h.command('shipment.prepare',{...second,reference:original.reference,lines:mugParcel},{status:409});
+  value=await h.command('shipment.prepare',{...second,lines:[...mugParcel,{sku:towel.sku,quantity:1}]});
+  assert.equal(value.status,'reserved');
+  assert.equal(value.shipment.dispatches[0].id,firstDispatchId);
+  const secondApproval={orderId,revision:value.revision};
+  const replay=await h.command('shipment.approve',firstApproval);
+  assert.equal(replay.revision,value.revision);
+  assert.equal(replay.shipment.status,'draft');
+  assert.equal(commands().length,1);
+  value=await h.command('shipment.approve',secondApproval);
+  assert.equal(value.status,'shipped');
+  assert.equal(value.shipment.status,'shipped');
+  assert.equal((await h.command('shipment.approve',secondApproval)).revision,value.revision);
+  assert.equal((await h.command('shipment.approve',firstApproval)).revision,value.revision);
+
+  const stock=await dispatches();
+  assert.equal(stock.length,2);
+  assert.equal(stock.find(dispatch=>dispatch.reference===original.reference).id,firstDispatchId);
+  assert.deepEqual(stock.find(dispatch=>dispatch.reference===second.reference).lines.map(line=>[line.orderLineId,line.quantity]).sort(),[[mugId,'1'],[towelId,'1']].sort());
+  assert.equal(commands().length,2);
+  assert.equal(new Set(commands().map(call=>call.commandId)).size,2);
+  assert.deepEqual(value.shipment.dispatches.map(dispatch=>dispatch.parcel.approval.revision).sort(),[firstApproval.revision,secondApproval.revision].sort());
+  assert.equal((await order(h,orderId)).revision,value.revision);
+ } finally {await h.close();await pier.close();}
 });
 
 test('stock is reserved only for the delivery ZIP code the shopper was quoted',async()=>{

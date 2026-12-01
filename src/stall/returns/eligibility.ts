@@ -1,5 +1,5 @@
 import type { Bindings } from '../../auth.server'
-import { Problem,type Order } from '../model'
+import { Problem,shipmentStarted,type Order } from '../model'
 import { catalogue,decimal } from '../pier'
 import type { Policy } from './policy'
 
@@ -13,7 +13,7 @@ const wholeUnits=(available:string)=>Number(decimal(available)/1000000n)
 export async function eligibility(env:Bindings,order:Order,policy:Policy|null,cases:CaseRow[],now=Date.now()) {
  const active=cases.filter(c=>c.order_id===order.id&&['requested','accepted'].includes(c.state))
  const cancellation=!order.payment?{eligible:false,reason:'This order has no recorded payment.'}
-  :order.shipment&&order.shipment.status!=='draft'?{eligible:false,reason:'Fulfillment has started, so the order can no longer be canceled. Request a return after it arrives.'}
+  :shipmentStarted(order.shipment)?{eligible:false,reason:'Fulfillment has started, so the order can no longer be canceled. Request a return after it arrives.'}
   :{eligible:true}
  const sent=shippedAt(order),endsAt=policy&&Number.isFinite(sent)?sent+policy.windowDays*day:NaN
  let stock:{items:any[]}|null=null,stockStatus:'checked'|'unavailable'='checked'

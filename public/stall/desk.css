@@ -130,8 +130,10 @@
 .st-sums .st-money { flex-shrink: 0; white-space: nowrap; }
 .st-sums strong { font: 700 19px/1.2 var(--font-head); }
 .st-reference { font-weight: 500; overflow-wrap: anywhere; }
-.st-ship-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
-.st-ship-form .st-actions { flex-wrap: nowrap; }
+.st-ship-form fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.st-ship-form legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; }
+.st-ship-form fieldset label { grid-template-columns: minmax(0, 1fr) 80px; align-items: center; overflow-wrap: anywhere; }
+.st-parcel-lines { margin: 0; padding-left: 18px; }
 .st-note { display: flex; gap: 12px; margin: 16px -10px 12px; padding: 14px 14px 12px; border-radius: 12px; background: var(--tangerine-wash); }
 .st-note > .st-icon { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--tangerine); }
 .st-note h3 { margin-bottom: 4px; color: var(--tangerine-text); font-size: 15px; font-weight: 500; }
@@ -291,7 +293,7 @@
   .st-items li > .st-num:nth-of-type(1) { display: none; }
   .st-panel-customer { flex-direction: column; gap: 6px; }
   .st-ordered { text-align: left; }
-  .st-ship-form, .st-refund-grid, .st-editor-grid { grid-template-columns: 1fr; }
+  .st-refund-grid, .st-editor-grid { grid-template-columns: 1fr; }
   .st-note { margin-left: 0; margin-right: 0; }
   .st-panel-actions { margin: 0; }
 }
