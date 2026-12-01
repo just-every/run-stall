@@ -2,9 +2,10 @@ import { useEffect,useState } from 'react'
 import { request,errorMessage } from './api'
 import { Notice } from './primitives'
 type Field={key:string;label:string;type:'text'|'choice'|'date';required:boolean;choices?:string[]}
-export function useCheckoutAnswers() {
- const [definition,setDefinition]=useState<{revision:string;fields:Field[]}>(),[problem,setProblem]=useState(''),[answers,setAnswers]=useState<Record<string,string>>({})
- const [note,setNote]=useState(''),[giftMessage,setGiftMessage]=useState(''),[giftReceipt,setGiftReceipt]=useState(false)
+export type CheckoutAnswerDraft={answers?:Record<string,string>;note?:string;giftMessage?:string;giftReceipt?:boolean}
+export function useCheckoutAnswers(initial?:CheckoutAnswerDraft) {
+ const [definition,setDefinition]=useState<{revision:string;fields:Field[]}>(),[problem,setProblem]=useState(''),[answers,setAnswers]=useState<Record<string,string>>(initial?.answers??{})
+ const [note,setNote]=useState(initial?.note??''),[giftMessage,setGiftMessage]=useState(initial?.giftMessage??''),[giftReceipt,setGiftReceipt]=useState(initial?.giftReceipt??false)
  useEffect(()=>{void request<{revision:string;fields:Field[]}>('/api/stall/checkout-fields').then(setDefinition).catch(error=>setProblem(errorMessage(error)))},[])
  return {definition,problem,answers,setAnswers,note,setNote,giftMessage,setGiftMessage,giftReceipt,setGiftReceipt}
 }

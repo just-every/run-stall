@@ -55,6 +55,9 @@ test('PROMO-002: two $12 credit checkouts against $20 pay once and refund once',
   assert.equal(orders.length,1);
   assert.equal(orders[0].payment.source,'store_credit');
   assert.equal(orders[0].status,'reserved');
+  const history=await h.api('/api/stall/orders/history?orderId='+orderId);
+  assert.equal(history.references.payment,undefined);
+  assert.ok(history.events.some(event=>event.action==='payment.store-credit-confirmed'));
   const fulfiller=await h.signIn('synthetic-stall-1513@example.test');
   const {operator}=await h.api('/auth/session',undefined,{as:fulfiller});
   await h.command('staff.configure',{actorId:operator.id,staffRole:'fulfillment',refundLimitCents:0});

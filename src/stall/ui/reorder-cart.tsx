@@ -11,16 +11,18 @@ export function ReorderCart({initial,close,checkoutLink=false,onPaid}:{initial:C
  const [email,setEmail]=useState(initial.value.customerEmail),[addressOpen,setAddressOpen]=useState(!initial.value.shopper?.address?.line1)
  const [cart,setCart]=useState(initial),[address,setAddress]=useState<Address>(initial.value.shopper?.address??blankAddress),[review,setReview]=useState<Review>(),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const storeCredit=initial.value.paymentMethod==='store_credit'
- const questions=useCheckoutAnswers(),delivery=useShippingQuote(cart.value.lines,address.postal_code)
+ const questions=useCheckoutAnswers(storeCredit?initial.value.shopper:undefined),delivery=useShippingQuote(cart.value.lines,address.postal_code)
  const shipping=delivery.chosen?{service:delivery.chosen.code,quote:delivery.chosen.quote,postalCode:address.postal_code}:undefined
  const tax=useTaxCheckout({lines:cart.value.lines,customerEmail:email,shipping,...(cart.value.promotionCode?{promotionCode:cart.value.promotionCode}:{})},address.postal_code,postal_code=>{setAddress({...address,postal_code});setReview(undefined)},address)
  useEffect(()=>setReview(undefined),[delivery.chosen?.quote,tax.quote?.quoteId])
  const notice:ReorderNotice|undefined=initial.value.reorder
  async function quote(){
-  if(!questions.definition||!delivery.chosen)return
+  const {definition}=questions
+  if(!definition||!delivery.chosen)return
   setBusy(true);setError('')
   try {
-   const shopper={address,answers:questions.answers,fieldsRevision:questions.definition.revision,note:questions.note,giftMessage:questions.giftMessage,giftReceipt:questions.giftReceipt}
+   const answers=Object.fromEntries(Object.entries(questions.answers).filter(([key])=>definition.fields.some(field=>field.key===key)))
+   const shopper={address,answers,fieldsRevision:definition.revision,note:questions.note,giftMessage:questions.giftMessage,giftReceipt:questions.giftReceipt}
    const saved=await request<{cart:Cart}>('/api/stall/cart',{cartId:cart.id,revision:cart.revision,lines:cart.value.lines,customerEmail:email,shopper,...(storeCredit?{paymentMethod:initial.value.paymentMethod}:{}),...(cart.value.promotionCode?{promotionCode:cart.value.promotionCode}:{}),...(tax.quote?{taxQuoteId:tax.quote.quoteId,taxTotalCents:tax.quote.totalCents}:{}),shipping:{service:delivery.chosen.code,quote:delivery.chosen.quote,postalCode:address.postal_code}})
    setCart(saved.cart)
    setReview(await request<Review>('/api/stall/cart/review',{cartId:saved.cart.id,revision:saved.cart.revision}))

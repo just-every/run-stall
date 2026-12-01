@@ -21,6 +21,12 @@ export interface ShopProduct { sku: string; handle: string; name: string; descri
 export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?: string; checkoutReady: boolean }
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
 type Extras = Record<string, Pick<BasketLine, 'personalization' | 'addOnCents' | 'detail'>>
+function rememberCreditCart(id?:string) {
+ const url=new URL(location.href)
+ if(id)url.searchParams.set('creditCart',id)
+ else url.searchParams.delete('creditCart')
+ history.replaceState(history.state,'',url)
+}
 export function Shop() {
  const [buy,setBuy]=useState('')
  useEffect(()=>setBuy(new URL(location.href).searchParams.get('buy')??''),[])
@@ -32,12 +38,15 @@ function ShopBrowse() {
   const [email, setEmail] = useState(''), [review, setReview] = useState(false), [zip, setZip] = useState('')
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
   const [creditCents,setCreditCents]=useState(0),[creditCart,setCreditCart]=useState<Cart>()
+  const [creditRecovery,setCreditRecovery]=useState<{id:string;error?:string}>()
   const key = useRef(''), lock = useRef(false)
   const browse = useDiscovery()
   async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => {
     void request<{creditCents:number}>('/api/stall/cart/store-credit').then(result=>setCreditCents(result.creditCents)).catch(()=>{})
+    const id=new URL(location.href).searchParams.get('creditCart')
+    if(id)void recoverCreditCart(id)
   }, [])
   useEffect(() => {
     const lines = readBasket()
@@ -62,11 +71,29 @@ function ShopBrowse() {
   useEffect(()=>{setReview(false);key.current=''},[tax.quote?.quoteId])
   const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > Number(item.available)))
   function changed() { setReview(false); key.current = ''; setError('') }
+  function clearCreditCart() { rememberCreditCart();setCreditCart(undefined);setCreditRecovery(undefined) }
+  function finishCreditCart() { rememberCreditCart();writeBasket([]);setQuantities({});setExtras({}) }
+  async function recoverCreditCart(id:string) {
+    setCreditRecovery({id})
+    try {
+      const {cart}=await request<{cart:Cart|null}>('/api/stall/cart?cartId='+encodeURIComponent(id))
+      if(cart?.value.paymentMethod!=='store_credit')throw Error('Store credit checkout could not be found.')
+      if(cart.locked&&cart.orderId) {
+        finishCreditCart()
+        location.replace('/order?checkout=success&orderId='+encodeURIComponent(cart.orderId))
+        return
+      }
+      if(cart.locked)throw Error('This cart can no longer be paid. Return to the shop to start a new order.')
+      setCreditCart(cart)
+      setCreditRecovery(undefined)
+    } catch(error) {setCreditRecovery({id,error:errorMessage(error)})}
+  }
   async function openCreditCheckout() {
     if(lock.current||!chosen.length||invalid)return
     lock.current=true;setBusy(true);setError('')
     try {
       const result=await request<{cart:Cart}>('/api/stall/cart',{lines,paymentMethod:'store_credit',...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})})
+      rememberCreditCart(result.cart.id)
       setCreditCart(result.cart)
     } catch(error) {setError(errorMessage(error))}
     finally {lock.current=false;setBusy(false)}
@@ -84,7 +111,8 @@ function ShopBrowse() {
       window.location.assign(url.href)
     } catch (error) { setError(errorMessage(error)); lock.current = false; setBusy(false) }
   }
-  if(creditCart)return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><ReorderCart initial={creditCart} close={()=>setCreditCart(undefined)} onPaid={()=>writeBasket([])} /></main></div>
+  if(creditRecovery)return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><Section title="Store credit checkout">{creditRecovery.error?<><Notice error>{creditRecovery.error}</Notice><div className="st-actions"><button type="button" onClick={()=>void recoverCreditCart(creditRecovery.id)}>Try again</button><button type="button" className="st-secondary" onClick={clearCreditCart}>Back to shop</button></div></>:<p role="status">Checking your saved checkout…</p>}</Section></main></div>
+  if(creditCart)return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><ReorderCart initial={creditCart} close={clearCreditCart} onPaid={finishCreditCart} /></main></div>
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
     <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>
     <Section title="Products" className="st-store-panel"><div className="st-row"><p>Stock is checked again when you continue to payment.</p><button className="st-secondary" onClick={() => void load()} disabled={loading || busy}>Refresh availability</button></div>
