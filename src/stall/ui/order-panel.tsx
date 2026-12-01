@@ -10,7 +10,7 @@ import type { Approval, Order, Run } from './types'
 import { money } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { countryName, humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
-import { draftOf, needs, pendingWork, shortBy, statusLine } from './order-status'
+import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { RecoverForm, ShipForm } from './order-forms'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
@@ -39,23 +39,24 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
   const person = usePerson(), need = needs(order), draft = draftOf(order)
   const shipment = draft?.kind === 'shipment' ? order.shipment : undefined, refund = draft?.kind === 'refund' ? draft.refund : undefined
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
-    : refund && canApprove && can('refund.approve') ? <button disabled={busy} onClick={() => void run('refund.approve', { orderId: order.id, revision: order.revision })}>Approve {money(refund.amountCents)} refund · revision {shortId(order.revision)}</button> : null
-  const failed = order.refunds.some(refund => refund.status === 'failed')
+    : refund && canApprove && can('refund.approve') ? <button disabled={busy} onClick={() => void run('refund.approve', { orderId: order.id, revision: order.revision, refundId: refund.id })}>Approve {money(refund.amountCents)} refund · revision {shortId(order.revision)}</button> : null
+  const unresolved = unresolvedRefund(order)
+  const retry = unresolved?.status === 'failed' || unresolved?.status === 'canceled'
   return <>
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
       {shipment ? <p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to ship the reserved stock.</p>
-        : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}</p>
-        : <p>{statusLine(order)}</p>}
+        : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">From a return inspection</a></>}</p>
+        : !retry && <p>{statusLine(order)}</p>}
       {order.shipment?.status === 'pending' && <p>Approval recorded; Pier confirmation is pending. Reconcile to retry safely.</p>}
       {order.refunds.some(refund => refund.status === 'pending') && <p>Reconcile this order to retrieve Stripe’s latest refund result.</p>}
-      {failed && <p>Stripe did not complete a refund. Prepare a new refund if one is still owed.</p>}
+      {retry && <p>Stripe did not complete the refund. {unresolved.returnCaseId ? <a href="#requests">Prepare a replacement on the return case</a> : 'Prepare a new refund if one is still owed.'}</p>}
     </div></div>}
     {!need && <p className="st-next">{statusLine(order)}</p>}
     {editing === 'refund' && refund && <div className="st-panel-edit"><RefundForm order={order} busy={busy} run={run} initial={refund} onCancel={() => edit(null)} /></div>}
     {(approve || draft || pendingWork(order)) && <div className="st-actions st-panel-actions">
       {approve}
-      {draft && !editing && can(draft.kind==='refund'?'refund.prepare':'shipment.prepare') && <button className="st-secondary" disabled={busy} onClick={() => edit(draft.kind)}>Edit<span className="st-sr-only"> {draft.kind === 'refund' ? 'refund' : 'shipping'}</span></button>}
+      {draft && !refund?.returnCaseId && !editing && can(draft.kind==='refund'?'refund.prepare':'shipment.prepare') && <button className="st-secondary" disabled={busy} onClick={() => edit(draft.kind)}>Edit<span className="st-sr-only"> {draft.kind === 'refund' ? 'refund' : 'shipping'}</span></button>}
       {pendingWork(order) && can('order.reconcile') && <button className="st-secondary" disabled={busy} onClick={() => void run('order.reconcile', { orderId: order.id })}>Reconcile</button>}
     </div>}
   </>
@@ -101,7 +102,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
     {canApprove && <OrderHistory orderId={order.id} revision={order.revision} />}
     {footer}
     <details className="st-more"><summary>More actions</summary>
-      {!!order.payment && can('refund.prepare') && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
+      {!!order.payment && can('refund.prepare') && !order.refunds.some(refund=>refund.returnCaseId&&refund.status==='draft') && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
       {can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />
     </details>

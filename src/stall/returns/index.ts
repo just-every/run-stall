@@ -4,9 +4,10 @@ import { fail,integer,requirePerson,text } from '../model'
 import { body,json } from '../headless/common'
 import { readOrder } from '../store'
 import { staffReturns } from './decide'
+import { parseInspection } from './inspection'
 
-type Receipt={id:string;request_id:string;order_id:string;source_revision:string;lines_json:string;fingerprint:string;received_by:string;created_at:string}
-const present=({fingerprint,lines_json,...receipt}:Receipt)=>({...receipt,lines:JSON.parse(lines_json),stockStatus:'Inspection and stock handling remain separate; no stock or money moved.'})
+type Receipt={id:string;request_id:string;order_id:string;source_revision:string;lines_json:string;fingerprint:string;received_by:string;created_at:string;inspection_json:string|null}
+const present=({fingerprint,lines_json,inspection_json,...receipt}:Receipt)=>({...receipt,lines:JSON.parse(lines_json),...(inspection_json?{inspection:parseInspection(inspection_json)}:{}),stockStatus:'Inspection and stock handling remain separate; no stock or money moved.'})
 
 /** Confirmation records an explicit human observation, never a processor,
  * carrier or warehouse success. Stock follow-up is a separate workflow task. */

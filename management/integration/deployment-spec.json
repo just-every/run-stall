@@ -339,6 +339,12 @@
     },
     {
       "binding": "DB",
+      "name": "0055_return_inspection.sql",
+      "sha256": "b292cd80ce9675ef9432168d0bf88d85898d2b40b842b2f3f4ae97fae8c98c8c",
+      "sql": "ALTER TABLE st_return_receipts ADD COLUMN inspection_json TEXT\n CHECK(inspection_json IS NULL OR json_valid(inspection_json));\n"
+    },
+    {
+      "binding": "DB",
       "name": "0055_shop_redirects.sql",
       "sha256": "8d126d8b530ccfaa776d0a77d1b7526674e285518ccd08cd03a3c2f6aab263f4",
       "sql": "CREATE TABLE st_shop_redirects (\n from_path TEXT PRIMARY KEY NOT NULL,\n product_id TEXT NOT NULL\n);\n"
