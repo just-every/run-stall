@@ -43,8 +43,12 @@ for (const file of files) {
   function visit(node) {
     if (ts.isCallExpression(node)) {
       const target = node.expression;
-      if ((ts.isIdentifier(target) && nodeTestNames.has(target.text)) ||
-          (ts.isPropertyAccessExpression(target) && target.name.text === 'test' && node.arguments.length >= 2)) {
+      const direct = ts.isIdentifier(target) && nodeTestNames.has(target.text);
+      const modified = ts.isPropertyAccessExpression(target) &&
+        ts.isIdentifier(target.expression) && nodeTestNames.has(target.expression.text) &&
+        ['only', 'skip', 'todo'].includes(target.name.text);
+      const nested = ts.isPropertyAccessExpression(target) && target.name.text === 'test' && node.arguments.length >= 2;
+      if (direct || modified || nested) {
         count++;
       }
     }

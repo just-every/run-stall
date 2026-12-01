@@ -856,7 +856,7 @@
       "executable": false
     },
     "scripts/check-test-budget.mjs": {
-      "sha256": "26a22aec0c0a163e63f46b21684d85c8c4cfd117233703e1ff498a2b1c41ecd5",
+      "sha256": "e2fac458915100a5c0cf78389fa791eefebd2d145312c2ac1b4bfa766a3b2dc5",
       "executable": false
     },
     "scripts/contract-docs.mjs": {
