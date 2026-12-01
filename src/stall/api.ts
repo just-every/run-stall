@@ -51,6 +51,7 @@ import { merchandising,merchandisingCommand } from './merchandising'
 import { discover,readFilters,suggest,type Source } from './discover'
 import { recordSearch,searchReport } from './search-report'
 import { menuLinks } from './menu-links'
+import { policyCommand,policyDesk } from './shop-pages'
 import { checkAwaitingPayments,confirmReturn,webhook } from './payments'
 import { localShop,rawBody } from './stripe'
 import { operationsSnapshot,probeProviders } from './operations'
@@ -155,6 +156,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/customer/orders'&&request.method==='GET') { requirePerson(actor);await requireProvenEmail(env,actor.sessionId!,actor.id);return json({orders:(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail===actor.email).map(({id,createdAt,status,lines,totalCents,currency})=>({id,createdAt,status,lines:lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),totalCents,currency}))}) }
   requireSupplier(actor)
   if(!['GET','HEAD'].includes(request.method)&&request.headers.get('origin')!==env.AUTH_ORIGIN&&(!actor.agent||request.headers.has('origin'))) fail('ORIGIN','Use this installation’s own page to change records.',403)
+  if(path==='/api/stall/policy-pages'&&request.method==='GET') return json({pages:await policyDesk(env.DB,actor)})
   if(path.startsWith('/api/stall/tax/')) {
    taxOwner(actor);await live(env,actor)
    const search=new URL(request.url).searchParams
@@ -252,6 +254,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='shipping.assign') result=await assignCommand(env,actor,payload)
    else if(['collection.save','collection.delete'].includes(type)) result=await collectionCommand(env,actor,type,payload)
    else if(['menu.save','search.synonyms','search.pin'].includes(type)) result=await merchandisingCommand(env,actor,type,payload)
+   else if(['policy.save','policy.publish','policy.cancel'].includes(type)) result=await policyCommand(env.DB,actor,type,payload)
    else if(type==='customer.erase') result=await eraseCustomer(env,actor,payload)
    else if(['connection.pier','connection.stripe','connection.remove'].includes(type)) result=await connectionCommand(base,actor,type,payload)
    else fail('COMMAND','Unknown shop command.',404)

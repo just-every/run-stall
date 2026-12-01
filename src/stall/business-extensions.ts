@@ -6,6 +6,7 @@ import { merchandisingProposals } from './proposals'
 import { cartBusinessRecords } from './customers/cart'
 import { privacyBusinessRecords } from './customers/privacy'
 import { customerBusinessRecords } from './customers'
+import { policyBusinessRecords } from './shop-pages'
 /** Owner-only commercial exports. Installation authority, endpoint consent,
  * native identity bindings and checkout fingerprints are deliberately omitted. */
 export async function businessExtensions(db:D1Database) {
@@ -41,6 +42,7 @@ export async function businessExtensions(db:D1Database) {
   customerBalances:await balanceBusinessRecords(db),
   customerOrderHistory:await historyBusinessRecords(db),
   customerPrivacy:await privacyBusinessRecords(db),
+  policyPages:await policyBusinessRecords(db),
   risk:{rules:rules?JSON.parse(rules.value_json):null,observations:observations.results.map(r=>JSON.parse(r.value_json)),decisions:decisions.results,notifications:alerts.results},
   headless:{customers:customers.results,carts:carts.results.map(({value_json,...r})=>({...r,lines:JSON.parse(value_json)})),events:events.results,deliveries:deliveries.results},
   workflows:{rules:workflowRules.results.map(({value_json,...r})=>({...r,value:JSON.parse(value_json)})),tasks:tasks.results,notifications:notifications.results,requests:requests.results,drafts:drafts.results},

@@ -54,11 +54,11 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Create and schedule a blog post and policy page through the desk, publish a product with SEO metadata, fetch its rendered HTML and sitemap, and rename its slug. Verify old URLs redirect once and unpublished content is absent from public search and feeds. Submit the contact form and confirm it reaches the merchant email with the shopper as reply-to and appears in the desk inbox; submit scripted spam and verify it is held, not delivered or lost. Sign up through the footer, confirm the subscriber has source, page and timestamp, and verify the same consented subscriber appears once in Mango and in a Klaviyo or Mailchimp test account; repeat the signup and verify no duplicate.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/ui/policy-pages-journey.mjs` proves private preview of a saved shipping policy, public HTTP 404s and no footer link before publication, scheduled discovery through the footer, and independent immediate returns publication on the emitted Worker. `tests/api/policy-pages.test.mjs` proves staff and origin checks, stale revisions, cancellation, independent installations, preservation of the live page during draft edits, and export and restore of publication history.
 
-  **Remaining gap:** No implementation found. Target journey not implemented, including the contact form and newsletter signup.
+  **Remaining gap:** The desk publishes fixed shipping and returns pages with plain-text bodies. General pages and blog posts, contact and newsletter capture, broader search visibility and redirects remain open.
 
 - **MOBILE-001 — Accessible mobile shopping and merchant work.** The complete catalog-to-receipt, account, return and merchant order workflows work at 390 and 1440 pixels with keyboard and screen-reader labels, visible focus, sufficient contrast and actionable errors. WCAG 2.2 AA is the target. Human-readable state and freshness distinguish unavailable data from zero stock or success; failed actions retain input and prevent duplicate submission.
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

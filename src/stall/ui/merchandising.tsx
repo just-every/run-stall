@@ -6,11 +6,12 @@ import type { Merchandising as Data, Product, Run } from './types'
 import { Badge, Empty } from './primitives'
 import { CollectionEditor } from './collections-editor'
 import { MenusEditor } from './menus-editor'
+import { PolicyPages } from './policy-pages'
 import { SearchTuning } from './search-tuning'
 
-const tabs = [['collections', 'Collections'], ['menus', 'Menus'], ['search', 'Search']] as const
+const tabs = [['collections', 'Collections', 'collection.save'], ['menus', 'Menus', 'menu.save'], ['search', 'Search', 'search.synonyms'], ['policies', 'Policies', 'policy.save']] as const
 export function MerchandisingView({ data, products, busy, run, canApprove }: { data: Data; products: Product[]; busy: boolean; run: Run; canApprove: boolean }) {
-  const can=useCan(),shownTabs=tabs.filter(([id])=>can(id==='collections'?'collection.save':'menu.save'))
+  const can=useCan(),shownTabs=tabs.filter(([, , command])=>can(command))
   const [tab, setTab] = useState<typeof tabs[number][0]>(can('collection.save')?'collections':'menus'), [editing, setEditing] = useState<string | 'new' | null>(null)
   if (!canApprove) return <section className="st-panel st-stack"><h2>Collections and search</h2><p>Only an owner or administrator can change how shoppers browse and search.</p></section>
   const edited = data.collections.find(entry => entry.id === editing) ?? null
@@ -26,5 +27,6 @@ export function MerchandisingView({ data, products, busy, run, canApprove }: { d
     </div>)}
     {tab === 'menus' && <MenusEditor key={data.config.revisions.menus ?? 'new'} revision={data.config.revisions.menus} menus={data.config.value.menus} collections={data.collections} products={products} busy={busy} run={run} />}
     {tab === 'search' && <SearchTuning key={`${data.config.revisions.synonyms}${data.config.revisions.pins}`} merchandising={data} products={products} busy={busy} run={run} />}
+    {tab === 'policies' && can('policy.save') && <PolicyPages />}
   </section></HydrationUnit>
 }
