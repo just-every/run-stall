@@ -220,8 +220,12 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   const retryOrder=await shippedOrder(1),retryCase=await request(retryOrder.id,1)
   await accept(await staffCase(retryCase.id))
   await h.command('return.inspect',{caseId:retryCase.id,revision:(await staffCase(retryCase.id)).revision,groups:[resellable]})
-  const initial={...prepare,caseId:retryCase.id,orderId:retryOrder.id,revision:retryOrder.revision}
+  const standalone=await h.command('refund.prepare',{orderId:retryOrder.id,revision:retryOrder.revision,lines:[{sku,quantity:1}],reason:'Standalone refund draft.'})
+  const initial={...prepare,caseId:retryCase.id,orderId:retryOrder.id,revision:standalone.revision}
+  assert.equal((await h.command('refund.prepare',{...initial,revision:retryOrder.revision},{status:409})).error.code,'CHANGED')
   const initialDraft=await h.command('refund.prepare',initial),failedId=initialDraft.refunds[0].id
+  assert.deepEqual(initialDraft.refunds.map(r=>r.returnCaseId),[retryCase.id],'a case refund replaces an unapproved standalone draft')
+  await h.command('refund.approve',{orderId:retryOrder.id,revision:standalone.revision,refundId:standalone.refunds[0].id},{status:409})
   edge.failNextRefund()
   const failed=await h.command('refund.approve',{orderId:retryOrder.id,revision:initialDraft.revision,refundId:failedId})
   assert.equal(failed.refunds[0].status,'failed')
@@ -229,6 +233,7 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   assert.equal((await shopperRetryCase()).refund,null)
   assert.deepEqual(await h.command('refund.prepare',initial),failed,'replay of the original preparation does not retry a failure')
   const retry={...initial,revision:failed.revision,retryRefundId:failedId,reason:'Retry after confirmed failure.'}
+  await h.command('refund.prepare',{orderId:retryOrder.id,revision:failed.revision,retryRefundId:failedId,lines:[{sku,quantity:1}],reason:retry.reason},{status:400})
   await h.command('refund.prepare',{...retry,retryRefundId:refund.id},{status:409})
   await h.command('refund.prepare',{...retry,revision:initialDraft.revision},{status:409})
   const [replacement,replacementReplay]=await Promise.all([h.command('refund.prepare',retry),h.command('refund.prepare',retry)])
@@ -257,6 +262,8 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   assert.ok(header.includes('returnCaseId'))
   assert.ok(refundRows.find(row=>row.includes(refund.id))?.includes(id))
   destination=await installation()
+  await destination.command('return.inspect',inspect,{status:404})
+  await destination.command('refund.prepare',prepare,{status:404})
   await restore(destination,await archive(h))
   const restoredCases=(await destination.api('/api/stall/returns')).cases
   const restored=restoredCases.find(item=>item.id===id)
@@ -266,5 +273,9 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   const restoredRecords=await destination.api('/api/stall/exports/records')
   assert.deepEqual(restoredRecords.returns.receipts,exported.returns.receipts)
   assert.deepEqual(restoredRecords.orders.find(o=>o.id===retryOrder.id).refunds,exported.orders.find(o=>o.id===retryOrder.id).refunds)
+  await destination.api('/api/stall/guest-order',undefined,{as:'',headers:{'x-stall-order-token':link.token},status:404})
+  const restoredShopper=await destination.signIn(email)
+  const restoredAccount=await destination.api('/api/stall/account',undefined,{as:restoredShopper})
+  assert.deepEqual(restoredAccount.returnCases.find(item=>item.id===id).refund,outcome)
  }finally{await destination?.close();await h.close()}
 })

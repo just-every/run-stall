@@ -38,11 +38,11 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
  }
  if(existingRefund(order)) return order
  exactRevision(order,p)
- if(order.refunds.some(r=>r.status==='pending'||r.status==='draft'))
+ if(order.refunds.some(r=>r.status==='pending'||(r.returnCaseId&&r.status==='draft')))
   fail('REFUND_PENDING','Complete review or reconciliation of the open refund before preparing another.')
  const draft:Refund={id:crypto.randomUUID(),...refundValue(order,{kind:'lines',lines}),returnCaseId:caseId,reason,status:'draft',preparedBy:actorLabel(actor)}
  try {
-  return await saveOrder(env,{...order,refunds:[...order.refunds,draft]},'refund.prepared',actor)
+  return await saveOrder(env,{...order,refunds:[...order.refunds.filter(r=>r.status!=='draft'),draft]},'refund.prepared',actor)
  } catch(error) {
   await live(env,actor)
   const current=await readOrder(env.DB,order.id)
@@ -56,6 +56,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  if(!order.payment||(remedy?order.shipment?.status==='shipped':order.shipment?.status!=='shipped')) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Ship the paid order before preparing a refund. Refunds do not restock items.')
  if(type==='refund.prepare') {
   if(p.caseId!==undefined) return prepareReturnRefund(env,actor,order,p)
+  if(p.retryRefundId!==undefined) fail('INPUT','Supply the return case to retry its refund.',400)
   exactRevision(order,p)
   if(order.refunds.some(r=>r.status==='pending')) fail('REFUND_PENDING','Reconcile the pending refund before preparing another.')
   if(order.refunds.some(r=>r.returnCaseId&&r.status==='draft')) fail('REFUND_PENDING','Review the return case’s prepared refund before preparing another.')

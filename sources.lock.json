@@ -300,7 +300,7 @@
       "executable": false
     },
     "docs/RETURNS.md": {
-      "sha256": "5b43b5a609aced02eea1cdddc1c3b37b92dd1400512b90c21e6fc0e0d18422eb",
+      "sha256": "2bc222ecb675ec91443bd2c86fc9345e3b860575e2f33ce5a5aafd994aebd6ac",
       "executable": false
     },
     "docs/RISK-REVIEW.md": {
@@ -3484,7 +3484,7 @@
       "executable": false
     },
     "src/stall/refunds.ts": {
-      "sha256": "54a62c90c9a924fba7ab2089ab01e7386b9015889781ae7340fa7ec6d2347bb3",
+      "sha256": "3bccc05380b4b24e4f37c52ef940a945200d33df0c19be10f0e2a0d6e10e97b3",
       "executable": false
     },
     "src/stall/returns/attachments.ts": {
@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/api/returns.test.mjs": {
-      "sha256": "f7144b63a93097f7e590193439bceb81634334d928fac2834d5ecc9aa64cf6e9",
+      "sha256": "a58c9662a972818d64021bdb4616e87ff6adbfc0258a595c071a6f8219438247",
       "executable": false
     },
     "tests/api/shipping.test.mjs": {

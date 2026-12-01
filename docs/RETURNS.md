@@ -22,6 +22,8 @@ On an accepted return in `/app#requests`, enter the quantity received, condition
 
 Prepare the return refund on the same case, then open the order and review and approve the draft. Stall calculates the original paid item value and allocated tax using only the approved units. Published return fees and shipping adjustments require separate handling. For a pending refund, return to the order and reconcile the original operation. If Stripe reports that the refund failed or was canceled, prepare a replacement from the case and approve it separately. Stall retains the earlier attempt and shows the confirmed amount on the shopper’s case after Stripe confirms it or after authorized staff record a refund of a staff-paid order.
 
+Preparing a return refund replaces any unapproved standalone refund draft on the order. A pending refund or an open draft linked to a return case must be handled first.
+
 ## Progress and custody
 
 The customer's account and private order page show each case with its timeline, the explained decision, receipt and inspection dates, any replacement reservation and the confirmed linked refund. Staff identities and inspection details stay in the staff view. Cases, decisions, inspection and refund records and photo details are exported with the business (photo bytes travel only in the archive). Erasure removes cases, decisions and photos.
