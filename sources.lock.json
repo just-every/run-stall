@@ -4176,7 +4176,7 @@
       "executable": false
     },
     "tests/test-budget.test.mjs": {
-      "sha256": "e0826053910f8db49ca112c5bd2128f40a2bf807ec4095393ba1b6160135270f",
+      "sha256": "93f58de5c9233f40f69105915f11e4cbfd65988a2b508d179119813f782d766e",
       "executable": false
     },
     "tests/ui/analytics-journey.mjs": {
