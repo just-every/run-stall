@@ -15,6 +15,7 @@ export const deskViews = [
   { id: 'shipping', label: 'Shipping', icon: 'shipping' },
   { id: 'customers', label: 'Customers', icon: 'orders' },
   { id: 'requests', label: 'Customer requests', icon: 'orders' },
+  { id: 'reviews', label: 'Reviews', icon: 'activity' },
   { id: 'promotions', label: 'Promotions', icon: 'products' },
   { id: 'move-in', label: 'Move in', icon: 'moveIn' },
   { id: 'reports', label: 'Reports', icon: 'activity' },

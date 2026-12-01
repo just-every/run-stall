@@ -943,6 +943,7 @@ test('Review move-in preserves source provenance, owned photos, exact mapping, r
       const input = { source, csv: enrichedCSV };
       const preview = await h.api('/api/stall/review-imports/preview', input);
       assert.deepEqual(preview.counts, { total: 3, mapped: 2, orphans: 1, duplicates: 0 });
+      assert.deepEqual(preview.ignoredColumns, source === 'yotpo' ? ['Review Type', 'Review Source'] : ['source', 'reply_date']);
       assert.equal(mediaReads, jobs.length, 'Dry run does not fetch external media');
       assert.equal((await h.api('/api/stall/review-imports')).jobs.length, jobs.length * 2);
       assert.equal(preview.rows[0].productId, 'synthetic-stall-1511');
@@ -999,7 +1000,9 @@ test('Review move-in preserves source provenance, owned photos, exact mapping, r
       const stored = exported.productReviews.reviews.find(row => row.id === review.id);
       assert.equal(stored.product_id, 'synthetic-stall-1511'); assert.equal(stored.source, review.source);
       const { id, source, imported, ...facts } = review;
-      assert.deepEqual(stored.value, facts);
+      const { sourceModeration, ...storedFacts } = stored.value;
+      assert.deepEqual(storedFacts, facts);
+      assert.deepEqual(sourceModeration, review.imported ? { value: review.source === 'judge-me' ? 'ok' : 'Published', published: true } : undefined);
       assert.equal(Boolean(stored.import_id), imported); assert.ok(stored.source_id);
     }
     assert.equal(exported.productReviews.reviews.find(row => row.id === yotpo.id).source_id, 'synthetic-stall-1');
@@ -1037,6 +1040,22 @@ test('Review move-in preserves source provenance, owned photos, exact mapping, r
     await restore(receiving, await archive(h));
     assert.deepEqual((await receiving.api('/api/stall/state')).audit.filter(event => ['reviews.imported', 'reviews.import-undone'].includes(event.action)).sort((a, b) => a.id.localeCompare(b.id)), [...activity].sort((a, b) => a.id.localeCompare(b.id)), 'Attributable import and undo history travels unchanged');
     await receiving.api('/api/stall/review-imports/preview', { source: 'judge-me', csv: 'rating,body\n5,Test\n' }, { as: h.cookie, status: 401 });
+
+    retired = false;
+    const rejected = { source: 'yotpo', csv: 'Review ID,Review Score,Review Content,Product Handle,Review Status,Comment Content,Comment Public,Published Image URL\nrejected-review,1,Rejected source review,deleted-product,Rejected,Private merchant reply,FALSE,https://cdn.judge.me/rejected-review.png\n', mappings: { 2: 'synthetic-stall-1511' } };
+    const hiddenPreview = await h.api('/api/stall/review-imports/preview', rejected);
+    assert.equal(hiddenPreview.rows[0].status, 'ready');
+    assert.deepEqual(hiddenPreview.rows[0].sourceModeration, { value: 'Rejected', published: false });
+    assert.deepEqual(hiddenPreview.omittedReplyRows, [2]);
+    assert.ok(!JSON.stringify(hiddenPreview).includes('Private merchant reply'));
+    assert.equal((await h.api('/api/stall/review-imports/apply', { ...rejected, fingerprint: hiddenPreview.fingerprint })).count, 1);
+    assert.deepEqual(await h.api('/api/stall/reviews?handle=studio-mug', undefined, { as: '' }), remaining);
+    const hidden = (await h.api('/api/stall/exports/records')).productReviews.reviews.find(row => row.source_id === 'rejected-review');
+    assert.deepEqual(hidden.value.sourceModeration, { value: 'Rejected', published: false });
+    assert.equal(hidden.value.body, 'Rejected source review');
+    assert.equal(hidden.value.reply, '');
+    assert.equal(hidden.value.media.length, 1);
+    assert.equal((await h.request(hidden.value.media[0].url, { as: '' })).status, 404);
   } finally { await receiving?.close(); await h.close(); }
 });
 

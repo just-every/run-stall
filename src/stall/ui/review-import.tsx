@@ -12,10 +12,13 @@ interface ReviewRow {
   row: number; sourceId: string; productId: string | null; productReference: string
   rating: number; title: string; body: string; reply: string; media: string[]; reviewerName: string; date: string; sourceVerified: boolean
   status: 'ready' | 'orphan' | 'duplicate'; reason?: string
+  sourceModeration?: { value: string; published: boolean }
 }
 interface Preview {
   fingerprint: string
   counts: { total: number; mapped: number; orphans: number; duplicates: number }
+  ignoredColumns: string[]
+  omittedReplyRows: number[]
   rows: ReviewRow[]
 }
 const sourceLabel = (source: Source) => sources.find(([id]) => id === source)?.[1] ?? source
@@ -122,6 +125,8 @@ export function ReviewImport() {
           <div><dt>Duplicates</dt><dd>{preview.counts.duplicates}</dd></div>
         </dl>
         <p className="st-small">Changing a product match or exclusion runs a fresh dry run. Duplicate reviews are skipped. Imported purchase claims describe the source export.</p>
+        {preview.ignoredColumns.length > 0 && <p style={{ overflowWrap: 'anywhere' }}>Columns that will be skipped: {preview.ignoredColumns.join(', ')}.</p>}
+        {preview.omittedReplyRows.length > 0 && <p>Private replies will be skipped on CSV rows {preview.omittedReplyRows.join(', ')}.</p>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 20rem), 1fr))', gap: '1rem' }}>
           {preview.rows.map(row => <article key={row.row} className="st-panel st-stack" style={{ minWidth: 0, overflowWrap: 'anywhere' }} aria-label={`Review at CSV row ${row.row}`}>
             <div className="st-heading-row"><h4>{row.title || 'Untitled review'}</h4><Badge value={row.status}>{row.status === 'orphan' ? 'Needs a product' : row.status === 'duplicate' ? 'Duplicate' : 'Ready'}</Badge></div>
@@ -132,6 +137,7 @@ export function ReviewImport() {
             <dl className="st-definition">
               <div><dt>Original date</dt><dd>{row.date ? <time dateTime={row.date}>{row.date}</time> : 'No date supplied'}</dd></div>
               <div><dt>Source claim</dt><dd>{row.sourceVerified ? `Verified purchase claimed by ${sourceLabel(source)}` : 'No verified purchase claim'}</dd></div>
+              {row.sourceModeration && <div><dt>Source moderation</dt><dd>{row.sourceModeration.value} · {row.sourceModeration.published ? 'Visible on the storefront' : 'Kept private'}</dd></div>}
               <div><dt>Source product</dt><dd>{row.productReference || 'No product reference supplied'}</dd></div>
               <div><dt>Source review</dt><dd>{row.sourceId} · CSV row {row.row}</dd></div>
             </dl>

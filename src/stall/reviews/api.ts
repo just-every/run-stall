@@ -7,6 +7,7 @@ import { handleOf } from '../listing-checks'
 import { publicPlan,reviewOwner,reviewPlan } from './plan'
 import { applyReviews,reviewImports,undoReviews } from './service'
 import { aggregateReviews,publishedReviews,reviewMedia } from './store'
+import { moderatePurchaseReviews } from './purchases'
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
 async function input(request:Request) {
  try {const value=JSON.parse(await rawBody(request,2*1024*1024));if(value&&typeof value==='object'&&!Array.isArray(value))return value}catch(error){if(error instanceof Problem)throw error}
@@ -15,6 +16,7 @@ async function input(request:Request) {
 export async function reviewResponse(request:Request,env:Bindings):Promise<Response|null> {
  const url=new URL(request.url),path=url.pathname
  if(!['/api/stall/reviews','/api/stall/review-imports'].some(prefix=>path===prefix||path.startsWith(prefix+'/'))&&!path.startsWith('/api/stall/review-media/'))return null
+ if(path==='/api/stall/reviews/moderation')return moderatePurchaseReviews(request,env)
  try {
   if(path.startsWith('/api/stall/review-media/')&&request.method==='GET')return await reviewMedia(env.DB,decodeURIComponent(path.slice('/api/stall/review-media/'.length)))
   if(path==='/api/stall/reviews'&&request.method==='GET') {
@@ -29,8 +31,7 @@ export async function reviewResponse(request:Request,env:Bindings):Promise<Respo
   if(path==='/api/stall/review-imports/apply'&&request.method==='POST')return json(await applyReviews(env,actor,await input(request)))
   const undo=path.match(/^\/api\/stall\/review-imports\/([^/]+)\/undo$/)
   if(undo&&request.method==='POST')return json(await undoReviews(env,actor,undo[1]))
-  // Merchant-entered native reviews are explicitly unverified. Verified purchase
-  // collection and moderation remain the later REVIEWS-001 flow.
+  // Merchant-entered reviews carry no verified purchase provenance.
   if(path==='/api/stall/reviews'&&request.method==='POST') {
    const value=await input(request),productId=text(value.productId,'Product',100),rating=value.rating,date=text(value.date,'Review date',50)
    if(!(await products(env.DB)).some(row=>row.id===productId))fail('NOT_FOUND','Choose an existing product.',404)

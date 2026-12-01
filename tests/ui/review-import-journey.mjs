@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { chromium, expect } from '@playwright/test'
 import { execFile, spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -43,8 +43,13 @@ try {
   // Each answer closes its socket: the Worker must never reuse one this server already timed out (keep-alive race).
   edge = createServer(async (incoming, outgoing) => {
     try {
-      assert.equal(incoming.method, 'GET'); assert.equal(incoming.url, '/api/pier/state')
-      const response = await stock.forward(new Request('https://stock.example.test' + incoming.url))
+      const options = { method: incoming.method }
+      if (incoming.method === 'POST') {
+        const chunks = []
+        for await (const chunk of incoming) chunks.push(chunk)
+        options.body = Buffer.concat(chunks)
+      }
+      const response = await stock.forward(new Request('https://stock.example.test' + incoming.url, options))
       outgoing.writeHead(response.status, { 'content-type': 'application/json', connection: 'close' }); outgoing.end(await response.text())
     } catch { outgoing.writeHead(502); outgoing.end('Stock edge request refused') }
   })
@@ -277,6 +282,8 @@ try {
       await expect(row(item.lead).locator('time')).toHaveAttribute('datetime', item.date)
       await expect(row(item.second).getByText('Needs a product', { exact: true })).toBeVisible()
       await expect(row(item.orphan).getByText('Needs a product', { exact: true })).toBeVisible()
+      await expect(row(item.orphan).getByText('Kept private', { exact: false })).toBeVisible()
+      await expect(desk.getByText('Columns that will be skipped', { exact: false })).toBeVisible()
       await expect(definitions('Orphans')).toHaveText('2')
     })
     const secondRow = preview.rows.find(entry => entry.title === item.second).row
@@ -321,12 +328,16 @@ try {
   const all = await publicReviews()
   assert.equal(all.reviews.length, 5)
   assert.ok(all.reviews.every(review => review.verifiedPurchase === false))
-  const document = await fetch(origin + '/shop/studio-mug'), html = await document.text()
-  assert.equal(document.status, 200)
+  async function productDocument() {
+    const response = await fetch(origin + '/shop/studio-mug'), html = await response.text()
+    assert.equal(response.status, 200)
+    const scripts = [...html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]))
+    const structured = scripts.find(value => value['@type'] === 'Product')
+    assert.ok(structured, 'Native product HTML emits Product structured data')
+    return { html, structured }
+  }
+  const { html, structured } = await productDocument()
   assert.ok(html.includes('Imported from Judge.me') && html.includes('Imported from Yotpo'), 'Imported labels are emitted in the initial product HTML')
-  const scripts = [...html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]))
-  const structured = scripts.find(value => value['@type'] === 'Product')
-  assert.ok(structured, 'Native product HTML emits Product structured data')
   assert.equal(structured.sku, sku)
   assert.equal(structured.aggregateRating['@type'], 'AggregateRating')
   assert.equal(structured.aggregateRating.reviewCount, all.reviews.length)
@@ -449,8 +460,55 @@ try {
   const staged = (await api('/api/stall/state')).products.filter(item => item.id.startsWith('SQ-'))
   assert.equal(staged.length, 10)
   assert.ok(staged.every(item => !item.value.active))
+  const previousRating = (await productDocument()).structured.aggregateRating
+  const purchaseReview = 'The mug feels balanced and the glaze is beautiful.'
+  await command('shipping.configure', { shippingCents: 0 })
+  const order = await command('order.manual', {
+    idempotencyKey: randomUUID(), customerEmail: bindings.OWNER_EMAIL, name: 'Studio shopper',
+    address: { line1: '1 Studio Lane', city: 'Austin', state: 'TX', postal_code: '78702', country: 'US' },
+    lines: [{ sku, quantity: 1 }], expectedTotalCents: 2800, amountCents: 2800, method: 'cash', receivedOn: '2025-01-01',
+  })
+  const prepared = await command('shipment.prepare', { orderId: order.id, revision: order.revision, reference: 'review-journey-shipment' })
+  await command('shipment.approve', { orderId: order.id, revision: prepared.revision })
+  const input = { orderId: order.id, sku, rating: 5, body: purchaseReview, reviewerName: 'Studio shopper' }
+  await page.goto(origin + '/order')
+  await page.getByText('Write a review for Studio mug', { exact: true }).click()
+  await page.getByLabel('Star rating', { exact: true }).selectOption('5')
+  await page.getByLabel('Public display name (optional)', { exact: true }).fill(input.reviewerName)
+  await page.getByLabel('Written review', { exact: true }).fill(input.body)
+  await capture('REVIEWS-001-order-history', page.getByRole('article', { name: `Order ${order.id}` }))
+  await page.getByRole('button', { name: 'Submit review', exact: true }).click()
+  await expect(page.getByText('Review submitted and awaiting moderation.', { exact: false })).toBeVisible()
+  const duplicate = await request('/api/stall/account/reviews', { body: input })
+  assert.equal(duplicate.status, 409)
+  assert.equal((await duplicate.json()).error.code, 'REVIEW_DUPLICATE')
+  const pendingProduct = await productDocument()
+  assert.ok(!pendingProduct.html.includes(purchaseReview))
+  assert.deepEqual(pendingProduct.structured.aggregateRating, previousRating)
+
+  await page.goto(origin + '/app#reviews')
+  await expect(page.getByRole('heading', { name: 'Review moderation', exact: true })).toBeVisible()
+  const awaiting = page.getByRole('article').filter({ hasText: purchaseReview })
+  await capture('REVIEWS-001-moderation', awaiting)
+  await awaiting.getByRole('button', { name: 'Publish review', exact: true }).click()
+  await expect(page.getByText('Review approved.', { exact: true })).toBeVisible()
+  const publishedProduct = await productDocument()
+  assert.match(publishedProduct.html, /<span class="st-badge">Verified purchase<\/span>/)
+  const { aggregateRating, review } = publishedProduct.structured
+  assert.equal(aggregateRating.reviewCount, previousRating.reviewCount + 1)
+  assert.equal(aggregateRating.ratingValue, (await publicReviews()).aggregate.ratingValue)
+  assert.ok(aggregateRating.ratingValue > previousRating.ratingValue)
+  assert.equal(review.find(row => row.reviewBody === purchaseReview).reviewRating.ratingValue, 5)
+  await page.goto(origin + '/shop/studio-mug')
+  const verified = reviews.getByRole('article').filter({ hasText: purchaseReview })
+  await capture('REVIEWS-001-verified-review', verified, async () => {
+    await expect(verified.getByText('Verified purchase', { exact: true })).toBeVisible()
+  })
+  await page.goto(origin + '/order')
+  await expect(page.getByText('Your review is approved.', { exact: false })).toBeVisible()
   assert.deepEqual(errors, [])
   console.log('PASS MIGRATE-002: Squarespace file upload, invalid replacement clears review, explicit exclusions, exact retained-source resume, replay and journal coverage.')
   console.log('PASS MIGRATE-007: emitted Worker, native sessions and public uploads, both CSV dry runs, explicit remap and orphan exclusion, reviewed apply, original dates and replies, source claims without native purchase verification, public Product, Review and AggregateRating data, duplicate rerun and scoped undo at 1440 and 390. Browser CSV uploads omit source photos; API coverage proves media copying after source retirement.')
+  console.log('PASS REVIEWS-001: order history submission, private pending review, staff approval, verified purchase badge and updated Product JSON-LD at 1440 and 390.')
 } catch (error) { journeyError = error; if (page) { console.log('Review journey failure at ' + new URL(page.url()).pathname + new URL(page.url()).hash); console.log(await page.locator('main select').evaluateAll(elements => elements.map(element => ({ label: element.labels?.[0]?.textContent, name: element.getAttribute('aria-label') })))); await page.screenshot({ path: join(screenshots, 'failure.png'), fullPage: true }).catch(() => {}) } throw error }
 finally { try { await finishCleanup(cleanup, journeyError) } finally { for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, interrupted) } }
