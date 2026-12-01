@@ -189,8 +189,9 @@ review a move-in, but cannot grant itself either decision.
 From **Move in**, choose **Export native catalog CSV**. This downloads current
 product and collection records with the headers `Kind,ID,Value`. Each `Value`
 cell is a complete JSON object; standard CSV quoting doubles embedded quotes.
-The file holds at most 200 records and 256 KiB. Original files and rejected
-physical row numbers remain in the same import journal as Shopify jobs.
+The importer accepts at most 200 records and 256 KiB per file. Use an
+installation archive to move a larger catalog intact. Original files and
+rejected physical row numbers remain in the same import journal as Shopify jobs.
 
 A `product` row's ID equals its `sku`. Its value includes `sku`, `name`,
 `description` (plain text), `unitCents` (USD integer cents), `stockMode` (`pier`),
@@ -203,6 +204,11 @@ clear them. Only the existing Pier-tracked mode is available; the file never
 changes stock quantities. Other stock modes and quantity changes remain the
 stock clauses' work. Tax categories and customs values are merchant facts,
 not provider tax calculation or customs verification.
+
+The CSV contains current listing records and media IDs. Use an installation
+archive to carry pending revisions, original approvals and media files. A
+native CSV import of a listing whose media is absent reports that missing
+reference during review.
 
 A `collection` row's ID equals its `handle`. Its value is the native collection
 record: `handle`, `title`, `description`, `kind` (`manual` or `rule`), `published`,

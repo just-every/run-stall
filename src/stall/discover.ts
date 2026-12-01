@@ -1,8 +1,9 @@
 import { terms, type Merchandising } from './merchandising'
 import type { Collection } from './collections'
+import { customFieldValue, type CustomField } from './product-details'
 
 type Item = { sku: string; unitCents: number; available: string; variant?: { options: Record<string, string> } }
-type Product = { sku: string; handle: string; name: string; description?: string; listedAt?: string; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; skus: string[] }
+type Product = { sku: string; handle: string; name: string; description?: string; listedAt?: string; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; customFields?: CustomField[]; skus: string[] }
 export type Source = { products: Product[]; items: Item[]; collections: { value: Collection }[]; config: Merchandising }
 type Entry = { product: Product; items: { sku: string; cents: number; stocked: boolean; options: Record<string, string> }[]; words: Record<'name' | 'sku' | 'facet' | 'desc', string[]>; from: number; collections: Set<string> }
 export type Filters = { q: string; collection?: string; category: string[]; tag: string[]; attr: Record<string, string[]>; option: Record<string, string[]>; min?: number; max?: number; available: boolean; sort: string; page: number }
@@ -76,7 +77,8 @@ export function discover(source: Source, f: Filters) {
   const items = source.items.filter(item => product.skus.includes(item.sku)).map(item => ({ sku: item.sku, cents: item.unitCents, stocked: Number(item.available) > 0, options: item.variant?.options ?? {} }))
   if (!items.length) return []
   const facets = [...(product.categories ?? []), ...(product.tags ?? []), ...(product.attributes?.flatMap(attribute => [attribute.name, attribute.value]) ?? []), ...items.flatMap(item => Object.values(item.options))]
-  const entry: Entry = { product, items, words: { name: words(product.name), sku: words(product.sku, ...items.map(item => item.sku)), facet: words(...facets), desc: words(product.description) }, from: Math.min(...items.map(item => item.cents)), collections: new Set() }
+  const facts = product.customFields?.flatMap(field => [field.label, customFieldValue(field)]) ?? []
+  const entry: Entry = { product, items, words: { name: words(product.name), sku: words(product.sku, ...items.map(item => item.sku)), facet: words(...facets), desc: words(product.description, ...facts) }, from: Math.min(...items.map(item => item.cents)), collections: new Set() }
   for (const collection of published) if (inCollection(entry, collection)) entry.collections.add(collection.handle)
   return [entry]
  })

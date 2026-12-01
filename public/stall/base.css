@@ -21,8 +21,8 @@ body:has(.st-app) { margin: 0; padding: 0; background: var(--surface); }
 
 /* Buttons: the tangerine pill is the primary action; quiet outlined pills
    for the rest; red only for erasing or undoing. */
-.st-app button, .st-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; max-width: 100%; padding: 9px 18px; border: 1px solid var(--tangerine-press); border-radius: 999px; background: var(--tangerine-press); color: #fff; font: 600 14px/1.2 var(--font-body); cursor: pointer; text-decoration: none; transition: background .12s ease, border-color .12s ease; }
-.st-app button:hover { background: #e45204; border-color: #e45204; }
+.st-app button, .st-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; max-width: 100%; padding: 9px 18px; border: 1px solid var(--tangerine-press); border-radius: 999px; background: var(--tangerine-press); color: var(--st-accent-text, #fff); font: 600 14px/1.2 var(--font-body); cursor: pointer; text-decoration: none; transition: background .12s ease, border-color .12s ease; }
+.st-app button:hover { background: var(--tangerine-hover, #e45204); border-color: var(--tangerine-hover, #e45204); }
 .st-app button.st-secondary, .st-app .st-secondary { background: var(--surface); border-color: var(--field-line); color: var(--ink); font-weight: 500; }
 .st-app button.st-secondary:hover { background: var(--row); border-color: var(--faint); }
 .st-app button.st-danger { background: var(--danger); border-color: var(--danger); color: #fff; }

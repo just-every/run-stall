@@ -6,6 +6,9 @@
   "active": true,
   "details": {
     "handle": "good-rise-2025",
-    "categories": ["Skin-contact white"]
+    "categories": ["Skin-contact white"],
+    "customFields": [
+      { "key": "closure", "label": "Bottle closure", "type": "text", "value": "Screw cap" }
+    ]
   }
 }

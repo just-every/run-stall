@@ -12,6 +12,7 @@ import { FooterMenu } from './menus'
 import { readBasket, writeBasket, type BasketLine } from './basket'
 import { ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
 import { PromotionCode, usePromotionCode } from './promotion-code'
+import { storefrontCopy } from '../storefront-brand'
 export interface Media { id: string; kind: 'image' | 'video'; alt: string; url: string }
 export interface PersonalizationField { key: string; label: string; required?: boolean; addOnCents?: number; type: 'text' | 'choice' | 'file'; maxLength?: number; choices?: string[]; fileTypes?: string[]; maxBytes?: number }
 export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available: string; active?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
@@ -70,7 +71,7 @@ function ShopBrowse() {
     } catch (error) { setError(errorMessage(error)); lock.current = false; setBusy(false) }
   }
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
-    <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>
+    <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? storefrontCopy.heading}</h1><p>{browse.result?.collection ? browse.result.collection.description : storefrontCopy.description}</p></header></HydrationUnit>
     <Section title="Products" className="st-store-panel"><div className="st-row"><p>Stock is checked again when you continue to payment.</p><button className="st-secondary" onClick={() => void load()} disabled={loading || busy}>Refresh availability</button></div>
       {catalogue && <div className="st-browse st-stack"><SearchBox value={browse.params.get('q') ?? ''} onSubmit={value => browse.go(next => value ? next.set('q', value) : next.delete('q'))} />
         {browse.problem && <Notice error>{browse.problem}</Notice>}

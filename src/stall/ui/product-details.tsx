@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { CustomField, ProductDetails } from '../product-details'
+import { customFieldValue, type CustomField, type ProductDetails } from '../product-details'
 import { money } from './api'
 
 type FieldInput = { key: string; label: string; type: CustomField['type']; value: string }
@@ -50,7 +50,7 @@ export function ProductDetailsEditor({ input, busy }: { input: Inputs; busy: boo
   function fieldChange(index: number, patch: Partial<FieldInput>) { setFields(current => current.map((field, at) => at === index ? { ...field, ...patch } : field)) }
   return <details onInvalidCapture={event => { event.currentTarget.open = true }}><summary>Optional product details</summary><fieldset disabled={busy} className="st-stack">
     <legend>Cost, shipping and custom fields</legend>
-    <p className="st-small">Leave optional values blank when unknown. Dimensions need all three measurements. Custom fields appear in the shop after approval.</p>
+    <p className="st-small">Leave optional values blank when unknown. Dimensions need all three measurements. Custom fields appear on the listing and in shop search after publication.</p>
     <div className="st-editor-grid">
       <label>Cost price · USD<input inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" value={values.cost} placeholder="Not set" onChange={event => change('cost', event.target.value)} /></label>
       <label>Weight · g<input type="number" min="1" step="1" value={values.weight} placeholder="Not set" onChange={event => change('weight', event.target.value)} /></label>
@@ -73,7 +73,7 @@ export function ProductDetailsEditor({ input, busy }: { input: Inputs; busy: boo
 
 export function CustomFields({ fields }: { fields?: CustomField[] }) {
   if (!fields?.length) return null
-  return <dl>{fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{field.type === 'boolean' ? field.value ? 'Yes' : 'No' : String(field.value)}</dd></div>)}</dl>
+  return <dl>{fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{customFieldValue(field)}</dd></div>)}</dl>
 }
 export function ProductDetailsView({ details }: { details?: ProductDetails }) {
   return <div className="st-stack">

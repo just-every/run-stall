@@ -15,31 +15,33 @@ operation are outside this example.
 From a clean Stall checkout, before the first setup:
 
 ```sh
-git apply --check examples/harbour-and-vine/storefront.patch
-git apply examples/harbour-and-vine/storefront.patch
+cp examples/harbour-and-vine/branding.json src/branding.json
 rer dev
 ```
 
 Open the private owner entry and finish setup. Open `/shop` to see **Harbour &
-Vine**, the plum accent and **Find your next bottle.** The Lobby, shop, bottle
-page, order help and confirmation email use the adapted copy or name. On main,
-the shop wordmark and route copy require source edits. The patch also sets the
-existing branding JSON and theme tokens. Keep it or commit the applied changes
-in your shop's own branch so it can be restored and upgraded.
+Vine**, the plum accent and **Find your next bottle.** Check the name in the
+Lobby, on the bottle page, in order help and in the shop desk. The name also
+appears in order confirmations when mail is configured. Commit your branding
+file in your shop's own branch so it can be restored and upgraded with the data.
 
 ## Prepare a bottle and find it by style
 
 With test stock for `HV-GR-750` in Pier, prepare the draft in **Products** with
 the values in [product.json](product.json). Open **Shop listing: handle,
 categories, attributes and prices** and enter **Skin-contact white** in
-**Categories (comma separated)**. The price is 28.00 USD in the rehearsal.
-Review the category in the prepared revision, then approve publication.
+**Categories (comma separated)**. Under **Optional product details**, add the
+text custom field `closure` with label **Bottle closure** and value **Screw
+cap**. The price is 28.00 USD in the rehearsal. Review the fields in the
+prepared revision, then approve publication.
 
 1. In `/shop`, search for **skin-contact white** and use the category filter.
-2. Open **Good Rise 2025** and verify the category above the title.
+2. Search for **screw cap**, then open **Good Rise 2025**. Verify the category
+   above the title and the custom field on the product page.
 3. As owner, download **Products** in **Settings → Business exports**. Read
    `details.categories` from the JSON in the `details` cell. In **All business
-   records (JSON)** inspect `products[].value.details.categories`.
+   records (JSON)** inspect `products[].value.details.categories` and
+   `products[].value.details.customFields`.
 
 The [adaptation guide](../../docs/EXTEND-YOUR-SHOP.md#carry-a-catalog-value-through-the-shop)
 documents the built-in category extension and each stage.

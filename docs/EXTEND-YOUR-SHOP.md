@@ -8,13 +8,13 @@ shows both using a local wine-shop rehearsal.
 
 ## Set the customer-facing identity
 
-Set name and accent in `src/branding.json` before setup. The Lobby and auth
-surfaces use that identity. For storefront changes in this revision, review
-the shared shop header, route titles, shop intro, theme styles and order
-confirmation together. The Harbour & Vine example keeps those source changes in
-one [patch](../examples/harbour-and-vine/storefront.patch) and lists where to
-verify them. If you edit the Lobby purpose in `src/identity.ts`, keep the
-`{deployment}` placeholder. The run-site build requires it. Save the actual source revision with every installation backup.
+Set `name`, `primaryColor` and optional `storefront.heading` and
+`storefront.description` in `src/branding.json`. The name reaches the Lobby,
+sign-in, storefront, desk and order confirmations. The accent changes the shop
+and desk palette. Setup preserves the storefront copy when saving name or color.
+[Harbour & Vine's branding](../examples/harbour-and-vine/branding.json) shows
+the file format. To change artwork, replace the corresponding files in
+`public/brand`. Save the actual source revision with each installation backup.
 
 ## Carry a catalog value through the shop
 
@@ -22,7 +22,7 @@ verify them. If you edit the Lobby purpose in `src/identity.ts`, keep the
 | --- | --- | --- | --- | --- |
 | Group shoppers can browse, such as wine style | Shop listing → Categories | Category above the product title | Category words match search and appear in the category filter | `details.categories` |
 | Named characteristic shoppers can filter, such as material | Shop listing → Attributes | Attribute on the product page | Attribute name and value match search and appear in filters | `details.attributes` |
-| Additional public fact, such as capacity | Optional product details → Custom fields | Field label and value on the listing | Use a category or attribute when shoppers must search or filter by the value | `details.customFields` |
+| Additional public fact, such as capacity | Optional product details → Custom fields | Field label and value on the listing | Field label and displayed value match search. Use an attribute when shoppers need a facet | `details.customFields` |
 
 Create the value while preparing the product draft. Review and approve the
 revision after the matching SKU is available in Pier, then verify on `/shop`.
