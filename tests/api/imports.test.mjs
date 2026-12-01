@@ -28,6 +28,93 @@ async function undo(h, job, { bounded = false } = {}) {
   assert.equal(result.state, 'undone');
   return (await h.api(`${base}/${job.id}`)).undoReport;
 }
+
+test('WooCommerce Products CSV move-in reviews, stages, replays and undoes within one installation', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const other = await installation({ bindings: { OWNER_EMAIL: 'other-shop@example.test' } });
+  t.after(() => other.close());
+  const csv = await readFile(new URL('../../fixtures/woocommerce-products.csv', import.meta.url), 'utf8');
+  const mug = {
+    sku: 'WC-MUG-ESP', name: 'Café mug, "Lagoon"', description: 'Glazed in teal & ivory.\n\nFired in Montréal, Québec.',
+    unitCents: 2695, active: false,
+  };
+  const scoop = { sku: 'WC-SCOOP', name: 'Stall scoop draft', description: '', unitCents: 1200, active: false };
+  await h.command('product.prepare', scoop);
+  const originalScoop = await product(h, scoop.sku);
+  await other.command('product.prepare', { ...mug, name: 'The other shop’s mug' });
+  const otherMug = await product(other, mug.sku);
+
+  await h.api(`${base}/preview`, { csv }, { as: other.cookie, status: 401 });
+  const preview = await h.api(`${base}/preview`, { csv });
+  assert.match(preview.plan.namespace, /^stall-woocommerce-products-v1:woocommerce-products:/);
+  assert.equal(preview.counts.input, 21);
+  assert.equal(preview.counts.mapped, 12);
+  assert.equal(preview.counts.rejected, 9);
+  const mappedMug = preview.plan.entries.find(entry => entry.source.sourceId === '4101');
+  assert.deepEqual(mappedMug.effects, [{ targetKind: 'product', targetId: mug.sku, value: mug }]);
+  const mappedScoop = preview.plan.entries.find(entry => entry.source.sourceId === '4112');
+  assert.deepEqual(mappedScoop.source.payload.previous.value, originalScoop.value);
+  assert.match(preview.diagnostics.find(item => item.code === 'IMPORT_WOOCOMMERCE_LISTINGS').message, /sale prices and dates/i);
+  const rejected = preview.diagnostics.filter(item => item.code === 'REJECTED');
+  const rejectedRows = rejected.map(item => item.location.row);
+  assert.deepEqual(rejectedRows, [15, 16, 17, 18, 19, 20, 21, 22, 23]);
+  const reasons = [/duplicate.*ID/i, /duplicate.*ID/i, /duplicate.*SKU/i, /duplicate.*SKU/i, /SKU is required/i,
+    /variable/, /variation/, /downloadable/, /regular price/i];
+  for (const [index, item] of rejected.entries()) {
+    assert.match(item.message, reasons[index]);
+  }
+  assert.equal(await product(h, mug.sku), null);
+  assert.deepEqual((await h.api(base)).jobs, []);
+
+  const body = { csv, fingerprint: preview.fingerprint, excludedRows: rejectedRows };
+  await h.api(`${base}/apply`, { csv, fingerprint: preview.fingerprint }, { status: 409 });
+  await h.api(`${base}/apply`, { ...body, csv: csv.replace('Café mug', 'A new mug') }, { status: 409 });
+  await other.api(`${base}/apply`, body, { status: 409 });
+  const started = await h.api(`${base}/apply`, body);
+  assert.equal(started.state, 'applying');
+  assert.equal(started.checkpoint, 10);
+  const pending = await h.api(`${base}/${started.id}`);
+  const original = pending.originals.find(item => item.name === 'woocommerce-products.csv');
+  assert.equal(Buffer.from(original.original.base64, 'base64').toString('utf8'), csv);
+  const resumedBody = { ...body, csv: Buffer.from(original.original.base64, 'base64').toString('utf8') };
+  let job = started;
+  for (let request = 0; job.state === 'applying' && request < 3; request++) {
+    job = await h.api(`${base}/apply`, resumedBody);
+    assert.equal(job.id, started.id);
+  }
+  assert.equal(job.state, 'completed');
+  assert.deepEqual((await product(h, mug.sku)).value, mug);
+  assert.deepEqual((await product(h, 'WC-TOWEL-OAT')).value, {
+    sku: 'WC-TOWEL-OAT', name: 'Oat linen towel', description: 'Woven linen, sand & oat.', unitCents: 1800, active: false,
+  });
+  assert.equal((await product(h, 'WC-BOWL-INK')).value.description, '');
+  assert.equal((await product(h, scoop.sku)).value.unitCents, 1310);
+  assert.equal(await product(h, 'WC-PLATE'), null);
+  assert.equal(await product(h, 'WC-APRON-BLUE'), null);
+  assert.equal((await h.api('/api/stall/state')).products.length, 12);
+  assert.deepEqual((await h.api(`${base}/${job.id}`)).rejectedRows.map(item => item.row), rejectedRows);
+
+  const applied = (await h.api('/api/stall/state')).products;
+  const repeat = await h.api(`${base}/preview`, { csv });
+  assert.equal(repeat.existingJob.id, job.id);
+  assert.equal(repeat.fingerprint, preview.fingerprint);
+  assert.deepEqual(await h.api(`${base}/apply`, { ...body, fingerprint: repeat.fingerprint }), job);
+  assert.deepEqual((await h.api('/api/stall/state')).products, applied);
+  assert.deepEqual((await h.api(base)).jobs.map(item => item.id), [job.id]);
+  assert.deepEqual((await other.api(base)).jobs, []);
+  const hiddenJob = await other.api(`${base}/${job.id}`, undefined, { status: 409 });
+  assert.equal(hiddenJob.error.code, 'IMPORT_JOB_NOT_FOUND');
+  const hiddenUndo = await other.api(`${base}/${job.id}/undo`, {}, { status: 409 });
+  assert.equal(hiddenUndo.error.code, 'IMPORT_JOB_NOT_FOUND');
+  assert.deepEqual(await product(other, mug.sku), otherMug);
+
+  await undo(h, job);
+  assert.equal(await product(h, mug.sku), null);
+  assert.deepEqual(await product(h, scoop.sku), originalScoop);
+  assert.deepEqual(await product(other, mug.sku), otherMug);
+});
+
 test('Shopify move-in through the authenticated Stall API', async t => {
   const h = await installation();
   try {

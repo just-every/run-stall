@@ -1,0 +1,23 @@
+﻿ID,Type,SKU,"GTIN, UPC, EAN, or ISBN",MPN,Name,Published,Is featured?,Visibility in catalog,Short description,Description,Date sale price starts,Date sale price ends,Tax status,Tax class,In stock?,Stock,Low stock amount,Backorders allowed?,Sold individually?,Weight (lbs),Length (in),Width (in),Height (in),Allow customer reviews?,Purchase note,Sale price,Regular price,Categories,Tags,Shipping class,Images,Download limit,Download expiry days,Parent,Grouped products,Upsells,Cross-sells,External URL,Button text,Position,Attribute 1 name,Attribute 1 value(s),Attribute 1 visible,Attribute 1 global
+4101,simple,WC-MUG-ESP,,,"Café mug, ""Lagoon""",1,0,visible,A handmade mug.,"<p>Glazed in teal &amp; ivory.</p>
+<p>Fired in Montréal, Québec.</p>",2026-11-27 0:00:00,2026-11-30 23:59:59,taxable,,1,12,,0,0,0.8,,,,1,,22.00,26.95,Home > Kitchen,,fragile,"https://merchant.example/wp-content/uploads/mug.jpg, https://merchant.example/wp-content/uploads/mug-side.jpg",,,,,,,,,0,,,,
+4102,simple,WC-TOWEL-OAT,,,Oat linen towel,-1,0,visible,"Woven linen, sand &amp; oat.",,,,taxable,,1,,,0,0,,,,,1,,,18,Home > Kitchen,,,,,,,,,,,,0,,,,
+4103,simple,WC-SPOON,,,Cherrywood tasting spoon,1,0,visible,,"<p>Small-batch, food-safe finish.</p>",,,taxable,,1,12,,0,0,,,,,1,,,9.5,Home > Kitchen,,,,,,,,,,,,0,,,,
+4104,simple,WC-BOWL-INK,,,Ink-blue rice bowl,0,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,24.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4105,simple,WC-TRAY-ASH,,,Ash breakfast tray,1,0,visible,,,,,taxable,,0,0,,0,0,,,,,1,,,48.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4106,simple,WC-CANDLE-FIG,,,Fig & cedar candle,1,0,visible,,Hand-poured soy wax.,,,taxable,,1,12,,0,0,,,,,1,,,23.75,Home > Kitchen,,,,,,,,,,,,0,,,,
+4107,simple,WC-BRUSH,,,Beech dish brush,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,7.00,"Home > Kitchen, Home > Cleaning",,,,,,,,,,,,0,,,,
+4108,simple,WC-JAR-OLIVE,,,Olive salt jar,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,17.50,Home > Kitchen,"stoneware, small batch",,,,,,,,,,,0,,,,
+4109,simple,WC-KNIFE,,,Maple spreader,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,Hand wash only.,,12.90,Home > Kitchen,,,,,,,,,,,,0,,,,
+4110,simple,WC-COASTER,,ST-FLT-04,Felt coaster set,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,19.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4111,simple,WC-BOTTLE,,,"Bottle, 500 mL",1,0,hidden,,,,,taxable,,1,12,,0,0,,,,,1,,,28.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4112,simple,WC-SCOOP,,,Walnut coffee scoop,1,0,visible,,<p>Measures one tablespoon.</p>,,,taxable,,1,12,,0,0,,,,,1,,,13.10,Home > Kitchen,,,,,,,,,,,,0,,,,
+4210,simple,WC-VASE-WHITE,,,"Vase, white salt glaze",1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,42.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4210,simple,WC-VASE-CLAY,,,"Vase, unglazed clay",1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,39.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4211,simple,WC-PLATE,,,"Dinner plate, chalk",1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,31.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4212,simple,wc-plate,,,"Dinner plate, fog",1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,31.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4213,simple,,,,Unnumbered spoon rest,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,10.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4214,variable,WC-APRON,,,Cross-back apron,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,,Home > Kitchen,,,,,,,,,,,,0,Color,"Blue, Natural",1,1
+4215,variation,WC-APRON-BLUE,,,Cross-back apron – Blue,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,56.00,Home > Kitchen,,,,,,WC-APRON,,,,,,0,Color,Blue,,1
+4216,"simple, virtual, downloadable",WC-PRINT,,,Printable kitchen inventory,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,4.00,Home > Kitchen,,,,,,,,,,,,0,,,,
+4217,simple,WC-PITCHER,,,Speckled water pitcher,1,0,visible,,,,,taxable,,1,12,,0,0,,,,,1,,,,Home > Kitchen,,,,,,,,,,,,0,,,,

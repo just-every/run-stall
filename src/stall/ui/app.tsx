@@ -59,7 +59,7 @@ export function ShopDesk() {
       {allowed&&view === 'customers' && <CustomerDirectory canReviewRegistration={!state.actor.agent&&role==='owner'} canManage={!state.actor.agent&&['owner','admin'].includes(role)} query={query} />}
       {allowed&&view === 'requests' && <RequestIntake />}
       {allowed&&view === 'promotions' && <Promotions />}
-      {allowed&&view === 'move-in' && (canApprove ? <MoveIn reload={reload} /> : <Section title="Move in from Shopify"><p>Only an owner or administrator can import products.</p></Section>)}
+      {allowed&&view === 'move-in' && (canApprove ? <MoveIn reload={reload} /> : <Section title="Move in"><p>Only an owner or administrator can import products.</p></Section>)}
       {allowed&&view === 'reports' && <Analytics products={state.products} />}
       {allowed&&view === 'history' && <Activity state={state} query={query} />}
       {allowed&&view === 'settings' && <><Settings state={state} owner={owner} busy={busy} run={run} reload={reload} />{!state.actor.agent && !state.actor.staffRole && ['owner','admin'].includes(role) && <AnalyticsSettings orders={state.orders} owner={owner} />}</>}

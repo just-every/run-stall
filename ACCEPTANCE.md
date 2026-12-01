@@ -578,13 +578,15 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
 - **MIGRATE-004 — WooCommerce and extension migration.** A WooCommerce merchant migrates products and variations and media and categories, customers and consent and order and refund and fulfillment history using CSV and authenticated REST exports; maps permalinks to redirects; and gets a per-extension inventory of discounts, gift cards, subscriptions, reviews (imported through MIGRATE-007) and custom fields. Unsupported extension data has a reviewed adapter and supplement path and explicit cutover work rather than disappearing. Secrets, password hashes and stored payment credentials are excluded.
 
+  Current product move-in reads the built-in English-language WooCommerce Products CSV. It stages physical simple products by Pier SKU with the source product ID, regular USD price, name and plain-text description. The reviewed import reports rejected rows by CSV line, retains the original export and supports resume, replay and protected undo in the installation's journal.
+
   **Acceptance evidence:** Import a WooCommerce store with variable products, a refunded order and representative extension and custom fields. Inspect omissions and mappings before apply, reconcile source values and URL redirects, then repeat the delta and customer activation without replaying historic sales.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/api/imports.test.mjs` — WooCommerce Products CSV move-in
 
-  **Remaining gap:** No implementation found. Target journey not implemented.
+  **Remaining gap:** The built-in product export stages simple products with matching Pier SKUs and retains source IDs. Documented-format fixture evidence covers review, replay, undo and installation isolation. Variations, media, categories, customers, order history, redirects and extension data remain target work.
 
 - **MIGRATE-005 — Open-engine and creator-store move-in.** Medusa, Saleor and Fourthwall merchants can map their authorized export and API data into the same reviewed migration process for available products and variants, customers, orders, fulfillment and refunds, content and redirects. The preview inventories provider-owned production, memberships and subscription records, lists inaccessible data and supports reviewed supplements and partner handoff. No adapter invents source consent, passwords, processor authority or missing fulfillment evidence.
 
@@ -854,4 +856,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

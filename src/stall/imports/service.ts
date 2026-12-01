@@ -12,13 +12,37 @@ import { nativeCatalogJob, nativeCatalogJobs, nativeJournalReceipt, undoNativeCa
 import type { Bindings } from '../../auth.server';
 import { catalogMapping, catalogContext } from './native-catalog';
 import { stored } from '../../modules/import-kit/src/d1/jobs';
+import { wooCommerceMapping, wooCommerceProductFile, wooCommerceProductSource } from './woocommerce';
 
 export type ProductImportInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[] };
 
-function namespaceFor(source: ReturnType<typeof productImportSource>, mapping = productImportMappingVersion) {
+const productMappings: readonly string[] = [...supportedProductMappings, wooCommerceMapping];
+const journalMappings = [...productMappings, catalogMapping];
+const journalMappingSlots = journalMappings.map(() => '?').join(',');
+
+function mappingFor(csv: string) {
+  return wooCommerceProductFile(csv) ? wooCommerceMapping : productImportMappingVersion;
+}
+
+function readSource(input: ProductImportInput, mapping: string) {
+  return mapping === wooCommerceMapping
+    ? wooCommerceProductSource(input.csv, input.namespace)
+    : productImportSource(input.csv, input.namespace, mapping);
+}
+
+function namespaceFor(source: ReturnType<typeof readSource>, mapping: string) {
   const name = source.records[0].namespace, hash = source.artifacts[0].sha256;
   return mapping === legacyProductMappingVersion ? `${name}:${hash}` : `${mapping}:${name}:${hash}`;
 }
+
+function findImport(db: D1Database, operationKey: string) {
+  return db.prepare('SELECT id,namespace,mapping_version,fingerprint FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
+    .bind(productImportDestination, productImportPrincipal, operationKey)
+    .first<{ id: string; namespace: string; mapping_version: string; fingerprint: string }>();
+}
+
+// One WooCommerce job owns these exact source bytes within this namespace.
+const wooCommerceOperation = (namespace: string) => `stall-woocommerce-import:${namespace}`;
 
 function rejectedRows(plan: ImportPlan) {
   return plan.entries.filter(entry => entry.rejection).map(entry => ({ row: entry.source.location.row!, sourceId: entry.source.sourceId, reason: entry.rejection! }));
@@ -33,61 +57,65 @@ function reviewedExclusions(input: ProductImportInput, plan: ImportPlan) {
     importError('IMPORT_DIAGNOSTICS', 'Resolve all blocking dry-run errors before applying.');
 }
 
-async function preparePlan(db: D1Database, actor: Actor, input: ProductImportInput) {
-  await authorizeProductImport(db, actor);
-  const source = productImportSource(input.csv, input.namespace);
-  // A source identity names one immutable export. Product target IDs remain the
-  // caller's stable, non-email IDs, permitting later exports to supersede them.
-  const namespace = namespaceFor(source);
-  const context = productImportContext(db, actor, namespace);
+async function preparePlan(source: ReturnType<typeof readSource>, context: ReturnType<typeof productImportContext>) {
+  const db = context.storage.database;
   const native = await context.storage.targets.list(db, context.destination);
   const existing = new Map(native.map(row => [row.targetId, row]));
+  const replacesDetails = source.diagnostics.some(diagnostic => diagnostic.code === 'IMPORT_DETAILS_REPLACEMENT');
   for (const record of source.records) {
-    record.namespace = namespace;
-    if (record.kind === 'shopify-product-rejected') continue;
+    record.namespace = context.namespace;
+    if (record.kind.endsWith('-rejected')) continue;
     const product = validateProductValue(record.payload, true);
-    const previous = existing.get(record.sourceId);
+    const previous = existing.get(product.sku);
     if (previous && (previous.value as Record<string, Json>).active !== false)
       importError('IMPORT_PUBLISHED_PRODUCT', 'Unpublish this product through the native workflow before importing it.');
     const priorValue = previous?.value as Record<string, Json> | undefined;
     const pending = priorValue?.draft as Record<string, Json> | undefined;
-    if ((priorValue?.details || pending?.details) && !source.diagnostics.some(diagnostic => diagnostic.code === 'IMPORT_DETAILS_REPLACEMENT'))
-      importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that the six-column CSV cannot carry. Edit it in Products; this import would discard those details.');
-    const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(record.sourceId).first();
+    if ((priorValue?.details || pending?.details) && !replacesDetails)
+      importError('IMPORT_PRODUCT_DETAILS', 'This SKU has native product details that this CSV cannot carry. Edit it in Products to preserve those details.');
+    const dependency = await db.prepare(`SELECT 1 AS found WHERE ${orderDependencySQL}`).bind(product.sku).first();
     if (dependency) importError('IMPORT_ORDER_DEPENDENCY', 'An order refers to this SKU. Preserve its catalog reference.');
     // Bind the complete before-image into the reviewed fingerprint, including
     // edits whose writer failed to change revision. The kit fences it on apply.
-    record.payload = { product, previous: (existing.get(record.sourceId) ?? null) as unknown as Json };
+    record.payload = { product, previous: (previous ?? null) as unknown as Json };
     record.payloadHash = sha256(canonicalJson(record.payload));
   }
-  const plan = await planD1Import(source, {
-    version: productImportMappingVersion,
+  return planD1Import(source, {
+    version: context.mappingVersion,
     map(record) {
-      if (record.kind === 'shopify-product-rejected') return { effects: [], rejection: (record.payload as { rejection: string }).rejection };
-      const payload = record.payload as { product: Json; previous: { revision: string } | null };
-      return { effects: [{ targetKind: 'product', targetId: record.sourceId, value: payload.product,
+      if (record.kind.endsWith('-rejected')) return { effects: [], rejection: (record.payload as { rejection: string }).rejection };
+      const payload = record.payload as { product: { sku: string }; previous: { revision: string } | null };
+      return { effects: [{ targetKind: 'product', targetId: payload.product.sku, value: payload.product,
         ...(payload.previous ? { expectedRevision: payload.previous.revision } : {}) }] };
     },
   }, context);
-  return { plan, context };
 }
 
 export async function dryRunProductImport(db: D1Database, actor: Actor, input: ProductImportInput) {
-  const { plan } = await preparePlan(db, actor, input);
-  return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics };
+  await authorizeProductImport(db, actor);
+  const mapping = mappingFor(input.csv);
+  const source = readSource(input, mapping);
+  const namespace = namespaceFor(source, mapping);
+  const context = productImportContext(db, actor, namespace, false, mapping);
+  const prior = mapping === wooCommerceMapping ? await findImport(db, wooCommerceOperation(namespace)) : null;
+  const retained = prior ? await stored(prior.id, context) : null;
+  const plan = retained?.plan ?? await preparePlan(source, context);
+  if (retained) await authorizeProductImport(db, actor);
+  return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics, ...(retained ? { existingJob: retained.job } : {}) };
 }
 
 export async function applyProductImport(db: D1Database, actor: Actor, input: ProductImportInput & { fingerprint: string }) {
   await authorizeProductImport(db, actor, true);
   if (typeof input.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(input.fingerprint)) importError('IMPORT_APPROVAL', 'Supply the exact fingerprint approved after dry-run.');
-  const operationKey = `stall-product-import:${input.fingerprint}`;
-  const prior = await db.prepare('SELECT id,namespace,mapping_version FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?')
-    .bind(productImportDestination, productImportPrincipal, operationKey).first<{ id: string; namespace: string; mapping_version: string }>();
-  const mapping = prior?.mapping_version ?? productImportMappingVersion;
-  if (!(supportedProductMappings as readonly string[]).includes(mapping)) importError('IMPORT_MAPPING', 'This import mapping is not supported.');
-  const source = productImportSource(input.csv, input.namespace, mapping);
+  const reviewOperation = `stall-product-import:${input.fingerprint}`;
+  const priorReview = await findImport(db, reviewOperation);
+  const mapping = priorReview?.mapping_version ?? mappingFor(input.csv);
+  if (!productMappings.includes(mapping)) importError('IMPORT_MAPPING', 'This import mapping is not supported.');
+  const source = readSource(input, mapping);
   const namespace = namespaceFor(source, mapping);
-  if (prior && prior.namespace !== namespace) importError('IMPORT_REVIEW_CHANGED', 'Resume with the exact retained source and namespace.');
+  const operationKey = mapping === wooCommerceMapping ? wooCommerceOperation(namespace) : reviewOperation;
+  const prior = mapping === wooCommerceMapping ? await findImport(db, operationKey) : priorReview;
+  if (prior && (prior.namespace !== namespace || prior.fingerprint !== input.fingerprint)) importError('IMPORT_REVIEW_CHANGED', 'Resume with the exact retained source, namespace and fingerprint.');
   const context = productImportContext(db, actor, namespace, false, mapping);
   context.reviewedFingerprint = input.fingerprint;
   context.operationKey = operationKey;
@@ -97,21 +125,21 @@ export async function applyProductImport(db: D1Database, actor: Actor, input: Pr
     context.storage.targets = productTargets(false, { plan: retained.plan, jobId: prior.id });
     return resumeD1Import(prior.id, context);
   }
-  const prepared = await preparePlan(db, actor, input);
-  if (prepared.plan.fingerprint !== input.fingerprint) importError('IMPORT_REVIEW_CHANGED', 'The source or product state changed. Dry-run and approve the new fingerprint.');
-  reviewedExclusions(input, prepared.plan);
+  const plan = await preparePlan(source, context);
+  if (plan.fingerprint !== input.fingerprint) importError('IMPORT_REVIEW_CHANGED', 'The source or product state changed. Dry-run and approve the new fingerprint.');
+  reviewedExclusions(input, plan);
   // Recheck the reviewed before-images immediately before creating custody.
   // Batch publication additionally fences each complete native snapshot.
-  const job = await createD1ImportJob(prepared.plan, context);
-  context.storage.targets = productTargets(false, { plan: prepared.plan, jobId: job.id });
+  const job = await createD1ImportJob(plan, context);
+  context.storage.targets = productTargets(false, { plan, jobId: job.id });
   return applyD1ImportBatches(job.id, context);
 }
 
 async function jobContext(db: D1Database, actor: Actor, id: string, reversing = false) {
   await authorizeProductImport(db, actor, reversing);
   stableId(id, 'jobId');
-  const row = await db.prepare(`SELECT namespace,mapping_version FROM ik_jobs WHERE id=? AND destination=? AND mapping_version IN (${[...supportedProductMappings, catalogMapping].map(() => '?').join(',')}) AND principal_id=?`)
-    .bind(id, productImportDestination, ...supportedProductMappings, catalogMapping, productImportPrincipal).first<{ namespace: string; mapping_version: string }>();
+  const row = await db.prepare(`SELECT namespace,mapping_version FROM ik_jobs WHERE id=? AND destination=? AND mapping_version IN (${journalMappingSlots}) AND principal_id=?`)
+    .bind(id, productImportDestination, ...journalMappings, productImportPrincipal).first<{ namespace: string; mapping_version: string }>();
   if (!row) importError('IMPORT_JOB_NOT_FOUND', 'Import journal was not found or has been retired.');
   return row.mapping_version === catalogMapping ? catalogContext(db, actor, row.namespace, reversing) : productImportContext(db, actor, row.namespace, reversing, row.mapping_version);
 }
@@ -119,8 +147,8 @@ async function jobContext(db: D1Database, actor: Actor, id: string, reversing = 
 export async function listProductImports(db: D1Database, actor: Actor, limit = 50) {
   await authorizeProductImport(db, actor);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) importError('IMPORT_LIMIT', 'Journal limit must be from 1 through 100.');
-  const rows = await db.prepare(`SELECT id,namespace,mapping_version FROM ik_jobs WHERE destination=? AND mapping_version IN (${[...supportedProductMappings, catalogMapping].map(() => '?').join(',')}) AND principal_id=? ORDER BY rowid DESC LIMIT ?`)
-    .bind(productImportDestination, ...supportedProductMappings, catalogMapping, productImportPrincipal, limit).all<{ id: string; namespace: string; mapping_version: string }>();
+  const rows = await db.prepare(`SELECT id,namespace,mapping_version FROM ik_jobs WHERE destination=? AND mapping_version IN (${journalMappingSlots}) AND principal_id=? ORDER BY rowid DESC LIMIT ?`)
+    .bind(productImportDestination, ...journalMappings, productImportPrincipal, limit).all<{ id: string; namespace: string; mapping_version: string }>();
   const jobs = await nativeCatalogJobs(db, limit);
   for (const row of rows.results) jobs.push(await readD1ImportJob(row.id, row.mapping_version === catalogMapping ? catalogContext(db, actor, row.namespace) : productImportContext(db, actor, row.namespace, false, row.mapping_version)));
   await authorizeProductImport(db, actor);

@@ -1,17 +1,41 @@
 # Move products into Stall
 
-Stall accepts a complete native catalog format as well as the legacy Shopify
-subset below. Use **Edit complete catalog fields** in the bulk editor to change
+Stall accepts WooCommerce product exports, the legacy Shopify subset below, and
+complete native catalog files. Use **Edit complete catalog fields** in the bulk editor to change
 existing products and collections together, or use the native file format.
 
+## Move in from WooCommerce
+
+In WordPress, open **Products → All Products → Export** and choose **Generate
+CSV** with all columns and the default custom-meta setting. Upload the downloaded
+`wc-product-export-….csv` directly to **Shop desk → Move in** as an owner or
+administrator. Stall recognizes the English-language headers in the built-in
+export. Use up to 200 rows and 256 KiB per file. [WooCommerce's export guide](https://woocommerce.com/document/product-csv-importer-exporter/#export)
+
+Run a dry run, review the changes, explicitly exclude any rejected rows, and
+select **Apply reviewed import**. Use **Resume apply** until complete. Stall
+stages physical **simple** products with a positive USD **Regular price**, an
+existing or planned Pier **SKU**, a **Name**, and a plain-text **Description**
+(falling back to **Short description**). Product **ID** identifies the source row
+in the preview and journal. Rows with missing SKUs, duplicate IDs or SKUs, and
+unsupported types such as variable products and variations are reported by CSV
+line. Sale prices and schedules, stock, images, categories, and other store
+settings stay in the original CSV. Customers and orders use separate exports.
+Review and approve staged listings in **Products** after confirming their SKUs
+in Pier.
+
+The journal retains the original CSV, rejected lines, and undo controls.
+Uploading the same file with the same namespace reopens the existing review and
+job. To deliberately import the file again after undo, enter a new source
+namespace. A sample is in [fixtures/woocommerce-products.csv](../fixtures/woocommerce-products.csv).
+
+## Move in from Shopify
 
 The first move-in kit imports listing metadata from a deliberately small Shopify
 product CSV subset. It uses Base import-kit for a read-only dry-run, exact reviewed
 fingerprint, retained source bytes, resumable journal and protected partial undo. It never
 imports inventory, customers, cards, orders, images, options, tax calculations or
 fulfillment settings, and never writes to Pier.
-
-## Move in from the Shop desk
 
 Start with two products while keeping your existing shop open. The importer takes
 listing metadata only; it does not migrate your Shopify shop as a whole.
