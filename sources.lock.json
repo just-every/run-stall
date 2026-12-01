@@ -828,7 +828,7 @@
       "executable": false
     },
     "public/stall/store.css": {
-      "sha256": "8a3ce597ed29f45ea3e9088c640cc9b0fa03af39d4d2b33f8ee5ec9b6fec434f",
+      "sha256": "a2628ba9403da736d29c8ed7e97b208a0a4bce68002e75aa13380921db1c7040",
       "executable": false
     },
     "README.md": {
@@ -3944,7 +3944,7 @@
       "executable": false
     },
     "src/stall/ui/settings.tsx": {
-      "sha256": "cc7edf96762643f37adc47ee5f06bbf16aee719c06a21f3d797d6f3d53eec935",
+      "sha256": "c707200f06bafd9e9039f0c51e5a31ba902b603954ec7c5639cf895cf3b92cf8",
       "executable": false
     },
     "src/stall/ui/shell.tsx": {
@@ -4308,7 +4308,7 @@
       "executable": false
     },
     "tests/ui/theme-journey.mjs": {
-      "sha256": "d2d5ff36e90f40a3e45bc69bbdc5f8d5b6a592f7b1ee50cb8f6ab396c216f6ea",
+      "sha256": "6d467b726416ad6d18552a9b3317e7ef9047edd4f98104983c72e94c4ad931f2",
       "executable": false
     },
     "tests/ui/workflow-journey.mjs": {

@@ -1,49 +1,59 @@
 import assert from 'node:assert/strict'
+import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFile, readdir } from 'node:fs/promises'
-import { createServer } from 'node:net'
-import { resolve } from 'node:path'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { chromium, expect } from '@playwright/test'
-import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
-import { unstable_splitSqlQuery } from 'wrangler'
 import { volumeStock } from '../api/volume-stock.mjs'
 
-// Exercise the emitted application with native auth and migrated D1.
-const socket = createServer()
-await new Promise(done => socket.listen(0, '127.0.0.1', done))
-const { port } = socket.address()
-await new Promise(done => socket.close(done))
-const origin = `http://127.0.0.1:${port}`
-const setup = randomBytes(32).toString('hex')
+const exec = promisify(execFile)
 const stock = volumeStock(['THEME-MUG'])
 const product = 'Kiln mug', productPath = '/shop/kiln-mug'
-const built = JSON.parse(await readFile('dist/server/wrangler.json', 'utf8'))
-const worker = new Miniflare(convertV4MiniflareOptions({
-  host: '127.0.0.1', port, modules: true, modulesRoot: resolve('dist/server'),
-  scriptPath: resolve('dist/server', built.main), compatibilityDate: built.compatibility_date,
-  compatibilityFlags: built.compatibility_flags, d1Databases: ['DB'],
-  assets: { directory: resolve('dist/server', built.assets.directory), binding: 'ASSETS', run_worker_first: true },
-  bindings: {
+const wrangler = 'node_modules/wrangler/bin/wrangler.js', config = 'dist/server/wrangler.json'
+const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }
+const persist = await mkdtemp(join(tmpdir(), 'stall-theme-'))
+const stockEdge = createServer(async (incoming, outgoing) => {
+  try {
+    assert.equal(incoming.method, 'GET')
+    const response = await stock.forward(new Request('https://stock.example.test' + incoming.url))
+    outgoing.writeHead(response.status, { 'content-type': 'application/json' })
+    outgoing.end(await response.text())
+  } catch { outgoing.writeHead(502).end() }
+})
+
+let browser, worker
+try {
+  // Exercise the emitted application with native auth and migrated D1. Only stock is simulated.
+  await new Promise(done => stockEdge.listen(0, '127.0.0.1', done))
+  const socket = createServer()
+  await new Promise(done => socket.listen(0, '127.0.0.1', done))
+  const { port } = socket.address()
+  await new Promise(done => socket.close(done))
+  const origin = `http://127.0.0.1:${port}`
+  const setup = randomBytes(32).toString('hex')
+  const bindings = {
     AUTH_ORIGIN: origin, AUTH_LOCAL: 'true', OWNER_EMAIL: 'theme-owner@example.test',
     SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'development',
-    PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop',
-  },
-  outboundService: stock.forward,
-}))
-
-let browser
-try {
-  await worker.ready
-  const db = await worker.getD1Database('DB')
-  const migrations = resolve('dist/server', built.d1_databases[0].migrations_dir)
-  for (const file of (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort()) {
-    const sql = await readFile(resolve(migrations, file), 'utf8')
-    await db.batch(unstable_splitSqlQuery(sql).map(statement => db.prepare(statement)))
+    PIER_ORIGIN: `http://127.0.0.1:${stockEdge.address().port}`, PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop',
   }
+  await exec(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'foundation', '--local', '--persist-to', persist, '--config', config], { env })
+  worker = spawn(process.execPath, [wrangler, 'dev', '--local', '--inspector-port', '0', '--persist-to', persist, '--config', config,
+    '--ip', '127.0.0.1', '--port', String(port), ...Object.entries(bindings).flatMap(([key, value]) => ['--var', `${key}:${value}`]),
+  ], { env, stdio: 'ignore' })
+  await expect.poll(async () => {
+    assert.equal(worker.exitCode, null, 'The emitted Worker quit before readiness')
+    try { return (await fetch(origin + '/health')).status } catch { return 0 }
+  }, { timeout: 40000 }).toBe(200)
   browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
   const staff = await browser.newContext({ baseURL: origin, extraHTTPHeaders: { origin } })
   const boot = await staff.request.post('/auth/bootstrap', { data: { token: setup, displayName: 'Studio owner' }, maxRedirects: 0 })
-  assert.equal(boot.status(), 303)
+  if (boot.status() !== 303) {
+    const body = await boot.json().catch(() => null)
+    throw Error(`Owner bootstrap failed (${boot.status()}): ${body?.code ?? body?.error?.code ?? 'unclassified'}.`)
+  }
   async function command(type, payload) {
     const response = await staff.request.post('/api/stall/commands', { data: { type, payload } })
     const body = await response.json()
@@ -64,6 +74,7 @@ try {
   const editor = desk.locator('#storefront-theme')
   await expect(editor.getByLabel('Hero heading')).toHaveValue('Choose something good.')
   const errors = []
+  desk.on('pageerror', error => errors.push(error.message))
   for (const width of [1440, 390]) {
     const viewport = { width, height: 900 }
     await desk.setViewportSize(viewport)
@@ -72,6 +83,7 @@ try {
     const title = `The kiln is open at ${width}`
     const startingTitle = width === 1440 ? 'Choose something good.' : 'The kiln is open at 1440'
     const rollbackTitle = width === 1440 ? 'Original Classic theme' : startingTitle
+    const logo = width === 1440 ? '/brand/icon-192.png' : '/brand/icon-512.png'
     shop.on('pageerror', error => errors.push(error.message))
     if (width === 390) {
       await editor.getByRole('button', { name: `Roll back to ${rollbackTitle}`, exact: true }).click()
@@ -93,7 +105,8 @@ try {
     await expect(basket(shop)).toBeVisible()
 
     await editor.getByLabel('Starter theme').selectOption(width === 1440 ? 'studio' : 'classic')
-    await editor.getByLabel('Logo image URL').fill('/brand/icon-192.png')
+    await expect(editor.getByLabel('Typography')).toHaveValue(width === 1440 ? 'editorial' : 'modern')
+    await editor.getByLabel('Logo image URL').fill(logo)
     await editor.getByLabel('Accent color').fill('#174581')
     await editor.getByLabel('Hero background').fill('#f1e1ce')
     await editor.getByLabel('Typography').selectOption('editorial')
@@ -128,7 +141,7 @@ try {
     await expect(preview.getByText('Fresh from the studio.')).toBeVisible()
     await expect(preview.locator('.st-store-heading')).toHaveCSS('background-color', 'rgb(241, 225, 206)')
     await expect(preview.locator('.st-store-heading img')).toHaveAttribute('src', '/brand/cork.webp')
-    await expect(preview.locator('.st-brand img')).toHaveAttribute('src', '/brand/icon-192.png')
+    await expect(preview.locator('.st-brand img')).toHaveAttribute('src', logo)
     await noOverflow(preview)
     await expect(productLink(preview)).toHaveAttribute('href', productPath + previewRequest.search)
     assert.equal((await preview.goto(productPath + previewRequest.search)).status(), 200)
@@ -150,7 +163,7 @@ try {
     await expect(basket(shop)).toBeVisible()
     await noOverflow(shop)
     assert.equal((await shop.goto(productPath)).status(), 200)
-    await expect(shop.locator('.st-brand img')).toHaveAttribute('src', '/brand/icon-192.png')
+    await expect(shop.locator('.st-brand img')).toHaveAttribute('src', logo)
     await expect(heading(shop)).toHaveCSS('font-family', 'Georgia, "Times New Roman", serif')
     await expect(shop.getByRole('button', { name: /Add to basket/ })).toHaveCSS('background-color', 'rgb(23, 69, 129)')
     await noOverflow(shop)
@@ -167,11 +180,21 @@ try {
     await expect(basket(shop)).toBeVisible()
     await noOverflow(shop)
     await publicContext.close()
-    if (width === 1440) await editor.getByText('Published revisions', { exact: true }).click()
+    console.log(`STORE-001 storefront journey passed at ${width} px`)
   }
   assert.deepEqual(errors, [])
   console.log('STORE-001 passed at 1440 and 390 px: private preview, published appearance, rollback, stable product URL and preserved basket')
 } finally {
   await browser?.close()
-  await worker.dispose()
+  if (worker?.pid && worker.exitCode === null && worker.signalCode === null) {
+    const stopped = new Promise(done => worker.once('exit', done))
+    worker.kill('SIGTERM')
+    await stopped
+  }
+  if (stockEdge.listening) {
+    stockEdge.closeAllConnections()
+    await new Promise(done => stockEdge.close(done))
+  }
+  await rm(persist, { recursive: true, force: true })
+  await rm('dist/server/.wrangler', { recursive: true, force: true })
 }
