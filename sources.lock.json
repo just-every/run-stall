@@ -2856,7 +2856,7 @@
       "executable": false
     },
     "src/router.tsx": {
-      "sha256": "8e28d274af3e0490efcc0de2537d6808583814cc1f18298f2d9516f30cdc1af4",
+      "sha256": "08bbfc3ceb67b95142d75090859e9e6c0e70fdb7aa966cc936a7263de103535e",
       "executable": false
     },
     "src/routes/__root.tsx": {
@@ -2876,7 +2876,7 @@
       "executable": false
     },
     "src/routes/shop.tsx": {
-      "sha256": "63ccc7d42d0cebcddc2f2478db113bf45de0eca02191239387e4473aafee4145",
+      "sha256": "1b8f21079428104b25882ef563898a338a51d28a423ab4ba8f47333a0e366327",
       "executable": false
     },
     "src/routeTree.gen.ts": {
@@ -4176,7 +4176,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "7fc7ccff244207f067bdfb56fbd2e2564c92b550309d3f07386d0b30ab3cbbff",
+      "sha256": "b684e7ca11fd0c8e01946db73f20c156d8bda9305bb4142924ced4a31caaeabb",
       "executable": false
     },
     "tests/ui/analytics-journey.mjs": {

@@ -77,13 +77,15 @@ try {
   const prepare = (sku, fields = {}) => command('product.prepare', { sku, name: sku, description: '', unitCents: 2400, active: true, ...fields })
   const approve = ({ id, revision }) => command('product.approve', { sku: id, revision })
   const live = '/shop/studio-mug', scheduled = '/shop/scheduled-mug', collection = '/shop?collection=123'
+  const literalCollection = '/shop?collection=1e2'
   await approve(await prepare('LIVE-MUG', { details: { handle: 'studio-mug' } }))
   await prepare('DRAFT-MUG')
   const list = await command('collection.save', { handle: '123', title: 'Studio collection', description: '', kind: 'manual', skus: ['LIVE-MUG'] })
+  await command('collection.save', { handle: '1e2', title: 'Numbered collection', description: '', kind: 'manual', skus: ['LIVE-MUG'] })
   await command('collection.save', { handle: 'hidden', title: 'Hidden collection', description: '', kind: 'manual', skus: [], published: false })
 
-  async function canonical(path, status, expected) {
-    const response = await fetch(origin + path)
+  async function canonical(path, status, expected, requestOrigin = origin) {
+    const response = await fetch(requestOrigin + path)
     assert.equal(response.status, status, path)
     const head = (await response.text()).match(/<head>([\s\S]*?)<\/head>/)?.[1]
     assert.ok(head, path)
@@ -100,7 +102,8 @@ try {
     assert.deepEqual([...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, url]) => url).sort(), paths.map(path => origin + path).sort())
   }
 
-  const robots = await fetch(origin + '/robots.txt')
+  const alternateOrigin = `http://localhost:${port}`
+  const robots = await fetch(alternateOrigin + '/robots.txt')
   assert.equal(robots.status, 200)
   assert.match(robots.headers.get('content-type'), /^text\/plain\b/)
   assert.ok((await robots.text()).split('\n').includes(`Sitemap: ${origin}/sitemap.xml`))
@@ -109,23 +112,30 @@ try {
     assert.equal(response.status, 200)
     assert.equal(await response.text(), '')
   }
-  await canonical(live + '?utm_source=example', 200, live)
+  await canonical(live + '?utm_source=example', 200, live, alternateOrigin)
   await canonical(collection + '&sort=name&utm_source=example', 200, collection)
+  await canonical(literalCollection + '&sort=name&utm_source=example', 200, literalCollection)
+  await canonical(literalCollection + '&collection=123', 200, literalCollection)
+  for (const query of ['collection=1e2', 'collection=1e2&collection=123']) {
+    const response = await fetch(`${origin}/api/stall/discover?${query}`)
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).collection?.handle, '1e2')
+  }
   await canonical('/shop?collection=hidden', 200)
   await canonical('/shop/draft-mug', 404)
 
   const publishAt = Date.now() + 3500
   const pending = await approve(await prepare('SCHEDULED-MUG', { publishAt: new Date(publishAt).toISOString() }))
-  await sitemap(live, collection)
+  await sitemap(live, collection, literalCollection)
   await canonical(scheduled, 404)
   await pause(Math.max(0, publishAt - Date.now()) + 100)
-  await sitemap(live, scheduled, collection)
+  await sitemap(live, scheduled, collection, literalCollection)
   await canonical(scheduled, 200, scheduled)
   await approve(await prepare('SCHEDULED-MUG', { archived: true, revision: pending.revision }))
-  await sitemap(live, collection)
+  await sitemap(live, collection, literalCollection)
   await canonical(scheduled, 404)
   await command('collection.save', { ...list.value, published: false, revision: list.revision })
-  await sitemap(live)
+  await sitemap(live, literalCollection)
   await canonical(collection, 200)
   console.log('STORE-003 passed against emitted local Worker: canonical HTML, robots, sitemap and live publication and withdrawal')
 } finally {
