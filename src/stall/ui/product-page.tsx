@@ -29,14 +29,23 @@ export function ProductPage() {
   useEffect(() => { const media = item?.variant?.mediaId && product?.media?.findIndex(entry => entry.id === item.variant!.mediaId); if (typeof media === 'number' && media >= 0) setShown(media) }, [item?.sku])
   useEffect(()=>{if(!item?.sku)return;const record=()=>void recordAnalytics('product_view',item.sku);record();addEventListener('stall-analytics-consented',record);return ()=>removeEventListener('stall-analytics-consented',record)},[item?.sku])
   const fields = product?.personalization ?? [], addOn = fields.reduce((sum, field) => sum + (answers[field.key]?.value ? field.addOnCents ?? 0 : 0), 0)
-  const unit = item ? item.unitCents + addOn : 0, count = Number(quantity), tooLong = fields.some(field => field.type === 'text' && [...(answers[field.key]?.value ?? '')].length > field.maxLength!), ready = !tooLong && !!item && Number(item.available) > 0 && Number.isSafeInteger(count) && count >= 1 && count <= Math.min(1000, Number(item.available))
+  const previous = basket.state?.cart?.value.lines.find(line => line.sku === item?.sku)
+  const unit = item ? item.unitCents + addOn : 0, count = Number(quantity)
+  const remaining = Math.min(1000, Math.floor(Number(item?.available ?? 0))) - (previous?.quantity ?? 0)
+  const tooLong = fields.some(field => field.type === 'text' && [...(answers[field.key]?.value ?? '')].length > field.maxLength!)
+  const ready = !tooLong && !!item && Number.isSafeInteger(count) && count >= 1 && count <= remaining
   async function add() {
     if (!item || busy) return
     setBusy(true); setError(''); setAdded('')
     try {
       const personalization = Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer.value).map(([key, answer]) => [key, answer.value]))
-      const line = await request<{ name: string; addOnCents: number; personalization: { label: string; value: string; addOnCents: number }[] }>('/api/stall/catalogue/validate', { sku: item.sku, quantity: count, ...(fields.length ? { personalization } : {}) })
-      const saved = await basket.setLine({ sku: item.sku, quantity: count, ...(line.personalization.length ? { personalization } : {}) })
+      if (previous && !same(previous.personalization ?? {}, personalization)) {
+        setError('This item is already in your basket with different personalization. Remove it before adding a new version.')
+        return
+      }
+      const quantity = (previous?.quantity ?? 0) + count
+      const line = await request<{ name: string; addOnCents: number; personalization: { label: string; value: string; addOnCents: number }[] }>('/api/stall/catalogue/validate', { sku: item.sku, quantity, ...(fields.length ? { personalization } : {}) })
+      const saved = await basket.setLine({ sku: item.sku, quantity, ...(line.personalization.length ? { personalization } : {}) })
       if (saved) setAdded(`${line.name} is in your basket${line.addOnCents ? ` with ${money(line.addOnCents)} of personalization per item` : ''}.`)
     } catch (failure) { setError(errorMessage(failure)) } finally { setBusy(false) }
   }
@@ -60,7 +69,8 @@ export function ProductPage() {
       <CustomFields fields={product.customFields} />
       {product.attributes?.length ? <dl className="st-attributes">{product.attributes.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}</dl> : null}
       {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={busy} />}
-      <label>Quantity<input type="number" min="1" step="1" inputMode="numeric" value={quantity} onChange={event => { setQuantity(event.target.value); setAdded('') }} /></label>
+      <label>Quantity<input type="number" min="1" max={Math.max(1, remaining)} step="1" inputMode="numeric" value={quantity} onChange={event => { setQuantity(event.target.value); setAdded('') }} /></label>
+      {previous && <p className="st-small">{previous.quantity} already in your basket. <a href="/shop#basket">Edit your basket</a>.</p>}
       {(error || basket.problem) && <Notice error>{error || basket.problem}</Notice>}
       {basket.state?.cart?.locked && <Notice>Checkout has already started. <a href="/shop#basket">Open your basket</a>.</Notice>}
       {added && <Notice>{added} <a href="/shop#basket">Review your basket and check out</a>.</Notice>}

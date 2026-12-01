@@ -8,7 +8,13 @@ import { addShopItem, fillShopAddress, updateShopQuantity } from './storefront-k
 import { deliverWebhook, publish, stripeEdge } from '../api/network.mjs'
 
 const stock = volumeStock(['TEE-S', 'TEE-M', 'MUG'])
-const edge = stripeEdge({ forward: stock.forward }), secret = randomUUID()
+let stockReadsUntilFailure = 0
+const edge = stripeEdge({ forward: request => {
+  if (new URL(request.url).pathname === '/api/pier/state' && stockReadsUntilFailure > 0 && --stockReadsUntilFailure === 0) {
+    return Response.json({ error: { message: 'Stock provider temporarily unavailable' } }, { status: 503 })
+  }
+  return stock.forward(request)
+} }), secret = randomUUID()
 const evidence = process.env.STALL_SCREENSHOTS ?? 'test-results/storefront-cart', errors = []
 let h, browser
 try {
@@ -102,11 +108,17 @@ try {
   await page.getByRole('button', { name: 'S', exact: true }).click()
   await page.getByRole('button', { name: /^Add to basket/ }).click()
   await page.getByRole('link', { name: 'Review your basket and check out' }).waitFor()
+  await page.getByRole('button', { name: /^Add to basket/ }).click()
+  await expect(page.getByText('2 already in your basket.', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'M', exact: true }).click()
   await page.getByRole('button', { name: /^Add to basket/ }).click()
   await page.getByRole('link', { name: 'Review your basket and check out' }).click()
   const basket = page.getByRole('region', { name: 'Your basket' })
   await expect(basket.getByRole('button', { name: /^Remove / })).toHaveCount(2)
+  const doubled = basket.getByRole('listitem').filter({ hasText: /× 2/ })
+  await doubled.getByRole('spinbutton').fill('1')
+  await doubled.getByRole('button', { name: /^Update / }).click()
+  await expect(doubled).toHaveCount(0)
   await addShopItem(page, 'Ceramic mug')
   await basket.getByRole('button', { name: 'Remove Ceramic mug', exact: true }).click()
   await expect(basket.getByRole('button', { name: /^Remove / })).toHaveCount(2)
@@ -177,6 +189,17 @@ try {
   await expect(basket.getByLabel('Reviewed order totals')).toContainText('$64.25')
   await capture('fresh-review', basket, page)
 
+  // The first stock read verifies the review; the second occurs after the
+  // cart locks but before the order is committed or Stripe is called.
+  stockReadsUntilFailure = 2
+  await basket.getByRole('button', { name: 'Pay $64.25 with Stripe', exact: true }).click()
+  await expect(basket.getByRole('alert').filter({ hasText: 'Stock provider temporarily unavailable' })).toBeVisible()
+  await expect(basket.getByRole('button', { name: /^Remove / })).toHaveCount(2)
+  await expect(basket.getByLabel('Address line 1')).toHaveValue('1 Main St')
+  assert.equal(edge.sessions.size, 1, 'a pre-order failure created no payment session')
+  await basket.getByRole('button', { name: 'Review order', exact: true }).click()
+  await expect(basket.getByLabel('Reviewed order totals')).toContainText('$64.25')
+
   edge.loseNextCheckoutResponse()
   await basket.getByRole('button', { name: 'Pay $64.25 with Stripe', exact: true }).click()
   await expect(basket.getByRole('button', { name: 'Continue to Stripe' })).toBeVisible()
@@ -185,7 +208,7 @@ try {
   await page.waitForURL('https://checkout.stripe.com/**')
   assert.deepEqual([...edge.sessions.values()].map(session => session.amount_total), [2225, 6425], 'retry recovered one checkout at the fresh total')
   assert.deepEqual(errors, [])
-  console.log('PASS CART-001 guest purchase, persistent browser cart, matching-account handoff, repricing and checkout recovery at desktop and phone widths')
+  console.log('PASS CART-001 guest purchase, persistent browser cart, matching-account handoff, repricing, pre-order failure and checkout recovery at desktop and phone widths')
 } finally {
   try { await browser?.close() }
   finally { await h?.close() }

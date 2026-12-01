@@ -110,7 +110,19 @@ async function buy(env:Bindings,ctx:CartContext,p:any) {
  const locked=(await cartRead(env,ctx,row.id))!
  const guard=()=>env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_shop_carts WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}) THEN 1 ELSE 0 END`).bind(row.id,row.revision,locked.checkout_key,own.value)
  const source=JSON.parse(row.value_json).source
- const result=await checkout(env,intent,{...(['checkout_link','buy_button'].includes(source?.channel)?{channel:source.channel as 'checkout_link'|'buy_button'}:{}),check:async()=>{await cartRead(env,ctx,row.id)},statements:()=>[guard(),...(ctx.actor?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND o.status='active' AND lower(o.email)=? AND s.revoked_at IS NULL AND s.expires_at>?) THEN 1 ELSE 0 END`).bind(ctx.actor.sessionId!,ctx.actor.id,ctx.actor.version,ctx.actor.email.toLowerCase(),Date.now())]:[])]},ctx.actor?undefined:ctx.client,ctx.actor?.email.toLowerCase(),ctx.analytics)
+ let result:Awaited<ReturnType<typeof checkout>>
+ try {
+  result=await checkout(env,intent,{...(['checkout_link','buy_button'].includes(source?.channel)?{channel:source.channel as 'checkout_link'|'buy_button'}:{}),check:async()=>{await cartRead(env,ctx,row.id)},statements:()=>[guard(),...(ctx.actor?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND o.status='active' AND lower(o.email)=? AND s.revoked_at IS NULL AND s.expires_at>?) THEN 1 ELSE 0 END`).bind(ctx.actor.sessionId!,ctx.actor.id,ctx.actor.version,ctx.actor.email.toLowerCase(),Date.now())]:[])]},ctx.actor?undefined:ctx.client,ctx.actor?.email.toLowerCase(),ctx.analytics)
+ } catch(error) {
+  // Stripe can only be called after the order commits. The order insert also
+  // checks this cart lock, so a concurrent retry cannot spend after it clears.
+  const checkoutKey=await digest(intent.idempotencyKey)
+  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET revision=?,review_digest=NULL,checkout_key=NULL,checkout_intent=NULL
+   WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}
+   AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?)`)
+   .bind(crypto.randomUUID(),row.id,row.revision,locked.checkout_key,own.value,checkoutKey)])
+  throw error
+ }
  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET order_id=? WHERE id=? AND checkout_key=? AND ${own.sql}`).bind(result.orderId,row.id,locked.checkout_key,own.value)])
  return result
 }
