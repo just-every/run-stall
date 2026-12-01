@@ -1,0 +1,20 @@
+Product ID [Non Editable],Variant ID [Non Editable],Product Type [Non Editable],Product Page,Product URL,Title,Description,SKU,Option Name 1,Option Value 1,Option Name 2,Option Value 2,Option Name 3,Option Value 3,Price,Sale Price,On Sale,Stock,Categories,Tags,Weight,Length,Width,Height,Visible,Hosted Image URLs
+66e590402f63c127aa2c0001,66e590402f63c127bb2c0001,PHYSICAL,shop,brulee-mug,"Crème brûlée mug, ""Dawn""","<p>Hand-thrown &amp; glazed.</p>
+<p>Fired 2026-09-14 in Santa Fe.</p>",SQ-MUG-01,,,,,,,28.50,,No,12,Studio,"pottery, mugs",0.7,4,4,3,Yes,https://images.example.test/brulee-mug.jpg
+66e590402f63c127aa2c0002,66e590402f63c127bb2c0002,PHYSICAL,shop,linen-napkins,"Linen napkins, set of two",<p>Natural flax.</p>,SQ-LINEN-02,,,,,,,24,18.75,Yes,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0003,66e590402f63c127bb2c0003,PHYSICAL,shop,maple-spoon,Maple spoon,,SQ-SPOON-03,,,,,,,15.2,12,No,12,Studio,,0.7,4,4,3,No,
+66e590402f63c127aa2c0004,66e590402f63c127bb2c0004,PHYSICAL,shop,matcha-bowl,抹茶 bowl,<p>Pour slowly.<br>Hand wash.</p>,SQ-BOWL-04,,,,,,,39.00,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0005,66e590402f63c127bb2c0005,PHYSICAL,shop,cedar-tray,Cedar tray,<p>Air-dried cedar.</p>,SQ-TRAY-05,,,,,,,32,,No,Unlimited,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0006,66e590402f63c127bb2c0006,PHYSICAL,shop,wax-tapers,Beeswax tapers,<p>Two unscented tapers.</p>,SQ-WAX-06,,,,,,,11,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0007,66e590402f63c127bb2c0007,PHYSICAL,shop,kiln-tiles,Kiln tiles,<p>Flecked clay.</p>,SQ-TILE-07,,,,,,,8.25,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0008,66e590402f63c127bb2c0008,PHYSICAL,shop,studio-poster,Studio poster,<p>Printed on cotton rag.</p>,SQ-PRINT-08,,,,,,,19.50,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0009,66e590402f63c127bb2c0009,PHYSICAL,shop,soap-dish,Speckled soap dish,,SQ-DISH-09,,,,,,,17.95,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c000a,66e590402f63c127bb2c000a,PHYSICAL,shop,copper-hook,Copper hook,,SQ-HOOK-10,,,,,,,10.00,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c000b,66e590402f63c127bb2c000b,SERVICE,shop,engraving,Personal engraving appointment,,SQ-SERVICE-11,,,,,,,27,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c000c,66e590402f63c127bb2c000c,PHYSICAL,shop,tea-towel,Tea towel,,SQ-TOWEL-S,Size,Small,,,,,19,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c000c,66e590402f63c127bb2c000d,,,,,,SQ-TOWEL-L,Size,Large,,,,,25,,No,5,,,,,,,,
+66e590402f63c127aa2c000e,66e590402f63c127bb2c000e,PHYSICAL,shop,blue-bottle,Blue bottle,,SQ-DUPLICATE,,,,,,,27,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c000f,66e590402f63c127bb2c000f,PHYSICAL,shop,red-bottle,Red bottle,,SQ-DUPLICATE,,,,,,,30,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0010,66e590402f63c127bb2c0010,PHYSICAL,shop,wool-coaster,Wool coaster,,,,,,,,,8,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0011,66e590402f63c127bb2c0011,PHYSICAL,shop,raku-vase,Raku vase,,SQ-VASE-17,,,,,,,25.005,,No,12,Studio,,0.7,4,4,3,Yes,
+66e590402f63c127aa2c0012,66e590402f63c127bb2c0012,PHYSICAL,shop,table-runner,Table runner,,SQ-RUNNER-18,,,,,,,32,,Yes,12,Studio,,0.7,4,4,3,Yes,

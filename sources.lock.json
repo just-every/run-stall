@@ -351,6 +351,10 @@
       "sha256": "b1701a25df3105c53b097542e65cea0025de8456286f404fe1eccd28806307c7",
       "executable": false
     },
+    "fixtures/squarespace-products.csv": {
+      "sha256": "36fa43893cfa73cd15f14d76e4498888542eec8f5bea12f6df4c7ccd52527cc7",
+      "executable": false
+    },
     "HOMEPAGE-VARIANTS.md": {
       "sha256": "28a16411c22a06a40047172020b105af3caaea59c36ac771352f44ae96233767",
       "executable": false
@@ -3281,6 +3285,10 @@
     },
     "src/stall/imports/service.ts": {
       "sha256": "62ec0ed8cedf4f2096c6ace794f64b6d507dc8d51f955674817be51addece821",
+      "executable": false
+    },
+    "src/stall/imports/squarespace.ts": {
+      "sha256": "94d51ddd47defb9a4e7098165eeb3e807a942d0c66c539ad21d9ecd992a9de9c",
       "executable": false
     },
     "src/stall/imports/targets.ts": {
