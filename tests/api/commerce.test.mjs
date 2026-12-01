@@ -1506,10 +1506,51 @@ test('CHANNEL-001: Google Shopping downloads only reviewed public SKUs with curr
   assert.equal((await h.api(path)).stockUnavailable, true);
   offline = false;
 
+  const beforeOptionEdit = (await state(h)).products.find(row => row.id === merchSku);
+  await approve(await prepare(merchSku, { ...beforeOptionEdit.value, revision: beforeOptionEdit.revision, approval: undefined, details: {
+   ...beforeOptionEdit.value.details, options: [{ name: 'Color', values: ['Ochre', 'Ash', 'Sand'] }], variants: [
+    { ...beforeOptionEdit.value.details.variants[0], options: { Color: 'Ochre' } }, ...beforeOptionEdit.value.details.variants.slice(1)
+   ]
+  } }));
+  assert.deepEqual(ids(await download()), [], 'a changed option combination needs a fresh channel approval');
+  assert.match((await h.api(path)).excluded.find(item => item.sku === merchVariant).reasons[0], /Variant options changed/);
+  await review(await propose(merchSku));
+  assert.deepEqual(ids(await download()), [merchVariant, newSku]);
+
   const current = (await state(h)).products.find(row => row.id === merchSku);
   await approve(await prepare(merchSku, { ...current.value, revision: current.revision, active: false, approval: undefined }));
   assert.deepEqual(ids(await download()), [], 'the next download removes an unpublished product');
   assert.match((await h.api(path)).excluded.find(item => item.sku === merchVariant).reasons[0], /Product is unpublished/);
+ } finally { await h.close() }
+});
+
+test('CHANNEL-001: proposal preview and download report variants with ambiguous Google attributes', async () => {
+ const { merchandisingFixture, merchSku, merchVariant } = await import('./merch-proposal-fixture.mjs');
+ const otherSku = 'synthetic-stall-916';
+ const h = await installation({
+  bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop' },
+  outboundService: volumeStock([merchVariant, otherSku]).forward
+ });
+ try {
+  const { product, agent } = await merchandisingFixture(h);
+  const staged = await h.command('product.prepare', { ...product.value, revision: product.revision, approval: undefined, details: {
+   ...product.value.details, options: [{ name: 'Color', values: ['Clay'] }, { name: 'Finish', values: ['Matte', 'Gloss'] }], variants: [
+    { ...product.value.details.variants[0], options: { Color: 'Clay', Finish: 'Matte' } },
+    { sku: otherSku, options: { Color: 'Clay', Finish: 'Gloss' } }
+   ]
+  } });
+  const current = await h.command('product.approve', { sku: merchSku, revision: staged.revision });
+  const proposal = await h.command('merch.prepare', { sku: merchSku, revision: current.revision, changes: [{ field: 'channel', value: 'google_product', citations: ['sku'] }] }, agent);
+  const selection = { id: proposal.id, revision: proposal.revision, selected: [proposal.changes[0].id] };
+  const { feed } = await h.api('/api/stall/merchandising/preview', selection);
+  assert.equal(feed.valid, false);
+  for (const sku of [merchVariant, otherSku]) assert.ok(feed.errors.some(error => error.startsWith(`${sku}: Multiple variants share`)));
+  await h.command('merch.approve', selection);
+  const review = await h.api('/api/stall/merchandising/google-shopping');
+  assert.deepEqual(review.included, []);
+  assert.deepEqual(review.excluded.map(item => item.sku), [merchVariant, otherSku]);
+  for (const { reasons } of review.excluded) assert.match(reasons[0], /Multiple variants share these Google Shopping attributes/);
+  assert.doesNotMatch(await (await h.request('/api/stall/merchandising/google-shopping.xml')).text(), /<item>/);
  } finally { await h.close() }
 });
 

@@ -7,13 +7,15 @@ import { sendFile, solidPng } from '../api/network.mjs'
 let journey, journeyError
 try {
   const sku = 'synthetic-stall-1501', collection = 'synthetic-stall-1502', variant = '1504', archived = 'synthetic-stall-1505'
-  journey = await startJourney({ name: 'merch-proposals', skus: [variant] })
+  const newVariant = 'synthetic-stall-1506'
+  journey = await startJourney({ name: 'merch-proposals', skus: [variant, newVariant] })
   const { h, page, capture } = journey
   const imageResponse = await sendFile(h, '/api/stall/media', solidPng(400, 400, [159, 117, 73]), 'image/png')
   assert.equal(imageResponse.status, 200)
   const image = await imageResponse.json()
   const details = { handle: sku, categories: ['Lighting'], attributes: [{ name: 'Finish', value: 'Brushed bronze' }], media: [{ id: image.id, kind: 'image', alt: 'Bronze table lamp on a desk' }],
-    options: [{ name: 'Color', values: ['Bronze', 'Copper'] }], variants: [{ sku: variant, options: { Color: 'Bronze' }, unitCents: 5400 }, { sku: archived, options: { Color: 'Copper' }, archived: true }] }
+    options: [{ name: 'Color', values: ['Bronze', 'Copper'] }, { name: 'Size', values: ['Small', 'Large'] }],
+    variants: [{ sku: variant, options: { Color: 'Bronze', Size: 'Small' }, unitCents: 5400 }, { sku: archived, options: { Color: 'Copper', Size: 'Small' }, archived: true }] }
   let product = await h.command('product.prepare', { sku, name: 'Desk lamp', description: 'Adjustable table light.', unitCents: 4900, active: true, details })
   product = await h.command('product.approve', { sku, revision: product.revision })
   await h.command('collection.save', { handle: collection, title: 'Desk essentials', description: 'For the workspace.', kind: 'manual', skus: [], published: true })
@@ -88,7 +90,9 @@ try {
   await panel.getByRole('button', { name: 'Refresh proposals', exact: true }).click()
   const staleDraft = panel.locator(`[data-proposal-id="${stale.id}"]`)
   await staleDraft.getByRole('checkbox').check()
-  const revision = await h.command('product.prepare', { ...saved.value, approval: undefined, revision: saved.revision, description: 'Updated approved table light.' })
+  const revision = await h.command('product.prepare', { ...saved.value, approval: undefined, revision: saved.revision, description: 'Updated approved table light.', details: {
+    ...saved.value.details, variants: [...saved.value.details.variants, { sku: newVariant, options: { Color: 'Copper', Size: 'Large' }, unitCents: 6500 }]
+  } })
   await h.command('product.approve', { sku, revision: revision.revision })
   await staleDraft.getByRole('button', { name: 'Preview selected changes', exact: true }).click()
   await staleDraft.getByRole('alert').filter({ hasText: 'A cited source changed.' }).waitFor()
@@ -101,7 +105,7 @@ try {
   assert.equal(await staleDraft.getByRole('button', { name: 'Preview selected changes', exact: true }).isDisabled(), true)
 
   await page.getByRole('button', { name: 'Google Shopping feed', exact: true }).click()
-  await page.getByText(/1 included · 1 excluded/).waitFor()
+  await page.getByText(/1 included · 2 excluded/).waitFor()
   await page.getByText('Variant is archived.', { exact: false }).waitFor()
   await capture('CHANNEL-001-feed-review', page.locator('main'))
   const downloading = page.waitForEvent('download')
@@ -120,6 +124,10 @@ try {
   await page.goto(journey.ready.url + landing.pathname + landing.search)
   await page.getByRole('button', { name: 'Bronze', exact: true, pressed: true }).waitFor()
   await page.getByRole('button', { name: 'Add to basket · $54.00', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Clear variant selection', exact: true }).click()
+  await page.getByRole('button', { name: 'Copper', exact: true }).click()
+  await page.getByRole('button', { name: 'Large', exact: true }).click()
+  await page.getByRole('button', { name: 'Add to basket · $65.00', exact: true }).waitFor()
   assert.deepEqual(journey.errors, [])
   await journey.dev.assertRunning()
   console.log('AI-005 and CHANNEL-001 merchandising journey passed: cited approval, stale source refusal, feed exclusions, XML download and variant landing')

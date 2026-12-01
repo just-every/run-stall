@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "aab988d9310e49d03283d083123e3d72e36ce3cb9f8a599a7570fe1856fe4358",
+      "sha256": "913dd7142382a416505e3a48975227e8979da74f9ba91145770af0e108562f3e",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "0f9f75de5dc2bba455420fde543509f59dae806256bb1ff017d901e229b90a66",
+      "sha256": "c5e7f45e1f096a8259bdf2b6383f6f7b47595232cac260cdc3266e3f89f0bb79",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3456,15 +3456,15 @@
       "executable": false
     },
     "src/stall/proposals/changes.ts": {
-      "sha256": "8fa5bfed47dac59b4b328500cb152f44d09f0c34c1193486b46e6b24d2869896",
+      "sha256": "0a55ff5127085de96d3d87f9219d1ad45ebdf98e4267e64a4443015281f81a72",
       "executable": false
     },
     "src/stall/proposals/feed.ts": {
-      "sha256": "f99ace9f332a82537f25fffedb2aaa23c9b5c6c77ed77e1176ca07e0158abe68",
+      "sha256": "80cc6922e8fcd7388ec3cce7bbb10f9a7a9188f62fdec37d4ca3490c046fd20b",
       "executable": false
     },
     "src/stall/proposals/google-shopping.ts": {
-      "sha256": "08b3e41802519c54d2290b950265c40567935e234e8071df10c9151fe98febed",
+      "sha256": "e5e5cd74b8468d416cf6d2421887e6ac678b77bccb49d10ea9e922a3cd139f5d",
       "executable": false
     },
     "src/stall/proposals/index.ts": {
@@ -3860,7 +3860,7 @@
       "executable": false
     },
     "src/stall/ui/product-page.tsx": {
-      "sha256": "62c4e4b42e9269d954f58d9c0cca6101c7e36493a739a0b7f9972afd7e3bba3d",
+      "sha256": "c01f9a0afee9a927adcf0a56d04dd34371e5010b4f0971ea25faed6a0d54b170",
       "executable": false
     },
     "src/stall/ui/product-reviews.tsx": {
@@ -4072,7 +4072,7 @@
       "executable": false
     },
     "tests/api/commerce.test.mjs": {
-      "sha256": "f0addff64b9b125c3d45498bf2d93d6095ec2526baca3d3b3c322fbd93162ab5",
+      "sha256": "5aa502381a0945f6c8b3143a53eeee1eaa4f34eb16f3946aa127afedf90f112f",
       "executable": false
     },
     "tests/api/csv-reader.mjs": {
@@ -4092,7 +4092,7 @@
       "executable": false
     },
     "tests/api/data.test.mjs": {
-      "sha256": "5458d453ff10c0de57c3f3c5dbca39a4d2196a8929d5170af8e6e87f4e73b54a",
+      "sha256": "23b129030650d21502b1d3e746d3880c0b90f99dfc424179107a39e353f84afb",
       "executable": false
     },
     "tests/api/demo-worker.ts": {
@@ -4240,7 +4240,7 @@
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {
-      "sha256": "68021b525d33350ad76c9c185af04b288b5eed04c1a1964baed11fbb24c91717",
+      "sha256": "06d22c36b53ccdc0340a66e4eda375b3d330ef5577dc06e868ad15948dd10279",
       "executable": false
     },
     "tests/ui/merch-seo-journey.mjs": {

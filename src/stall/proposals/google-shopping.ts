@@ -3,8 +3,7 @@ import { listingState } from '../listing'
 import { fail, Problem } from '../model'
 import { catalogue } from '../pier'
 import { products } from '../store'
-import { channelMapping } from './changes'
-import { feedAvailability } from './feed'
+import { channelMapping, feedAvailability, googleAttributes } from './feed'
 import type { FeedItem, GoogleShoppingFeed } from './model'
 
 async function approvedVariants(db: D1Database) {
@@ -20,22 +19,23 @@ async function approvedVariants(db: D1Database) {
        AND json_extract(change.value, '$.id') IN (SELECT value FROM json_each(st_merch_proposals.value_json, '$.selected'))
     )
   ORDER BY rowid DESC`).all<{ sku: string; items: string | null }>()
- const approved = new Map<string, Set<string>>()
+ const approved = new Map<string, Map<string, FeedItem['attributes']>>()
  for (const row of rows.results) {
-  if (!approved.has(row.sku)) approved.set(row.sku, new Set((JSON.parse(row.items ?? '[]') as FeedItem[]).map(item => item.id)))
+  if (!approved.has(row.sku)) approved.set(row.sku, new Map((JSON.parse(row.items ?? '[]') as FeedItem[]).map(item => [item.id, item.attributes])))
  }
  return approved
 }
 
 function variantSkus(value: Parameters<typeof channelMapping>[0]) {
- return value.details?.variants?.map(variant => variant.sku) ?? [value.sku]
+ const variants = value.details?.variants
+ return variants?.length ? variants.map(variant => variant.sku) : [value.sku]
 }
 
-const variantFields = new Set(['color', 'size', 'material', 'pattern', 'age_group', 'gender'])
-function googleAttributes(attributes: FeedItem['attributes']) {
- return Object.entries(attributes ?? {}).map(([name, value]) => [name.toLowerCase().replaceAll(' ', '_'), value] as const).filter(([name]) => variantFields.has(name))
+function sameVariantOptions(approved: FeedItem['attributes'], current: FeedItem['attributes']) {
+ if (!approved || !current) return approved === current
+ const options = Object.entries(approved)
+ return options.length === Object.keys(current).length && options.every(([name, choice]) => current[name] === choice)
 }
-const invalidXml = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/
 
 export async function googleShoppingFeed(env: Bindings): Promise<GoogleShoppingFeed> {
  const [saved, approved] = await Promise.all([products(env.DB), approvedVariants(env.DB)])
@@ -46,7 +46,7 @@ export async function googleShoppingFeed(env: Bindings): Promise<GoogleShoppingF
   const mapped = channelMapping(value, env.AUTH_ORIGIN), items = new Map(mapped.items.map(item => [item.id, item]))
   const liveSkus = new Set(variantSkus(value)), reviewed = approved.get(id), state = listingState(value, now)
   const draftSkus = new Set(value.draft ? variantSkus(value.draft) : [])
-  const skus = new Set([...liveSkus, ...draftSkus, ...(reviewed ?? [])])
+  const skus = new Set([...liveSkus, ...draftSkus, ...(reviewed?.keys() ?? [])])
   for (const sku of skus) {
    const item = items.get(sku)
    const reasons: string[] = []
@@ -56,13 +56,8 @@ export async function googleShoppingFeed(env: Bindings): Promise<GoogleShoppingF
    else if (state === 'scheduled') reasons.push('Product is scheduled for future publication.')
    else if (state !== 'published') reasons.push(value.approval ? 'Product is unpublished.' : 'Product is awaiting approval.')
    else if (!reviewed?.has(sku)) reasons.push('Google Shopping mapping needs merchant approval for this SKU.')
-   else {
-    reasons.push(...mapped.errors)
-    if ([...item.id].length > 50 || (item.attributes && [...item.item_group_id].length > 50)) reasons.push('Google Shopping limits item and group IDs to 50 characters.')
-    if ([...item.title].length > 150) reasons.push('Google Shopping limits titles to 150 characters.')
-    if (item.attributes && !googleAttributes(item.attributes).length) reasons.push('Add a Google Shopping variant attribute such as color, size, material or pattern.')
-    if ([item.id, item.item_group_id, item.title, item.description, ...Object.values(item.attributes ?? {})].some(value => invalidXml.test(value))) reasons.push('Remove unsupported characters from the product or variant fields.')
-   }
+   else if (!sameVariantOptions(reviewed.get(sku), item.attributes)) reasons.push('Variant options changed. Review a new Google Shopping mapping for this SKU.')
+   else reasons.push(...mapped.errors.get(sku)!)
    if (reasons.length) feed.excluded.push({ productSku: id, sku, reasons })
    else if (item?.image_link) candidates.push({ ...item, image_link: item.image_link })
   }
