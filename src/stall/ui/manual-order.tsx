@@ -65,10 +65,7 @@ export function ManualOrder({busy,run,close,draft,onDraftSaved}:{busy:boolean;ru
   {catalogueProblem&&<Notice error>{catalogueProblem}</Notice>}
   <form className="st-stack" onSubmit={event=>{event.preventDefault();save()}}>
    <fieldset className="st-stack" disabled={disabled}><legend>Published items · current USD prices</legend>
-    {items.map(item=>{
-     const label=item.variant?`${item.name} · ${item.variant.label}`:item.name
-     return <label key={item.sku}>{label} · {money(item.unitCents)}<input aria-label={`Manual quantity for ${label}`} type="number" min="0" max="1000" step="1" value={quantities[item.sku]??'0'} onChange={event=>setQuantities({...quantities,[item.sku]:event.target.value})} /></label>
-    })}
+    {items.map(item=><label key={item.sku}>{item.name} · {money(item.unitCents)}<input aria-label={`Manual quantity for ${item.name}`} type="number" min="0" max="1000" step="1" value={quantities[item.sku]??'0'} onChange={event=>setQuantities({...quantities,[item.sku]:event.target.value})} /></label>)}
     {missing.map(line=><div key={line.sku} className="st-row"><span>{line.name} is no longer available in the catalog.</span><button type="button" className="st-secondary" onClick={()=>setQuantities({...quantities,[line.sku]:'0'})}>Remove {line.sku}</button></div>)}
    </fieldset>
    {field('customerEmail','Customer email')}{field('name','Customer name')}{field('line1','Address line 1')}{field('line2','Address line 2',false)}{field('city','City')}{field('state','US state')}{field('postal_code','ZIP code')}
@@ -114,6 +111,10 @@ export function DraftOrders({state,busy,run}:{state:State;busy:boolean;run:Run})
  const [recording,setRecording]=useState<OrderDraft>(),[link,setLink]=useState<InvoiceLink>(),[copyStatus,setCopyStatus]=useState('')
  const selected=drafts.find(draft=>draft.id===selectedId)??drafts[0]
  function show(id:string) {setSelectedId(id);setEditing(undefined);setRecording(undefined);setLink(undefined);setCopyStatus('')}
+ async function copyLink(url:string) {
+  try {await navigator.clipboard.writeText(url);setCopyStatus('Invoice link copied.')}
+  catch {setCopyStatus('Select and copy the invoice link above.')}
+ }
  const linkIsCurrent=!!link&&selected?.invoiceExpiresAt===link.expiresAt&&['shared','opened'].includes(selected.invoiceState)
  return <section className="st-panel-block st-stack" aria-label="Draft orders">
   <div className="st-view-head"><h2>Draft orders</h2><button className="st-secondary" disabled={busy} onClick={()=>{show('');setEditing(null)}}>New draft order</button></div>
@@ -134,7 +135,7 @@ export function DraftOrders({state,busy,run}:{state:State;busy:boolean;run:Run})
        <button disabled={busy} onClick={()=>{setLink(undefined);setRecording(selected)}}>Record payment</button>
       </div>
       {link&&linkIsCurrent&&<div className="st-stack"><label>Shareable invoice link<input readOnly value={link.url} onFocus={event=>event.currentTarget.select()} /></label>
-       <button type="button" className="st-secondary" onClick={()=>void navigator.clipboard.writeText(link.url).then(()=>setCopyStatus('Invoice link copied.'),()=>setCopyStatus('Select and copy the invoice link above.'))}>Copy invoice link</button>
+       <button type="button" className="st-secondary" onClick={()=>void copyLink(link.url)}>Copy invoice link</button>
        {copyStatus&&<p role="status">{copyStatus}</p>}
       </div>}
      </>}

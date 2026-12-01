@@ -102,6 +102,7 @@ export async function orderDrafts(env:Bindings,actor:Actor) {
 }
 
 async function saveDraft(env:Bindings,actor:Actor,p:any) {
+ if(Array.isArray(p.lines)&&p.lines.some((line:unknown)=>!line||typeof line!=='object'||Object.keys(line).some(key=>key!=='sku'&&key!=='quantity'))) fail('LINES','Draft lines use catalog SKUs and quantities.',400)
  const selection=selectLines(p.lines)
  const to=recipient(p),id=p.draftId===undefined?crypto.randomUUID():text(p.draftId,'Draft ID',100)
  const expected=integer(p.expectedTotalCents,'Reviewed total cents',50,99999999)
@@ -143,9 +144,9 @@ async function issueInvoice(env:Bindings,actor:Actor,row:DraftRow,p:any):Promise
 export async function publicInvoice(env:Bindings,token:string|null):Promise<Invoice> {
  const match=token?.match(invoiceToken)
  if(!match) fail('NOT_FOUND','This invoice link is unavailable.',404)
- const [data,id,revision,deadline,signature]=match
+ const [,id,revision,deadline,signature]=match
  const bytes=Uint8Array.from(signature.match(/../g)!,hex=>Number.parseInt(hex,16))
- if(!await crypto.subtle.verify('HMAC',await invoiceKey(env),bytes,invoiceIntent(env,data.slice(0,-65)))) fail('NOT_FOUND','This invoice link is unavailable.',404)
+ if(!await crypto.subtle.verify('HMAC',await invoiceKey(env),bytes,invoiceIntent(env,`${id}.${revision}.${deadline}`))) fail('NOT_FOUND','This invoice link is unavailable.',404)
  const row=await env.DB.prepare(`SELECT ${draftColumns} FROM st_order_drafts WHERE id=?`).bind(id).first<DraftRow>()
  if(!row) fail('NOT_FOUND','This invoice link is unavailable.',404)
  if(row.revision!==revision) fail('INVOICE_UPDATED','This invoice was updated. Ask the shop for a new link before paying.')
@@ -154,7 +155,7 @@ export async function publicInvoice(env:Bindings,token:string|null):Promise<Invo
  if(expires<=now||row.invoice_expires_at!==expires) fail('INVOICE_EXPIRED','This invoice link expired. Ask the shop for a new link before paying.',410)
  if(row.invoice_opened_at===null) await env.DB.prepare('UPDATE st_order_drafts SET invoice_opened_at=? WHERE id=? AND revision=? AND order_id IS NULL AND invoice_expires_at=? AND invoice_opened_at IS NULL').bind(now,id,revision,expires).run()
  const value:DraftValue=JSON.parse(row.value_json)
- return {lines:value.lines.map(({sku,name,quantity,unitCents,variant})=>({sku,name,quantity,unitCents,variant})),
+ return {lines:value.lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),
   shippingCents:value.shippingCents,totalCents:value.totalCents,paymentInstructions:value.paymentInstructions,expiresAt:new Date(expires).toISOString()}
 }
 

@@ -23,7 +23,7 @@ export type OrderDraft = Omit<DraftValue,'pierOrigin'|'pierCustomerId'> & {
 export type InvoiceLink = { url: string; expiresAt: string }
 
 export type Invoice = {
- lines: Pick<Line,'sku'|'name'|'quantity'|'unitCents'|'variant'>[]
+ lines: Pick<Line,'sku'|'name'|'quantity'|'unitCents'>[]
  shippingCents: number
  totalCents: number
  paymentInstructions: string

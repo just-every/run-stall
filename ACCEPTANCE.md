@@ -382,7 +382,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `tests/api/order-drafts.test.mjs` proves catalog drafts, secure invoice links and revision invalidation, expiry, finance authority, customer erasure and inert restore, and exactly one order and stock reservation after receipt replay and a lost Pier response.
+  **Current evidence:** `tests/api/order-drafts.test.mjs` proves catalog drafts, secure invoice links and revision invalidation, expiry, finance authority, customer erasure and inert restore, and exactly one order and stock reservation after receipt replay and a lost Pier response. `tests/ui/order-drafts-journey.mjs` proves the desk and signed-out invoice flow with a catalog variant at desktop and mobile widths.
 
   **Remaining gap:** Staff share a read-only invoice with manually entered payment instructions. The default link lifetime is seven days. Staff record outside payment against the saved catalog and shipping snapshot with no tax recorded, creating a paid order linked to the draft. Remaining scope includes invoice email, in-checkout verified payment, address repricing and tax, custom lines and charges, discounts, optional stock holds, duplication and deletion.
 

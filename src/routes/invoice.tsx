@@ -3,6 +3,7 @@ import { InvoicePage } from '../stall/ui/invoice'
 import { storeStyles } from '../stall/ui/styles'
 
 export const Route = createFileRoute('/invoice')({
- head: () => ({ meta: [{ title: 'Invoice · Stall' }, { name: 'robots', content: 'noindex, nofollow' }, { name: 'referrer', content: 'no-referrer' }], links: storeStyles }),
+ head: () => ({ meta: [{ title: 'Invoice · Stall' }], links: storeStyles }),
+ headers: () => ({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow' }),
  component: InvoicePage,
 })
