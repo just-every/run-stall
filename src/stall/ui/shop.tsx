@@ -72,7 +72,7 @@ function ShopBrowse() {
     key.current ||= crypto.randomUUID()
     try {
       const manual=bankTransfer?{paymentMethod:'bank_transfer',shopper:{
-        fieldsRevision:questions.definition!.revision,answers:questions.answers,note:questions.note,giftMessage:questions.giftMessage,giftReceipt:questions.giftReceipt,
+        fieldsRevision:questions.definition!.revision,answers:questions.answers,
         ...(needsAddress?{address:{...address,postal_code:zip.trim()}}:{})
       }}:{}
       const result = await request<{ url: string }>('/api/stall/checkout', { ...manual,...(tax.quote?{taxQuoteId:tax.quote.quoteId}:{}),...(promotion.applied&&promotion.code.trim() ? { promotionCode: promotion.code.trim() } : {}), customerEmail: email.trim(), lines: chosen.map(item => ({ sku: item.sku, quantity: Number(quantities[item.sku]), ...(extras[item.sku]?.personalization ? { personalization: extras[item.sku].personalization } : {}) })), expectedTotalCents: total, shipping: { service: service!.code, ...(zipOf(zip) ? { postalCode: zipOf(zip) } : {}), quote: service!.quote }, idempotencyKey: key.current })
@@ -117,7 +117,7 @@ function ShopBrowse() {
           {needsAddress && <BankTransferAddress address={address} busy={busy} change={value=>{changed();setAddress(value)}} />}
           <div className="st-row"><span>Product subtotal</span><strong>{money(subtotal)}</strong></div><ShippingChoice state={options} zip={zip} setZip={value => { changed(); setZip(value) }} busy={busy} requireZip={needsAddress} /><div className="st-row"><span>{service?.name ?? 'Shipping'}</span><strong>{service ? money(shipping) : 'Choose an option'}</strong></div>
           <PromotionCode state={promotion} busy={busy} changed={changed} />
-          {bankTransfer && <CheckoutAnswers state={questions} disabled={busy} changed={changed} />}
+          {bankTransfer && <CheckoutAnswers state={questions} disabled={busy} changed={changed} showGiftOptions={false} />}
           <TaxCheckout state={tax} disabled={busy||!service||!chosen.length||promotion.blocked} />
           <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div><p className="st-small">{bankTransfer?'Transfer instructions appear after you place your order. The shop records receipt before preparing your order.':'This total includes the products and the shipping option you chose. Payment opens on Stripe’s secure hosted checkout. Your order is confirmed after payment is verified.'}</p>
           {review && <Notice>Check these quantities, your email and the exact total before continuing.</Notice>}

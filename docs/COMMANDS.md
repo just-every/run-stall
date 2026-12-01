@@ -21,7 +21,7 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 | `order.tag.add` / `order.tag.remove` | `orderId,revision,tag` | Signed-in owner/admin adds/removes an internal plain-text tag (up to 50 tags, 40 characters each). |
 | `order.manual` | `idempotencyKey,customerEmail,name,address,lines,expectedTotalCents,amountCents,method,receivedOn,reference?` | Owner/admin records an already-paid US sale at current published prices and configured shipping, then reserves in Pier. Amounts are equal integer cents; method is cash/check/bank_transfer/other; received date is a shop-zone date no later than today. Retain the UUIDv4 on retry. No provider-verified payment, message or tax calculation. |
 | `payment.bank-transfer.configure` | `revision,enabled,instructions` | The owner can offer bank transfer in the native storefront. Read the current revision from state and give plain-text instructions when enabling it. |
-| `order.bank-transfer.receive` | `orderId,revision,amountCents,receivedOn,reference?` | An authorized finance staff member, owner or admin records exact USD receipt on an existing order. Retry with the same receipt details to recover the original Pier reservation. |
+| `order.bank-transfer.receive` | `orderId,revision,amountCents,receivedOn,reference?` | An authorized finance staff member, owner or admin records exact USD receipt on an existing order. Replay the same receipt or send only `orderId,revision` from the current paid order to recover the original Pier reservation. |
 | `order.reconcile` | `orderId` | Person resumes or refreshes the same payment, reservation, shipping or refund effect. |
 | `customer.erase` | `email,confirm:"ERASE"` | Owner erases shipped customers' contact details and fences earlier backups. |
 

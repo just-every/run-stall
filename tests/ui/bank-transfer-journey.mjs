@@ -9,17 +9,31 @@ import { volumeStock } from '../api/volume-stock.mjs'
 const stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward })
 const screenshots = process.env.STALL_SCREENSHOTS ?? 'test-results/bank-transfer'
 let h, browser
+let loseReservationResponse = true
 try {
   h = await installation({ built: true, bindings: {
     PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-boundary', PIER_CUSTOMER_ID: 'shop',
     STRIPE_SECRET_KEY: 'test-payment-boundary', STRIPE_WEBHOOK_SECRET: 'test-webhook-boundary'
-  }, outboundService: edge.handle })
+  }, outboundService: async request => {
+    const command = new URL(request.url).hostname === 'stock.example.test' && request.method === 'POST'
+      ? await request.clone().json() : undefined
+    const response = await edge.handle(request)
+    if (command?.type === 'order.create' && loseReservationResponse) {
+      loseReservationResponse = false
+      return Response.json({}, { status: 503 })
+    }
+    return response
+  } })
   browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
-  await context.addCookies(h.cookie.split('; ').map(pair => {
-    const separator = pair.indexOf('=')
-    return { name: pair.slice(0, separator), value: pair.slice(separator+1), url: h.origin }
-  }))
+  async function signInAs(cookie) {
+    await context.clearCookies()
+    if (cookie) await context.addCookies(cookie.split('; ').map(pair => {
+      const separator = pair.indexOf('=')
+      return { name: pair.slice(0, separator), value: pair.slice(separator+1), url: h.origin }
+    }))
+  }
+  await signInAs(h.cookie)
   await context.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), body = request.postDataBuffer()
     if(url.origin!==h.origin) return route.abort()
@@ -36,13 +50,14 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   await mkdir(screenshots, { recursive: true })
   async function capture(name, target = page.locator('main')) {
+    const viewport = page.viewportSize()
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 })
       await target.scrollIntoViewIfNeeded()
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), `${name} overflows at ${width}`)
       await page.screenshot({ path: join(screenshots, `${name}-${width}.png`), fullPage: true })
     }
-    await page.setViewportSize({ width: 1440, height: 1000 })
+    await page.setViewportSize(viewport)
   }
   const setup = await h.mf.dispatchFetch(h.origin+'/setup', { method: 'POST', redirect: 'manual',
     headers: { origin: h.origin, cookie: h.cookie, 'content-type': 'application/x-www-form-urlencoded' }, body: 'confirm=yes' })
@@ -50,6 +65,9 @@ try {
 
   await publish(h, 'MUG-BLUE', 'Blue ceramic mug', 2450)
   await h.command('shipping.configure', { shippingCents: 625 })
+  const finance = await h.signIn('bank-finance@example.test')
+  const { operator } = await h.api('/auth/session', undefined, { as: finance })
+  await h.command('staff.configure', { actorId: operator.id, staffRole: 'finance' })
 
   await open(h.origin + '/app#settings')
   await page.getByLabel('Offer bank transfer at checkout').check()
@@ -57,6 +75,7 @@ try {
   await page.getByRole('button', { name: 'Save bank transfer settings' }).click()
   await page.getByText('Saved. The latest recorded state is shown.').waitFor()
 
+  await signInAs('')
   await open(h.origin + '/shop')
   await page.getByLabel('Quantity for Blue ceramic mug').fill('1')
   await page.getByLabel('Email for your order').fill('bank-shopper@example.test')
@@ -79,15 +98,34 @@ try {
   await capture('instructions', instructions)
   assert.equal(stock.orders.size, 0)
 
-  await open(h.origin + '/app#orders/' + orderId)
+  const orderDesk = h.origin + '/app#orders/' + orderId
+  await signInAs(finance)
+  await page.setViewportSize({ width: 390, height: 1000 })
+  await open(orderDesk)
   await page.getByText('Shipping opens once payment is confirmed and Pier holds the stock.').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Prepare shipping for approval' }).count(), 0)
   await capture('receipt')
   await page.getByLabel('Amount received (USD)').fill('30.75')
+  await page.getByLabel('Payment reference (optional)').fill('Private statement reference')
   await page.getByRole('button', { name: 'Record bank transfer receipt' }).click()
+  const retry = page.getByRole('button', { name: 'Retry bank transfer reservation' })
+  await retry.waitFor()
+  assert.equal(stock.orders.size, 1)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await retry.waitFor()
+  assert.equal(await page.getByText('Private statement reference', { exact: true }).count(), 0)
+  assert.equal(await page.getByLabel('Payment reference (optional)').count(), 0)
+  await retry.click()
+  await page.getByText('Saved. The latest recorded state is shown.').waitFor()
+  assert.equal(await retry.count(), 0)
+
+  await signInAs(h.cookie)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await page.getByRole('button', { name: 'Prepare shipping for approval' }).waitFor()
   assert.equal(stock.orders.size, 1)
 
+  await signInAs('')
   await open(orderUrl.href)
   await page.getByText('The shop recorded receipt of your bank transfer.').waitFor()
   assert.equal(await instructions.count(), 0)

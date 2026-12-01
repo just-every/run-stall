@@ -8,8 +8,10 @@ export const lineDetail = (line: Line) => [...(line.variant ? [Object.entries(li
  ...(line.personalization ?? []).map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${usd(answer.addOnCents)} each)` : ''}`)]
 /** One plain-text confirmation once payment is verified. Durable outbox, delivery and bounce evidence belong to MAIL-001. */
 export function confirmationText(order: Order) {
+ const promotion=order.bankTransfer?order.promotion:undefined
+ const shippingCents=(order.shippingCents??0)+(promotion?.shippingDiscountCents??0)
  return ['Thank you. Your payment is confirmed.', '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${usd(line.quantity * line.unitCents)}`, ...lineDetail(line).map(detail => `   ${detail}`)]),
-  '', `Shipping: ${usd(order.shippingCents ?? 0)}`, `Total: ${usd(order.totalCents)}`].join('\n')
+  '', `Shipping: ${usd(shippingCents)}`, ...(promotion?[`Discount: ${usd(-promotion.discountCents)}`]:[]), `Total: ${usd(order.totalCents)}`].join('\n')
 }
 export async function sendConfirmation(env: Bindings, order: Order): Promise<Order> {
  if (order.confirmation?.status === 'sent' || order.erasedAt || !order.customerEmail) return order
@@ -23,6 +25,6 @@ export async function sendConfirmation(env: Bindings, order: Order): Promise<Ord
    if (result.status === 'accepted' || result.status === 'development') status = 'sent'
   }
  } catch { /* The order stays paid; the recorded status shows the notice did not go out. */ }
- try { return await saveOrder(env, { ...order, confirmation: { status, at: new Date().toISOString(), ...(off ? { code: 'mail_off' as const } : {}) } }, status === 'sent' ? 'confirmation.sent' : 'confirmation.failed') }
+ try { return await saveOrder(env, { ...order, confirmation: { status, at: new Date().toISOString(), ...(off ? { code: 'mail_off' as const } : {}) } }, status === 'sent' ? 'confirmation.sent' : 'confirmation.failed', undefined, order.bankTransfer?'system':'stripe') }
  catch { return readOrder(env.DB, order.id) }
 }

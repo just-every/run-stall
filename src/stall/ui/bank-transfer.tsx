@@ -20,9 +20,9 @@ export function BankTransferSettings({ settings,busy,run }:{settings:NonNullable
 
 export function BankTransferReceipt({ order,busy,run }:{order:Order;busy:boolean;run:Run}) {
  const {timeZone}=useBusinessTime()
- const [amount,setAmount]=useState(()=>order.manualPayment?(order.manualPayment.amountCents/100).toFixed(2):'')
- const [reference,setReference]=useState(order.manualPayment?.reference??'')
- const [receivedOn,setReceivedOn]=useState(()=>order.manualPayment?.receivedOn??new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))
+ const [amount,setAmount]=useState('')
+ const [reference,setReference]=useState('')
+ const [receivedOn,setReceivedOn]=useState(()=>new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))
  return <form className="st-stack" onSubmit={event=>{
   event.preventDefault()
   void run('order.bank-transfer.receive',{orderId:order.id,revision:order.revision,amountCents:Math.round(Number(amount)*100),receivedOn,reference})
@@ -31,7 +31,7 @@ export function BankTransferReceipt({ order,busy,run }:{order:Order;busy:boolean
   <label>Amount received (USD)<input required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxLength={10} value={amount} disabled={busy} onChange={event=>setAmount(event.target.value)} /></label>
   <label>Payment received on<input type="date" required value={receivedOn} disabled={busy} onChange={event=>setReceivedOn(event.target.value)} /></label>
   <label>Payment reference (optional)<input maxLength={500} value={reference} disabled={busy} onChange={event=>setReference(event.target.value)} /></label>
-  <div className="st-actions"><button disabled={busy}>{order.payment?'Retry bank transfer reservation':'Record bank transfer receipt'}</button></div>
+  <div className="st-actions"><button disabled={busy}>Record bank transfer receipt</button></div>
  </form>
 }
 

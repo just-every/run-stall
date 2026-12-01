@@ -91,6 +91,7 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
   await otherShop.command('order.bank-transfer.receive',receipt,{status:404});
  } finally {await otherShop.close()}
   for(const options of [{as:'',status:401},{as:member,status:403},agent]) await receive(receipt,options);
+  await receive({orderId,revision:pending.revision},{as:finance,status:409});
   assert.equal((await receive({...receipt,amountCents:3074},{as:finance,status:400})).error.code,'PAYMENT_AMOUNT');
   await receive({...receipt,revision:randomUUID()},{as:finance,status:409});
   assert.equal(stock.orders.size,0);
@@ -100,9 +101,15 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
   assert.equal(recorded.status,'paid');
   assert.equal(recorded.manualPayment.by,operator.id);
   assert.equal(recorded.manualPayment.amountCents,3075);
+  assert.equal(recorded.confirmation.status,'sent');
   assert.equal((await confirm({transferKey})).status,'paid');
   assert.equal((await confirm({transferKey})).bankTransfer,undefined);
-  const reserved=await receive(receipt,{as:finance});
+  const financeOrder=(await h.api('/api/stall/state',undefined,{as:finance})).orders.find(o=>o.id===orderId);
+  assert.equal(financeOrder.manualPayment.reference,undefined);
+  const retry={orderId,revision:financeOrder.revision};
+  for(const options of [{as:'',status:401},{as:member,status:403},agent]) await receive(retry,options);
+  await receive({...retry,revision:pending.revision},{as:finance,status:409});
+  const reserved=await receive(retry,{as:finance});
   assert.equal(reserved.status,'reserved');
   assert.equal(reserved.payment.source,'staff');
   assert.equal(reserved.manualPayment.method,'bank_transfer');
@@ -114,6 +121,7 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
   assert.equal(stock.orders.size,1);
   assert.equal(stock.orders.get(reserved.reservation.id).lines[0].reserved,'1');
   assert.equal((await state(h)).audit.filter(event=>event.subject===orderId&&event.action==='payment.staff-recorded').length,1);
+  assert.equal(h.messages.filter(message=>message.subject==='Your order is confirmed').length,1);
  assert.ok(!JSON.stringify(await archive(h)).includes('Different beneficiary for future orders'));
  assert.equal((await h.command('shipment.prepare',{orderId,revision:reserved.revision,reference:'Test delivery'})).shipment.status,'draft');
 
@@ -125,7 +133,25 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
  const discounted=await checkout({...input,idempotencyKey:randomUUID(),promotionCode,expectedTotalCents:2450});
  const discountedPending=await order(h,discounted.orderId);
  assert.equal((await report()).totals.reservedUses,1);
+ const snapshot=await archive(h), archiveText=JSON.stringify(snapshot);
+ assert.ok(!archiveText.includes(instructions));
+ const restoredShop=await installation();
+ try {
+  await restore(restoredShop,snapshot);
+  const restoredPaid=await order(restoredShop,orderId),restoredUnpaid=await order(restoredShop,discounted.orderId);
+  assert.deepEqual(restoredPaid.manualPayment,recorded.manualPayment);
+  assert.equal(restoredPaid.reservation.id,reserved.reservation.id);
+  assert.equal(restoredUnpaid.bankTransferArchived,true);
+  for(const field of ['shippingDetails','promotion','lines','totalCents','status','createdAt'])
+   assert.deepEqual(restoredUnpaid[field],discountedPending[field]);
+  const archivedReceipt=await restoredShop.command('order.bank-transfer.receive',{orderId:discounted.orderId,revision:restoredUnpaid.revision,receivedOn,amountCents:2450},{status:409});
+  assert.equal(archivedReceipt.error.code,'BANK_TRANSFER_ARCHIVED');
+  const discountedKey=new URLSearchParams(new URL(discounted.url,h.origin).hash.slice(1)).get('transferKey');
+  await restoredShop.api('/api/stall/checkout/confirm',{orderId:discounted.orderId,transferKey:discountedKey},{as:'',status:404});
+  assert.equal((await state(restoredShop)).bankTransferSettings.enabled,false);
+ } finally {await restoredShop.close()}
  await receive({orderId:discounted.orderId,revision:discountedPending.revision,receivedOn,amountCents:2450});
+ assert.match(h.messages.filter(message=>message.subject==='Your order is confirmed').at(-1).text,/Shipping: \$6\.25\nDiscount: -\$6\.25\nTotal: \$24\.50/);
  const usage=(await report()).totals;
  assert.equal(usage.reservedUses,0);
  assert.equal(usage.paidUses,1);

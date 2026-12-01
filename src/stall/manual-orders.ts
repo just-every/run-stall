@@ -7,6 +7,7 @@ import { priceSelection,selectLines } from './order-selection'
 import { readOrder,saveOrder } from './store'
 import { staffPaymentLabel } from './payment-labels'
 import { reservePaid } from './payments'
+import { sendConfirmation } from './order-mail'
 import { authorize } from './permissions'
 import { transferInstructions } from './bank-transfer'
 
@@ -23,11 +24,20 @@ export async function recordBankTransfer(env:Bindings,actor:import('./model').Ac
  requirePerson(actor);authorize(actor,'finance')
  const id=text(p.orderId,'Order'),revision=text(p.revision,'Order revision')
  let order=await readOrder(env.DB,id)
- if(!order.bankTransfer||order.erasedAt||!await transferInstructions(env.DB,id))
+ if(!order.bankTransfer||order.erasedAt)
   fail('NOT_FOUND','Bank transfer order not found on this installation.',404)
+ if(!order.payment&&(order.bankTransferArchived||!await transferInstructions(env.DB,id)))
+  fail('BANK_TRANSFER_ARCHIVED','This restored order is historical. Record any outstanding receipt on the original installation.',409)
+ // A fresh desk session can recover a recorded receipt without reading its private reference.
+ if(p.amountCents===undefined&&p.receivedOn===undefined&&p.reference===undefined) {
+  if(order.payment?.source!=='staff'||order.manualPayment?.method!=='bank_transfer'||order.manualPayment.amountCents!==order.totalCents)
+   fail('PAYMENT','Record the exact bank transfer receipt before retrying the reservation.',409)
+  if(order.revision!==revision) fail('CHANGED','Review the current order before retrying the reservation.')
+  return reservePaid(env,order,actor)
+ }
  const amountCents=integer(p.amountCents,'Payment amount cents',50,99999999)
  if(amountCents!==order.totalCents) fail('PAYMENT_AMOUNT','Record exactly the reviewed order total.',400)
- const receivedOn=receivedDate(p.receivedOn,await businessTimeZone(env.DB))
+ const receivedOn=order.payment?text(p.receivedOn,'Received date',10):receivedDate(p.receivedOn,await businessTimeZone(env.DB))
  const reference=p.reference?text(p.reference,'Payment reference',500):undefined
  const matches=(original:Order)=>original.payment?.source==='staff'&&original.manualPayment?.method==='bank_transfer'&&
   original.manualPayment.amountCents===amountCents&&original.manualPayment.receivedOn===receivedOn&&original.manualPayment.reference===reference
@@ -42,7 +52,9 @@ export async function recordBankTransfer(env:Bindings,actor:import('./model').Ac
   } catch(error) {
    order=await readOrder(env.DB,id)
    if(order.erasedAt||!matches(order)) throw error
+   return reservePaid(env,order,actor)
   }
+  order=await sendConfirmation(env,order)
  }
  return reservePaid(env,order,actor)
 }
