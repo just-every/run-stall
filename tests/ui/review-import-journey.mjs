@@ -188,6 +188,51 @@ try {
   assert.equal(undoneWooJob.state, 'undone')
   console.log('MIGRATE-004 emitted Worker journey passed: upload, coverage, review, journal resume, byte-exact download and replay.')
 
+
+  const redirects = page.getByRole('region', { name: 'Import Shopify redirects', exact: true })
+  const oldPaths = ['/products/old-studio-mug', '/shop/previous-studio-mug']
+  const redirectCsv = [
+    'Redirect from,Redirect to',
+    oldPaths[0] + '/,/products/studio-mug',
+    oldPaths[1] + ',/shop/studio-mug',
+    '/products/missing,/shop/missing',
+  ].join('\n')
+  const previewRedirect = redirects.getByRole('button', { name: 'Preview redirects', exact: true })
+  const applyRedirect = redirects.getByRole('button', { name: 'Apply reviewed redirects', exact: true })
+  const reader = redirects.getByLabel('Shopify redirects CSV file')
+  await reader.setInputFiles({ name: 'redirects.csv', mimeType: 'text/csv', buffer: Buffer.from(redirectCsv) })
+  await previewRedirect.click()
+  await expect(redirects.getByText('2 ready · 0 already applied · 1 rejected')).toBeVisible()
+  const mugRedirect = redirects.getByRole('row').filter({ hasText: 'Stored as ' + oldPaths[0] })
+  await expect(mugRedirect).toContainText(oldPaths[0] + '/')
+  await expect(mugRedirect).toContainText('/products/studio-mug')
+  await expect(mugRedirect).toContainText('Published URL /shop/studio-mug')
+  await expect(redirects.getByRole('row').filter({ hasText: '/products/missing' })).toContainText('Choose a published Stall product')
+  await reader.setInputFiles({ name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.of(0xff) })
+  await expect(redirects.getByText('Choose a CSV encoded in UTF-8.')).toBeVisible()
+  await expect(redirects.getByLabel('Redirects CSV source')).toHaveValue(redirectCsv)
+  await expect(applyRedirect).toBeDisabled()
+  await redirects.getByRole('checkbox', { name: 'Skip the rejected rows and apply the valid redirects.' }).check()
+  await applyRedirect.click()
+  await expect(redirects.getByText('Redirects applied. Added 2 · Already applied 0.')).toBeVisible()
+  await reader.setInputFiles({ name: 'redirects.csv', mimeType: 'text/csv', buffer: Buffer.from(redirectCsv) })
+  await previewRedirect.click()
+  await expect(redirects.getByText('0 ready · 2 already applied · 1 rejected')).toBeVisible()
+  await expect(applyRedirect).toBeDisabled()
+  await redirects.getByRole('checkbox', { name: 'Skip the rejected rows and apply the valid redirects.' }).check()
+  await applyRedirect.click()
+  await expect(redirects.getByText('Redirects applied. Added 0 · Already applied 2.')).toBeVisible()
+  for (const path of oldPaths) {
+    const first = await fetch(origin + path, { redirect: 'manual' })
+    assert.equal(first.status, 301, path)
+    assert.equal(first.headers.get('location'), '/shop/studio-mug')
+    const destination = await fetch(origin + first.headers.get('location'), { redirect: 'manual' })
+    assert.equal(destination.status, 200, path + ' follows exactly one redirect')
+    assert.match(await destination.text(), /Studio mug/)
+  }
+  assert.equal((await fetch(origin + '/products/missing', { redirect: 'manual' })).status, 404)
+  console.log('MIGRATE-001 emitted Worker journey passed: reviewed redirect CSV and one hop to the published listing')
+
   const desk = page.getByRole('region', { name: 'Bring your reviews', exact: true })
   await desk.getByRole('heading', { name: 'Bring your reviews', exact: true }).waitFor()
   await desk.getByText('No review imports yet.', { exact: true }).waitFor()

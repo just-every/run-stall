@@ -8,6 +8,7 @@ import { Problem, fail, requirePerson, requireSupplier } from './model'
 import { authorizeProductImport } from './imports/context'
 import { nativeCatalogFile, previewCatalog, applyCatalog, exportCatalog } from './imports/native-catalog'
 import { dryRunProductImport, applyProductImport, listProductImports, getProductImport, undoProductImport } from './imports'
+import { applyRedirects, previewRedirects } from './imports/redirects'
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 export async function toolsResponse(request: Request, original: Bindings): Promise<Response | null> {
@@ -39,6 +40,13 @@ export async function toolsResponse(request: Request, original: Bindings): Promi
    }
    return response
   }
+  if (request.method === 'POST' && (path === '/api/stall/imports/redirects/preview' || path === '/api/stall/imports/redirects/apply')) {
+   requirePerson(actor)
+   authorize(actor, 'admin')
+   await live(env, actor)
+   const input = await boundedJson(request, 1_000_000) as Parameters<typeof previewRedirects>[1]
+   return json(await (path.endsWith('/preview') ? previewRedirects(env.DB, input) : applyRedirects(env.DB, actor, input)))
+  }
   authorize(actor,'bulk')
   if (path === '/api/stall/imports' && request.method === 'GET') return json({ jobs: await listProductImports(env.DB, actor) })
   if (path === '/api/stall/imports/preview' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (nativeCatalogFile(input.csv) ? previewCatalog(env, actor, input) : dryRunProductImport(env.DB, actor, input))) }
@@ -52,6 +60,7 @@ export async function toolsResponse(request: Request, original: Bindings): Promi
  } catch (error: any) {
   if (error instanceof Problem) return json({ error: { code: error.code, message: error.message } }, error.status)
   if (typeof error?.code === 'string' && /^(CATALOG_|PRODUCT_|IMPORT_|CSV_|FORBIDDEN|NATIVE_EDIT_CONFLICT)/.test(error.code)) return json({ error: { code: error.code, message: error.message } }, error.code === 'FORBIDDEN' ? 403 : 409)
+  if (path.startsWith('/api/stall/imports/redirects/')) return json({ error: { code: 'IMPORT_CONFLICT', message: 'The redirect import could not finish. Run a fresh preview and try again.' } }, 409)
   return json({ error: { code: 'IMPORT_CONFLICT', message: 'The import could not finish. Preserve native edits, refresh the journal and review a new dry run.' } }, 409)
  }
 }

@@ -815,6 +815,106 @@ test('CATALOG-002: reviewed metadata CSV survives resume and restore, exports ex
   } finally { await receiving?.close(); await h.close(); }
 });
 
+test('MIGRATE-001: Shopify redirect preview and replay preserve direct product links', async () => {
+  const { volumeStock } = await import('./volume-stock.mjs');
+  const stock = volumeStock(['REDIRECT-MUG', 'REDIRECT-BOWL', 'REDIRECT-PLATE']);
+  const h = await installation({
+    bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-edge', PIER_CUSTOMER_ID: 'shop' },
+    outboundService: stock.forward,
+  });
+  let receiving;
+  try {
+    for (const [sku, name] of [['REDIRECT-MUG', 'Studio mug'], ['REDIRECT-BOWL', 'Studio bowl']]) {
+      const draft = await h.command('product.prepare', { sku, name, description: 'Studio stoneware', unitCents: 2800, active: true });
+      await h.command('product.approve', { sku, revision: draft.revision });
+    }
+    const scheduled = await h.command('product.prepare', {
+      sku: 'REDIRECT-PLATE', name: 'Studio plate', description: '', unitCents: 2800, active: true,
+      publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    await h.command('product.approve', { sku: scheduled.id, revision: scheduled.revision });
+    const paths = ['/products/studio-mug', '/shop/retired-mug'];
+    const csv = [
+      '"Redirect from","Redirect to"',
+      '/products/%73tudio-mug/,/products/redirect-mug',
+      '/shop/retired-mug,/shop/redirect-mug',
+      '/shop/redirect-mug,/shop/redirect-bowl',
+      '/app,/shop/redirect-mug',
+      '//external.example/mug,/shop/redirect-mug',
+      '/external-target,https://external.example/mug',
+      '/missing-target,/shop/missing',
+      '/duplicate,/shop/redirect-mug',
+      '/duplicate/,/shop/redirect-bowl',
+      '/chain,/shop/retired-mug',
+      '/encoded%2Fslash,/shop/redirect-mug',
+      '/empty-destination,',
+      '/missing-column',
+      '/shop/redirect-plate,/shop/redirect-mug',
+      '/plate,/shop/redirect-plate',
+    ].join('\r\n');
+    const endpoint = base + '/redirects';
+    await h.api(endpoint + '/preview', { csv }, { as: '', status: 401 });
+    const member = await h.signIn('redirect-buyer@example.test');
+    await h.api(endpoint + '/preview', { csv }, { as: member, status: 403 });
+    await h.api(endpoint + '/apply', { csv }, { headers: { origin: 'https://different.example.test' }, status: 403 });
+    const preview = await h.api(endpoint + '/preview', { csv });
+    assert.deepEqual(preview.counts, { ready: 2, unchanged: 0, errors: 13 });
+    assert.deepEqual(preview.rows[0], {
+      row: 2, status: 'ready', from: '/products/%73tudio-mug/', to: '/products/redirect-mug',
+      source: paths[0], destination: '/shop/redirect-mug', productId: 'REDIRECT-MUG',
+    });
+    assert.deepEqual(preview.rows.filter(row => row.status === 'error').map(({ row, code }) => [row, code]), [
+      [4, 'SOURCE_CONFLICT'], [5, 'SOURCE_CONFLICT'], [6, 'UNSAFE_PATH'], [7, 'UNSAFE_PATH'],
+      [8, 'MISSING_DESTINATION'], [9, 'SOURCE_CONFLICT'], [10, 'SOURCE_CONFLICT'], [11, 'MISSING_DESTINATION'],
+      [12, 'UNSAFE_PATH'], [13, 'MISSING_DESTINATION'], [14, 'CSV_COLUMNS'], [15, 'SOURCE_CONFLICT'],
+      [16, 'MISSING_DESTINATION'],
+    ]);
+    assert.equal((await h.request(paths[0], { as: '' })).status, 404, 'preview does not publish redirects');
+    const reviewed = { csv, fingerprint: preview.fingerprint, excludedRows: preview.rows.filter(row => row.status === 'error').map(row => row.row) };
+    await h.api(endpoint + '/apply', { ...reviewed, excludedRows: [] }, { status: 409 });
+    await h.api(endpoint + '/apply', { ...reviewed, csv: csv.replace('/products/%73tudio-mug/,', '/products/edited,') }, { status: 409 });
+    assert.deepEqual(await h.api(endpoint + '/apply', reviewed), { added: 2, unchanged: 0, rejected: 13 });
+    assert.deepEqual(await h.api(endpoint + '/apply', reviewed), { added: 0, unchanged: 2, rejected: 13 });
+    for (const path of paths) {
+      const response = await h.request(path, { as: '' });
+      assert.equal(response.status, 301, path);
+      assert.equal(response.headers.get('location'), '/shop/redirect-mug');
+    }
+    const conflict = await h.api(endpoint + '/preview', { csv: 'Redirect from,Redirect to\n/products/studio-mug,/shop/redirect-bowl' });
+    assert.equal(conflict.rows[0].code, 'SOURCE_CONFLICT');
+    assert.equal((await h.request(paths[0] + '/?campaign=old', { method: 'HEAD', as: '' })).headers.get('location'), '/shop/redirect-mug');
+    assert.equal((await h.request(paths[0], { method: 'POST', body: {}, as: '' })).status, 404);
+    assert.equal((await h.request('/chain', { as: '' })).status, 404);
+
+    const mappings = paths.map(fromPath => ({ fromPath, productId: 'REDIRECT-MUG' }));
+    assert.deepEqual((await h.api('/api/stall/exports/records')).redirects, mappings);
+    const exported = await h.request('/api/stall/exports/redirects');
+    assert.equal(exported.status, 200);
+    assert.equal(await exported.text(), '"fromPath","productId"\r\n"/products/studio-mug","REDIRECT-MUG"\r\n"/shop/retired-mug","REDIRECT-MUG"\r\n');
+    receiving = await installation();
+    assert.equal((await receiving.request(paths[0], { as: '' })).status, 404, 'another shop has no redirect');
+    await restore(receiving, await archive(h));
+    assert.deepEqual((await receiving.api('/api/stall/exports/records')).redirects, mappings);
+    const restored = await receiving.request(paths[0], { as: '' });
+    assert.equal(restored.status, 301);
+    assert.equal(restored.headers.get('location'), '/shop/redirect-mug');
+
+    const bowl = (await h.api('/api/stall/state')).products.find(row => row.id === 'REDIRECT-BOWL');
+    const reclaimed = await h.command('product.prepare', { sku: bowl.id, revision: bowl.revision, name: bowl.value.name, description: bowl.value.description, unitCents: bowl.value.unitCents, active: true, details: { handle: 'retired-mug' } });
+    await h.command('product.approve', { sku: bowl.id, revision: reclaimed.revision });
+    assert.equal((await h.request(paths[1], { as: '' })).headers.get('location'), null, 'a later native listing takes precedence');
+    assert.equal((await h.api(endpoint + '/preview', { csv })).rows.find(row => row.from === paths[1]).code, 'SOURCE_CONFLICT');
+
+    const product = (await h.api('/api/stall/state')).products.find(row => row.id === 'REDIRECT-MUG');
+    const renamed = await h.command('product.prepare', { sku: product.id, revision: product.revision, name: product.value.name, description: product.value.description, unitCents: product.value.unitCents, active: true, details: { handle: 'new-mug' } });
+    const updated = await h.command('product.approve', { sku: product.id, revision: renamed.revision });
+    assert.equal((await h.request(paths[0], { as: '' })).headers.get('location'), '/shop/new-mug');
+    const retired = await h.command('product.prepare', { sku: product.id, revision: updated.revision, name: product.value.name, description: product.value.description, unitCents: product.value.unitCents, active: false, details: { handle: 'new-mug' } });
+    await h.command('product.approve', { sku: product.id, revision: retired.revision });
+    assert.equal((await h.request(paths[0], { as: '' })).status, 404, 'an unpublished product is never linked');
+  } finally { await receiving?.close(); await h.close(); }
+});
+
 test('Review move-in preserves source provenance, owned photos, exact mapping, replay and selective undo', async () => {
   const { volumeStock } = await import('./volume-stock.mjs');
   const { solidPng } = await import('./network.mjs');

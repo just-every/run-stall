@@ -113,6 +113,31 @@ and [Legacy Bulk Edit instructions](https://support.bigcommerce.com/s/article/Up
 Sample files are available for [Modern](../fixtures/bigcommerce-products.csv)
 and [Legacy](../fixtures/bigcommerce-bulk-edit.csv) exports.
 
+## Import Shopify product redirects
+
+1. Publish the destination products in Stall. Copy their current storefront
+   paths, such as `/shop/stoneware-mug`. A Shopify destination like
+   `/products/stoneware-mug` resolves when the published Stall handle matches
+   it. The six-column product import keeps the original Shopify handle in the
+   journal. Check the published URL because Stall can derive a different handle
+   from the SKU.
+2. In **Shop desk → Move in → Import Shopify redirects**, choose a UTF-8 Shopify
+   redirect file with the exact columns `Redirect from` and `Redirect to`.
+   Each file can hold up to 200 redirects and use up to 256 KiB.
+3. Select **Preview redirects**. Check the original values and the published
+   Stall URLs. Correct rejected rows and preview again, or check **Skip the
+   rejected rows and apply the valid redirects** to exclude those rows.
+4. Select **Apply reviewed redirects**. Open an accepted old path on the Stall
+   storefront to check that it goes directly to the product. Reapplying the
+   same mappings reports them as already applied.
+
+Use local URL paths without query strings or fragments. The import supports
+published product destinations. External URLs, redirect chains, and redirects
+to collections and content pages are reported in preview. Stall stores the
+normalized old path and the destination product ID. A later change to the
+product handle updates where the old path leads. The owner can download the
+mappings from Business exports or include them in an installation archive.
+
 ## Prepare the supported CSV
 
 Shopify documents product CSVs, their columns, decimal prices and legacy-column
