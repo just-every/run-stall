@@ -13,7 +13,13 @@ Select **New profile** (or **Edit** beside a profile).
 
 The earlier single flat charge is the General profile's one "Domestic shipping" service. **Settings → Shipping charge** keeps editing it while the General profile stays that simple; once you give General more services or zones, Settings points you here.
 
-Carrier-calculated live rates, state-based zones, per-location pickup and delivery areas, handling cut-offs and delivery promises belong to the shipping-zones and rates work (SHIP-001, SHIP-002). Stall does not buy labels.
+## Delivery estimates
+
+In the profile editor, enable **Show estimated delivery dates**. Set the daily cutoff in the shop’s time zone (**Settings → Business time zone**), the number of handling business days, the weekdays the shop ships, and any holidays as YYYY-MM-DD dates. Set minimum and maximum transit business days for each shipped service that should show an estimate.
+
+An order received before the cutoff on an open day starts handling that day. At or after the cutoff, on a closed weekday, or on a holiday, it starts on the next open day. Each handling or transit day advances to the next open date. Setting zero handling days makes dispatch possible on the first handling day. For a mixed basket, checkout shows when all items are estimated to arrive, provided every contributing profile has timing for the service.
+
+Carrier-calculated live rates, state-based zones, per-location pickup and delivery areas, timing for pickup and local delivery, and label purchase remain part of SHIP-001 and SHIP-002.
 
 ## Pickup and local delivery
 
@@ -27,7 +33,7 @@ The shop asks for a ZIP code when it needs one and lists the offered services wi
 - an item whose profile has no shipped service removes shipped services for the whole basket and the shop names that item;
 - an item whose profile does not serve the ZIP code is named, and checkout refuses a shipped service before payment while the rest of the basket stays.
 
-Each quote carries the profile revisions it used. Editing a profile or reassigning a product changes the revision, so an open quote is refused at checkout and the shopper reviews the new price. A paid order keeps the profile revisions, service, ZIP code and charge it was sold under (the order panel shows them), whatever you change later.
+Each quote carries the profile revisions it used. Editing a profile or reassigning a product changes the revision, so an open quote is refused at checkout and the shopper reviews the new option and total. Passing a cutoff that changes the estimated dates also requires a fresh review. The product page shows the estimate for the chosen item and quantity after any required options are filled in. The paid order keeps the profile revisions, service, ZIP code, charge and quoted dates shown at checkout. The order desk and records export show the saved dates.
 
 Stripe collects the delivery address after the shopper chooses; the ZIP code that priced the quote is the one the shopper entered in the shop. Pickup orders collect no shipping address.
 

@@ -4,7 +4,7 @@ import type { CustomField } from '../product-details'
 import { CustomFields } from './product-details'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
-import { request, errorMessage, money } from './api'
+import { request, errorMessage, money, RequestError } from './api'
 import { Chrome, Empty, Notice, ProviderLinks, Section } from './primitives'
 import { useDiscovery } from './discovery'
 import { Facets, NoResults, Pager, ResultsBar, SearchBox } from './discovery-views'
@@ -31,7 +31,7 @@ function ShopBrowse() {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
   const key = useRef(''), lock = useRef(false)
   const browse = useDiscovery()
-  async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
+  async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); options.refresh(); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => {
     const lines = readBasket()
@@ -67,7 +67,10 @@ function ShopBrowse() {
       const url = new URL(result.url, window.location.origin)
       if (!(url.protocol === 'https:' && url.hostname === 'checkout.stripe.com') && !(url.origin === window.location.origin && url.pathname === '/order')) throw new Error('The payment provider did not return a valid hosted Stripe checkout. Contact the shop.')
       window.location.assign(url.href)
-    } catch (error) { setError(errorMessage(error)); lock.current = false; setBusy(false) }
+    } catch (error) {
+      if (error instanceof RequestError && error.code === 'QUOTE_CHANGED') { setReview(false); key.current = ''; options.refresh() }
+      setError(errorMessage(error)); lock.current = false; setBusy(false)
+    }
   }
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
     <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>

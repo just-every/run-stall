@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { installation,archive,restore } from './harness.mjs';
 import { stripeEdge,deliverWebhook } from './network.mjs';
 import { volumeStock } from './volume-stock.mjs';
@@ -8,6 +9,72 @@ const state=h=>h.api('/api/stall/state');
 const flat=cents=>({type:'flat',cents});
 const quote=(h,lines,postalCode,opts={})=>h.api('/api/stall/shipping/quote',{lines:lines.map(([sku,quantity=1])=>({sku,quantity})),...(postalCode?{postalCode}:{})},{as:'',...opts});
 const money=(result,code)=>result.services.find(service=>service.code===code)?.cents;
+
+test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment and later edits',async()=>{
+ const stock=volumeStock(['TEE','DESK']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const h=await installation({entry:fileURLToPath(new URL('./shipping-clock-worker.ts',import.meta.url)),bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ try {
+  for(const [sku,name] of [['TEE','Linen tee'],['DESK','Oak desk']]) {
+   const draft=await h.command('product.prepare',{sku,name,description:'',unitCents:2500,active:true});
+   await h.command('product.approve',{sku,revision:draft.revision});
+  }
+  await h.command('shop.configure',{timeZone:'America/New_York'});
+  const calendar={cutoff:'14:00',handlingDays:1,businessDays:[1,2,3,4,5],holidays:['2026-05-25']};
+  const standard={code:'standard',name:'Domestic shipping',rate:flat(600),transit:{minDays:1,maxDays:2}};
+  const save=(value,revision,opts)=>h.command('shipping.profile.save',{id:'general',value,revision},opts);
+  const value={name:'General',calendar,services:[standard]};
+  for(const invalid of [{...calendar,businessDays:[]},{...calendar,businessDays:[1,1]},{...calendar,holidays:['2026-02-30']},{...calendar,cutoff:'24:00'}])
+   await save({...value,calendar:invalid},'unsaved',{status:400});
+  await save({...value,services:[{...standard,transit:{minDays:3,maxDays:1}}]},'unsaved',{status:400});
+  const member=await h.signIn('member@example.test');
+  await save(value,'unsaved',{as:member,status:403});
+  await save(value,'unsaved');
+  const time=at=>({as:'',headers:{'x-test-shipping-time':at}});
+  const before=time('2026-05-22T17:59:59Z'),cutoff=time('2026-05-22T18:00:00Z'),after=time('2026-05-22T18:01:00Z');
+  const beforeService=(await quote(h,[['TEE']],'10001',before)).services[0];
+  const afterService=(await quote(h,[['TEE']],'10001',after)).services[0];
+  assert.deepEqual(beforeService.estimate,{earliest:'2026-05-27',latest:'2026-05-28'});
+  assert.deepEqual(afterService.estimate,{earliest:'2026-05-28',latest:'2026-05-29'});
+  assert.equal((await quote(h,[['TEE']],'10001',cutoff)).services[0].quote,afterService.quote);
+  assert.equal((await quote(h,[['TEE']],'10001',time('2026-05-25T15:00:00Z'))).services[0].quote,afterService.quote);
+  assert.equal(beforeService.cents,afterService.cents);
+  assert.notEqual(beforeService.quote,afterService.quote);
+
+  const purchase=service=>({customerEmail:'buyer@example.test',lines:[{sku:'TEE',quantity:1}],shipping:{service:service.code,postalCode:'10001',quote:service.quote},expectedTotalCents:3100,idempotencyKey:randomUUID()});
+  const stale=await h.api('/api/stall/checkout',purchase(beforeService),{...after,status:409});
+  assert.equal(stale.error.code,'QUOTE_CHANGED');
+  assert.equal(edge.sessions.size,0);
+  const orders=[];
+  const address={line1:'1 Main St',line2:null,city:'New York',state:'NY',postal_code:'10001',country:'US'};
+  for(const [service,at] of [[beforeService,before],[afterService,after]]) {
+   const input=purchase(service),{orderId}=await h.api('/api/stall/checkout',input,at);
+   const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===orderId);
+   const delivered=await deliverWebhook(h,secret,edge.pay(session.id,address));
+   assert.equal(delivered.value.status,'reserved');
+   orders.push({orderId,input,estimate:service.estimate});
+  }
+
+  const slow=await h.command('shipping.profile.save',{id:'slow',value:{name:'Slow',calendar,services:[{...standard,transit:{minDays:2,maxDays:4}}]}});
+  const assignments=[{sku:'DESK',profile:'slow'}],review=await h.command('shipping.assign',{assignments});
+  await h.command('shipping.assign',{assignments,fingerprint:review.fingerprint});
+  assert.deepEqual((await quote(h,[['TEE'],['DESK']],'10001',before)).services[0].estimate,{earliest:'2026-05-28',latest:'2026-06-01'});
+  await h.command('shipping.profile.save',{id:'slow',revision:slow.revision,value:{...slow.value,calendar:undefined}});
+  assert.equal((await quote(h,[['TEE'],['DESK']],'10001',before)).services[0].estimate,undefined,'a partly configured basket carries no whole-order estimate');
+
+  await h.command('shipping.configure',{shippingCents:700});
+  assert.deepEqual((await quote(h,[['TEE']],'10001',before)).services[0].estimate,beforeService.estimate,'the simple rate editor preserves timing');
+  const latest=(await state(h)).shipping.profiles.find(profile=>profile.id==='general');
+  await save({...latest.value,calendar:{...calendar,handlingDays:3,holidays:[]},services:[{...standard,transit:{minDays:4,maxDays:5}}]},latest.revision);
+  assert.notDeepEqual((await quote(h,[['TEE']],'10001',before)).services[0].estimate,beforeService.estimate);
+  const recorded=(await state(h)).orders,exported=(await h.api('/api/stall/exports/records')).orders;
+  for(const {orderId,input,estimate} of orders) {
+   assert.deepEqual(recorded.find(order=>order.id===orderId).shipping.estimate,estimate);
+   assert.deepEqual(exported.find(order=>order.id===orderId).shipping.estimate,estimate);
+   assert.equal((await h.api('/api/stall/checkout',input,after)).orderId,orderId,'retry recovers the original purchase after calendar edits');
+  }
+  assert.equal(edge.sessions.size,2);
+ } finally { await h.close(); }
+});
 
 test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines before payment, and bulk reassignment invalidates open quotes while paid orders keep their profile revision and charge',async()=>{
  const stock=volumeStock(['TEE','DESK-A','DESK-B','STICKERS','CHAIR','MUG','BOOK']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');

@@ -22,7 +22,8 @@ export type Shipment={id:string;reference:string;status:'draft'|'pending'|'parti
 // The shop sells in US dollars and ships within the United States (Stripe's codes).
 export const shopCurrency='usd'
 export const shopCountry='US'
-export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'};postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
+export type DeliveryEstimate={earliest:string;latest:string}
+export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'};postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];estimate?:DeliveryEstimate;place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
 export type Assignment={id:string;assigneeId:string|null;by:string;at:string}
 export type OrderNote={id:string;text:string;by:string;at:string;redaction?:{by:string;at:string;reason:string}}
 export type ManualPayment={label:string;method:'cash'|'check'|'bank_transfer'|'other';amountCents:number;receivedOn:string;reference?:string;by:string;at:string}

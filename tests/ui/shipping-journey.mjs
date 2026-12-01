@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { installation } from '../api/harness.mjs'
 import { stripeEdge, deliverWebhook, sendFile, png, solidPng } from '../api/network.mjs'
 import { volumeStock } from '../api/volume-stock.mjs'
@@ -31,7 +32,7 @@ try {
  dev = await startOwnedDev({ launcher: resolve('node_modules/@runeditrun/rer/global/rer.mjs'), checkout, env: { ...process.env, HOME: rerHome, RER_SERVER_JOURNEY: '1', RER_LOCAL_OPERATION: '' } })
  const ready = await dev.ready
  const stock = volumeStock(['TEE', 'DESK-A', 'DESK-B', 'STICKERS', 'CHAIR']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
- h = await installation({ bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret }, outboundService: edge.handle })
+ h = await installation({ entry: fileURLToPath(new URL('../api/shipping-clock-worker.ts', import.meta.url)), bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret }, outboundService: edge.handle })
  browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' }), page = await context.newPage(), errors = []
  page.on('pageerror', error => errors.push(error.message))
@@ -40,7 +41,7 @@ try {
   const req = route.request(), url = new URL(req.url()), type = req.headers()['content-type'] ?? '', raw = req.postDataBuffer()
   const response = raw && !type.startsWith('application/json')
    ? await sendFile(h, url.pathname + url.search, raw, type, { as: url.pathname === '/api/stall/personalization/upload' ? '' : h.cookie })
-   : await h.request(url.pathname + url.search, { method: req.method(), ...(req.postData() ? { body: JSON.parse(req.postData()) } : {}) })
+   : await h.request(url.pathname + url.search, { method: req.method(), ...(req.postData() ? { body: JSON.parse(req.postData()) } : {}), ...(url.pathname === '/api/stall/shipping/quote' ? { headers: { 'x-test-shipping-time': '2026-05-22T17:59:59Z' } } : {}) })
   await route.fulfill({ status: response.status, headers: { 'content-type': response.headers.get('content-type') ?? 'application/json', ...(response.headers.get('content-disposition') ? { 'content-disposition': response.headers.get('content-disposition') } : {}) }, body: Buffer.from(await response.arrayBuffer()) })
  })
  await page.goto(ready.openUrl)
@@ -58,7 +59,9 @@ try {
  const put = async (sku, name, unitCents, weightGrams) => { const draft = await h.command('product.prepare', { sku, name, description: '', unitCents, active: true, details: { weightGrams } }); await h.command('product.approve', { sku, revision: draft.revision }) }
  await put('TEE', 'Linen tee', 2500, 200); await put('DESK-A', 'Oak desk', 30000, 20000); await put('DESK-B', 'Pine desk', 28000, 18000); await put('STICKERS', 'Sticker pack', 500, 20); await put('CHAIR', 'Armchair', 40000, 9000)
  const flat = cents => ({ type: 'flat', cents })
- await h.command('shipping.profile.save', { id: 'general', revision: 'unsaved', value: { name: 'General', services: [{ code: 'ups-ground', name: 'UPS Ground', rate: flat(600) }, { code: 'usps-priority', name: 'USPS Priority', rate: flat(600) }] } })
+ await h.command('shop.configure', { timeZone: 'America/New_York' })
+ const calendar = { cutoff: '14:00', handlingDays: 1, businessDays: [1, 2, 3, 4, 5], holidays: ['2026-05-25'] }
+ await h.command('shipping.profile.save', { id: 'general', revision: 'unsaved', value: { name: 'General', calendar, services: [{ code: 'ups-ground', name: 'UPS Ground', rate: flat(600), transit: { minDays: 1, maxDays: 2 } }, { code: 'usps-priority', name: 'USPS Priority', rate: flat(600) }] } })
  await h.command('shipping.profile.save', { id: 'stickers', value: { name: 'Free-shipping stickers', services: [{ code: 'ups-ground', name: 'UPS Ground', rate: { type: 'free' } }, { code: 'usps-priority', name: 'USPS Priority', rate: { type: 'free' } }] } })
  await h.command('shipping.profile.save', { id: 'furniture', value: { name: 'Furniture', services: [] } })
  // The desk: an oversized profile, the pickup place and delivery area, then bulk assignment by grid and by CSV.
@@ -72,9 +75,19 @@ try {
  await page.getByLabel('Service 1 code', { exact: true }).fill('ups-ground')
  await page.getByLabel('Service 1 name', { exact: true }).fill('UPS Ground')
  await page.getByLabel('Service 1 flat charge · USD', { exact: true }).fill('25.00')
+ await page.getByLabel('Show estimated delivery dates').check()
+ await page.getByLabel('Handling cutoff (America/New_York)', { exact: true }).fill('14:00')
+ await page.getByLabel('Handling business days', { exact: true }).fill('1')
+ await page.getByLabel('Saturday', { exact: true }).check()
+ await page.getByLabel(/^Holidays /).fill('2026-05-25')
+ await page.getByLabel('Service 1 minimum transit business days').fill('3')
+ await page.getByLabel('Service 1 maximum transit business days').fill('4')
  await capture('profile-editor', page.locator('form[aria-label="New shipping profile"]'))
  await page.getByRole('button', { name: 'Save profile', exact: true }).click()
  await page.getByRole('row', { name: /Oversized/ }).waitFor()
+ const savedProfile = (await h.api('/api/stall/state')).shipping.profiles.find(profile => profile.id === 'oversized').value
+ assert.deepEqual(savedProfile.calendar, { ...calendar, businessDays: [1, 2, 3, 4, 5, 6] })
+ assert.deepEqual(savedProfile.services[0].transit, { minDays: 3, maxDays: 4 })
  await capture('profiles', page.locator('#shipping'))
  await page.getByRole('button', { name: 'Pickup and delivery', exact: true }).click()
  await page.getByLabel('Pickup place name', { exact: true }).fill('Studio')
@@ -106,10 +119,24 @@ try {
  await page.getByRole('region', { name: 'Shipping profile' }).getByText('Now: Oversized.').waitFor()
  // The shop: mixed baskets are priced by profile for a ZIP code.
  await page.goto(ready.url + '/shop')
+ await page.getByRole('link', { name: 'Oak desk', exact: true }).click()
+ await page.getByRole('heading', { name: 'Oak desk', level: 1 }).waitFor()
+ await page.getByLabel('ZIP code for delivery estimates', { exact: true }).fill('10001')
+ const mixedEstimate = /Estimated delivery May 28\s*–\s*29, 2026/
+ await page.getByText(mixedEstimate).waitFor()
+ await page.getByLabel('ZIP code for delivery estimates', { exact: true }).fill('99501')
+ await page.getByText('Oak desk does not ship to ZIP 99501.').waitFor()
+ assert.equal(await page.getByText(mixedEstimate).count(), 0)
+ await page.getByRole('link', { name: 'Back to the shop', exact: true }).click()
  const qty = async (name, value) => page.getByLabel(`Quantity for ${name}`, { exact: true }).fill(String(value))
  await qty('Linen tee', 1); await qty('Oak desk', 1)
  await page.getByLabel('ZIP code for shipping options', { exact: true }).fill('10001')
  await page.getByRole('radio', { name: /^UPS Ground · \$31\.00/ }).check()
+ await page.getByText(mixedEstimate).waitFor()
+ await page.getByLabel('Email for your order', { exact: true }).fill('buyer@example.test')
+ await page.getByRole('button', { name: 'Review order', exact: true }).click()
+ await page.getByRole('heading', { name: 'Review your order', exact: true }).waitFor()
+ await page.getByText(mixedEstimate).waitFor()
  await page.getByRole('radio', { name: /^Local pickup/ }).waitFor()
  await page.getByRole('radio', { name: /^Local delivery · \$15\.00/ }).waitFor()
  assert.equal(await page.getByRole('radio', { name: /USPS Priority/ }).count(), 0, 'the oversized profile does not allow USPS Priority')
@@ -129,6 +156,6 @@ try {
  await capture('unserved', page.locator('.st-checkout'))
  assert.deepEqual(errors, [])
  await dev.assertRunning()
- console.log('SHIP-004 shipping journey passed: profile form, places, grid and CSV assignment, ZIP quotes, free-shipping item, furniture basket and unserved ZIP at desktop and phone width')
+ console.log('Shipping journey passed: delivery estimates on product and checkout pages, profile calendar, places, assignments, mixed baskets and unserved ZIPs')
 } catch (error) { journeyError = error; throw error }
 finally { try { await finishCleanup(cleanup, journeyError) } finally { for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, interrupted) } }

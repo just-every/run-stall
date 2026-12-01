@@ -18,6 +18,7 @@ import { OrderAssignment } from './order-assignment'
 import { OrderNotes } from './order-notes'
 import { staffPaymentLabel,staffRefundLabel } from '../payment-labels'
 import { OrderHistory } from './order-history'
+import { deliveryEstimateLabel } from './shipping-options'
 
 type Editing = 'shipment' | 'refund' | null
 
@@ -77,6 +78,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
     <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. `)}{can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
     <section className="st-panel-block st-sums">
       <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(order.shippingCents ?? 0)}</span></p>
+      {order.shipping?.estimate && <p className="st-small">Estimated delivery at checkout {deliveryEstimateLabel(order.shipping.estimate)}</p>}
       {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ZIP ${order.shipping.postalCode}`, `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
       {order.tax&&<><p><span>Sales tax</span><span className="st-money">{money(order.tax.taxCents)}</span></p><details><summary>Tax calculation and transaction</summary><dl className="st-definition"><div><dt>Calculation</dt><dd>{order.tax.calculationId}</dd></div><div><dt>Tax transaction</dt><dd>{order.tax.transactionId??'Awaiting original transaction evidence'}</dd></div></dl></details></>}
       <p><span>Order total · USD</span><strong>{money(order.totalCents)}</strong></p>

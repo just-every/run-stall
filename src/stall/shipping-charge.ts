@@ -17,6 +17,6 @@ export async function configureShipping(env: Bindings, actor: Actor, p: any) {
  if (actor.role !== 'owner') fail('FORBIDDEN', 'Only the owner may configure shipping.', 403)
  const shippingCents = integer(p.shippingCents, 'Shipping cents', 0, 99999999), general = (await shippingProfiles(env.DB))[0]
  if (simpleFlatCents(general.value) === null) fail('SHIPPING_PROFILE', 'The general profile has its own services. Edit its rates under Shipping profiles.', 409)
- await profileCommand(env, actor, 'shipping.profile.save', { id: generalId, revision: general.revision, value: { ...general.value, services: [{ code: 'standard', name: 'Domestic shipping', rate: { type: 'flat', cents: shippingCents } }] } })
+ await profileCommand(env, actor, 'shipping.profile.save', { id: generalId, revision: general.revision, value: { ...general.value, services: [{ ...general.value.services[0], name: 'Domestic shipping', rate: { type: 'flat', cents: shippingCents } }] } })
  return { shippingCents }
 }
