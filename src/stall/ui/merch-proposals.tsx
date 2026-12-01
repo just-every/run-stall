@@ -22,7 +22,7 @@ function Questions({ questions, unsupported = [] }: { questions: string[]; unsup
 function FeedReview({ feed }: { feed: Feed }) {
   return <section aria-label="Channel feed validation" className="st-stack" style={wrap}>
     <div className="st-row"><h4>Google product feed</h4><Badge value={feed.valid ? 'Valid mapping' : 'Validation blocked'} tone={feed.valid ? undefined : 'need'} /></div>
-    <p>No channel is connected. Selecting the channel change saves a mapping in Stall; it does not publish a feed to Google.</p>
+    <p>Approving the channel mapping makes these SKUs eligible for the manual Google Shopping download in Products. Shoppers check out on your storefront.</p>
     {!!feed.errors.length && <Notice error><strong>Feed errors</strong><ul>{feed.errors.map(error => <li key={error}>{error}</li>)}</ul></Notice>}
     {!!feed.warnings.length && <div><strong>Feed warnings</strong><ul>{feed.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul></div>}
     <details><summary>Inspect mapped feed fields</summary>{feed.items.map((item, index) => <dl className="st-stack" key={index}>{Object.entries(item).map(([key, value]) => <div key={key}><dt><strong>{key}</strong></dt><dd style={{ marginInlineStart: 0 }}>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>)}</dl>)}</details>

@@ -7,6 +7,7 @@ import { reviewResponse } from './reviews/api'
 import { registrationResponse,expireCustomerRegistrations } from './customers/registration'
 import { balanceResponse } from './customers/balances'
 import { proposalBundle, previewProposal, proposalCommand } from './proposals'
+import { downloadGoogleShopping, googleShoppingFeed } from './proposals/google-shopping'
 import { recoverTaxTransaction } from './tax/transactions'
 import { taxCommerceState,ownerTaxCommerceState,publicTaxCommerce,ownerTaxCommerce } from './tax/commerce'
 import { quoteTax } from './tax/commerce-quote'
@@ -181,6 +182,11 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path.startsWith('/api/stall/merchandising')) {
    if(!['owner','admin'].includes(actor.role)||actor.staffRole) fail('FORBIDDEN','Only the owner or administrator may read merchandising proposals.',403)
    await live(env,actor)
+   if(request.method==='GET'&&['/api/stall/merchandising/google-shopping','/api/stall/merchandising/google-shopping.xml'].includes(path)) {
+    requirePerson(actor)
+    const feed=await googleShoppingFeed(env)
+    return path.endsWith('.xml')?downloadGoogleShopping(env,feed):json(feed)
+   }
    if(path==='/api/stall/merchandising'&&request.method==='GET')return json(await proposalBundle(env.DB,text(new URL(request.url).searchParams.get('sku'),'Product SKU',100)))
    if(path==='/api/stall/merchandising/preview'&&request.method==='POST')return json(await previewProposal(env,await body(request)))
   }

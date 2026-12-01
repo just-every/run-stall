@@ -472,11 +472,13 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Connect each named channel, publish a variant, inspect a rejection and correct it, then change price and stock. In each supported order sandbox import an order and duplicate event, ship and refund it and verify remote status, one reservation and channel-attributed analytics; test revoked channel access. Open a product from the Meta test catalog and verify it lands on Stall's product page and completes in Stall checkout with Meta recorded as the order source.
 
-  **Status:** missing.
+  Current door semantics: In Products, a signed-in owner or administrator reviews the Google Shopping feed and downloads XML for manual upload to Merchant Center. Each SKU needs a merchant-approved Google proposal mapping and a current public listing. Every download reads the published USD price and current Pier stock. The review lists excluded SKUs and their reasons. A Pier outage blocks the download when stock is needed. Variant links open the corresponding selection in Stall's storefront, where purchases finish. The merchant configures shipping and tax in Merchant Center.
 
-  **Current evidence:** None recorded.
+  **Status:** partial.
 
-  **Remaining gap:** No implementation found. Target journey not implemented.
+  **Current evidence:** `src/stall/proposals/google-shopping.ts`, `src/stall/ui/google-shopping.tsx`, `tests/api/commerce.test.mjs`, `tests/ui/merch-proposals-journey.mjs`
+
+  **Remaining gap:** Merchant-reviewed Google Shopping XML downloads with current public variants, prices and stock are available for manual upload. Connected publication, provider rejection handling, shipping and tax data mapping, Meta and Instagram, TikTok Shop and Pinterest adapters, and channel order synchronization remain open.
 
 - **CHANNEL-002 — Marketplace adapters without becoming a marketplace.** Optional Webgility-compatible Amazon, eBay and Walmart integrations map listings and SKUs, orders, fees, fulfillment and returns into the same commerce and accounting records. Conflicts, provider limits, channel-specific policy and stale inventory are explicit. Stall remains the merchant's online-store product and does not operate a buyer and seller marketplace. Before this capability ships new provider work, it inherits INTEGRATION-001: installation-local secret custody, least privilege, mapping and data-boundary previews, durable original intent and correlation and attempt and outcome and recovery without replacement uncertain effects.
 
@@ -854,4 +856,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

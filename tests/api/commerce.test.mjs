@@ -1415,6 +1415,104 @@ test('AI-005: an agent proposes cited merchandising and a human publishes only s
  } finally { await h.close() }
 });
 
+test('CHANNEL-001: Google Shopping downloads only reviewed public SKUs with current USD prices and Pier stock', async () => {
+ const { merchandisingFixture, merchSku, merchVariant } = await import('./merch-proposal-fixture.mjs');
+ const otherSku = 'synthetic-stall-910', archivedSku = 'synthetic-stall-911', stagedSku = 'synthetic-stall-912', newSku = 'synthetic-stall-913';
+ const stock = volumeStock([merchVariant, otherSku, newSku]);
+ let offline = false;
+ const h = await installation({
+  bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop' },
+  outboundService: request => offline ? Response.json({ error: { code: 'OFFLINE' } }, { status: 503 }) : stock.forward(request)
+ });
+ const path = '/api/stall/merchandising/google-shopping';
+ const selectedChannel = { field: 'channel', value: 'google_product', citations: ['sku'] };
+ const ids = xml => [...xml.matchAll(/<g:id>([^<]+)<\/g:id>/g)].map(match => match[1]);
+ async function download(options) {
+  const response = await h.request(path + '.xml', options);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="google-shopping.xml"');
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.match(response.headers.get('content-type'), /^application\/xml/);
+  return response.text();
+ }
+ try {
+  const f = await merchandisingFixture(h);
+  const prepare = (sku, extra = {}) => h.command('product.prepare', { sku, name: 'Test fixture', description: 'Synthetic listing', unitCents: 1200, active: true, ...extra });
+  const approve = draft => h.command('product.approve', { sku: draft.id, revision: draft.revision });
+  const propose = async sku => {
+   const { revision } = await h.api(`/api/stall/merchandising?sku=${sku}`, undefined, f.agent);
+   return h.command('merch.prepare', { sku, revision, changes: [selectedChannel] }, f.agent);
+  };
+  const review = proposal => h.command('merch.approve', { id: proposal.id, revision: proposal.revision, selected: [proposal.changes[0].id] });
+  const product = await approve(await prepare(merchSku, {
+   ...f.product.value, revision: f.product.revision, approval: undefined, description: 'Hand-thrown & fired <mug>',
+   details: { ...f.product.value.details, options: [{ name: 'Color', values: ['Clay', 'Ash'] }], variants: [
+    ...f.product.value.details.variants, { sku: archivedSku, options: { Color: 'Ash' }, archived: true }
+   ] }
+  }));
+  const proposal = await propose(merchSku);
+  await approve(await prepare(otherSku));
+  await propose(otherSku);
+  await prepare(stagedSku);
+  assert.deepEqual(ids(await download()), [], 'draft mappings grant no download eligibility');
+  const member = await h.signIn('synthetic-stall-914@example.test');
+  for (const suffix of ['', '.xml']) {
+   for (const [options, status] of [[{ as: '' }, 401], [{ as: member }, 403], [f.agent, 403]]) {
+    assert.equal((await h.request(path + suffix, options)).status, status);
+   }
+  }
+
+  await review(proposal);
+  const initial = await h.api(path);
+  const exclusions = Object.fromEntries(initial.excluded.map(entry => [entry.sku, entry.reasons.join(' ')]));
+  assert.match(exclusions[otherSku], /mapping needs merchant approval/);
+  assert.match(exclusions[archivedSku], /Variant is archived/);
+  assert.match(exclusions[stagedSku], /Product is awaiting approval/);
+  assert.ok(initial.observedAt);
+  assert.deepEqual(initial.included.map(({ id, price, availability }) => [id, price, availability]), [[merchVariant, '26.00 USD', 'in_stock']]);
+  const admin = await h.signIn('synthetic-stall-915@example.test', 'admin');
+  const xml = await download({ as: admin });
+  assert.deepEqual(ids(xml), [merchVariant]);
+  assert.match(xml, /xmlns:g="http:\/\/base.google.com\/ns\/1.0"/);
+  assert.ok(xml.includes(`<g:item_group_id>${merchSku}</g:item_group_id>`));
+  assert.ok(xml.includes(`<g:link>${h.origin}/shop/studio-mug?variant=${merchVariant}</g:link>`));
+  assert.ok(xml.includes(`<g:image_link>${h.origin}/api/stall/media/${f.media.id}</g:image_link>`));
+  assert.match(xml, /<g:description>Hand-thrown &amp; fired &lt;mug&gt;<\/g:description>/);
+  assert.match(xml, /<g:color>Clay<\/g:color>/);
+  assert.doesNotMatch(xml, /costCents|inventoryEvidence|Matte glaze|proposal/);
+
+  const { value, revision } = (await state(h)).products.find(row => row.id === product.id);
+  const change = await prepare(merchSku, { ...value, revision, approval: undefined, details: {
+   ...value.details, options: [{ name: 'Color', values: ['Clay', 'Ash', 'Sand'] }], variants: [
+    { ...value.details.variants[0], unitCents: 3155 }, value.details.variants[1], { sku: newSku, options: { Color: 'Sand' } }
+   ]
+  } });
+  assert.match(await download(), /<g:price>26\.00 USD<\/g:price>/, 'draft price stays private');
+  assert.match((await h.api(path)).excluded.find(item => item.sku === newSku).reasons[0], /awaiting product approval/);
+  await approve(change);
+  stock.setAvailable(merchVariant, '0');
+  const changed = await download();
+  assert.deepEqual(ids(changed), [merchVariant], 'new public variants still need mapping approval');
+  assert.match(changed, /<g:price>31\.55 USD<\/g:price>/);
+  assert.match(changed, /<g:availability>out_of_stock<\/g:availability>/);
+  assert.match((await h.api(path)).excluded.find(item => item.sku === newSku).reasons[0], /mapping needs merchant approval/);
+
+  stock.items.find(item => item.sku === merchVariant).archived = true;
+  assert.match((await h.api(path)).excluded.find(item => item.sku === merchVariant).reasons[0], /No current stock evidence/);
+  assert.deepEqual(ids(await download()), []);
+  stock.items.find(item => item.sku === merchVariant).archived = false;
+  offline = true;
+  assert.equal((await h.request(path + '.xml')).status, 503, 'a Pier outage never produces a replacement feed');
+  assert.equal((await h.api(path)).stockUnavailable, true);
+  offline = false;
+
+  const current = (await state(h)).products.find(row => row.id === merchSku);
+  await approve(await prepare(merchSku, { ...current.value, revision: current.revision, active: false, approval: undefined }));
+  assert.deepEqual(ids(await download()), [], 'the next download removes an unpublished product');
+  assert.match((await h.api(path)).excluded.find(item => item.sku === merchVariant).reasons[0], /Product is unpublished/);
+ } finally { await h.close() }
+});
+
 test('AI-005: unsupported claims, stale sources and revoked authority cannot publish merchandising', async () => {
  const { merchandisingFixture, merchSku, merchVariant } = await import('./merch-proposal-fixture.mjs');
  const stock=volumeStock([merchVariant]), h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'synthetic-stall-904',PIER_CUSTOMER_ID:'shop'},outboundService:stock.forward});
