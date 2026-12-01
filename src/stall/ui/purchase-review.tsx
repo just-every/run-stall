@@ -33,11 +33,11 @@ export function PurchaseReview({orderId,line}:{orderId:string;line:ReviewLine}) 
   <summary>Write a review for {line.name}</summary>
   <form className="st-stack" onSubmit={submit}>
    <p>{reviewPolicy} Staff review each submission before it appears on the shop.</p>
-   <label>Star rating<select name="rating" required defaultValue="">
+   <label>Star rating<select name="rating" aria-label="Star rating" required defaultValue="">
     <option value="" disabled>Choose a rating</option>
     {[5,4,3,2,1].map(rating=><option key={rating} value={rating}>{rating} of 5 stars</option>)}
    </select></label>
-   <label>Public display name<input name="reviewerName" required maxLength={200}/></label>
+   <label>Public display name (optional)<input name="reviewerName" maxLength={200}/></label>
    <label>Written review<textarea name="body" required maxLength={10000} rows={4}/></label>
    {error&&<Notice error>{error}</Notice>}
    <div className="st-actions"><button type="submit" disabled={busy}>{busy?'Submitting…':'Submit review'}</button></div>

@@ -70,6 +70,7 @@
       "browser": true,
       "hosted": false,
       "commands": [
+        "pnpm exec node --test tests/api/reviews.test.mjs",
         "pnpm run build",
         "node tests/ui/real-home.mjs tests/ui/review-import-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/bulk-products-journey.mjs"

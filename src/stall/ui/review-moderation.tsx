@@ -35,7 +35,7 @@ export function ReviewModeration() {
 
  return <Section title="Review moderation">
   <p>{reviewPolicy}</p>
-  <label>Review status<select value={status} disabled={busy} onChange={event=>{
+  <label>Review status<select aria-label="Review status" value={status} disabled={busy} onChange={event=>{
    setStatus(event.target.value as ModerationStatus); setOffset(0); setError(''); setNotice('')
   }}>{Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
   {error&&<Notice error>{error}</Notice>}

@@ -514,11 +514,11 @@ Current door semantics: the existing human owner or administrator generates and 
 
   **Acceptance evidence:** Fulfill an order, send a permitted review request via the native door and the Judge.me and Yotpo adapters, collect a photo review, moderate a reported review and show purchase provenance. Fetch the product page HTML and validate its review structured data. Add a recommended bundle to cart, exhaust one component and verify the offer updates without overselling. Set manual related products on one product and automatic related products (same collection and frequently bought together) on another; verify each product page shows only published, in-stock related products, sell one out and verify it drops from the recommendations, and add a cart-page cross-sell and verify it lands once in the basket at its current price.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/api/reviews.test.mjs` proves verified mailbox ownership, fulfillment per paid line, concurrent duplicate refusal, scoped human moderation, private pending reviews, public rating changes and erasure. `tests/ui/review-import-journey.mjs` proves order history submission, the staff moderation screen, the product-page verified-purchase badge and the published Review and AggregateRating data at 1440 and 390. The product and submission screens show the moderation policy.
 
-  **Remaining gap:** No implementation found. Target journey not implemented.
+  **Remaining gap:** Native photos, customer abuse reports, public merchant replies for native reviews, consent-gated requests, collection adapters, related products, bundles, upsells and cross-sells remain.
 
 ## Reporting, accounting and migration
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

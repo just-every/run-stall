@@ -23,6 +23,8 @@ GET `/api/stall/account` returns the verified mailbox's orders newest first, sav
 
 POST `/api/stall/account/addresses` with `{address:{name,line1,line2,city,state,postal_code,country}}` creates an address. Countries currently supported by this address book are US and CA; saving a Canadian address does not claim Canadian checkout/delivery readiness. For updates supply `id`, current `revision` and `address`; DELETE with `id`/`revision` removes it. Maximum 20 addresses per verified mailbox. Foreign IDs, stale revisions, caller-asserted identity and foreign mutation origins are refused.
 
+Order history shows review eligibility and moderation status for native paid lines. From `/order`, the signed-in shopper submits one whole-star rating (1–5) and written review per line once every unit on the line has shipped. The form uses `POST /api/stall/account/reviews` with `{orderId,sku,rating,body,reviewerName}`. The optional public display name defaults to “Shopper.” Pending reviews stay private. Authorized human staff publish or withhold them from **Shop desk → Reviews**, and only published purchase reviews appear in the product’s ratings with a verified-purchase badge.
+
 Owner business JSON exports include `customerDirectory` profiles, email associations, addresses and segment definitions. Archives carry these commercial records without authentication sessions. Restoring cannot reuse a source session. Owner customer erasure removes the mailbox's addresses and association and clears shared directory names, tags and notes; remaining commercial/financial erasure rules are unchanged. Internal directory notes are excluded from customer-facing account responses.
 
 ## Consent and privacy HTTP slice

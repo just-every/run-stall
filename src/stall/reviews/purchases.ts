@@ -9,7 +9,7 @@ import type { ModerationStatus } from './model'
 
 export async function submitPurchaseReview(env:Bindings,actor:Actor,input:Record<string,unknown>) {
  if(Object.keys(input).some(key=>!['orderId','sku','rating','body','reviewerName'].includes(key))) {
-  fail('INPUT','Supply the purchased line, a rating, a written review and a display name.',400)
+  fail('INPUT','Supply the purchased line, a rating, a written review and an optional display name.',400)
  }
  const order = await ownOrder(env,actor,text(input.orderId,'Order ID',100))
  const sku = text(input.sku,'Purchased SKU',100)
@@ -20,8 +20,9 @@ export async function submitPurchaseReview(env:Bindings,actor:Actor,input:Record
  const id = crypto.randomUUID(), sourceId = purchaseSourceId(order.id,sku), productId = line.productSku ?? sku
  const value = {
   rating:integer(input.rating,'Star rating',1,5), body:text(input.body,'Review',10000),
-  reviewerName:text(input.reviewerName,'Public display name',200), title:'', date:new Date().toISOString(),
-  reply:'', sourceVerified:false, verifiedPurchase:true, media:[], status:'pending', revision:id,
+  reviewerName:input.reviewerName===undefined||input.reviewerName===''?'Shopper':text(input.reviewerName,'Public display name',200),
+  title:'', date:new Date().toISOString(),
+  reply:'', sourceVerified:false, verifiedPurchase:true, media:[], status:'pending', revision:crypto.randomUUID(),
  }
  const db = env.DB
  if(!await db.prepare('SELECT 1 FROM st_products WHERE id=?').bind(productId).first()) fail('NOT_FOUND','The purchased product is no longer recorded.',404)
