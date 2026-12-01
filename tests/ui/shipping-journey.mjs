@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -80,6 +80,7 @@ try {
  await page.getByLabel('Pickup place name', { exact: true }).fill('Studio')
  await page.getByLabel('Pickup address', { exact: true }).fill('1 Main St, New York NY')
  await page.getByLabel('Opening hours', { exact: true }).fill('Sat 10-4')
+ await page.getByLabel('Pickup instructions', { exact: true }).fill('Ring the bell')
  await page.getByRole('button', { name: 'Save pickup place', exact: true }).click()
  await page.getByLabel('Delivery area ZIP prefixes (comma separated)', { exact: true }).fill('100')
  await page.getByLabel('Delivery fee · USD', { exact: true }).fill('15.00')
@@ -127,8 +128,35 @@ try {
  await page.getByLabel('ZIP code for shipping options', { exact: true }).fill('99501')
  await page.getByText(/Oak desk cannot be shipped to ZIP 99501/).waitFor()
  await capture('unserved', page.locator('.st-checkout'))
+
+ const pickup = await h.api('/api/stall/checkout', { customerEmail: 'pickup@example.test', lines: [{ sku: 'TEE', quantity: 1 }], shipping: { service: 'pickup', postalCode: '10001' }, idempotencyKey: randomUUID() }, { as: '' })
+ const session = [...edge.sessions.values()].find(entry => entry.client_reference_id === pickup.orderId)
+ assert.equal((await deliverWebhook(h, secret, edge.pay(session.id, null))).value.status, 'reserved')
+ const shopper = await context.newPage()
+ shopper.on('pageerror', error => errors.push(error.message))
+ await shopper.goto(ready.url + '/order?checkout=success&orderId=' + pickup.orderId)
+ const pickupStatus = shopper.getByRole('region', { name: 'Local pickup' })
+ await pickupStatus.getByText('Preparing for pickup', { exact: true }).waitFor()
+ await pickupStatus.getByText('Studio', { exact: true }).waitFor()
+ await pickupStatus.getByText('1 Main St, New York NY', { exact: true }).waitFor()
+ await pickupStatus.getByText('Hours: Sat 10-4', { exact: true }).waitFor()
+ await pickupStatus.getByText('Pickup instructions: Ring the bell', { exact: true }).waitFor()
+ await page.goto(ready.url + '/app#orders')
+ await page.getByRole('button', { name: /^Pickup queue/ }).click()
+ const queued = page.getByRole('row', { name: /pickup@example.test/ })
+ await queued.getByText('Studio', { exact: true }).waitFor()
+ await queued.getByRole('button', { name: /^Order / }).click()
+ await page.getByRole('button', { name: 'Mark ready for pickup', exact: true }).click()
+ await queued.getByText('Ready for pickup', { exact: true }).waitFor()
+ await shopper.reload()
+ await pickupStatus.getByText('Ready for pickup', { exact: true }).waitFor()
+ await page.getByRole('button', { name: 'Mark picked up', exact: true }).click()
+ await queued.waitFor({ state: 'hidden' })
+ await shopper.reload()
+ await pickupStatus.getByText('Picked up', { exact: true }).waitFor()
+ await shopper.close()
  assert.deepEqual(errors, [])
  await dev.assertRunning()
- console.log('SHIP-004 shipping journey passed: profile form, places, grid and CSV assignment, ZIP quotes, free-shipping item, furniture basket and unserved ZIP at desktop and phone width')
+ console.log('SHIP-004 and SHIP-007 shipping journey passed: profiles, ZIP quotes, pickup queue and shopper pickup status')
 } catch (error) { journeyError = error; throw error }
 finally { try { await finishCleanup(cleanup, journeyError) } finally { for (const signal of ['SIGINT', 'SIGTERM']) process.off(signal, interrupted) } }

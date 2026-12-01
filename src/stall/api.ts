@@ -37,7 +37,7 @@ import { fail,Problem,requirePerson,requireSupplier,text } from './model'
 import { catalogue,pierConfigured } from './pier'
 import { products,orders } from './store'
 import { productCommand } from './products'
-import { shipmentCommand } from './fulfilment'
+import { pickupCommand,shipmentCommand } from './fulfilment'
 import { refreshShipments } from './shipment-sync'
 import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
@@ -240,6 +240,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['merch.prepare','merch.approve'].includes(type)) result=await proposalCommand(env,actor,type,payload)
    else if(['product.prepare','product.approve'].includes(type)) result=await productCommand(env,actor,type,payload)
    else if(['shipment.prepare','shipment.approve'].includes(type)) result=await shipmentCommand(env,actor,type,payload)
+   else if(type==='pickup.ready'||type==='pickup.collect') result=await pickupCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)

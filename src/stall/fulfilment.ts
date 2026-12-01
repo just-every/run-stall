@@ -1,6 +1,7 @@
 import { assertRiskClear } from './risk'
 import type { Bindings } from '../auth.server'
-import { live } from './access'
+import { changed,live,systemAudit } from './access'
+import { sendPickupReady } from './order-mail'
 import { decimal,dispatchOrder } from './pier'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
@@ -12,6 +13,7 @@ export async function liveApproval(env:Bindings,actor:Actor,a?:Approval,right='f
 export function exactRevision(order:Order,p:any) { if(p.revision!==order.revision) fail('CHANGED','The order changed. Review its current exact revision.') }
 export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any,preparation?:OrderWriteContext) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
+ if(order.shipping?.service.kind==='pickup') fail('PICKUP','Use the pickup actions for this order.')
  await assertRiskClear(env,order.id)
  const before=order
  order=await observeShipment(env,actor,order)
@@ -46,14 +48,86 @@ export async function finishShipment(env:Bindings,actor:Actor,order:Order) {
  validateShipment(order,result)
  return saveOrder(env,{...order,status:'shipped',shipment:{...order.shipment,status:'shipped',pierShipmentId:result.id}},'shipment.shipped',actor)
 }
-export function validateShipment(order:Order,result:any) {
+export function validateShipment(order:Order,result:any,reference=order.shipment?.reference) {
  if(order.promotion?.lineDiscounts?.some(l=>l.discountCents>0)) {
   const reserved=order.reservation?.lines??[]
-  if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==order.shipment?.reference||!Array.isArray(result.lines)||result.lines.length!==reserved.length||!reserved.every(original=>{const matches=result.lines.filter((x:any)=>x.orderLineId===original.id&&x.itemId===original.itemId);return matches.length===1&&decimal(matches[0].quantity)===decimal(original.quantity)}))fail('PIER_RESPONSE','Pier shipment does not match the approved discounted order. Reconcile this shipment.',502)
+  if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==reference||!Array.isArray(result.lines)||result.lines.length!==reserved.length||!reserved.every(original=>{const matches=result.lines.filter((x:any)=>x.orderLineId===original.id&&x.itemId===original.itemId);return matches.length===1&&decimal(matches[0].quantity)===decimal(original.quantity)}))fail('PIER_RESPONSE','Pier shipment does not match the approved discounted order. Reconcile this shipment.',502)
   return
  }
- if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==order.shipment?.reference||!Array.isArray(result.lines)||result.lines.length!==order.lines.length||!order.lines.every(l=>{
+ if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==reference||!Array.isArray(result.lines)||result.lines.length!==order.lines.length||!order.lines.every(l=>{
   const matches=result.lines.filter((x:any)=>x.itemId===l.itemId)
   return matches.length===1&&decimal(matches[0].quantity)===BigInt(l.quantity)*1000000n
  })) fail('PIER_RESPONSE','Pier shipment does not match the approved order. Reconcile this shipment.',502)
+}
+
+export async function pickupCommand(env:Bindings,actor:Actor,type:'pickup.ready'|'pickup.collect',p:{orderId?:unknown;revision?:unknown}) {
+ requirePerson(actor)
+ let order=await readOrder(env.DB,text(p.orderId,'Order'))
+ const place=order.shipping?.place
+ if(order.shipping?.service.kind!=='pickup'||!place?.name||!place.address)
+  fail('PICKUP','This order has no saved local pickup location.')
+ if(order.status==='picked_up'||(type==='pickup.ready'&&order.pickup)) return order
+ if(type==='pickup.collect'&&!order.pickup) fail('PICKUP','Mark the order ready for pickup first.')
+ await assertRiskClear(env,order.id)
+ if(!order.pickup) order=await observeShipment(env,actor,order)
+ if(!order.payment||!order.reservation||order.status!=='reserved'||(order.shipment&&order.shipment.status!=='draft'))
+  fail('PICKUP','Only paid pickup orders with fully reserved stock and no dispatch can be collected here.')
+
+ if(type==='pickup.ready') {
+  exactRevision(order,p)
+  try {
+   order=await saveOrder(env,{...order,shipment:undefined,pickup:{ready:{by:actor.id,at:new Date().toISOString(),notice:'pending'}}},'pickup.ready',actor)
+  } catch(error) {
+   const current=await readOrder(env.DB,order.id)
+   if(current.pickup) return current
+   throw error
+  }
+  // Only the writer that won the ready transition attempts mail. Persist
+  // the outcome without overwriting a collection or other concurrent edit.
+  const notice=await sendPickupReady(env,await readOrder(env.DB,order.id))
+  const revision=crypto.randomUUID()
+  await env.DB.batch([
+   env.DB.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.pickup.ready.notice',?,'$.revision',?),revision=? WHERE id=? AND json_extract(value_json,'$.pickup.ready.notice')='pending'")
+    .bind(notice,revision,revision,order.id),
+   changed(env.DB),
+   systemAudit(env.DB,order.id,`pickup.notice-${notice}`,'mail'),
+   env.DB.prepare('DELETE FROM st_guard'),
+  ])
+  return readOrder(env.DB,order.id)
+ }
+
+ const pickup=order.pickup!
+ if(!pickup.collection) {
+  exactRevision(order,p)
+  try {
+   order=await saveOrder(env,{...order,pickup:{...pickup,collection:approval(actor,order.revision)}},'pickup.collection-approved',actor)
+  } catch(error) {
+   const current=await readOrder(env.DB,order.id)
+   if(current.pickup?.collection) return current
+   throw error
+  }
+ } else if(p.revision===order.revision&&(pickup.collection.by!==actor.id||pickup.collection.version!==actor.version||pickup.collection.scopeRevision!==actor.scopeRevision)) {
+  order=await saveOrder(env,{...order,pickup:{...pickup,collection:approval(actor,order.revision)}},'pickup.collection-approved',actor)
+ } else if(p.revision!==order.revision&&p.revision!==pickup.collection.revision) {
+  return order
+ }
+
+ const collection=order.pickup!.collection!
+ await liveApproval(env,actor,collection)
+ await assertRiskClear(env,order.id)
+ const dispatch={commandId:`stall-pickup-${order.id}`,reference:`pickup-${order.id}`}
+ const result=await dispatchOrder(env,order,dispatch)
+ validateShipment(order,result,dispatch.reference)
+ // The provider effect is complete. Retry the local write if another action
+ // changed the order while Pier was responding.
+ for(let attempt=0;attempt<2;attempt++) {
+  const current=await readOrder(env.DB,order.id)
+  if(current.status==='picked_up') return current
+  try {
+   return await saveOrder(env,{...current,status:'picked_up',pickup:{...current.pickup!,collection:{...collection,completedAt:new Date().toISOString(),dispatchId:result.id}}},'pickup.collected',actor)
+  } catch(error) {
+   if(attempt===1||current.revision===(await readOrder(env.DB,order.id)).revision) throw error
+  }
+ }
+ return readOrder(env.DB,order.id)
 }

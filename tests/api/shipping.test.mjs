@@ -2,12 +2,82 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { installation,archive,restore } from './harness.mjs';
-import { stripeEdge,deliverWebhook } from './network.mjs';
+import { stripeEdge,deliverWebhook,publish } from './network.mjs';
 import { volumeStock } from './volume-stock.mjs';
 const state=h=>h.api('/api/stall/state');
 const flat=cents=>({type:'flat',cents});
 const quote=(h,lines,postalCode,opts={})=>h.api('/api/stall/shipping/quote',{lines:lines.map(([sku,quantity=1])=>({sku,quantity})),...(postalCode?{postalCode}:{})},{as:'',...opts});
 const money=(result,code)=>result.services.find(service=>service.code===code)?.cents;
+
+test('SHIP-007: staff ready and collect paid pickups with one notice and one stock dispatch',async()=>{
+ const stock=volumeStock(['MUG']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ try {
+  await publish(h,'MUG','Ceramic mug',1500);
+  const place={name:'Studio',address:'1 Main St, New York NY',hours:'Sat 10–4',instructions:'Ring the bell'};
+  const saved=await h.command('shipping.place',{kind:'pickup',value:place});
+  const email='pickup@example.test';
+  const buy=async(service)=>h.api('/api/stall/checkout',{customerEmail:email,lines:[{sku:'MUG',quantity:2}],shipping:{service,postalCode:'10001'},idempotencyKey:randomUUID()},{as:''});
+  const orderId=(await buy('pickup')).orderId,shipId=(await buy('standard')).orderId;
+  const order=async id=>(await state(h)).orders.find(entry=>entry.id===id);
+  const current=async()=>({orderId,revision:(await order(orderId)).revision});
+  const shopper=async()=>(await h.api('/api/stall/checkout/confirm',{orderId},{as:''})).summary.pickup;
+  const notices=()=>h.messages.filter(message=>message.subject==='Your order is ready for pickup');
+  const dispatchCalls=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
+  await h.command('pickup.ready',await current(),{status:409});
+  await h.command('pickup.ready',{orderId:shipId,revision:(await order(shipId)).revision},{status:409});
+  const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===orderId);
+  const paid=edge.pay(session.id,null);
+  assert.equal((await deliverWebhook(h,secret,paid)).value.status,'reserved');
+  assert.deepEqual(await shopper(),{status:'preparing',...place});
+
+  // Editing the pickup place does not rewrite the order or its notice.
+  await h.command('shipping.place',{kind:'pickup',revision:saved.revision,value:{...place,name:'Other shop',address:'2 Main St'}});
+  const ready=await current();
+  await h.command('shipment.prepare',{...ready,reference:'Carrier reference'},{status:409});
+  await h.command('pickup.collect',ready,{status:409});
+  const staff=await h.signIn('pickup-staff@example.test');
+  await h.command('pickup.ready',ready,{as:staff,status:403});
+  const person=(await h.api('/auth/session',undefined,{as:staff})).operator;
+  await h.command('staff.configure',{actorId:person.id,staffRole:'fulfillment'});
+  await h.command('pickup.ready',ready,{as:'',status:401});
+  const agent=await h.api('/api/stall/agent-token',{});
+  await h.command('pickup.ready',ready,{as:'',headers:{authorization:'Bearer '+agent.token},status:403});
+  await Promise.all([h.command('pickup.ready',ready,{as:staff}),h.command('pickup.ready',ready,{as:staff})]);
+  assert.equal((await h.command('pickup.ready',ready,{as:staff})).pickup.ready.notice,'sent');
+  assert.equal(notices().length,1);
+  assert.deepEqual(notices()[0].to,[email]);
+  for(const detail of Object.values(place)) assert.ok(notices()[0].text.includes(detail));
+  const reserved=(await order(orderId)).reservation;
+  assert.equal(dispatchCalls().length,0);
+  assert.deepEqual(stock.orders.get(reserved.id).lines.map(line=>[line.reserved,line.dispatched]),[['2','0']]);
+  assert.deepEqual(await shopper(),{status:'ready',...place});
+
+  const collect=await current();
+  await h.command('pickup.collect',{...collect,revision:ready.revision},{as:staff,status:409});
+  edge.loseNextPierResponse('dispatch.create');
+  await h.command('pickup.collect',collect,{as:staff,status:503});
+  assert.equal(stock.shipments.size,1,'the first collection consumed the reservation even though its response was lost');
+  assert.deepEqual(await shopper(),{status:'ready',...place},'the shopper sees collection after dispatch confirmation');
+  const collected=await h.command('pickup.collect',collect,{as:staff});
+  assert.equal(collected.status,'picked_up');
+  assert.equal(collected.shipment,undefined,'a pickup needs no carrier, shipment or tracking');
+  assert.deepEqual(await h.command('pickup.collect',collect,{as:staff}),collected);
+  assert.deepEqual(await h.command('pickup.ready',ready,{as:staff}),collected);
+  assert.equal(notices().length,1);
+  assert.equal(dispatchCalls().length,2,'collection retried only after the lost reply');
+  assert.equal(new Set(dispatchCalls().map(call=>call.commandId)).size,1);
+  assert.equal(stock.shipments.size,1);
+  assert.deepEqual(stock.orders.get(reserved.id).lines.map(line=>[line.reserved,line.dispatched]),[['0','2']]);
+  assert.deepEqual(await shopper(),{status:'picked_up',...place});
+  const buyer=await h.signIn(email);
+  assert.deepEqual((await h.api('/api/stall/account',undefined,{as:buyer})).orders.find(entry=>entry.id===orderId).pickup,await shopper());
+  const events=(await h.api('/api/stall/orders/history?orderId='+orderId,undefined,{as:staff})).events;
+  assert.deepEqual(events.filter(event=>event.action==='pickup.ready'||event.action==='pickup.collected').map(event=>[event.action,event.actor]),[['pickup.ready',person.id],['pickup.collected',person.id]]);
+  await deliverWebhook(h,secret,paid);
+  assert.equal((await order(orderId)).status,'picked_up','a replayed payment leaves pickup complete');
+ } finally {await h.close()}
+});
 
 test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines before payment, and bulk reassignment invalidates open quotes while paid orders keep their profile revision and charge',async()=>{
  const stock=volumeStock(['TEE','DESK-A','DESK-B','STICKERS','CHAIR','MUG','BOOK']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');

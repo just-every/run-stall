@@ -22,7 +22,7 @@ function dispatchRecord(value:any):PierDispatch {
 /** Read actual dispatches, including warehouse work performed entirely in Pier.
  * Aggregate every dispatch by the original order line before calling it shipped. */
 export async function observeShipment(env:Bindings,actor:Actor|undefined,order:Order,snapshot?:any):Promise<Order> {
- if(!order.payment||!order.reservation) return order
+ if(!order.payment||!order.reservation||order.pickup) return order
  assertOriginalPier(env,order)
  const state=snapshot??await pierState(env)
  if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier did not return orders and shipments. Shipping has not been refreshed.',502)
@@ -69,7 +69,7 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  * another order's actual shipment from becoming visible. */
 export async function refreshShipments(env:Bindings,actor:Actor,history:Order[]) {
  const shipmentSync:{checkedAt?:string;error?:string}={}
- if(!history.some(order=>order.payment&&order.reservation)) return {orders:history,shipmentSync}
+ if(!history.some(order=>order.payment&&order.reservation&&!order.pickup)) return {orders:history,shipmentSync}
  let snapshot:any
  try { snapshot=await pierState(env) }
  catch(error) {

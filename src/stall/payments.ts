@@ -11,6 +11,7 @@ import { startPaymentCheck,completePaymentCheck } from './operations'
 import { observeShipment } from './shipment-sync'
 import { observedStripeWork } from './integration-work'
 import { lineDetail,sendConfirmation } from './order-mail'
+import { pickupSummary } from './pickup'
 import { fail,Problem,type Actor,type Order } from './model'
 export async function paidSession(env:Bindings,order:Order,id:string,actor?:Actor) {
  if(actor) await live(env,actor)
@@ -32,7 +33,7 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  if(order.tax)await requireTaxDestination(env,order.tax,order.shippingDetails?.address)
  order=await ensureSaleTax(env,order)
  if(!order.payment) fail('PAYMENT','The order has no verified payment.')
- if(order.shipment?.status==='shipped') return order
+ if(order.shipment?.status==='shipped'||order.pickup) return order
  requireQuotedDestination(order)
  assertOriginalPier(env,order)
  if(actor) await live(env,actor)
@@ -111,7 +112,7 @@ export async function confirmReturn(env:Bindings,orderId:string) {
   order=await readOrder(env.DB,orderId)
   if(!order.payment) throw error
  }
- return {status:order.payment?'paid':'awaiting_payment',summary:{lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line)})),shippingCents:order.shippingCents??0,...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents}}
+ return {status:order.payment?'paid':'awaiting_payment',summary:{lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line)})),shippingCents:order.shippingCents??0,...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents,pickup:pickupSummary(order)}}
 }
 /** The scheduled check (every minute, also under rer dev): orders still awaiting
  * payment from the last day, while their Checkout Sessions can still be paid. */

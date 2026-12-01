@@ -4,7 +4,7 @@ import { businessTimeZone } from './preferences'
 
 /** A partly shipped order is overdue once its latest recorded Pier dispatch is more than 7 x 24 hours old. */
 export const overdueAfterMs=7*86400000
-const statuses=['checkout_pending','awaiting_payment','paid','shortfall','reserved','shipped']
+const statuses=['checkout_pending','awaiting_payment','paid','shortfall','reserved','shipped','picked_up']
 const shopDay=(zone:string,at:string)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(at))
 function calendarDate(value:string|null,name:string) {
  if(value===null||value==='') return undefined

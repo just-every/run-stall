@@ -2,12 +2,13 @@
 // recorded state (src/stall/model.ts); nothing here changes an order.
 import type { Order } from './types'
 import { humanLabel } from './presentation'
+import { pickupLabels, pickupSummary } from '../pickup'
 
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
   if (order.shipment?.status === 'partial') return 'Partly shipped'
   if (order.status === 'shortfall') return 'Shortfall'
-  if (order.shipment?.status === 'draft') return 'Shipping draft'
+  if (order.shipment?.status === 'draft' && order.shipping?.service.kind !== 'pickup') return 'Shipping draft'
   if (order.shipment?.status === 'pending') return 'Shipping pending'
   const refund = order.refunds.find(refund => ['draft', 'pending', 'failed'].includes(refund.status))
   if (refund) return `Refund ${refund.status}`
@@ -17,7 +18,7 @@ export function needs(order: Order): string | null {
 
 /** The draft a person can approve now (shipping or a refund), with who prepared it. */
 export function draftOf(order: Order) {
-  const shipment = order.shipment?.status === 'draft' ? order.shipment : undefined
+  const shipment = order.shipment?.status === 'draft' && order.shipping?.service.kind !== 'pickup' ? order.shipment : undefined
   const refund = order.refunds.find(refund => refund.status === 'draft')
   return shipment ? { kind: 'shipment' as const, by: shipment.preparedBy } : refund ? { kind: 'refund' as const, by: refund.preparedBy, refund } : null
 }
@@ -30,6 +31,7 @@ export const pendingWork = (order: Order) => ['awaiting_payment', 'checkout_pend
 export const orderTabs = [
   { id: 'needs', label: 'Needs action', counted: true, keep: (order: Order) => needs(order) !== null },
   { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => ['paid', 'reserved', 'shortfall'].includes(order.status) },
+  { id: 'pickup', label: 'Pickup queue', counted: true, keep: (order: Order) => order.shipping?.service.kind === 'pickup' && ['paid', 'reserved', 'shortfall'].includes(order.status) && !['pending', 'partial', 'shipped'].includes(order.shipment?.status ?? '') },
   { id: 'shipped', label: 'Shipped', counted: false, keep: (order: Order) => order.status === 'shipped' },
   { id: 'refunds', label: 'Refunds', counted: false, keep: (order: Order) => order.refunds.length > 0 },
   { id: 'checkout', label: 'Awaiting payment', counted: false, keep: (order: Order) => ['awaiting_payment', 'checkout_pending'].includes(order.status) },
@@ -46,6 +48,8 @@ export function paymentPill(order: Order): [string, Tone] {
 export function fulfilmentPill(order: Order): [string, Tone] {
   const need = needs(order)
   if (need) return [need, need === 'Refund failed' ? 'bad' : 'need']
+  const pickup = pickupSummary(order)
+  if (pickup && order.payment) return [pickupLabels[pickup.status], pickup.status === 'picked_up' ? 'good' : undefined]
   return [order.payment ? humanLabel(order.status) : '—', undefined]
 }
 /** The carrier or service of a shipping reference ("USPS Ground Advantage 9400 …" gives "USPS Ground Advantage"). */
@@ -71,6 +75,10 @@ export function statusLine(order: Order) {
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
     : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.'
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'
+    : order.pickup?.collection?.completedAt ? 'The order has been collected.'
+    : order.pickup?.collection ? 'Collection recorded. Retry the dispatch if Pier has not confirmed it.'
+    : order.pickup ? 'The order is ready for the customer to collect.'
+    : order.shipping?.service.kind === 'pickup' && order.status === 'reserved' ? 'Stock reserved. Set the items aside and mark the order ready for pickup.'
     : order.status === 'reserved' ? 'Stock reserved. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping here for a person to review.'
     : order.status === 'shipped' ? 'Shipping has been confirmed by Pier.' : 'Review the recorded provider state below.'
 }
