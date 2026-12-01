@@ -1,3 +1,4 @@
+import type { ParcelClaim } from './parcel-claims'
 import { analyticsBusinessRecords } from './analytics/costs'
 import { reviewBusinessRecords } from './reviews/store'
 import { historyBusinessRecords } from './customers/order-history'
@@ -9,7 +10,7 @@ import { customerBusinessRecords } from './customers'
 /** Owner-only commercial exports. Installation authority, endpoint consent,
  * native identity bindings and checkout fingerprints are deliberately omitted. */
 export async function businessExtensions(db:D1Database) {
- const [rules,observations,decisions,alerts,customers,carts,events,deliveries,workflowRules,tasks,notifications,requests,drafts,receipts,promotions,allocations,returnPolicy,returnCases,returnEvents,returnFiles]=await Promise.all([
+ const [rules,observations,decisions,alerts,customers,carts,events,deliveries,workflowRules,tasks,notifications,requests,drafts,receipts,promotions,allocations,returnPolicy,returnCases,returnEvents,returnFiles,parcelClaims]=await Promise.all([
   db.prepare('SELECT value_json FROM st_risk_rules WHERE id=1').first<{value_json:string}>(),
   db.prepare('SELECT value_json FROM st_risk ORDER BY order_id').all<{value_json:string}>(),
   db.prepare('SELECT * FROM st_risk_decisions ORDER BY decided_at,id').all(),
@@ -30,6 +31,7 @@ export async function businessExtensions(db:D1Database) {
   db.prepare('SELECT * FROM st_return_cases ORDER BY created_at,id').all<any>(),
   db.prepare('SELECT case_id AS caseId,at,text FROM st_return_events ORDER BY at,rowid').all(),
   db.prepare('SELECT id,order_id AS orderId,case_id AS caseId,name,mime,size,created_at AS createdAt FROM st_return_files ORDER BY created_at,id').all(),
+  db.prepare('SELECT value_json FROM st_parcel_claims ORDER BY rowid').all<{value_json:string}>(),
  ])
  return {
   buyLinks:(await db.prepare('SELECT id,revision,value_json,revoked_at,restored FROM st_buy_links ORDER BY id').all<any>()).results.map(({value_json,...row})=>({...row,value:JSON.parse(value_json)})),
@@ -45,6 +47,7 @@ export async function businessExtensions(db:D1Database) {
   headless:{customers:customers.results,carts:carts.results.map(({value_json,...r})=>({...r,lines:JSON.parse(value_json)})),events:events.results,deliveries:deliveries.results},
   workflows:{rules:workflowRules.results.map(({value_json,...r})=>({...r,value:JSON.parse(value_json)})),tasks:tasks.results,notifications:notifications.results,requests:requests.results,drafts:drafts.results},
   returns:{receipts:receipts.results.map(({lines_json,...r})=>({...r,lines:JSON.parse(lines_json)})),policy:returnPolicy?{revision:returnPolicy.revision,...JSON.parse(returnPolicy.value_json)}:null,cases:returnCases.results.map(({lines_json,policy_json,reservation_json,...r})=>({...r,lines:JSON.parse(lines_json),policy:JSON.parse(policy_json),reservation:reservation_json?JSON.parse(reservation_json):null})),events:returnEvents.results,attachments:returnFiles.results},
+  parcelClaims:parcelClaims.results.map(({value_json})=>JSON.parse(value_json) as ParcelClaim),
   promotions:{rules:promotions.results,allocations:allocations.results},
  }
 }

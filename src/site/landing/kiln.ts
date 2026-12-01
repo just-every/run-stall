@@ -97,7 +97,7 @@ export const agentLog = [
   { time: '2:31 PM', text: nb('Theo: Fog please!'), kind: 'reply' },
   { time: '2:32 PM', text: `You tapped ${nb('Ship it')}${SEP}replacement, ${nb(`${usd(reship.refund)} refund`)} ${nb('and claim')}`, kind: 'you' },
   { time: '2:33 PM', text: `${nb(`Replacement #${reship.order}`)}${SEP}USPS ${nb(`label ${usd(reship.label)}`)}${SEP}shipped`, kind: 'done' },
-  { time: '2:34 PM', text: `UPS damage claim filed${SEP}${usd(reship.claim)}`, kind: 'done' },
+  { time: '2:34 PM', text: `UPS damage claim recorded${SEP}${usd(reship.claim)}`, kind: 'done' },
 ] as const
 export const theoOrder = { order: theo.order, name: 'Theo M.', city: 'Austin TX 78704' }
 

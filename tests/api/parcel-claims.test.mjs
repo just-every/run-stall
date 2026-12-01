@@ -1,23 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installation } from './harness.mjs';
+import { storedOrder } from './parcel-claim-fixture.mjs';
 
 const claimsPath=orderId=>'/api/stall/orders/parcel-claims?orderId='+orderId;
-
-// Persist orders as they would appear after dispatch and refund reconciliation.
-async function storedOrder(h,id,overrides={}) {
- const order={
-  id, revision:id+'-revision', status:'shipped', createdAt:'2026-10-20T12:00:00.000Z',
-  customerEmail:'parcel-buyer@example.test', currency:'usd', totalCents:2400,
-  lines:[{sku:'MUG',name:'Ceramic mug',quantity:1,itemId:'mug',unitCents:2400}],
-  requestDigest:id+'-digest', checkoutKey:id+'-checkout',
-  pierOrigin:'https://warehouse.example.test', pierCustomerId:'shop',
-  shipment:{id:id+'-shipment',pierShipmentId:id+'-dispatch',reference:'TRACK-'+id,status:'shipped',preparedBy:'pier'},
-  refunds:[], ...overrides,
- };
- await h.db.prepare('INSERT INTO st_orders(id,value_json,revision) VALUES(?,?,?)').bind(id,JSON.stringify(order),order.revision).run();
- return order;
-}
 
 test('parcel claims reject stale or unauthorized changes and close a completed refund once',async()=>{
  const h=await installation();
@@ -29,10 +15,12 @@ test('parcel claims reject stale or unauthorized changes and close a completed r
   const agentGrant=await h.api('/api/stall/agent-token',{});
   const agent={as:'',headers:{authorization:'Bearer '+agentGrant.token}};
   const approvedBy=(await h.api('/auth/session')).operator.id;
-  const approval={by:approvedBy,version:1,at:'2026-10-20T13:00:00.000Z',revision:'reviewed'};
-  const refunded={id:'refund-completed',lines:[],amountCents:500,reason:'Parcel damage',status:'succeeded',preparedBy:approvedBy,approval};
-  const draft={...refunded,id:'refund-draft',status:'draft',approval:undefined};
-  const order=await storedOrder(h,'original',{refunds:[refunded,draft]});
+  const original=await storedOrder(h,'original');
+  const prepareRefund=revision=>h.command('refund.prepare',{orderId:original.id,revision,kind:'goodwill',amountCents:500,reason:'Parcel damage'});
+  const first=await prepareRefund(original.revision);
+  const completed=await h.command('refund.approve',{orderId:first.id,revision:first.revision});
+  const order=await prepareRefund(completed.revision);
+  const [refunded,draft]=order.refunds;
   const other=await storedOrder(h,'different-order');
   const before=(await h.api('/api/stall/orders')).orders.find(value=>value.id===order.id);
   const path=claimsPath(order.id), actor={as:staff};
@@ -69,7 +57,44 @@ test('parcel claims reject stale or unauthorized changes and close a completed r
   await h.command('order.claim.close',{...close,decision:'Changed decision'},{...actor,status:409});
   assert.deepEqual((await h.api(path,undefined,actor)).claims,[closed]);
   assert.deepEqual((await h.api('/api/stall/orders')).orders.find(value=>value.id===order.id),before);
+  assert.deepEqual((await h.api('/api/stall/exports/records')).parcelClaims,[closed]);
   const history=await h.api('/api/stall/orders/history?orderId='+order.id);
   assert.equal(history.events.filter(event=>event.action==='order.claim.closed').length,1);
+  await h.command('customer.erase',{email:order.customerEmail,confirm:'ERASE'});
+  assert.deepEqual((await h.api(path,undefined,actor)).claims,[]);
+  assert.deepEqual((await h.api('/api/stall/exports/records')).parcelClaims,[]);
+  await h.command('order.claim.close',close,{...actor,status:404});
+ } finally { await h.close(); }
+});
+
+test('a lost parcel on a partial shipment can link a separately approved replacement',async()=>{
+ const h=await installation();
+ try {
+  const owner=(await h.api('/auth/session')).operator.id;
+  const original=await storedOrder(h,'partial',{status:'reserved',shipment:{
+   id:'partial-shipment',reference:'TRACK-partial',status:'partial',preparedBy:'pier',
+   dispatches:[{id:'first-dispatch',reference:'TRACK-first',tracking:[]}],
+  }});
+  const acrossCustomers=await storedOrder(h,'unrelated',{customerEmail:'unrelated@example.test'});
+  const unapproved=await storedOrder(h,'unapproved');
+  const replacementShipment={id:'replacement-shipment',reference:'TRACK-replacement',status:'shipped',preparedBy:owner,
+   approval:{by:owner,version:1,at:'2026-10-20T13:00:00.000Z',revision:'reviewed'}};
+  const replacement=await storedOrder(h,'replacement',{shipment:replacementShipment});
+  const foreign=await storedOrder(h,'foreign',{customerEmail:acrossCustomers.customerEmail,shipment:{...replacementShipment,id:'foreign-shipment'}});
+  const caseInput={orderId:original.id,revision:original.revision,kind:'lost',dispatchId:'first-dispatch',assigneeId:owner,
+   evidence:'Carrier could not locate the parcel.',insuranceReference:'POLICY-500'};
+  const claim=await h.command('order.claim.open',caseInput);
+  const desk=await h.api(claimsPath(original.id));
+  assert.deepEqual(desk.replacements.map(order=>order.id),[replacement.id]);
+  const close={orderId:original.id,claimId:claim.id,revision:claim.revision,resolutionKind:'replacement',decision:'Replaced the lost parcel.'};
+  for(const target of [original,unapproved,foreign]) {
+   await h.command('order.claim.close',{...close,resolutionId:target.id},{status:409});
+  }
+  const closed=await h.command('order.claim.close',{...close,resolutionId:replacement.id});
+  assert.equal(closed.resolution.id,replacement.id);
+  assert.equal(closed.insuranceReference,caseInput.insuranceReference);
+  const state=await h.api('/api/stall/state');
+  assert.deepEqual(state.orders.find(order=>order.id===original.id).shipment,original.shipment);
+  assert.deepEqual(state.orders.find(order=>order.id===replacement.id).shipment,replacement.shipment);
  } finally { await h.close(); }
 });

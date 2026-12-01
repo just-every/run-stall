@@ -31,21 +31,29 @@ const availableDispatches = ({ shipment, shipping }: Order): Dispatch[] => {
  return [{ id: shipment.pierShipmentId ?? shipment.id, reference: shipment.reference }]
 }
 
-export type ParcelClaimDesk = { claims: ParcelClaim[]; dispatches: Dispatch[]; staff: Record<string, string> }
+type Replacement = { id: string; createdAt: string; reference: string }
+export type ParcelClaimDesk = { claims: ParcelClaim[]; dispatches: Dispatch[]; staff: Record<string, string>; replacements: Replacement[] }
 
 export async function parcelClaimDesk(env: Bindings, actor: Actor, orderId: string): Promise<ParcelClaimDesk> {
  requirePerson(actor)
  authorize(actor, claimsRight)
  await live(env, actor)
  const order = await readOrder(env.DB, orderId)
- if (order.erasedAt) return { claims: [], dispatches: [], staff: {} }
- const [claims, staff] = await Promise.all([
+ const dispatches = order.erasedAt ? [] : availableDispatches(order)
+ if (!dispatches.length) return { claims: [], dispatches, staff: {}, replacements: [] }
+ const [claims, staff, replacements] = await Promise.all([
   env.DB.prepare('SELECT value_json FROM st_parcel_claims WHERE order_id=? ORDER BY rowid').bind(order.id).all<{ value_json: string }>(),
   env.DB.prepare(`SELECT o.id,COALESCE(NULLIF(o.display_name,''),o.email) AS name FROM oa_operators o WHERE ${eligibleStaff} ORDER BY name,o.id`).all<{ id: string; name: string }>(),
+  env.DB.prepare(`SELECT id,json_extract(value_json,'$.createdAt') AS createdAt,json_extract(value_json,'$.shipment.reference') AS reference
+    FROM st_orders WHERE id<>? AND lower(json_extract(value_json,'$.customerEmail'))=?
+    AND json_extract(value_json,'$.erasedAt') IS NULL AND json_extract(value_json,'$.shipment.status')='shipped'
+    AND json_type(value_json,'$.shipment.approval')='object' ORDER BY createdAt DESC,id`)
+   .bind(order.id, order.customerEmail?.toLowerCase() ?? null).all<Replacement>(),
  ])
  return {
   claims: claims.results.map(row => JSON.parse(row.value_json) as ParcelClaim),
-  dispatches: availableDispatches(order),
+  dispatches,
+  replacements: replacements.results,
   staff: Object.fromEntries(staff.results.map(({ id, name }) => [id, name])),
  }
 }

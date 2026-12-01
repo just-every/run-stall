@@ -18,6 +18,7 @@ import { OrderAssignment } from './order-assignment'
 import { OrderNotes } from './order-notes'
 import { staffPaymentLabel,staffRefundLabel } from '../payment-labels'
 import { OrderHistory } from './order-history'
+import { ParcelClaims } from './parcel-claims'
 
 type Editing = 'shipment' | 'refund' | null
 
@@ -98,7 +99,10 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     {canApprove && can('order.note.add') && <OrderNotes order={order} busy={busy} run={run} owner={owner} />}
     {canApprove && can('order.assign') && <OrderAssignment order={order} staff={staff} busy={busy} run={run} />}
-    {canApprove && <OrderHistory orderId={order.id} revision={order.revision} />}
+    {canApprove && can('order.claim.open') && !order.erasedAt && (!order.shipping || order.shipping.service.kind === 'ship') &&
+      (order.shipment?.status === 'shipped' || order.shipment?.status === 'partial') &&
+      <ParcelClaims order={order} busy={busy} run={run} />}
+    {canApprove && <OrderHistory orderId={order.id} revision={order.revision} busy={busy} />}
     {footer}
     <details className="st-more"><summary>More actions</summary>
       {!!order.payment && can('refund.prepare') && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
