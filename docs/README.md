@@ -5,6 +5,7 @@ Stall is a shop of your own for a US maker or small shop whose stock lives in Pi
 | Start here | What it covers |
 | --- | --- |
 | [Getting started](GETTING-STARTED.md) | Run locally, finish setup, connect providers and take your first test order. |
+| [Adapt Stall](EXTEND-YOUR-SHOP.md) | Choose catalog fields, set a staff workflow and verify a customized shop. |
 | [Products](PRODUCTS.md) | Prepare a product, publish the reviewed revision and change a listing. |
 | [Collections, menus and search](SHOPFRONT.md) | Group products, build menus, tune search and read the search report. |
 | [Orders, shipping and refunds](ORDERS.md) | Follow payment and stock, approve shipping, refund a line and recover pending work. |

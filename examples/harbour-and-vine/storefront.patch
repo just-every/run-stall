@@ -1,0 +1,136 @@
+--- a/src/branding.json
++++ b/src/branding.json
+@@ -1,4 +1,4 @@
+ {
+-  "name": "Stall",
+-  "primaryColor": "#FF6A13"
++  "name": "Harbour & Vine",
++  "primaryColor": "#642B43"
+ }
+--- a/src/identity.ts
++++ b/src/identity.ts
+@@ -10,4 +10,4 @@
+   deployment: branding.name,
+-  purpose: '{deployment} sells your products online: a storefront, Stripe checkout, stock held in Pier, shipping and refunds, each one recorded.',
+-  tagline: 'Your stall never closes. Free, open source online shops for US makers and small shops.',
++  purpose: 'Discover the bottle shop and get help with online orders.',
++  tagline: 'A neighbourhood wine bar and bottle shop in Carlton and Northcote.',
+   signInPath: '/signin',
+--- a/public/rer-theme.css
++++ b/public/rer-theme.css
+@@ -18,6 +18,6 @@
+   --rer-border: #8d919a;
+-  --rer-focus: #c2410c;
++  --rer-focus: #642b43;
+   --rer-link: #0e0e10;
+   --rer-radius: 14px;
+-  --rer-accent: #0e0e10;
++  --rer-accent: #642b43;
+   --rer-accent-text: #ffffff;
+--- a/public/fonts/fonts.css
++++ b/public/fonts/fonts.css
+@@ -31,8 +31,8 @@
+   --chip: #f2f1ef;
+-  --tangerine: #ff6a13;
+-  --tangerine-press: #f25b07;
+-  --tangerine-text: #c2410c;
+-  --tangerine-tint: #fff0e5;
+-  --tangerine-wash: #fff6f0;
+-  --tangerine-line: #ffd2b5;
++  --tangerine: #8c4260;
++  --tangerine-press: #642b43;
++  --tangerine-text: #642b43;
++  --tangerine-tint: #f6e8ee;
++  --tangerine-wash: #fcf5f8;
++  --tangerine-line: #e6c6d4;
+   --alert-ink: #8e2a0a;
+@@ -82,3 +82,3 @@
+ html.rer-themed button, html.rer-themed .action { min-height: 44px; border: 1px solid var(--tangerine-press); border-radius: 999px; background: var(--tangerine-press); color: #fff; font-weight: 600; }
+-html.rer-themed button:hover, html.rer-themed .action:hover { background: #e45204; }
++html.rer-themed button:hover, html.rer-themed .action:hover { background: #522138; }
+ html.rer-themed button.secondary { border-color: var(--field-line); background: var(--rer-surface); color: var(--rer-text); font-weight: 500; }
+@@ -100,3 +100,3 @@
+ html[data-state] .door .btn { background: var(--tangerine-press); color: #fff; box-shadow: none; }
+-html[data-state] .door .btn:hover { background: #e45204; }
++html[data-state] .door .btn:hover { background: #522138; }
+
+--- a/public/stall/base.css
++++ b/public/stall/base.css
+@@ -24,3 +24,3 @@
+ .st-app button, .st-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; max-width: 100%; padding: 9px 18px; border: 1px solid var(--tangerine-press); border-radius: 999px; background: var(--tangerine-press); color: #fff; font: 600 14px/1.2 var(--font-body); cursor: pointer; text-decoration: none; transition: background .12s ease, border-color .12s ease; }
+-.st-app button:hover { background: #e45204; border-color: #e45204; }
++.st-app button:hover { background: #522138; border-color: #522138; }
+ .st-app button.st-secondary, .st-app .st-secondary { background: var(--surface); border-color: var(--field-line); color: var(--ink); font-weight: 500; }
+--- a/src/stall/ui/primitives.tsx
++++ b/src/stall/ui/primitives.tsx
+@@ -6,2 +6,3 @@
+ import { HeaderMenu } from './menus'
++import branding from '../../branding.json'
+ export function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) { return <div className={`st-notice ${error ? 'st-error' : ''}`} role={error ? 'alert' : 'status'}>{children}</div> }
+@@ -21,3 +22,3 @@
+ export function Badge({ children, value, tone = toneOf(value) }: { children?: ReactNode; value: string; tone?: Tone }) { return <span className={`st-badge${tone ? ` st-badge-${tone}` : ''}`}>{children ?? humanLabel(value)}</span> }
+-export function Brand({ href }: { href: string }) { return <a className="st-brand" href={href}><img src="/brand/mark.svg" width="32" height="33" alt="" /><span data-rer-name>Stall</span></a> }
++export function Brand({ href }: { href: string }) { return <a className="st-brand" href={href}><img src="/brand/mark.svg" width="32" height="33" alt="" /><span data-rer-name>{branding.name}</span></a> }
+ /** The storefront's and order page's header: the lockup and the two doors. */
+--- a/src/stall/ui/shop.tsx
++++ b/src/stall/ui/shop.tsx
+@@ -72,3 +72,3 @@
+   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
+-    <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>
++    <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Find your next bottle.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Small-producer wines selected by our Carlton and Northcote teams. Online prices are shown in US dollars.'}</p></header></HydrationUnit>
+     <Section title="Products" className="st-store-panel"><div className="st-row"><p>Stock is checked again when you continue to payment.</p><button className="st-secondary" onClick={() => void load()} disabled={loading || busy}>Refresh availability</button></div>
+--- a/src/routes/__root.tsx
++++ b/src/routes/__root.tsx
+@@ -3,2 +3,3 @@
+ import { pageStyle } from '../base/page-style'
++import branding from '../branding.json'
+ import { introCss, introGuardScript } from '../base/hydration/intro-guard'
+@@ -9,3 +10,3 @@
+ export const Route = createRootRoute({
+-  head: () => ({ meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }], title: 'Stall' }),
++  head: () => ({ meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }], title: branding.name }),
+   notFoundComponent: () => <h1>Not found</h1>,
+--- a/src/routes/shop.tsx
++++ b/src/routes/shop.tsx
+@@ -3,2 +3,3 @@
+ import { storeStyles } from '../stall/ui/styles'
+-export const Route = createFileRoute('/shop')({ head: () => ({ meta: [{ title: 'Shop · Stall' }], links: storeStyles }), component: Shop })
++import branding from '../branding.json'
++export const Route = createFileRoute('/shop')({ head: () => ({ meta: [{ title: 'Bottle shop · ' + branding.name }], links: storeStyles }), component: Shop })
+--- a/src/routes/order.tsx
++++ b/src/routes/order.tsx
+@@ -3,2 +3,3 @@
+ import { storeStyles } from '../stall/ui/styles'
+-export const Route = createFileRoute('/order')({ head: () => ({ meta: [{ title: 'Order · Stall' }], links: storeStyles }), component: OrderReturn })
++import branding from '../branding.json'
++export const Route = createFileRoute('/order')({ head: () => ({ meta: [{ title: 'Order help · ' + branding.name }], links: storeStyles }), component: OrderReturn })
+--- a/src/routes/shop_.$handle.tsx
++++ b/src/routes/shop_.$handle.tsx
+@@ -4,2 +4,3 @@
+ import { storeStyles } from '../stall/ui/styles'
+-export const Route = createFileRoute('/shop_/$handle')({ loader: ({ params }) => productSeo({ data: params.handle }), head: ({ loaderData }) => ({ meta: [{ title: loaderData?.title ?? 'Product · Stall' }, ...(loaderData?.description ? [{ name: 'description', content: loaderData.description }] : [])], scripts: loaderData?.structuredData ? [{ type: 'application/ld+json', children: JSON.stringify(loaderData.structuredData).replace(/</g, '\\u003c') }] : [], links: storeStyles }), component: ProductPage })
++import branding from '../branding.json'
++export const Route = createFileRoute('/shop_/$handle')({ loader: ({ params }) => productSeo({ data: params.handle }), head: ({ loaderData }) => ({ meta: [{ title: (loaderData?.title ?? 'Bottle') + ' · ' + branding.name }, ...(loaderData?.description ? [{ name: 'description', content: loaderData.description }] : [])], scripts: loaderData?.structuredData ? [{ type: 'application/ld+json', children: JSON.stringify(loaderData.structuredData).replace(/</g, '\\u003c') }] : [], links: storeStyles }), component: ProductPage })
+--- a/src/stall/product-seo.server.ts
++++ b/src/stall/product-seo.server.ts
+@@ -5,3 +5,3 @@
+  const found=await publishedReviews((env as Bindings).DB,handle)
+- if(!found)return {title:'Product · Stall',description:'',reviews:[],structuredData:null}
++ if(!found)return {title:'Bottle',description:'',reviews:[],structuredData:null}
+  const {product,reviews}=found,aggregate=aggregateReviews(reviews)
+--- a/src/stall/order-mail.ts
++++ b/src/stall/order-mail.ts
+@@ -2,2 +2,3 @@
+ import { operatorMail } from '../mail.server.mjs'
++import branding from '../branding.json'
+ import { readOrder, saveOrder } from './store'
+@@ -10,3 +11,3 @@
+ export function confirmationText(order: Order) {
+- return ['Thank you. Your payment is confirmed.', '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${usd(line.quantity * line.unitCents)}`, ...lineDetail(line).map(detail => `   ${detail}`)]),
++ return [`Thank you for shopping with ${branding.name}. Your payment is confirmed.`, '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${usd(line.quantity * line.unitCents)}`, ...lineDetail(line).map(detail => `   ${detail}`)]),
+   '', `Shipping: ${usd(order.shippingCents ?? 0)}`, `Total: ${usd(order.totalCents)}`].join('\n')
+@@ -21,3 +22,3 @@
+    const text = confirmationText(order), html = `<pre style="font:inherit;white-space:pre-wrap">${text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)}</pre>`
+-   const result = await sender.send({ deliveryId: `stall-confirmation-${order.id}`, from: env.MAIL_FROM, to: [order.customerEmail], subject: 'Your order is confirmed', text, html, headers: { 'Auto-Submitted': 'auto-generated' } })
++   const result = await sender.send({ deliveryId: `stall-confirmation-${order.id}`, from: env.MAIL_FROM, to: [order.customerEmail], subject: `Your ${branding.name} order is confirmed`, text, html, headers: { 'Auto-Submitted': 'auto-generated' } })
+    if (result.status === 'accepted' || result.status === 'development') status = 'sent'

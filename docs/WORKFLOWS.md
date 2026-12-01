@@ -145,10 +145,8 @@ in-flight scans cannot recreate them after the scrub.
 
 In **Settings → Workflows and follow-up**, check any rule marked **Local
 activation required**. Recreate the responsible account and grant its shop role
-in **Settings → Staff permissions** if needed. In the workflow command API,
-send `workflow.save` with the saved rule's ID, current revision and full
-`rule` value. Replace only `assigneeId` with the new active operator's ID.
-Saving pauses the rule. Use **Explain matches** to review it, then **Activate
+in **Settings → Staff permissions** if needed. Open **Change responsible staff** on the rule,
+choose the active operator and select **Save assignee and pause rule**. Use **Explain matches** to review it, then **Activate
 rule** to authorize future scans on this installation. Review existing tasks
 separately: they retain the responsibility and due date set on creation.
 

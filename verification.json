@@ -27,6 +27,14 @@
       ]
     },
     {
+      "name": "adaptation",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "node --test tests/api/harbour-adaptation.test.mjs"
+      ]
+    },
+    {
       "name": "movein",
       "browser": false,
       "hosted": false,

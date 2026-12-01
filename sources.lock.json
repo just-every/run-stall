@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/BUSINESS-EXPORTS.md": {
-      "sha256": "918897229f499d093be0c61bcb562d256adf34c48a16486f27353962bbad379a",
+      "sha256": "2a15656a0cbac796ea4f0a254228bdc523fe89db1707c9be522b168e7c544b91",
       "executable": false
     },
     "docs/BUY-LINKS.md": {
@@ -265,6 +265,10 @@
     },
     "docs/CUSTOMERS.md": {
       "sha256": "f8490b68c9f16c5b944d279f4b80207449a2993d989cec4752c4d05979ed753d",
+      "executable": false
+    },
+    "docs/EXTEND-YOUR-SHOP.md": {
+      "sha256": "8a487dcb28d443f8581de03f77494bbf7b7450d811239a7fc4ddc0fff161777a",
       "executable": false
     },
     "docs/GETTING-STARTED.md": {
@@ -296,7 +300,7 @@
       "executable": false
     },
     "docs/README.md": {
-      "sha256": "e0d756d080787b6bfbb42631d4836aa8ad5be9852d9f846b9bdbe1188ef9262b",
+      "sha256": "d4b01f35db2d709c6144451732e189fd9b93d5b18063cd8f843b9b51f14e4f58",
       "executable": false
     },
     "docs/RETURNS.md": {
@@ -332,11 +336,27 @@
       "executable": false
     },
     "docs/WORKFLOWS.md": {
-      "sha256": "cafa7118f08731f40188dc4814a68830c604c563c7cac1c37cb8f29c7f9c63ec",
+      "sha256": "a595f9f35154695466c4a16fea1ff1ca49f40668629e483faa1bf0646c9878d4",
       "executable": false
     },
     "edition.json": {
       "sha256": "50440793962174fb72dd77e6aadc0d5cd6e65d6df97d6bbec29a8f544dc50593",
+      "executable": false
+    },
+    "examples/harbour-and-vine/product.json": {
+      "sha256": "25b94af88161aa44cc47eda00571fed3f8ce1489b58a64d8ea380655e756ad31",
+      "executable": false
+    },
+    "examples/harbour-and-vine/README.md": {
+      "sha256": "ccfb5994bf3e15ca3fde27f7ccf70c0a9cfff5274ba22c508594375593c1d8a3",
+      "executable": false
+    },
+    "examples/harbour-and-vine/storefront.patch": {
+      "sha256": "2f675f877b06231c010da146588a0bd0ea032f1e6b2e19594f4e6884aed62548",
+      "executable": false
+    },
+    "examples/harbour-and-vine/workflow.json": {
+      "sha256": "a3ffedd54958e0f511fe6d0948348f50cfefd60304fa41e334a969ca0cc68246",
       "executable": false
     },
     "fixtures/reviews-judge.csv": {
@@ -828,7 +848,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "7f2cfec75f03d6f2f6bc7e824f1635d5e4ff70916e5f5f408c209f0a928172d8",
+      "sha256": "422f5cd00d8c7206c51807bf8f662c5174668b0940327d30ee408af82ed4e93d",
       "executable": false
     },
     "RELEASE.json": {
@@ -3836,7 +3856,7 @@
       "executable": false
     },
     "src/stall/ui/portability.tsx": {
-      "sha256": "4e6f2f4c0c87325f645e676051f3d6393998486a51a6844be64f32fabd072c87",
+      "sha256": "47fcfee5397dbabfff88e8f9b8d0a451b5b8a6bf42ded251f565d24a6368119a",
       "executable": false
     },
     "src/stall/ui/presentation.tsx": {
@@ -4016,7 +4036,7 @@
       "executable": false
     },
     "src/stall/ui/workflows.tsx": {
-      "sha256": "a518c64e7851e5139fbffdd9b8b8f4106cdab529b15247038076c7d982b779ed",
+      "sha256": "161da4322e3c5ab57c98046e7e788fcdc9ce6a72c3821ba30c3deb9222cf7e6c",
       "executable": false
     },
     "src/stall/workflows/commands.ts": {
@@ -4101,6 +4121,10 @@
     },
     "tests/api/dev-worker.ts": {
       "sha256": "c0c7782a1bdee42e013b3b26fd45078ed192e0dc68a687615dcd72178fd91cb3",
+      "executable": false
+    },
+    "tests/api/harbour-adaptation.test.mjs": {
+      "sha256": "37ab511c5419bd22626cb5e533898ac846cfb59713c6c6613842c0f12bc58b9f",
       "executable": false
     },
     "tests/api/harness.mjs": {
@@ -4288,7 +4312,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9cf4564ea06bf98f533dcb86c9bf393c6ca8d605287c786fcfe3ea3833fd5425",
+      "sha256": "35c2a99c371e7348b0e3ba572732aba4d889d775633ea4b7460e3d09196a117e",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

@@ -1,0 +1,11 @@
+{
+  "sku": "HV-GR-750",
+  "name": "Good Rise 2025",
+  "description": "A dry, lightly textured Riverland blend with apricot and orange peel. Serve lightly chilled.",
+  "unitCents": 2800,
+  "active": true,
+  "details": {
+    "handle": "good-rise-2025",
+    "categories": ["Skin-contact white"]
+  }
+}

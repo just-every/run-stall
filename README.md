@@ -39,6 +39,13 @@ A fresh installation contains no invented stock, products, orders or payment pro
 5. Back in **Orders**, reconcile the paid order. It records a Pier reservation, or a visible shortfall if stock changed while the customer paid. Resolve a shortfall in Pier and reconcile again. Prepare shipping with a tracking/reference, inspect it, then approve. Shipping dispatches Pier's reserved lines once.
 6. After shipping is confirmed, prepare a partial refund for one line, inspect the amount and reason, then approve that revision. Reconcile pending provider results. A refund changes money, not stock; a physical return and restock stay in Pier. The history records approvers and provider references. [Orders, shipping and refunds](docs/ORDERS.md) · [Commands and recovery](docs/COMMANDS.md).
 
+## Adapt Stall to your shop
+
+Use the [adaptation guide](docs/EXTEND-YOUR-SHOP.md) to choose catalog fields
+that reach search and exports, set a staff workflow, and rehearse an upgrade.
+The [Harbour & Vine example](examples/harbour-and-vine/README.md) uses a Melbourne
+bottle shop to exercise those steps locally.
+
 ## Agent preparation and data
 
 The owner grants a short-lived preparation credential in **Settings → Agent access**, copies it once into their agent's secret store and can revoke it there. [The agent API](docs/COMMANDS.md) prepares product, shipment and refund drafts. It cannot approve, export, erase, restore, grant access or spend. Approvals require a current native human session and the exact reviewed revision.

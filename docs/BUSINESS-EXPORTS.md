@@ -12,7 +12,7 @@ Supported kinds:
 
 | Kind | Contents |
 | --- | --- |
-| `products` | Every product, including inactive products, with separate `current` and pending `draft` rows and their shared revision. |
+| `products` | Every product, including inactive products, with separate `current` and pending `draft` rows and their shared revision. Categories, attributes and custom fields are in the JSON `details` cell. |
 | `customers` | Contact email and order history derived from locally retained, unerased orders; order IDs, first/last order time and recorded paid/refunded totals. |
 | `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. |
 | `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity and prices. |
@@ -23,6 +23,11 @@ Supported kinds:
 | `stripe-work` | Retained Stripe operation/order references, kind, claimed-write count, prepared/uncertain/response-observed status, timestamps, safe error code and observed provider ID. No intent hash or payload. |
 | `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. No intent fingerprint, payload or credential. |
 | `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` attempt/observation history; order lines/payments/refunds/shipments are nested under each order. |
+
+In the all-records JSON, product details are at `products[].value.details`
+and pending changes at `products[].value.draft.details`. The shop's IANA
+zone is `timeZone` and saved workflow rules are `workflows.rules`.
+Use an [installation archive](BACKUP-RESTORE.md) for restore.
 
 There is no row limit or pagination truncation. Export reads all current product
 and order rows using the store readers. It is a current local read, not a

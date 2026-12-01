@@ -1,0 +1,73 @@
+# Harbour & Vine
+
+Harbour & Vine is an invented Melbourne wine bar and bottle shop with 18 staff
+across Carlton and Northcote. Carlton handles the online order queue for both
+sites. Customers browse by wine style. The duty lead reviews paid bottle orders
+still awaiting fulfillment after 24 hours.
+
+This is a local adaptation rehearsal. Stall's checkout uses USD and its
+shipping and tax paths are US-oriented. Use synthetic stock and orders for the
+example. Australian checkout, alcohol-sale requirements and live provider
+operation are outside this example.
+
+## Apply the storefront
+
+From a clean Stall checkout, before the first setup:
+
+```sh
+git apply --check examples/harbour-and-vine/storefront.patch
+git apply examples/harbour-and-vine/storefront.patch
+rer dev
+```
+
+Open the private owner entry and finish setup. Open `/shop` to see **Harbour &
+Vine**, the plum accent and **Find your next bottle.** The Lobby, shop, bottle
+page, order help and confirmation email use the adapted copy or name. On main,
+the shop wordmark and route copy require source edits. The patch also sets the
+existing branding JSON and theme tokens. Keep it or commit the applied changes
+in your shop's own branch so it can be restored and upgraded.
+
+## Prepare a bottle and find it by style
+
+With test stock for `HV-GR-750` in Pier, prepare the draft in **Products** with
+the values in [product.json](product.json). Open **Shop listing: handle,
+categories, attributes and prices** and enter **Skin-contact white** in
+**Categories (comma separated)**. The price is 28.00 USD in the rehearsal.
+Review the category in the prepared revision, then approve publication.
+
+1. In `/shop`, search for **skin-contact white** and use the category filter.
+2. Open **Good Rise 2025** and verify the category above the title.
+3. As owner, download **Products** in **Settings → Business exports**. Read
+   `details.categories` from the JSON in the `details` cell. In **All business
+   records (JSON)** inspect `products[].value.details.categories`.
+
+The [adaptation guide](../../docs/EXTEND-YOUR-SHOP.md#carry-a-catalog-value-through-the-shop)
+documents the built-in category extension and each stage.
+
+## Route the next shift's follow-up
+
+In **Settings**, save **Australia/Melbourne** as the **Shop time zone**.
+Invite an active account for the Carlton duty lead and give it the
+**Fulfillment** role. For a local rehearsal, the owner can be the assignee.
+
+Under **Workflows and follow-up**, choose **Overdue fulfillment** and use the
+values in [workflow.json](workflow.json). Set **Overdue after elapsed hours**
+to **24**, **Due after matching (minutes)** to **120**, **Action** to
+**Internal task**, and **Hold staff alerts during quiet hours** to
+**22:00–10:00**. Select **Dry-run rule**, review the match explanation, then
+save the draft and activate it. Run the workflows to check the result. A
+paid, unfulfilled order more than 24 hours old will create one task for the
+duty lead. Outside quiet hours the task is dispatched when the scan sees it.
+The scanner leaves approval and commerce to staff.
+
+## Rehearse recovery
+
+Follow [Backup and restore](../../docs/BACKUP-RESTORE.md#rehearse-a-restore-and-upgrade).
+Compare the bottle category, **Australia/Melbourne** and the saved 24-hour
+rule in the restored shop. The rule should show **Local activation required**.
+Recreate the duty lead's grant, change the responsible staff on the restored
+rule and review the matches before activating it. Leave live providers
+disconnected throughout the rehearsal.
+
+From the seed root, `node --test tests/api/harbour-adaptation.test.mjs`
+exercises these records using a local Worker and synthetic stock requests.
