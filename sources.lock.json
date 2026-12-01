@@ -164,7 +164,7 @@
   ],
   "files": {
     ".github/workflows/demo-acceptance.yml": {
-      "sha256": "7d8032d91008fb45b22424aa25ec41576bbd3bcc0b2113bb19a30107c5c42c1d",
+      "sha256": "dd13f326ea220904fd26798dad683358175a36e98acfcbbc4d86cbf651f92bb3",
       "executable": false
     },
     ".github/workflows/rer-managed.yml": {
@@ -180,11 +180,11 @@
       "executable": false
     },
     ".github/workflows/verify-nightly.yml": {
-      "sha256": "d04f294627153e6995c4b01abdb7f01d04ab494e6e1a1f3fe6d47ac67a7098c1",
+      "sha256": "fad47fee8a9ec17c030bf292580b65114e8c8f34d7660ef360cc9558d9b1cf22",
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "d764095eab5aee985a16c3aef0bb9a86e461f44acac4882aa755ac24b586e899",
+      "sha256": "af25a5cf41f7b258eb47c2f3b928c2d0e3e37f365caec30e502cf15394226d0a",
       "executable": false
     },
     ".gitignore": {
@@ -853,6 +853,10 @@
     },
     "scripts/build-deployment-spec.mjs": {
       "sha256": "ee78dcc055dc0047455656e8f84007e8451159c33632d1c7124a1fed963d3b9c",
+      "executable": false
+    },
+    "scripts/check-test-budget.mjs": {
+      "sha256": "769a8fd7b8e784a3ce99fdeb6624237e046180319c73dca2866e25113f937f56",
       "executable": false
     },
     "scripts/contract-docs.mjs": {
@@ -4171,6 +4175,10 @@
       "sha256": "6812e79c57524d14fe7a4cd5b5606e8c1a065ae8d8f1c7600d3fe54e9cd7cf6d",
       "executable": false
     },
+    "tests/test-budget.test.mjs": {
+      "sha256": "93f58de5c9233f40f69105915f11e4cbfd65988a2b508d179119813f782d766e",
+      "executable": false
+    },
     "tests/ui/analytics-journey.mjs": {
       "sha256": "34d0ad8930594187a87b81ad84f3c5c1fb986f6dbcf41ef3f023ea52249e2182",
       "executable": false
@@ -4288,11 +4296,11 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9cf4564ea06bf98f533dcb86c9bf393c6ca8d605287c786fcfe3ea3833fd5425",
+      "sha256": "323afb7e01f094aff4ec103791be324a50b3e2eb2a5c61f6f9d09e301cb9e280",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "97d25a60dabe02ab4c30efbe226c8967b8fbac25b39f61467c2ef5a26186261d",
+      "sha256": "f850283a6481cbf0070e549c9cd5b3a6a211f84f19981d7aa544eed7e63f5cef",
       "executable": false
     },
     "vite.config.ts": {
