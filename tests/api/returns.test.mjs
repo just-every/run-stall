@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { randomBytes,randomUUID } from 'node:crypto'
 import { installation, archive, restore } from './harness.mjs'
 import { pierInstallation } from './pier.mjs'
 import { stripeEdge, purchase, deliverWebhook, sendFile, png } from './network.mjs'
@@ -123,4 +123,105 @@ test('RETURN-001: eligible-line requests, policy, human decisions, exchange rese
   await h.command('customer.erase',{email:ana,confirm:'ERASE'})
   assert.equal((await queue()).length,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM st_return_events').first()).n,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM st_return_files').first()).n,0)
  } finally { await destination?.close();await h.close();await pier.close() }
+})
+
+test('RETURN-002: inspected quantities produce one reconciled refund on the shopper’s case',async()=>{
+ const edge=stripeEdge(),h=await installation({bindings:{STRIPE_SECRET_KEY:'synthetic-stall-1401'},outboundService:edge.handle})
+ let destination
+ try {
+  const email='synthetic-stall-1402@example.test',shopper=await h.signIn(email),other=await h.signIn('synthetic-stall-1403@example.test')
+  const sku='MUG-BLUE',unitCents=2450,at=new Date().toISOString()
+  // Start at the paid and dispatched boundary so this case needs no stock provider.
+  async function shippedOrder(quantity=2) {
+   const id=randomUUID(),revision=randomUUID(),session={id:'cs_test_'+randomUUID().replaceAll('-',''),amount_total:quantity*unitCents}
+   edge.sessions.set(session.id,session);edge.pay(session.id)
+   const order={id,revision,customerEmail:email,createdAt:at,checkoutKey:randomUUID(),status:'shipped',currency:'usd',totalCents:quantity*unitCents,
+    lines:[{sku,quantity,name:'Blue ceramic mug',unitCents,itemId:'mug'}],refunds:[],
+    shipment:{status:'shipped',dispatches:[{shippedAt:at,tracking:[]}]},
+    payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:at}}
+   await h.db.prepare('INSERT INTO st_orders(id,value_json,revision) VALUES(?,?,?)').bind(id,JSON.stringify(order),revision).run()
+   return order
+  }
+  const order=await shippedOrder(3),foreignOrder=await shippedOrder()
+  const cases=async()=>(await h.api('/api/stall/returns')).cases
+  const staffCase=async id=>(await cases()).find(item=>item.id===id)
+  await h.command('return.policy.save',{revision:null,windowDays:30,condition:'Unused',returnShipping:'Shop pays return postage'})
+  const request=async (id,quantity)=>(await h.api('/api/stall/returns/requests',{orderId:id,kind:'return',lines:[{sku,quantity,reason:'changed_mind'}]},{as:shopper,status:201})).case
+  const {id}=await request(order.id,2)
+  const resellable={sku,quantity:1,condition:'resellable',disposition:'restock',approved:true}
+  const damaged={sku,quantity:1,condition:'damaged',disposition:'quarantine',approved:false}
+  const inspect={caseId:id,revision:(await staffCase(id)).revision,groups:[resellable,damaged]}
+  assert.equal((await h.command('return.inspect',inspect,{status:409})).error.code,'RETURN_STATE')
+  const accept=async item=>h.command('return.decide',{caseId:item.id,revision:item.revision,decision:'accept',explanation:'Please send the goods back for inspection.'})
+  await accept(await staffCase(id))
+  inspect.revision=(await staffCase(id)).revision
+  const prepare={caseId:id,orderId:order.id,revision:order.revision,reason:'One received mug approved after inspection.'}
+  assert.equal((await h.command('refund.prepare',prepare,{status:409})).error.code,'RETURN_INSPECTION')
+  await h.command('return.inspect',inspect,{as:shopper,status:403})
+  await h.command('return.inspect',{...inspect,revision:'stale'},{status:409})
+  await h.command('return.inspect',{...inspect,groups:[resellable,{...damaged,quantity:2}]},{status:400})
+  await h.command('return.inspect',{...inspect,groups:[resellable,{...damaged,disposition:'restock'}]},{status:400})
+  const [first,repeat]=await Promise.all([h.command('return.inspect',inspect),h.command('return.inspect',{...inspect,groups:[damaged,resellable]})])
+  assert.deepEqual(first,repeat)
+  assert.deepEqual(first.inspection.groups,[damaged,resellable])
+  assert.equal((await h.command('return.inspect',{...inspect,groups:[resellable,{...damaged,approved:true}]},{status:409})).error.code,'RETURN_RECORDED')
+  const receipt=(await h.api('/api/stall/returns')).receipts.filter(r=>r.request_id===id)
+  assert.deepEqual(receipt.map(r=>[r.id,r.lines,r.inspection.groups]),[[first.receiptId,[{sku,quantity:2}],[damaged,resellable]]])
+  assert.deepEqual((await staffCase(id)).inspection,first.inspection)
+
+  const link=await h.api('/api/stall/account/guest-order-link',{orderId:order.id},{as:shopper})
+  const accountCase=async()=>(await h.api('/api/stall/account',undefined,{as:shopper})).returnCases.find(item=>item.id===id)
+  const guestCase=async()=>(await h.api('/api/stall/guest-order',undefined,{as:'',headers:{'x-stall-order-token':link.token}})).returnCases.find(item=>item.id===id)
+  const inspected=await accountCase()
+  assert.equal(inspected.inspectedAt,first.inspection.at)
+  assert.equal(inspected.refund,null)
+  assert.ok(!('inspection' in inspected),'staff observations stay private')
+  await h.command('refund.prepare',{...prepare,lines:[{sku,quantity:2}]},{status:400})
+  await h.command('refund.prepare',{...prepare,orderId:foreignOrder.id,revision:foreignOrder.revision},{status:404})
+  await h.command('refund.prepare',{...prepare,revision:'stale'},{status:409})
+  const [draft,draftReplay]=await Promise.all([h.command('refund.prepare',prepare),h.command('refund.prepare',prepare)])
+  assert.deepEqual(draft,draftReplay)
+  assert.equal(draft.refunds.length,1)
+  const refund=draft.refunds[0]
+  assert.deepEqual([refund.returnCaseId,refund.status,refund.amountCents,refund.lines],[id,'draft',unitCents,[{sku,quantity:1}]])
+  assert.equal(edge.refunds.size,0)
+  assert.equal((await guestCase()).refund,null)
+  await h.command('refund.prepare',{orderId:order.id,revision:draft.revision,lines:[{sku,quantity:2}],reason:'Separate draft'},{status:409})
+  const approval={orderId:order.id,revision:draft.revision,refundId:refund.id}
+  await h.command('refund.approve',approval,{as:shopper,status:403})
+  edge.loseNextRefundResponse()
+  await h.command('refund.approve',approval,{status:503})
+  assert.equal((await accountCase()).refund,null,'an uncertain provider response is not confirmation')
+  assert.equal((await staffCase(id)).linkedRefund.status,'pending')
+  const confirmed=await h.command('refund.approve',approval)
+  assert.deepEqual(await h.command('refund.approve',approval),confirmed)
+  assert.deepEqual(await h.command('refund.prepare',prepare),confirmed)
+  assert.deepEqual(await h.command('return.inspect',inspect),first)
+  assert.deepEqual(confirmed.refunds.map(r=>[r.id,r.status]),[[refund.id,'succeeded']])
+  assert.deepEqual([...edge.refunds.values()].map(r=>r.amount),[unitCents])
+  assert.equal(edge.calls.filter(call=>call.method==='POST'&&call.path==='/v1/refunds').length,1)
+  const outcome={status:'succeeded',amountCents:unitCents,source:'stripe'}
+  assert.deepEqual((await accountCase()).refund,outcome)
+  assert.deepEqual((await guestCase()).refund,outcome)
+  const eligibility=await h.api('/api/stall/returns/eligibility?orderId='+order.id,undefined,{as:shopper})
+  assert.equal(eligibility.lines[0].remaining,1,'the linked refund and its case count the same unit once')
+  assert.deepEqual((await h.api('/api/stall/account',undefined,{as:other})).returnCases,[])
+  assert.deepEqual(edge.pierCalls,[])
+
+  const otherCase=await request(foreignOrder.id,1)
+  await accept(await staffCase(otherCase.id))
+  const legacy=await h.api('/api/stall/returns',{requestId:otherCase.id,orderRevision:foreignOrder.revision,lines:[{sku,quantity:1}]},{status:201})
+  const inspectedLegacy=await h.command('return.inspect',{caseId:otherCase.id,revision:(await staffCase(otherCase.id)).revision,groups:[damaged]})
+  assert.equal(inspectedLegacy.receiptId,legacy.id)
+  assert.equal((await h.command('refund.prepare',{...prepare,caseId:otherCase.id,orderId:foreignOrder.id,revision:foreignOrder.revision},{status:409})).error.code,'RETURN_INSPECTION')
+  assert.equal((await h.api('/api/stall/returns')).receipts.length,2,'both cases retain one receipt each')
+  const exported=await h.api('/api/stall/exports/records')
+  assert.deepEqual(exported.returns.receipts.find(r=>r.id===first.receiptId).inspection,first.inspection)
+  assert.equal(exported.orders.find(o=>o.id===order.id).refunds[0].returnCaseId,id)
+  destination=await installation()
+  await restore(destination,await archive(h))
+  const restored=(await destination.api('/api/stall/returns')).cases.find(item=>item.id===id)
+  assert.deepEqual(restored.inspection,first.inspection)
+  assert.equal(restored.linkedRefund.id,refund.id)
+ }finally{await destination?.close();await h.close()}
 })

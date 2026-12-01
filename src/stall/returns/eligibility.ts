@@ -12,6 +12,8 @@ const wholeUnits=(available:string)=>Number(decimal(available)/1000000n)
 /** Server-side eligibility for each purchased line. Every refusal carries the shopper-readable rule behind it. */
 export async function eligibility(env:Bindings,order:Order,policy:Policy|null,cases:CaseRow[],now=Date.now()) {
  const active=cases.filter(c=>c.order_id===order.id&&['requested','accepted'].includes(c.state))
+ const activeIds=new Set(active.map(c=>c.id))
+ const separateRefunds=order.refunds.filter(r=>['pending','succeeded'].includes(r.status)&&(!r.returnCaseId||!activeIds.has(r.returnCaseId)))
  const cancellation=!order.payment?{eligible:false,reason:'This order has no recorded payment.'}
   :order.shipment&&order.shipment.status!=='draft'?{eligible:false,reason:'Fulfillment has started, so the order can no longer be canceled. Request a return after it arrives.'}
   :{eligible:true}
@@ -20,7 +22,7 @@ export async function eligibility(env:Bindings,order:Order,policy:Policy|null,ca
  if(policy?.exchanges&&Number.isFinite(sent)) {try{stock=await catalogue(env)}catch(error){if(!(error instanceof Problem))throw error;stockStatus='unavailable'}}
  const lines:LineView[]=order.lines.map(line=>{
   const taken=active.filter(c=>c.kind!=='cancellation').flatMap(c=>JSON.parse(c.lines_json) as CaseLine[]).filter(l=>l.sku===line.sku).reduce((n,l)=>n+l.quantity,0)
-  const refunded=order.refunds.filter(r=>['pending','succeeded'].includes(r.status)).flatMap(r=>r.lines??[]).filter(l=>l.sku===line.sku).reduce((n,l)=>n+l.quantity,0)
+  const refunded=separateRefunds.flatMap(r=>r.lines??[]).filter(l=>l.sku===line.sku).reduce((n,l)=>n+l.quantity,0)
   const remaining=Math.max(0,line.quantity-taken-refunded),reasons:string[]=[]
   if(!policy) reasons.push('The shop has not published a return policy yet.')
   else if(policy.finalSaleSkus.includes(line.sku)||(line.productSku&&policy.finalSaleSkus.includes(line.productSku))) reasons.push('Final sale: this item cannot be returned or exchanged.')

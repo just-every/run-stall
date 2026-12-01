@@ -12,8 +12,10 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 | `search.pin` | `pins:[{query,pinned,boosted}],revision?` | Person replaces the pinned and boosted products for searches. |
 | `shipment.prepare` | `orderId,revision,reference` | Check Pier for an existing dispatch, then prepare a shipment for a paid, fully reserved order. |
 | `shipment.approve` | `orderId,revision` | Person approves, then dispatches the original Pier reservation. |
-| `refund.prepare` | `orderId,lines:[{sku,quantity}],reason` | Prepare an exact partial refund, bounded by unrefunded paid quantities. |
-| `refund.approve` | `orderId,revision` | Person approves the amount and lines, then requests the Stripe refund once or records the refund of a staff-paid sale without a processor call. |
+| `return.inspect` | `caseId,revision,groups:[{sku,quantity,condition,disposition,approved}]` | Owner or administrator records one receipt and inspection for an accepted return. Condition is `resellable` or `damaged`, disposition is `restock`, `quarantine` or `dispose`, and `approved` is a boolean indicating whether the units qualify for refund. Repeat the same inspection to retrieve it. |
+| `refund.prepare` | `orderId,revision,lines:[{sku,quantity}],reason` | Prepare an exact partial refund, bounded by unrefunded paid quantities. |
+| `refund.prepare` | `orderId,revision,caseId,reason` | Staff prepare one refund using the approved quantities from a return inspection. Repeat the request to retrieve the existing refund. |
+| `refund.approve` | `orderId,revision,refundId?` | Person approves the amount and lines, then requests the Stripe refund once or records the refund of a staff-paid sale without a processor call. |
 | `shop.configure` | `timeZone` | Person saves a canonical IANA time zone for business displays; timestamp fields remain UTC. |
 | `order.assign` | `orderId,revision,assigneeId` | Person assigns active staff, or passes null to unassign. Responsibility is revision-checked and grants no access; history is retained. |
 | `order.note.add` | `orderId,revision,text` | Signed-in owner/admin appends an attributable internal note (up to 2,000 characters). |

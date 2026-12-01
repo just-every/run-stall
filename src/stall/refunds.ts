@@ -9,6 +9,8 @@ import { refundValue } from './refund-values'
 import { exactRevision,liveApproval } from './fulfilment'
 import { staffRefundLabel } from './payment-labels'
 import { observedStripeWork } from './integration-work'
+import { live } from './access'
+import { returnRefundQuantities } from './returns/inspection'
 function refundResult(order:Order,r:Refund,result:any):Refund {
  if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==r.amountCents||result.currency!==shopCurrency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
  return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status}
@@ -17,13 +19,41 @@ async function paidAtReviewedAddress(env:Bindings,order:Order) {
  try {await requireTaxDestination(env,order.tax!,order.shippingDetails?.address);return true}
  catch(error:any) {if(error?.code==='TAX_DESTINATION_CHANGED')return false;throw error}
 }
+async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
+ requirePerson(actor)
+ if(Object.keys(p).some(key=>!['orderId','revision','caseId','reason'].includes(key)))
+  fail('INPUT','Supply the return case, reviewed order and reason. Refund quantities come from the inspection.',400)
+ const caseId=text(p.caseId,'Return case',100),reason=text(p.reason,'Refund reason',500)
+ if(order.erasedAt) fail('NOT_FOUND','Return case not found.',404)
+ const lines=await returnRefundQuantities(env.DB,caseId,order.id)
+ function existingRefund(current:Order) {
+  const saved=current.refunds.find(refund=>refund.returnCaseId===caseId)
+  if(saved&&saved.reason!==reason) fail('RETURN_REFUND_RECORDED','This case already has a refund with a different reason.')
+  return saved
+ }
+ if(existingRefund(order)) return order
+ exactRevision(order,p)
+ if(order.refunds.some(r=>r.status==='pending'||r.status==='draft'))
+  fail('REFUND_PENDING','Complete review or reconciliation of the open refund before preparing another.')
+ const draft:Refund={id:crypto.randomUUID(),...refundValue(order,{kind:'lines',lines}),returnCaseId:caseId,reason,status:'draft',preparedBy:actorLabel(actor)}
+ try {
+  return await saveOrder(env,{...order,refunds:[...order.refunds,draft]},'refund.prepared',actor)
+ } catch(error) {
+  await live(env,actor)
+  const current=await readOrder(env.DB,order.id)
+  if(!current.erasedAt&&existingRefund(current)) return current
+  throw error
+ }
+}
 export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  const target=p.refundId?order.refunds.find(r=>r.id===p.refundId):order.refunds.at(-1),remedy=type==='refund.prepare'?p.kind==='address_change':target?.kind==='address_change'
  if(!order.payment||(remedy?order.shipment?.status==='shipped':order.shipment?.status!=='shipped')) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Ship the paid order before preparing a refund. Refunds do not restock items.')
  if(type==='refund.prepare') {
+  if(p.caseId!==undefined) return prepareReturnRefund(env,actor,order,p)
   exactRevision(order,p)
   if(order.refunds.some(r=>r.status==='pending')) fail('REFUND_PENDING','Reconcile the pending refund before preparing another.')
+  if(order.refunds.some(r=>r.returnCaseId&&r.status==='draft')) fail('REFUND_PENDING','Review the return case’s prepared refund before preparing another.')
   const components=refundValue(order,p)
   if(components.kind==='address_change'&&await paidAtReviewedAddress(env,order))fail('REFUND_KIND','The address paid in Stripe matches the reviewed tax address. Fulfil the order instead.',409)
   const draft:Refund={id:crypto.randomUUID(),...components,reason:text(p.reason,'Refund reason',500),status:'draft',preparedBy:actorLabel(actor)}

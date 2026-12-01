@@ -402,9 +402,9 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `src/stall/refunds.ts`; `tests/api/commerce.test.mjs`
+  **Current evidence:** `src/stall/returns/inspection.ts`, `src/stall/ui/return-cases.tsx`, `src/stall/refunds.ts` and `src/stall/ui/return-help.tsx`. In `tests/api/returns.test.mjs`, RETURN-002 records one resellable and one damaged unit, links a refund for only the approved unit, and replays receipt, preparation and approval after a lost provider response. The account and private order link show the confirmed outcome. An earlier quantity-only receipt can be inspected under the same receipt ID, and inspection and refund linkage survive archive and restore.
 
-  **Remaining gap:** Reconciled line refunds deliberately avoid restocking; return authorization, labels, inspection and restock workflow are absent.
+  **Remaining gap:** Provider return labels and tracking, execution of stock dispositions, return shipping and fee adjustments, store credit, exchange resolution and case closure remain open. This flow records one final inspection and one linked refund per accepted return case.
 
 ## Customers, follow-up and channels
 
