@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "142ac4fbc6361bd0862284b3047017ad027256f111165d2f8b03e73dd5d43e9f",
+      "sha256": "e617b91fb58108a138ee9f86b7d60fdd21c21677bd7d9e81b68684d26b5cf284",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "d6e43669d0f3ed4e0133f5bed6223a180b1c80813cb882294baa818577fd0b07",
+      "sha256": "3223e0ae684025b05a9c15085395247c0c54c6b89b72ca7c9bcd0cde8f1c6e95",
       "executable": false
     },
     "deploy-demo.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "103211956d6305c533acc327cce44e8208a4354a448780c850df497186d45ddb",
+      "sha256": "3fe86ac573f82fd32e39f97886b13244dc40f0e93094b5aa23d89c1abf88b727",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -376,7 +376,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "0f214c2cf9708c17653adb9f8d958af147ae6f2b39b2852913faa27368803781",
+      "sha256": "6f9c7b98f9992415674edeba5b10df7925cdc8596bc1b1313577396a57e3c1a8",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -601,6 +601,10 @@
     },
     "migrations/core/0055_return_inspection.sql": {
       "sha256": "b292cd80ce9675ef9432168d0bf88d85898d2b40b842b2f3f4ae97fae8c98c8c",
+      "executable": false
+    },
+    "migrations/core/0055_shipping_batches.sql": {
+      "sha256": "ca43e3079065267928e2c005a9d2e73d2760dda86f3c9e51cfd3ccdc921c1546",
       "executable": false
     },
     "migrations/core/0055_shop_redirects.sql": {
@@ -848,7 +852,7 @@
       "executable": false
     },
     "public/stall/desk.css": {
-      "sha256": "07c10f2e134fbe9222ebd18de3fd327df514b943fbeacd73080c3d69f1e85af4",
+      "sha256": "d91843d8baf96330e950593293fa17caeec121959d9ce53efa1cae017ddeca5c",
       "executable": false
     },
     "public/stall/store.css": {
@@ -3120,7 +3124,7 @@
       "executable": false
     },
     "src/stall/api.ts": {
-      "sha256": "ba09a0609e810efdd2930b27cfd816fee6560ead3fcf8836e8b1fe02d1881d14",
+      "sha256": "43e75c8c826bfd5c32d0458324eeb33724152195039f4356553544eafa104884",
       "executable": false
     },
     "src/stall/base-exports.d.ts": {
@@ -3228,7 +3232,7 @@
       "executable": false
     },
     "src/stall/exports.ts": {
-      "sha256": "4e76d3a13cc85264ca41e5928a9c313b08d9d0aa9f991b7a82233c53e821f0a5",
+      "sha256": "45e3902689e7f3020ecc0995ef62ce9f4cda292554f4cd538972cc6af5009aaa",
       "executable": false
     },
     "src/stall/facts.ts": {
@@ -3372,7 +3376,7 @@
       "executable": false
     },
     "src/stall/model.ts": {
-      "sha256": "c942abb863cef93e707d01eccf9b930eaa0e8df69876db57d76cd5142d4ba512",
+      "sha256": "43c44647b02d0eb210deafb3e492da939a7e782479c2d4ee86de5f46d43f250a",
       "executable": false
     },
     "src/stall/operations.ts": {
@@ -3408,7 +3412,7 @@
       "executable": false
     },
     "src/stall/packing-slip.ts": {
-      "sha256": "c931402ece3da9e90d871041815ddcb5238d8aabf92524b8779dc6ea99c4dca8",
+      "sha256": "4a67c2c748926700a5d61dea7cd6c9a1d5d799dbd3c6851d3bd46113e52b85ff",
       "executable": false
     },
     "src/stall/payment-labels.ts": {
@@ -3420,7 +3424,7 @@
       "executable": false
     },
     "src/stall/permissions.ts": {
-      "sha256": "07b49384192c2f2a74fc20e0be80da30d262e61686e93f79b0042af8d0c6cc46",
+      "sha256": "e29c1dada04ad1dc1d62d03ca149d8b822c50bce63289773137e508028d15dac",
       "executable": false
     },
     "src/stall/personalization.ts": {
@@ -3615,6 +3619,14 @@
       "sha256": "012735e815d70c23b8cbfc074cb863152d292211e7fd9636bf6779b8fa8ed00f",
       "executable": false
     },
+    "src/stall/shipping-batch-model.ts": {
+      "sha256": "cb95df5b748e0dc25711d333cd886df930f40216f751b0976da668c4f68af444",
+      "executable": false
+    },
+    "src/stall/shipping-batches.ts": {
+      "sha256": "385b71e3ee140cf5255be794cc9ad79709c6ede1850acc73edd2e004e6a7c377",
+      "executable": false
+    },
     "src/stall/shipping-charge.ts": {
       "sha256": "9604a7f448e18f1fa204d2285ed4876bd4e816705e9e92f416478341f305f313",
       "executable": false
@@ -3767,6 +3779,10 @@
       "sha256": "4a84a0e41cf269116e42173f68340df69e2765eb6070cb7ad0eabc6eaf2e99fc",
       "executable": false
     },
+    "src/stall/ui/batch-packing.tsx": {
+      "sha256": "bbad042604d122cbf86648a37c73fd7362a6105af8321b6dbd2d7db4363439a9",
+      "executable": false
+    },
     "src/stall/ui/bulk-products.tsx": {
       "sha256": "c9cce6265d3e618e9059c06ff0fe43ed49b8f621d4d86cc0a848405e0ebb5f1e",
       "executable": false
@@ -3912,7 +3928,7 @@
       "executable": false
     },
     "src/stall/ui/orders.tsx": {
-      "sha256": "bbd02f88f359bb1aa146e2d4efa571a94f0089031ef394392c30bc4784f6c679",
+      "sha256": "f43797995eb805024831f233fec9ea36d09b30bb4d6d7faf25dd3d5de2940212",
       "executable": false
     },
     "src/stall/ui/personalization-editor.tsx": {
@@ -4260,7 +4276,7 @@
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "227d4201829c06fb9a89634205e929be60e00bf922f165dc0087331869aaacda",
+      "sha256": "79f7430a6001fa20bb2ba8cc545c8c9fad788353fb43735f4d41b0a6890219f4",
       "executable": false
     },
     "tests/api/squarespace-imports.mjs": {
@@ -4280,7 +4296,7 @@
       "executable": false
     },
     "tests/api/volume-stock.mjs": {
-      "sha256": "b8d24055b4050bbe7d99fd6e4d511ded152bf8421e3d35ecad65d4cd835e5f39",
+      "sha256": "9ba642fe47f23fe9b41acfc882f678077994d6b2cb2d86159ea7fc3321ddec5b",
       "executable": false
     },
     "tests/api/worker.ts": {
@@ -4305,6 +4321,10 @@
     },
     "tests/ui/analytics-journey.mjs": {
       "sha256": "34d0ad8930594187a87b81ad84f3c5c1fb986f6dbcf41ef3f023ea52249e2182",
+      "executable": false
+    },
+    "tests/ui/batch-packing-journey.mjs": {
+      "sha256": "65abeedefe37b410c9d9d98baf598b13e23a2b6bcfb48944aebd2012859cb614",
       "executable": false
     },
     "tests/ui/bulk-products-journey.mjs": {
@@ -4432,7 +4452,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "1fbd473097b35f4da8b03e5015ede99bb27796fea57f76f96fc58f9e0619ecd5",
+      "sha256": "58e02a2c26feecfa5fe2515849fa083ec15835b5f6758dad065fa0b87f5647a2",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

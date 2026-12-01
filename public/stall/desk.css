@@ -72,6 +72,10 @@
 .st-flag { display: inline-block; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--tangerine); }
 .st-order-table td:first-child { padding-left: 14px; white-space: nowrap; }
 .st-order-table td:first-child .st-order-id:not(:has(.st-flag)) { padding-left: 17px; }
+.st-order-table.is-packing th:first-child { width: 92px; }
+.st-app .st-order-table .st-order-select { margin: 0 5px 0 0; vertical-align: middle; }
+.st-app .st-order-table.is-packing td:first-child .st-order-id { padding-left: 0; }
+.st-batch-packing { margin: 12px 0; overflow-wrap: anywhere; }
 .st-customer { line-height: 1.35; overflow-wrap: anywhere; }
 .st-customer small, .st-product-table small { margin-top: 2px; font-size: 13px; }
 .st-customer small, .st-customer-name { display: block; }

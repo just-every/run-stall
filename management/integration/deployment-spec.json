@@ -345,6 +345,12 @@
     },
     {
       "binding": "DB",
+      "name": "0055_shipping_batches.sql",
+      "sha256": "ca43e3079065267928e2c005a9d2e73d2760dda86f3c9e51cfd3ccdc921c1546",
+      "sql": "CREATE TABLE st_shipping_batches (\n id TEXT PRIMARY KEY NOT NULL,\n revision TEXT NOT NULL,\n value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n approval_json TEXT CHECK(approval_json IS NULL OR json_valid(approval_json))\n);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0055_shop_redirects.sql",
       "sha256": "8d126d8b530ccfaa776d0a77d1b7526674e285518ccd08cd03a3c2f6aab263f4",
       "sql": "CREATE TABLE st_shop_redirects (\n from_path TEXT PRIMARY KEY NOT NULL,\n product_id TEXT NOT NULL\n);\n"
