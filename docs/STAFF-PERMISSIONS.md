@@ -10,7 +10,8 @@ The owner invites an account from Settings → Staff permissions (native email s
    Mail must be configured. In local development, mail is suppressed. From
    the same running checkout, use `rer dev --as packer@example.test` with
    the exact invited address. Open that private `RER_OPEN` link in a separate
-   local browser profile. Keep the owner profile signed in.
+   local browser profile. The link signs in only the invited account. Keep
+   the owner profile signed in.
 3. Refresh the owner's Settings after the invitee signs in. When the account
    shows **active**, choose a **Shop role** and **Save permissions**. Reload
    the invitee's desk. A Fulfillment member can open **Orders** and

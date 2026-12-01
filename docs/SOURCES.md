@@ -10,3 +10,8 @@ Copied and adapted sources, never edited in place:
 - Current Satchel, Barrow and Lanyard mains supplied the worked package-mode launch, deploy, auth and portability conventions.
 
 Stripe Checkout, signed webhooks, approval drafts and the retail product mapping are Stall's new integration. External calls are isolated; tests fake only those network edges. No demo provider or pretend stock runs in the application.
+
+Stall uses the dev-only operator-auth entry from its pinned rer package for
+scoped `rer dev --as` handoffs. The edition owns the shared admission adapter
+(`src/modules/operator-auth/dev-admission.*`) and passes the exact session ID
+from `accounts/oa.mjs`. The deployed entry leaves dev admission unregistered.

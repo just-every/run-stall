@@ -40,12 +40,15 @@ the new upstream SHA alongside that port.
   `migrations/core/` together. Keep applied SQL files byte-for-byte. If a
   migration filename collides with one already applied in the shop, stop and
   reconcile the two histories in a forward migration plan before running
-  setup. Keep deployment IDs and bindings tied to your installation.
-- Resolve and stage source, then regenerate the edition source lock with
+  setup. Keep deployment IDs and bindings tied to your installation. Compare
+  `migrations/core/` against the saved shop commit to identify every changed
+  migration before running setup.
+- Resolve and stage source, take either side for any conflict in the generated
+  `sources.lock.json`, then regenerate the edition source lock with
   `node scripts/edition-authoring/cli.mjs lock` and run the same command with
   `check`. If the contract changed, regenerate its views using the commands
   in [AGENTS.md](../AGENTS.md) before locking. Review the staged diff, then
-  commit the merge.
+  stage the regenerated lock and commit the merge.
 
 ## Exercise the merged code on restored shop data
 
@@ -54,14 +57,17 @@ the new upstream SHA alongside that port.
    source and configuration available for recovery. If using the local CLI,
    stop both dev and preview first.
 2. Make a fresh worktree at the **shop commit that exported the archive**,
-   separate from the merge worktree. Install, import, set up a local rehearsal
-   owner, and confirm the records are present. Choose an unused local port.
-   Use synthetic or test provider data. Leave live providers disconnected.
-3. Stop dev in the restored worktree. Switch that same worktree to the
-   committed merge so its database stays in place. Run `rer install` and
-   `rer setup` to apply forward migrations. Use the saved rehearsal owner and
-   origin. Then run `rer dev`. A successful source merge by itself says
-   nothing about the database transition.
+   separate from the merge worktree. Run
+   `git worktree add --detach ../stall-restore SHOP_COMMIT` with the recorded
+   SHA. Follow the [CLI restore steps](BACKUP-RESTORE.md#local-command-line-backup-and-restore)
+   there. Choose a local rehearsal owner and an unused port, and confirm the
+   records are present. Keep live providers disconnected.
+3. Stop dev in the restored worktree. Run `git switch --detach MERGE_COMMIT`
+   there using the merge SHA. The database stays in the same worktree. Run
+   `rer install` and `rer setup` to apply forward migrations using the saved
+   rehearsal owner and origin. Run setup explicitly because `rer dev` skips
+   setup on an established installation. Then start `rer dev` and check the
+   upgraded data.
 4. Compare the restored and upgraded shop's records and check customer pages,
    current and pending product revisions, search, and your team's workflows.
    Establish local staff access and review workflow activation before testing

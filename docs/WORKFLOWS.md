@@ -27,7 +27,8 @@ task while that rule revision remains available.
 `staff`, minimal customer `requests`, canonical `timeZone`, `canManage`, grouped
   task `counts`, `total`, `limit` and `truncated`. Rules expose `localAuthority`;
   an archived active state with no local grant is visibly inactive. Staff receive only their tasks
-and notifications. Task lists show the latest 100 and the full task count;
+and notifications. A task includes `ruleName` when its original rule revision
+is still current. Task lists show the latest 100 and the full task count;
 notifications and request lists show the latest 100.
 
 `POST /api/stall/workflows` takes `{type,payload}` and returns `{result}`.

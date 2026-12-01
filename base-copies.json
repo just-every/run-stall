@@ -3412,17 +3412,6 @@
       }
     },
     {
-      "path": "src/modules/operator-auth/accounts/oa.mjs",
-      "originPath": "modules/operator-auth/accounts/oa.mjs",
-      "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
-      "files": {
-        "src/modules/operator-auth/accounts/oa.mjs": "84508f8c507d12d3df4cd0d683baa8bbd5a3b60522bd08d31cf49ebb92a72aa1"
-      },
-      "modes": {
-        "src/modules/operator-auth/accounts/oa.mjs": "100644"
-      }
-    },
-    {
       "path": "src/modules/operator-auth/accounts/one-click.mjs",
       "originPath": "modules/operator-auth/accounts/one-click.mjs",
       "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
@@ -3717,28 +3706,6 @@
       },
       "modes": {
         "src/modules/operator-auth/csp.mjs": "100644"
-      }
-    },
-    {
-      "path": "src/modules/operator-auth/dev-admission.d.mts",
-      "originPath": "modules/operator-auth/dev-admission.d.mts",
-      "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
-      "files": {
-        "src/modules/operator-auth/dev-admission.d.mts": "4fa20898bba75ecf5a09005fd4ea3ae520f8a43b4b2cca5ecb5069443cd72d1d"
-      },
-      "modes": {
-        "src/modules/operator-auth/dev-admission.d.mts": "100644"
-      }
-    },
-    {
-      "path": "src/modules/operator-auth/dev-admission.mjs",
-      "originPath": "modules/operator-auth/dev-admission.mjs",
-      "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
-      "files": {
-        "src/modules/operator-auth/dev-admission.mjs": "d8c59cea293b24364961dc0a9a1f2bfb615ffee73cd48507147f37b577cc0ef8"
-      },
-      "modes": {
-        "src/modules/operator-auth/dev-admission.mjs": "100644"
       }
     },
     {

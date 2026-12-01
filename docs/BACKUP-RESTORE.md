@@ -48,10 +48,14 @@ From your checkout, stop the app before a local CLI transfer:
 
 ```sh
 rer dev --stop
-rer export --output exports/stall.rer
+rer export --output /private/path/stall.rer
 ```
 
-If preview is running, stop it with `rer preview --stop` too. Keep the archive in private storage. See [Run locally](../RUN-LOCALLY.md) for supported export paths.
+If preview is running, stop it with `rer preview --stop` before exporting.
+Replace `/private/path` with a private directory outside the checkout and use
+a new archive filename for each backup. Run `git rev-parse HEAD` to record the
+source commit beside the archive. See [Run locally](../RUN-LOCALLY.md) for
+supported export paths.
 
 To restore into a fresh checkout of the same revision, before entering shop data:
 
