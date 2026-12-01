@@ -67,8 +67,10 @@ function cleanup() {return cleaning??=(async()=>{await dev?.stop();if(!journeyEr
 const interrupted=()=>{void cleanup().then(()=>process.exit(1),()=>process.exit(1))}
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,interrupted)
 try {
- await exec('git',['clone',process.env.STALL_CLONE_SOURCE??'https://github.com/just-every/run-stall.git',checkout])
- if(process.env.GITHUB_SHA)await exec('git',['checkout','--detach',process.env.GITHUB_SHA],{cwd:checkout})
+ const {stdout:head}=await exec('git',['rev-parse','HEAD'])
+ // Verify the committed revision under test, including unpublished local branches.
+ await exec('git',['clone','--no-local',process.env.STALL_CLONE_SOURCE??process.cwd(),checkout])
+ await exec('git',['checkout','--detach',process.env.GITHUB_SHA??head.trim()],{cwd:checkout})
  dev=await startOwnedDev({launcher,checkout,env:environment})
  const event=await dev.ready,ready=event.url,site=event.siteUrl,open=event.openUrl
  assert.ok(ready&&site&&open,'Fresh README launch must produce app, automatic entry and local run-site origins')
