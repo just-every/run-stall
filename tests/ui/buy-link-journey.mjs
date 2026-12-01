@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { chromium,expect } from '@playwright/test'
+import { execFile } from 'node:child_process'
 import { resolve,join } from 'node:path'
-import { mkdir } from 'node:fs/promises'
+import { mkdir,mkdtemp,rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { promisify } from 'node:util'
 import { randomBytes } from 'node:crypto'
 import { installation } from '../api/harness.mjs'
 import { volumeStock } from '../api/volume-stock.mjs'
@@ -9,12 +12,27 @@ import { stripeEdge,publish,deliverWebhook } from '../api/network.mjs'
 import { taxEdge } from '../api/tax-edge.mjs'
 import { startOwnedDev,finishCleanup } from '../owned-dev.mjs'
 
-let dev,browser,h,problem
+const exec=promisify(execFile)
+let dev,browser,h,scratch,problem,cleaning
 const screenshots=resolve(process.env.STALL_SCREENSHOTS??'./test-results/buy-links')
+function cleanup(){
+ return cleaning??=(async()=>{
+  const results=await Promise.allSettled([browser?.close(),h?.close(),dev?.stop()])
+  const failures=results.filter(result=>result.status==='rejected').map(result=>result.reason)
+  if(failures.length)throw new AggregateError(failures,'Owned buy-link journey cleanup failed')
+  if(scratch&&!problem?.preserveCheckout)await rm(scratch,{recursive:true,force:true,maxRetries:3,retryDelay:100})
+ })()
+}
+const interrupted=()=>{void cleanup().then(()=>process.exit(1),()=>process.exit(1))}
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,interrupted)
 try {
  await mkdir(screenshots,{recursive:true})
  console.log('Start owned native commerce UI')
- dev=await startOwnedDev({launcher:resolve('node_modules/@runeditrun/rer/global/rer.mjs'),checkout:process.cwd(),env:process.env})
+ scratch=await mkdtemp(join(tmpdir(),'stall-buy-link-'))
+ const checkout=join(scratch,'run-stall'),rerHome=join(scratch,'rer-home')
+ await mkdir(rerHome)
+ await exec('git',['clone','--no-hardlinks',process.cwd(),checkout])
+ dev=await startOwnedDev({launcher:resolve('node_modules/@runeditrun/rer/global/rer.mjs'),checkout,env:{...process.env,HOME:rerHome,RER_SERVER_JOURNEY:'1',RER_LOCAL_OPERATION:''}})
  const ready=await dev.ready,stock=volumeStock(['TEE-S','TEE-M','HAT-1']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex'),tax=taxEdge()
  h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'synthetic-stall-3210',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'synthetic-stall-806',STRIPE_WEBHOOK_SECRET:secret},outboundService:request=>{const url=new URL(request.url);return url.hostname==='api.stripe.com'&&(url.pathname.startsWith('/v1/tax/')||url.pathname==='/v1/account')?tax.handle(request):edge.handle(request)}})
  let tee=await h.command('product.prepare',{sku:'TEE',name:'Linen tee',description:'A linen tee',unitCents:2500,active:true,details:{handle:'linen-tee',options:[{name:'Size',values:['S','M']}],variants:[{sku:'TEE-S',options:{Size:'S'},unitCents:2500},{sku:'TEE-M',options:{Size:'M'},unitCents:2700}]}})
@@ -98,4 +116,4 @@ try {
  assert.deepEqual(errors,[]);assert.equal(stock.orders.size,10)
  console.log('Native links, all three embeds, exact totals, channel, stock, domain refusals and account tooltips passed at 1440 and 390')
 }catch(error){problem=error;throw error}
-finally{await finishCleanup(async()=>{await browser?.close();await h?.close();await dev?.stop()},problem)}
+finally{try{await finishCleanup(cleanup,problem)}finally{for(const signal of ['SIGINT','SIGTERM'])process.off(signal,interrupted)}}

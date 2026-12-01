@@ -4428,7 +4428,7 @@
       "executable": false
     },
     "tests/ui/buy-link-journey.mjs": {
-      "sha256": "7a95438226cc331cb7fe6725aca7a276360c15e2bc7f4e6c3836b6140a949ebb",
+      "sha256": "8b3ab65ded4d9fb135a00fa271997ac8449b8c00f87f3863dec1210e4fd9a3f4",
       "executable": false
     },
     "tests/ui/catalog-journey.mjs": {
@@ -4452,7 +4452,7 @@
       "executable": false
     },
     "tests/ui/customer-order-status-journey.mjs": {
-      "sha256": "866eee8deac4a53fb4e380842d371cb25c0dcf2bba14f8a5af6629e86c6b23c1",
+      "sha256": "7c205c3717909881609b7a8d07133c0b756ed8c899c48de56b70d2929acf0139",
       "executable": false
     },
     "tests/ui/customer-registration-journey.mjs": {

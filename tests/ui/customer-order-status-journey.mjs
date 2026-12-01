@@ -11,7 +11,7 @@ const destination={name:'Taylor Morgan',street1:'417 Montgomery Street',city:'Sa
 // Worker, own-account projection and browser remain the real application.
 let journey,journeyError
 try {
- const stock=volumeStock([sku]),dispatches=stock.shipments
+ const stock=volumeStock([sku])
  journey=await startJourney({name:'customer-order-status',stock,skus:[sku]})
  const {h,page,context,ready,edge,secret,capture}=journey
  const member=await h.signIn(email),foreign=await h.signIn('synthetic-stall-2306@example.test')
@@ -22,7 +22,8 @@ try {
  let order=(await h.api('/api/stall/state')).orders.find(row=>row.id===bought.orderId)
  const native=stock.orders.get(order.reservation.id)
  const label={trackingCode:'synthetic-stall-2307',trackingUrl:'https://carrier.example.test/track/synthetic-stall-2307'}
- dispatches.set('synthetic-stall-2308',{id:'synthetic-stall-2308',orderId:native.id,reference:'synthetic-stall-2309',createdAt:new Date(Date.now()-86400000).toISOString(),deliveryStatus:'in transit',tracking:[{carton:1,...label}],lines:native.lines.map(line=>({orderLineId:line.id,itemId:line.itemId,quantity:line.quantity}))})
+ const dispatch={id:'synthetic-stall-2308',orderId:native.id,reference:'synthetic-stall-2309',createdAt:new Date(Date.now()-86400000).toISOString(),deliveryStatus:'in transit',tracking:[{carton:1,...label}],lines:native.lines.map(line=>({orderLineId:line.id,itemId:line.itemId,quantity:line.quantity}))}
+ stock.shipments.set(dispatch.id,dispatch)
  order=(await h.api('/api/stall/state')).orders.find(row=>row.id===bought.orderId)
  assert.equal(order.shipment.status,'shipped')
  assert.equal(order.shipment.dispatches[0].tracking[0].trackingCode,label.trackingCode)
@@ -91,7 +92,7 @@ try {
  order=await h.command('refund.approve',{orderId:order.id,revision:order.revision})
  assert.equal(order.refunds.at(-1).status,'succeeded')
  assert.equal(edge.refunds.size,refundsBefore+1)
- dispatches[0].deliveryStatus='delivered'
+ dispatch.deliveryStatus='delivered'
  order=(await h.api('/api/stall/state')).orders.find(row=>row.id===order.id)
  assert.equal(order.shipment.dispatches[0].deliveryStatus,'delivered')
  await showOwnOrder()
