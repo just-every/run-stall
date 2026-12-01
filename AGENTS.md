@@ -23,6 +23,8 @@ rer dev
 Without `rer` on PATH, install it once with `npx -y @runeditrun/rer cli install`
 or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
 For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
+If the pinned tools fail to download or container setup hangs during shutdown,
+see [the local launch recovery steps](RUN-LOCALLY.md#recover-from-a-tool-download-failure).
 
 ## Run it locally
 
@@ -99,9 +101,10 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner/operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+Stall includes a storefront, shop desk, product drafts and approval, payments,
+stock, shipping and scheduled workflows. Start with the
+[adaptation guide](docs/EXTEND-YOUR-SHOP.md) and [owner guides](docs/README.md).
+The edition uses Base owner/operator auth, D1 and silent development mail suppression.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

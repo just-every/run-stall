@@ -33,10 +33,15 @@ and [Collections, menus and search](SHOPFRONT.md).
 In the product CSV, `details` is a JSON cell, and `state` distinguishes the
 current row from the pending draft. In the all-records JSON, find current
 details at `products[].value.details` and pending details at
-`products[].value.draft.details`. Both formats are for inspection.
-[Stall Details CSV](MOVE-IN.md#optional-stall-details-extension) can stage richer
-product values for a reviewed import. [Installation archives](BACKUP-RESTORE.md)
-restore the shop data.
+`products[].value.draft.details`. Both formats are for inspection. Use
+[native catalog CSV](MOVE-IN.md#complete-native-catalog-files) to move current
+products and collections through a reviewed import, or an
+[installation archive](BACKUP-RESTORE.md) to restore pending revisions and
+other shop data as well.
+
+Under **Settings → Shipping profiles**, configure the **General** profile for
+items without an explicit profile. Assign a custom profile when an item needs
+different delivery rates or restrictions. See [Shipping profiles](SHIPPING.md).
 
 ## Adapt a staff workflow
 

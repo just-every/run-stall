@@ -9,6 +9,25 @@ the exact pnpm version declared in `package.json` when it is missing, using
 `$HOME/.rer/pnpm`; no global pnpm installation or sudo is needed.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
 
+## Recover from a tool download failure
+
+If rer cannot fetch the pinned Node or pnpm and the npm registry is reachable,
+run this from the checkout root with your existing Node and npm:
+
+```sh
+stall_node=$(node -p 'require("./package.json").engines.node')
+stall_pnpm=$(node -p 'require("./package.json").packageManager')
+stall_rer=$(node -p 'require("./package.json").devDependencies["@runeditrun/rer"]')
+npm exec --yes --package="node@$stall_node" --package="$stall_pnpm" --package="@runeditrun/rer@$stall_rer" -- rer dev
+```
+
+### Run inside a minimal Linux container
+
+If setup gets as far as claiming the owner but leaves defunct child processes,
+run the container with an init process (for example, Docker's `--init`). In an
+existing container with Tini available, launch with `tini -s -- rer dev --foreground`.
+The command resumes with the saved owner and data. Stop it with Ctrl-C.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs
