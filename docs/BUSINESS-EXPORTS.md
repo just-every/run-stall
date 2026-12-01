@@ -100,3 +100,10 @@ ORDER-001: orders include internal notes with their authors/UTC times and redact
 The complete JSON also carries risk rules/observations/reviewer decisions and alerts; headless customer/cart and minimal event/delivery history; and workflow rules, requests, tasks and alerts. It excludes native identity bindings, app credentials, endpoint consent/signing keys, checkout fingerprints and local scheduling grants. The archive retains those business records with inert restored customer/checkout links and no app or workflow activation authority. Customer erasure removes attributable carts/requests and stops open follow-up, including after restore. See [staff permissions](STAFF-PERMISSIONS.md), [risk review](RISK-REVIEW.md), [headless API](HEADLESS-API.md) and [workflows](WORKFLOWS.md).
 
 Complete JSON includes `customerOrderHistory` and `customerBalances`, with source deduplication identity, exact USD financial facts, mailbox custody and customer-visible balance reasons. Customer erasure removes attributable history contact and tracking, mailbox balance custody and balance annotations; opaque financial facts and command tombstones remain. Public registration requests, rate limits and guest order link capabilities are excluded from archives and business exports. They carry no transferable business authority.
+
+`policyPages.drafts` contains each saved policy's slug, title, body and revision.
+`policyPages.publications` contains the ID, slug, title, body and `publishAt`
+timestamp for each published or pending publication. This timestamp is Unix
+epoch milliseconds in UTC. Cancelling or replacing a pending schedule removes
+that snapshot. The installation archive preserves the same policy data, including
+pending publication times.

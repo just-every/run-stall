@@ -56,7 +56,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `tests/ui/policy-pages-journey.mjs` proves private previews of draft and scheduled shipping copy, public HTTP 404s and no footer link before publication, scheduled discovery through the footer, and independent immediate returns publication on the emitted Worker. `tests/api/policy-pages.test.mjs` proves staff and origin checks, stale revisions, cancellation, independent installations, preservation of the live page during draft edits, and export and restore of publication history.
+  **Current evidence:** `tests/ui/policy-pages-journey.mjs` proves private previews of draft and scheduled shipping copy, public HTTP 404s and no footer link before publication, scheduled discovery through the footer, the desk's transition to live with unsaved edits retained, refusal of late cancellation, and independent immediate returns publication on the emitted Worker. `tests/api/policy-pages.test.mjs` proves staff and origin checks, permission changes, stale revisions, cancellation, independent installations, preservation of the live page during draft edits, and exact export and restore of drafts, pending schedules and publication history.
 
   **Remaining gap:** The desk publishes fixed shipping and returns pages with plain-text bodies. General pages and blog posts, contact and newsletter capture, broader search visibility and redirects remain open.
 

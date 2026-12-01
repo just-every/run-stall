@@ -24,7 +24,7 @@ test('STORE-003: policy commands protect drafts, keep the live version during ed
 
   const saved = await command('save', initial, { as: staff })
   const footerPath = '/shop/pages/shipping'
-  const custom = { label: 'Delivery information', href: footerPath }
+  const custom = { label: 'Delivery information', href: shop.origin + '/shop/pages/%73hipping?from=footer' }
   const help = { label: 'Order help', href: '/order' }
   await shop.command('menu.save', { name: 'footer', items: [help, custom].map(({ label, href }) => ({ label, to: { type: 'link', href } })) })
   assert.deepEqual((await menus(shop)).footer, [help])
@@ -34,6 +34,9 @@ test('STORE-003: policy commands protect drafts, keep the live version during ed
   const first = await command('publish', { revision: saved.revision, publishAt: null }, { as: staff })
   assert.equal(first.published.title, initial.title)
   assert.deepEqual((await menus(shop)).footer, [help, custom])
+  await shop.command('staff.configure', { actorId: operator.id, staffRole: 'catalog' })
+  await desk({ as: staff, status: 403 })
+  await command('save', { ...initial, revision: first.revision }, { as: staff, status: 403 })
 
   const second = await command('save', { revision: first.revision, title: 'Revised shipping policy', body: 'Ships every day.' })
   await command('publish', { revision: first.revision, publishAt: null }, { status: 409 })
@@ -56,7 +59,8 @@ test('STORE-003: policy commands protect drafts, keep the live version during ed
   assert.deepEqual(exported.publications.map(item => item.title), [initial.title, third.draft.title, returns.draft.title])
   await restore(secondShop, await archive(shop))
   assert.deepEqual((await secondShop.api('/api/stall/exports/records')).policyPages, exported)
-  assert.deepEqual((await menus(secondShop)).footer, [help, custom])
+  // Absolute menu destinations retain their original address on transfer.
+  assert.deepEqual((await menus(secondShop)).footer, [help, custom, { label: third.draft.title, href: footerPath }])
  } finally {
   await Promise.all([secondShop.close(), shop.close()])
  }

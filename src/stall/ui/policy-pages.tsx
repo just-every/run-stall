@@ -6,14 +6,42 @@ import { When } from './presentation'
 import { Notice } from './primitives'
 
 type PolicyAction = 'policy.save' | 'policy.publish' | 'policy.cancel'
+const loadPolicies = () => request<{ pages: PolicyPage[] }>('/api/stall/policy-pages')
 
 export function PolicyPages() {
  const [pages, setPages] = useState<PolicyPage[]>(), [slug, setSlug] = useState<PolicySlug>('shipping')
  const [busy, setBusy] = useState(false), [problem, setProblem] = useState(''), [notice, setNotice] = useState('')
  const locked = useRef(false)
  useEffect(() => {
-  void request<{ pages: PolicyPage[] }>('/api/stall/policy-pages').then(({ pages }) => setPages(pages), error => setProblem(errorMessage(error)))
+  void loadPolicies().then(({ pages }) => setPages(pages), error => setProblem(errorMessage(error)))
  }, [])
+ useEffect(() => {
+  if (!pages || busy) return
+  const untilPublication = Math.min(...pages.flatMap(page =>
+   page.scheduled ? [page.scheduled.publishAt - page.checkedAt] : [],
+  ))
+  if (!Number.isFinite(untilPublication)) return
+  let active = true
+  const timer = window.setTimeout(async () => {
+   try {
+    const { pages: refreshed } = await loadPolicies()
+    if (!active || locked.current) return
+    // Keep each draft's original revision so an open editor cannot overwrite a concurrent save.
+    setPages(current => current?.map(page => {
+     const latest = refreshed.find(item => item.slug === page.slug)
+     if (!latest) return page
+     const { published, scheduled, checkedAt } = latest
+     return { ...page, published, scheduled, checkedAt }
+    }))
+   } catch (error) {
+    if (active && !locked.current) setProblem(errorMessage(error))
+   }
+  }, Math.min(Math.max(1000, untilPublication), 2_147_483_647))
+  return () => {
+   active = false
+   window.clearTimeout(timer)
+  }
+ }, [pages, busy])
 
  const page = pages?.find(page => page.slug === slug)
  async function run(page: PolicyPage, type: PolicyAction, values: object = {}) {
@@ -58,6 +86,7 @@ function PolicyEditor({ page, busy, run }: { page: PolicyPage; busy: boolean; ru
 
  return <>
   <div className="st-stack">
+   {page.slug === 'returns' && <p>Set return eligibility, fees and exchange rules under Settings → Return policy.</p>}
    {page.published
     ? <p>Live since <When at={new Date(page.published.publishAt).toISOString()} /> · <a href={policyPath(page.slug)}>View live policy</a></p>
     : <p>Unpublished · <span className="st-mono">{policyPath(page.slug)}</span></p>}

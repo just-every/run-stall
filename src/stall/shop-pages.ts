@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { audit, changed, commit } from './access'
+import { audit, changed, commit, live } from './access'
 import { handleOf } from './listing-checks'
 import { listingState } from './listing'
 import { fail, requirePerson, text, type Actor } from './model'
@@ -9,6 +9,7 @@ import { products } from './store'
 
 type Draft = { title: string; body: string; revision: string }
 const releaseColumns = 'title, body, publish_at AS publishAt'
+const databaseTime = "CAST(round(unixepoch('subsec') * 1000) AS INTEGER)"
 
 export function publishedPolicy(db: D1Database, slug: PolicySlug, now = Date.now()) {
  return db.prepare(`SELECT ${releaseColumns} FROM st_policy_publications WHERE slug=? AND publish_at<=? ORDER BY publish_at DESC, id DESC LIMIT 1`)
@@ -25,14 +26,15 @@ async function deskPolicy(db: D1Database, slug: PolicySlug, now = Date.now()): P
   db.prepare(`SELECT ${releaseColumns} FROM st_policy_publications WHERE slug=? AND publish_at>? ORDER BY publish_at, id LIMIT 1`)
    .bind(slug, now).first<PolicyPublication>(),
  ])
- return { slug, draft: { title: draft?.title ?? policyTitles[slug], body: draft?.body ?? '' }, revision: draft?.revision ?? null, published, scheduled }
+ return { slug, draft: { title: draft?.title ?? policyTitles[slug], body: draft?.body ?? '' }, revision: draft?.revision ?? null, published, scheduled, checkedAt: now }
 }
 
-export function policyDesk(db: D1Database, actor: Actor) {
+export async function policyDesk(env: Bindings, actor: Actor) {
  requirePerson(actor)
  authorize(actor, 'marketing')
+ await live(env, actor)
  const now = Date.now()
- return Promise.all(policySlugs.map(slug => deskPolicy(db, slug, now)))
+ return Promise.all(policySlugs.map(slug => deskPolicy(env.DB, slug, now)))
 }
 
 export async function policyCommand(db: D1Database, actor: Actor, type: string, input: Record<string, unknown>) {
@@ -58,18 +60,23 @@ export async function policyCommand(db: D1Database, actor: Actor, type: string, 
  } else {
   if (!draft) fail('INPUT', 'Save a draft before publishing.', 400)
   const write = db.prepare('UPDATE st_policy_pages SET revision=? WHERE slug=? AND revision=?').bind(revision, slug, draft.revision)
-  const clearSchedule = db.prepare('DELETE FROM st_policy_publications WHERE slug=? AND publish_at>?').bind(slug, now)
+  // Decide what is still scheduled when the write runs, after any queue delay.
+  const clearSchedule = db.prepare(`DELETE FROM st_policy_publications WHERE slug=? AND publish_at>${databaseTime}`).bind(slug)
   statements = [write, changed(db), clearSchedule]
   if (type === 'policy.cancel') {
    statements.push(changed(db))
    action = 'policy.schedule.cancelled'
   } else {
    if (!draft.body) fail('INPUT', 'Add policy text to the draft before publishing.', 400)
-   const publishAt = input.publishAt === null ? now : input.publishAt
-   if (typeof publishAt !== 'number' || !Number.isSafeInteger(publishAt) || publishAt > 8.64e15 || publishAt <= now && input.publishAt !== null)
+   const publishAt = input.publishAt
+   if (publishAt !== null && (typeof publishAt !== 'number' || !Number.isSafeInteger(publishAt) || publishAt <= now || publishAt > 8.64e15))
     fail('INPUT', 'Choose a publication time in the future.', 400)
-   statements.push(db.prepare('INSERT INTO st_policy_publications (slug, title, body, publish_at) VALUES (?, ?, ?, ?)').bind(slug, draft.title, draft.body, publishAt))
-   action = input.publishAt === null ? 'policy.published' : 'policy.scheduled'
+   const insert = 'INSERT INTO st_policy_publications (slug, title, body, publish_at)'
+   const publication = publishAt === null
+    ? db.prepare(`${insert} VALUES (?, ?, ?, ${databaseTime})`).bind(slug, draft.title, draft.body)
+    : db.prepare(`${insert} SELECT ?, ?, ?, ? WHERE ?>${databaseTime}`).bind(slug, draft.title, draft.body, publishAt, publishAt)
+   statements.push(publication, changed(db))
+   action = publishAt === null ? 'policy.published' : 'policy.scheduled'
   }
  }
  await commit(db, actor, [...statements, audit(db, actor, slug, action)])

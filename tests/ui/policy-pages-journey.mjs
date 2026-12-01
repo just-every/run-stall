@@ -77,7 +77,8 @@ try {
  await shop.goto(origin + '/shop')
  await expect(footer.getByRole('link', { name: title })).toHaveCount(0)
 
- const scheduledAt = new Date(Date.now() + 15000).toISOString().slice(0, 19)
+ // datetime-local normalizes a time with zero seconds to minute precision.
+ const scheduledAt = new Date(Date.now() + 15000).toISOString().slice(0, 19).replace(/:00$/, '')
  await desk.getByLabel('Publish at · UTC').fill(scheduledAt)
  await desk.getByRole('button', { name: 'Schedule publication' }).click()
  await expect(desk.getByText('Publication scheduled.', { exact: true })).toBeVisible()
@@ -92,6 +93,14 @@ try {
  await expect(scheduledPreview.locator('article p')).not.toContainText('Unscheduled draft edits')
 
  await expect.poll(async () => (await shoppers.request.get(policy)).status(), { timeout: 25000 }).toBe(200)
+ await expect(desk.getByRole('link', { name: 'View live policy' })).toHaveAttribute('href', '/shop/pages/shipping')
+ await expect(desk.getByRole('button', { name: 'Cancel schedule' })).toHaveCount(0)
+ await expect(desk.getByLabel('Policy text')).toHaveValue('Unscheduled draft edits stay private.')
+ const { pages } = await (await staff.request.get(origin + '/api/stall/policy-pages')).json()
+ const expiredCancellation = await staff.request.post(origin + '/api/stall/commands', {
+  headers: { origin }, data: { type: 'policy.cancel', payload: { slug: 'shipping', revision: pages[0].revision } },
+ })
+ assert.equal(expiredCancellation.status(), 409)
  await shop.reload()
  await footer.getByRole('link', { name: title, exact: true }).click()
  await shop.waitForURL(policy)

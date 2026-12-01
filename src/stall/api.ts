@@ -127,7 +127,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own product page.',403)
    return json(await validateLine(env,await body(request)))
   }
-  if(path==='/api/stall/menus'&&request.method==='GET') return json({menus:await menuLinks(env.DB)})
+  if(path==='/api/stall/menus'&&request.method==='GET') return json({menus:await menuLinks(env.DB,env.AUTH_ORIGIN)})
   if(path==='/api/stall/discover'&&['GET'].includes(request.method)) {
    const params=new URL(request.url).searchParams,found=await discoverySource(env),result=discover(found,readFilters(params))
    if(params.get('report')==='1'&&result.query) await recordSearch(env.DB,result.query,result.total)
@@ -156,7 +156,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/customer/orders'&&request.method==='GET') { requirePerson(actor);await requireProvenEmail(env,actor.sessionId!,actor.id);return json({orders:(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail===actor.email).map(({id,createdAt,status,lines,totalCents,currency})=>({id,createdAt,status,lines:lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),totalCents,currency}))}) }
   requireSupplier(actor)
   if(!['GET','HEAD'].includes(request.method)&&request.headers.get('origin')!==env.AUTH_ORIGIN&&(!actor.agent||request.headers.has('origin'))) fail('ORIGIN','Use this installation’s own page to change records.',403)
-  if(path==='/api/stall/policy-pages'&&request.method==='GET') return json({pages:await policyDesk(env.DB,actor)})
+  if(path==='/api/stall/policy-pages'&&request.method==='GET') return json({pages:await policyDesk(env,actor)})
   if(path.startsWith('/api/stall/tax/')) {
    taxOwner(actor);await live(env,actor)
    const search=new URL(request.url).searchParams

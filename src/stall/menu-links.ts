@@ -7,9 +7,8 @@ import { publishedPolicy } from './shop-pages'
 import { products } from './store'
 
 export type Link = { label: string; href: string; children?: Link[] }
-const policySlugInLink = (href: string) => /^\/shop\/pages\/([^/?#]+)\/?(?:[?#]|$)/.exec(href)?.[1]
 /** Menus as links shoppers can follow: a destination that is no longer published is left out, not shown broken. */
-export async function menuLinks(db: D1Database): Promise<{ main: Link[]; footer: Link[] }> {
+export async function menuLinks(db: D1Database, origin: string): Promise<{ main: Link[]; footer: Link[] }> {
  const now = Date.now()
  const [{ value }, lists, listed, policies] = await Promise.all([
   merchandising(db), collections(db), products(db),
@@ -17,6 +16,14 @@ export async function menuLinks(db: D1Database): Promise<{ main: Link[]; footer:
  ])
  const open = new Set(lists.filter(entry => entry.value.published).map(entry => entry.id)), live = new Set(listed.filter(product => listingState(product.value) === 'published').map(product => handleOf(product.value)))
  const livePolicies = new Set(policies.filter(({ page }) => page).map(({ slug }) => slug))
+ const policySlugInLink = (href: string) => {
+  try {
+   const url = new URL(href, origin)
+   if (url.origin !== origin) return
+   const match = /^\/shop\/pages\/([^/]+)\/?$/i.exec(url.pathname)
+   if (match) return decodeURIComponent(match[1])
+  } catch { /* Unrecognized paths keep the generic link behavior. */ }
+ }
  const link = (item: MenuItem): Link | null => {
   const href = item.to.type === 'link' ? item.to.href : item.to.type === 'collection' ? open.has(item.to.handle) ? `/shop?collection=${encodeURIComponent(item.to.handle)}` : null : live.has(item.to.handle) ? `/shop/${item.to.handle}` : null
   const slug = href && policySlugInLink(href)

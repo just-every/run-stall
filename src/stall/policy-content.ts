@@ -14,4 +14,5 @@ export type PolicyPage = {
  revision: string | null
  published: PolicyPublication | null
  scheduled: PolicyPublication | null
+ checkedAt: number
 }
