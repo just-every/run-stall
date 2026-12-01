@@ -60,11 +60,11 @@ export async function catalogue(env:Bindings) {
  return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env)}
 }
 export function assertOriginalPier(env:Bindings,order:Order) { if(pierOrigin(env)!==order.pierOrigin||env.PIER_CUSTOMER_ID!==order.pierCustomerId) fail('PIER_CHANGED','Reconnect the original Pier installation and shop customer before reconciling this order.') }
-async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWrite>[2],providerCorrelation:string) {
+async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWrite>[2],providerCorrelation:string,beforeSend?:()=>Promise<void>) {
  assertOriginalPier(env,o)
  return pierWrite(env,{orderId:o.id,pierOrigin:o.pierOrigin,pierCustomerId:o.pierCustomerId,providerCorrelation},command,
   async original=>(await call(env,'/api/pier/commands',original)).result,
-  async ()=>{ assertOriginalPier(env,o);const state=await pierState(env);if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier recovery requires a readable current order and shipment state.',502) })
+  async ()=>{ assertOriginalPier(env,o);const state=await pierState(env);if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier recovery requires a readable current order and shipment state.',502);await beforeSend?.() })
 }
 export async function reserveOrder(env:Bindings,o:Order) {
  assertOriginalPier(env,o)
@@ -96,12 +96,12 @@ export function fullyReserved(result:any,lines:Line[],splitLines=false) {
   return (splitLines?matches.length>=1&&matches.length<=2:matches.length===1)&&matches.reduce((n:bigint,x:any)=>n+decimal(x.quantity),0n)===BigInt(l.quantity)*SCALE&&matches.reduce((n:bigint,x:any)=>n+decimal(x.reserved),0n)===BigInt(l.quantity)*SCALE&&matches.every((x:any)=>decimal(x.quantity)>0n&&decimal(x.cancelled)===0n&&decimal(x.dispatched)===0n)
  })
 }
-export async function dispatchOrder(env:Bindings,o:Order,dispatch:Pick<NonNullable<Order['shipment']>,'id'|'reference'>|undefined=o.shipment) {
+export async function dispatchOrder(env:Bindings,o:Order,dispatch:Pick<NonNullable<Order['shipment']>,'id'|'reference'>|undefined=o.shipment,beforeSend?:()=>Promise<void>) {
  assertOriginalPier(env,o)
  if(!o.reservation||!dispatch) fail('RESERVATION','Reserve stock and prepare a shipment first.')
  const lines=o.reservation.lines.map(line=>{
   if(typeof line?.id!=='string'||!o.lines.some(l=>l.itemId===line.itemId))fail('PIER_RESPONSE','Pier order line is missing. Reconcile this order first.',502)
   return {orderLineId:line.id,quantity:String(line.quantity)}
  })
- return commandWork(env,o,{commandId:`stall-ship-${dispatch.id}`,type:'dispatch.create',payload:{orderId:o.reservation.id,shipmentReference:dispatch.reference,lines}},o.reservation.id)
+ return commandWork(env,o,{commandId:`stall-ship-${dispatch.id}`,type:'dispatch.create',payload:{orderId:o.reservation.id,shipmentReference:dispatch.reference,lines}},o.reservation.id,beforeSend)
 }

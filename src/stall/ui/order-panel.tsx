@@ -67,7 +67,8 @@ function LocalDeliveryPanel({ order, busy, run, canApprove }: { order: Order; bu
   const can = useCan(), person = usePerson()
   const [recordingFailure, setRecordingFailure] = useState(false), [reason, setReason] = useState('')
   const delivery = order.localDelivery, stage = delivery?.status
-  const paidAndReserved = order.status === 'reserved' && !!order.shippingDetails?.address?.line1
+  const address = order.shippingDetails?.address
+  const paidAndReserved = order.status === 'reserved' && !!order.payment && !!order.reservation && !!address?.line1
     && !order.refunds.some(refund => ['pending', 'succeeded'].includes(refund.status))
   const payload = { orderId: order.id, revision: order.revision }
   const startLabel = stage === 'dispatch_pending' ? 'Reconcile stock dispatch'
@@ -82,6 +83,7 @@ function LocalDeliveryPanel({ order, busy, run, canApprove }: { order: Order; bu
   }
   return <section className="st-panel-block st-stack" aria-label="Local delivery progress">
     <div className="st-row"><h3>Local delivery</h3>{stage && <Badge value={stage} tone={stage === 'delivered' ? 'good' : stage === 'ready_for_retry' ? 'need' : undefined}>{deliveryLabels[stage]}</Badge>}</div>
+    {address?.line1 && <address aria-label="Delivery address">{address.line1}{address.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address.postal_code].filter(Boolean).join(' ')}</address>}
     {order.shipping?.place?.instructions && <p>Delivery instructions · {order.shipping.place.instructions}</p>}
     {!stage && <p className="st-small">{paidAndReserved ? 'Stock is reserved. Mark this order out for delivery when it leaves with the driver.' : 'Local delivery opens when payment, reserved stock and a delivery address are recorded.'}</p>}
     {stage === 'dispatch_pending' && <p className="st-small">Check the original stock dispatch before sending this order out.</p>}

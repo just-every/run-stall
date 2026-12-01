@@ -32,7 +32,8 @@ try {
  await page.waitForURL(url => url.pathname === '/order')
  const orderId = new URL(page.url()).searchParams.get('orderId')
  assert.ok(orderId)
- await page.getByRole('link', { name: 'View delivery progress', exact: true }).waitFor()
+ await page.getByRole('link', { name: 'View delivery progress', exact: true }).click()
+ await page.getByRole('article', { name: 'Order ' + orderId, exact: true }).getByText('Awaiting local delivery', { exact: false }).waitFor()
  const openDesk = async () => {
   await page.goto(ready.url + '/app#orders')
   await page.getByRole('navigation', { name: 'Order status' }).getByRole('button', { name: /^Local delivery/ }).click()
@@ -55,6 +56,8 @@ try {
   return pierWork.records.filter(work => work.orderId === orderId && work.kind === 'dispatch.create')
  }
  await openDesk()
+ const address = progress.getByLabel('Delivery address', { exact: true })
+ assert.match(await address.innerText(), /412 Agua Fria Street\s+Santa Fe, NM 87501/)
  await progress.getByRole('button', { name: 'Mark out for delivery', exact: true }).click()
  await progress.getByRole('button', { name: 'Confirm delivery', exact: true }).waitFor()
  const firstDispatch = await dispatches()

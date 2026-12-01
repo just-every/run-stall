@@ -67,6 +67,10 @@ const deliveryEvents = {
  'delivery.deliver':'delivered',
 } as const
 
+function recordedDelivery(order:Order,kind:DeliveryEvent['kind'],revision:unknown) {
+ return order.localDelivery?.events.some(event=>event.kind===kind&&event.revision===revision)
+}
+
 export async function deliveryCommand(env:Bindings,actor:Actor,type:keyof typeof deliveryEvents,p:any) {
  requirePerson(actor)
  authorize(actor,'fulfillment')
@@ -77,7 +81,7 @@ export async function deliveryCommand(env:Bindings,actor:Actor,type:keyof typeof
 
  // A response can arrive after a later step. A replay of a recorded revision
  // returns the current order and cannot start or fail another attempt.
- if(delivery?.events.some(event=>event.kind===kind&&event.revision===p.revision)) return order
+ if(recordedDelivery(order,kind,p.revision)) return order
  if(kind==='out_for_delivery'&&delivery?.status==='dispatch_pending') {
   if(p.revision!==delivery.approval.revision) exactRevision(order,p)
   if(p.revision===order.revision&&(delivery.approval.by!==actor.id||delivery.approval.version!==actor.version||delivery.approval.scopeRevision!==actor.scopeRevision)) {
@@ -99,16 +103,30 @@ export async function deliveryCommand(env:Bindings,actor:Actor,type:keyof typeof
   await assertRiskClear(env,order.id)
   order=await observeShipment(env,actor,order)
   if(order.shipment&&order.shipment.status!=='draft') fail('DELIVERY_STATE','A Pier shipment already exists. Review it in the order history.')
-  order=await saveOrder(env,{...order,shipment:undefined,localDelivery:{status:'dispatch_pending',approval:approval(actor,order.revision),events:[]}},'delivery.dispatch-approved',actor)
+  try {
+   order=await saveOrder(env,{...order,shipment:undefined,localDelivery:{status:'dispatch_pending',approval:approval(actor,order.revision),events:[]}},'delivery.dispatch-approved',actor)
+  } catch(error) {
+   await live(env,actor)
+   const current=await readOrder(env.DB,order.id)
+   if(recordedDelivery(current,kind,p.revision)||current.localDelivery?.approval.revision===p.revision) return current
+   throw error
+  }
   return finishLocalDelivery(env,actor,order)
  }
  if(delivery?.status!=='out_for_delivery') fail('DELIVERY_STATE','Only an order out for delivery can be marked failed or delivered.')
  return recordDelivery(env,actor,order,delivery,{kind,at:new Date().toISOString(),by:actor.id,revision:order.revision,...(reason?{reason}:{})},kind==='delivered'?'delivered':'ready_for_retry')
 }
 
-function recordDelivery(env:Bindings,actor:Actor,order:Order,delivery:LocalDelivery,event:DeliveryEvent,status:LocalDelivery['status']) {
- return saveOrder(env,{...order,status:status==='delivered'?'shipped':order.status,
-  localDelivery:{...delivery,status,events:[...delivery.events,event]}},'delivery.'+event.kind,actor)
+async function recordDelivery(env:Bindings,actor:Actor,order:Order,delivery:LocalDelivery,event:DeliveryEvent,status:LocalDelivery['status']) {
+ try {
+  return await saveOrder(env,{...order,status:status==='delivered'?'shipped':order.status,
+   localDelivery:{...delivery,status,events:[...delivery.events,event]}},'delivery.'+event.kind,actor)
+ } catch(error) {
+  await live(env,actor)
+  const current=await readOrder(env.DB,order.id)
+  if(recordedDelivery(current,event.kind,event.revision)) return current
+  throw error
+ }
 }
 
 export async function finishLocalDelivery(env:Bindings,actor:Actor,order:Order) {
@@ -118,13 +136,30 @@ export async function finishLocalDelivery(env:Bindings,actor:Actor,order:Order) 
  assertOriginalPier(env,order)
  const dispatch={id:'local-'+order.id,reference:'Local delivery '+order.id}
  const snapshot=await pierState(env)
- if(!Array.isArray(snapshot.shipments)) fail('PIER_RESPONSE','Pier did not return stock dispatches.',502)
- const existing=snapshot.shipments.filter((shipment:any)=>shipment.orderId===order.reservation?.id)
+ if(!Array.isArray(snapshot.orders)||!Array.isArray(snapshot.shipments)) fail('PIER_RESPONSE','Pier did not return orders and stock dispatches.',502)
+ const native=snapshot.orders.find((entry:any)=>entry.id===order.reservation?.id)
+ if(!native) fail('PIER_ORDER_MISSING','Restore the original Pier reservation before reconciling this delivery.')
+ if(native.customerId!==undefined&&native.customerId!==order.pierCustomerId) fail('PIER_RESPONSE','Pier returned a different customer for this order.',502)
+ const existing=snapshot.shipments.filter((shipment:any)=>shipment.orderId===native.id)
  if(existing.length>1||existing.some((shipment:any)=>shipment.reference!==dispatch.reference)) fail('DELIVERY_STATE','Pier already has a different dispatch. Review it in Pier before starting this delivery.')
  let result=existing[0]
  if(!result) {
   await assertRiskClear(env,order.id)
-  result=await dispatchOrder(env,order,dispatch)
+  try {
+   result=await dispatchOrder(env,order,dispatch,async()=>{
+    const current=await readOrder(env.DB,order.id)
+    if(current.localDelivery?.status!=='dispatch_pending'||current.localDelivery.approval.revision!==delivery.approval.revision) {
+     fail('CHANGED','The delivery approval changed. Review the current order.')
+    }
+    await liveApproval(env,actor,delivery.approval)
+    await assertRiskClear(env,order.id)
+   })
+  } catch(error) {
+   await live(env,actor)
+   const current=await readOrder(env.DB,order.id)
+   if(recordedDelivery(current,'out_for_delivery',delivery.approval.revision)) return current
+   throw error
+  }
  }
  validateShipment(order,result,dispatch.reference)
  if(!order.reservation?.lines.every(line=>result.lines.some((shipped:any)=>shipped.orderLineId===line.id&&shipped.itemId===line.itemId&&decimal(shipped.quantity)===decimal(line.quantity)))) {

@@ -133,6 +133,7 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
  const stock=volumeStock(['MUG']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
  const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
  const buyer='local-buyer@example.test',instructions='Ring the front bell',reason='Gate code did not work';
+ let destination;
  try {
   await publish(h,'MUG','Ceramic mug',2500);
   await h.command('shop.configure',{timeZone:'America/New_York'});
@@ -168,7 +169,12 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   assert.equal((await read(order.id)).localDelivery.status,'dispatch_pending');
   assert.equal((await own()).localDelivery.status,'ready');
   assert.equal(stock.shipments.size,1);
-  order=await h.command('delivery.start',original,{as:staff});
+  const recovered=await Promise.all([
+   h.command('delivery.start',original,{as:staff}),
+   h.command('delivery.start',original,{as:staff}),
+  ]);
+  order=recovered[0];
+  assert.deepEqual(recovered[1],order);
   assert.equal(order.localDelivery.status,'out_for_delivery');
   assert.equal(order.localDelivery.events[0].by,staffId);
   assert.equal(order.shipment,undefined);
@@ -178,7 +184,12 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
 
   const failed={...payload(),reason};
   await h.command('delivery.fail',{...payload(),reason:'  '},{as:staff,status:400});
-  order=await h.command('delivery.fail',failed,{as:staff});
+  const failures=await Promise.all([
+   h.command('delivery.fail',failed,{as:staff}),
+   h.command('delivery.fail',failed,{as:staff}),
+  ]);
+  order=failures[0];
+  assert.deepEqual(failures[1],order);
   assert.equal(order.localDelivery.status,'ready_for_retry');
   assert.equal(order.localDelivery.events.at(-1).reason,reason);
   assert.equal((await h.command('delivery.fail',failed,{as:staff})).revision,order.revision);
@@ -195,7 +206,12 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   await h.command('delivery.deliver',original,{as:staff,status:409});
   assert.equal((await h.command('delivery.fail',failed,{as:staff})).revision,order.revision);
   const completed=payload();
-  order=await h.command('delivery.deliver',completed,{as:staff});
+  const deliveries=await Promise.all([
+   h.command('delivery.deliver',completed,{as:staff}),
+   h.command('delivery.deliver',completed,{as:staff}),
+  ]);
+  order=deliveries[0];
+  assert.deepEqual(deliveries[1],order);
   assert.equal(order.localDelivery.status,'delivered');
   assert.equal(order.status,'shipped');
   assert.equal((await h.command('delivery.deliver',completed,{as:staff})).revision,order.revision);
@@ -212,9 +228,23 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   assert.equal(history.events.filter(event=>event.action==='delivery.out_for_delivery').length,2);
   assert.ok(history.events.some(event=>event.action==='delivery.failed_attempt'&&event.actor===staffId));
   const records=await h.api('/api/stall/exports/records');
-  assert.equal(records.orders.find(record=>record.id===order.id).localDelivery.pierShipmentId,order.localDelivery.pierShipmentId);
+  const exported=records.orders.find(record=>record.id===order.id).localDelivery;
+  assert.equal(exported.pierShipmentId,order.localDelivery.pierShipmentId);
   const other=await h.signIn('other@example.test');
   await h.api('/api/stall/account/orders/'+order.id,undefined,{as:other,status:404});
+
+  // Complete delivery facts and audit travel, while the original sessions and links stay local.
+  destination=await installation({outboundService:()=>{throw Error('Restore must not contact providers')}});
+  assert.ok(!(await state(destination)).orders.some(record=>record.id===order.id));
+  await restore(destination,await archive(h));
+  const restored=(await state(destination)).orders.find(record=>record.id===order.id);
+  assert.deepEqual(restored.localDelivery,order.localDelivery);
+  assert.equal(restored.shipment,undefined);
+  const receivingRecords=await destination.api('/api/stall/exports/records');
+  assert.deepEqual(receivingRecords.orders.find(record=>record.id===order.id).localDelivery,exported);
+  assert.deepEqual((await destination.api('/api/stall/orders/history?orderId='+order.id)).events,history.events);
+  await destination.command('delivery.start',original,{as:staff,status:401});
+  await destination.api('/api/stall/guest-order',undefined,{as:'',headers:{'X-Stall-Order-Token':guest.token},status:404});
 
   // Erasure keeps attribution and stock evidence while removing the reason.
   await h.command('customer.erase',{email:buyer,confirm:'ERASE'});
@@ -239,5 +269,5 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   assert.equal(previousView.localDelivery,undefined);
   await h.command('delivery.start',{orderId:observed.id,revision:observed.revision},{as:staff,status:409});
   assert.equal(stock.shipments.size,2);
- }finally{await h.close()}
+ }finally{if(destination)await destination.close();await h.close()}
 });
