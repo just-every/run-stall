@@ -12,6 +12,7 @@ import { CustomFields } from './product-details'
 import { Personalization, type Answers } from './personalization-form'
 import type { Catalogue, Item } from './shop'
 import { Tooltip } from './tooltip'
+import { availabilityLabel } from '../stock-facts'
 
 const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => b[key] === value)
 export function ProductPage() {
@@ -56,7 +57,7 @@ export function ProductPage() {
         return <button type="button" key={value} className="st-option" aria-pressed={picked[option.name] === value} disabled={!offered} onClick={() => { setPicked(current => ({ ...current, [option.name]: value })); setAdded('') }}>{value}{!offered && <span className="st-sr-only"> unavailable</span>}</button>
       })}</div></fieldset>)}
       {options.length > 0 && Object.keys(picked).length === options.length && !item && <Notice error>This combination is not available. Choose another.</Notice>}
-      {item && <p className="st-small">{Number(item.available) > 0 ? `${item.available} available` : 'Sold out'}{item.variant ? ` · ${item.sku}` : ''}</p>}
+      {item && <p className="st-small">{availabilityLabel(item)}{item.variant ? ` · ${item.sku}` : ''}</p>}
       <CustomFields fields={product.customFields} />
       {product.attributes?.length ? <dl className="st-attributes">{product.attributes.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}</dl> : null}
       {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={busy} />}

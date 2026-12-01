@@ -76,7 +76,7 @@ export async function catalogue(env:Bindings) {
  }
  const entries=listings.map(p=>listingEntries(p.value,sku=>{
   const key=stockKey(p.id,sku), balance=local.get(key)
-  return balance?{itemId:'local:'+key,available:String(balance.available),stockAuthority:'local'}:pierStock.get(sku)??null
+  return balance?{itemId:'local:'+key,available:String(balance.available),stockAuthority:'local',...(balance.nextHoldExpiresAt!==null?{nextHoldExpiresAt:balance.nextHoldExpiresAt}:{})}:pierStock.get(sku)??null
  })).filter(entry=>entry.items.length)
  return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env),pierUnavailable}
 }

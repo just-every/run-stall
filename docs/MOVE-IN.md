@@ -193,15 +193,16 @@ The file holds at most 200 records and 256 KiB. Original files and rejected
 physical row numbers remain in the same import journal as Shopify jobs.
 
 A `product` row's ID equals its `sku`. Its value includes `sku`, `name`,
-`description` (plain text), `unitCents` (USD integer cents), `stockMode` (`pier`),
+`description` (plain text), `unitCents` (USD integer cents), `stockMode` (`pier` or `preserve`),
 `publication` (`draft`, `published`, `scheduled` or `archived`), optional
 `publishAt` for a scheduled product, and complete optional `details`.
 Details use the native product editor's fields, including option definitions,
 variant SKUs and prices, tax category, weight in grams, dimensions in
 millimeters, HS code, country of origin and typed custom fields. Empty details
-clear them. Only the existing Pier-tracked mode is available; the file never
-changes stock quantities. Other stock modes and quantity changes remain the
-stock clauses' work. Tax categories and customs values are merchant facts,
+clear them. The file leaves quantities and movement history in the existing
+stock authority. Exported local listings use `preserve` with
+`localStockSkus`, which requires those counts in the receiving installation.
+Use the complete Stall archive to move that stock. Tax categories and customs values are merchant facts,
 not provider tax calculation or customs verification.
 
 A `collection` row's ID equals its `handle`. Its value is the native collection
@@ -215,7 +216,7 @@ these edits preserve them.
 
 Run a dry run and inspect the complete before-images and effects. Native
 catalog publication is an explicit human approval in **Apply reviewed import**:
-every live variant must currently exist and be active in Pier, and native
+each live variant needs a count in Stall or an active matching SKU in Pier, and native
 handle, SKU, price and media checks still apply. Draft, scheduled and archived
 states remain private under their ordinary listing rules. The native format
 can update an already published or ordered product; orders keep their purchased

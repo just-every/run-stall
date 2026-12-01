@@ -73,7 +73,7 @@ export function VariantsEditor({ sku, options, setOptions, variants, setVariants
 function StockCount({ productSku, sku, balance, busy, save }: { productSku: string; sku: string; balance?: LocalStockBalance; busy: boolean; save: Run }) {
   const [count, setCount] = useState(balance ? String(balance.onHand) : '')
   const [reason, setReason] = useState('')
-  return <form className="st-stack" onSubmit={event => {
+  return <form className="st-stack" aria-label={`Stock count for ${sku}`} onSubmit={event => {
     event.preventDefault()
     void save('stock.set', { productSku, sku, onHand: Number(count), reason, revision: balance?.revision ?? null })
   }}>

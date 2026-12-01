@@ -2,7 +2,7 @@ import type { ProductValue } from './model'
 import { sellables } from './listing'
 import { handleOf } from './listing-checks'
 
-export type ListingStock = { itemId: string; available: string; stockAuthority?: 'local' }
+export type ListingStock = { itemId: string; available: string; stockAuthority?: 'local'; nextHoldExpiresAt?: number }
 
 /** The shopper's view of one live listing: its stocked variants plus the product facts the page shows. */
 export function listingEntries(value: Omit<ProductValue, 'draft'>, stock: (sku: string) => ListingStock | null) {

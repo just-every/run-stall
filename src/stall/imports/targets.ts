@@ -17,6 +17,11 @@ const orderReferencesSQL = `SELECT json_group_array(json_array(order_id,line_key
   WHERE json_extract(l.value,'$.sku') IN (SELECT value FROM json_each(?))
   ORDER BY o.id,l.key
 )`;
+const stockReferencesSQL = `SELECT json_group_array(json_array(product_id,sku)) AS edges_json FROM (
+  SELECT product_id,sku FROM st_local_stock
+  WHERE product_id IN (SELECT value FROM json_each(?))
+  ORDER BY product_id,sku
+)`;
 async function preparePreservedUndo(db: D1Database, destination: string, effects: D1UndoEffect[]): Promise<D1UndoSnapshot> {
   checkScope(destination);
   for (const effect of effects) checkScope(effect.expected.destination, effect.expected.targetKind);
@@ -26,11 +31,18 @@ async function preparePreservedUndo(db: D1Database, destination: string, effects
   const current = new Map(results.map(row => [row.id, decode(row)]));
   const published = new Set(results.filter(row => row.publication).map(row => row.id));
   const references = await db.prepare(orderReferencesSQL).bind(ids).first<{ edges_json: string }>();
-  if (!references) throw new Error('IMPORT_UNDO_SNAPSHOT_REQUIRED');
+  const stock = await db.prepare(stockReferencesSQL).bind(ids).first<{ edges_json: string }>();
+  if (!references || !stock) throw new Error('IMPORT_UNDO_SNAPSHOT_REQUIRED');
   const edges = JSON.parse(references.edges_json) as [string, string | number, string][];
+  const stockSkus = JSON.parse(stock.edges_json) as [string, string][];
   const dependencies: D1UndoSnapshot['dependencies'] = [];
   const observations = effects.map(effect => {
     const id = effect.expected.targetId, row = current.get(id) ?? null;
+    for (const [productId, sku] of stockSkus) if (productId === id) dependencies.push({
+      requiredEffectId: effect.provenance.id,
+      cause: { table: 'st_local_stock', recordId: sku, targetId: id },
+      evidence: { rule: 'Keep products with store-managed counts and their movement history.', sku },
+    });
     for (const [orderId, line, sku] of edges) {
       if (sku !== id) continue;
       dependencies.push({
@@ -57,7 +69,7 @@ async function preparePreservedUndo(db: D1Database, destination: string, effects
     dependencies,
     // Kit adds exact product matches for every observation, including absence
     // and publication state. This guard closes the outside dependency set.
-    guards: [sql(`(${orderReferencesSQL})=?`, ids, references.edges_json)],
+    guards: [sql(`(${orderReferencesSQL})=?`, ids, references.edges_json), sql(`(${stockReferencesSQL})=?`, ids, stock.edges_json)],
   };
 }
 export function productTargets(reversing = false, review?: { plan: ImportPlan; jobId: string }, preserveUndo = false): D1TargetAdapter {

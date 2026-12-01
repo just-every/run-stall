@@ -158,6 +158,9 @@ test('STOCK-003: with Pier disconnected an unpaid checkout holds stock, releases
   assert.equal(edge.sessions.size, 1)
   const competing = await h.api('/api/stall/checkout', { customerEmail: 'competing@example.test', idempotencyKey: crypto.randomUUID(), lines: [{ sku, quantity: 1 }] }, { as: '', status: 409 })
   assert.match(competing.error.message, /next hold expires in about \d+ minutes/)
+  const heldItem = (await h.api('/api/stall/catalogue', undefined, { as: '' })).items.find(item => item.sku === sku)
+  assert.equal(heldItem.available, '0')
+  assert.ok(heldItem.nextHoldExpiresAt > Date.now() / 1000)
   assert.equal(edge.sessions.size, 1)
   const expired = await deliverWebhook(h, webhookKey, edge.expire(first.session.id), { type: 'checkout.session.expired' })
   assert.equal(expired.response.status, 200, JSON.stringify(expired.value))
@@ -232,4 +235,25 @@ test('STOCK-003: local sales survive a Pier outage and stock restores with one f
   assert.deepEqual(records.localStock.movements.filter(move => move.orderId === order.id).map(({ before, after, reason }) => [before, after, reason]), [[2, 1, 'fulfilled']])
   assert.equal((await stock()).balances.find(row => row.sku === sku).committed, 1, 'the receiving installation has its own ledger')
  } finally { await destination?.close(); await source.close() }
+})
+
+test('STOCK-003: catalog undo keeps draft products with later store-managed counts', async () => {
+ const h = await installation()
+ try {
+  const inputs = [
+   ['LOCAL-NATIVE', 'Kind,ID,Value\nproduct,LOCAL-NATIVE,"{""sku"":""LOCAL-NATIVE"",""name"":""New draft"",""description"":"""",""unitCents"":2400,""stockMode"":""preserve"",""publication"":""draft""}"\n'],
+   ['LOCAL-LEGACY', 'Handle,Title,Body (HTML),Variant SKU,Variant Price,Published\nlocal-legacy,New draft,,LOCAL-LEGACY,24.00,FALSE\n'],
+  ]
+  for (const [sku, csv] of inputs) {
+   const preview = await h.api('/api/stall/imports/preview', { csv })
+   const job = await h.api('/api/stall/imports/apply', { csv, fingerprint: preview.fingerprint, reviewedAt: preview.reviewedAt })
+   assert.equal(job.state, 'completed')
+   await h.command('stock.set', { sku, productSku: sku, onHand: 8, revision: null, reason: 'received' })
+   assert.equal((await h.api(`/api/stall/imports/${job.id}/undo`, {})).state, 'undone')
+   const { undoReport } = await h.api(`/api/stall/imports/${job.id}`)
+   assert.match(JSON.stringify(undoReport), /st_local_stock/)
+   assert.ok((await h.api('/api/stall/state')).products.some(row => row.id === sku))
+   assert.equal((await h.api('/api/stall/stock?productSku=' + sku)).balances[0].onHand, 8)
+  }
+ } finally { await h.close() }
 })

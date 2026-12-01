@@ -1,16 +1,16 @@
 # Prepare and publish products
 
-Open **Shop desk → Products** as an owner or administrator. Product details and prices live in Stall; the matching SKU and stock live in Pier. Connect Pier before publishing an available product.
+Open **Shop desk → Products** as an owner or administrator. Stall holds product details and prices. Each sale variant uses a count in Stall or an active matching SKU in Pier.
 
 ## Add a product
 
-1. Select **Prepare a product** and enter the exact Pier **SKU**, **Product name**, **Unit price · USD** and **Description**. Enter the price in dollars and cents, for example `24.50`, with at most two decimal places.
+1. Select **Prepare a product** and enter the **SKU**, **Product name**, **Unit price · USD** and **Description**. Use the exact Pier SKU for warehouse items. Enter the price in dollars and cents, for example `24.50`, with at most two decimal places.
 2. Leave **Available for publication** selected if this product should appear in the shop.
-3. Select **Prepare revision**. This saves a draft; it does not publish the product.
+3. Select **Prepare revision**. For store-managed variants, open **Stock · Main stockroom** in the product panel, enter an opening count and reason for each variant, and select **Start tracking in Stall**.
 4. In **Revision … for approval**, review the name, description, price, optional details and Active/Inactive setting. Select **Approve & publish revision …** to approve those exact details.
-5. Open `/shop` and check the listing. Availability comes from Pier; a published item with no available stock is sold out.
+5. Open `/shop` and check the listing. A published item may have stock available, held at checkout or sold out.
 
-An available product must have a matching active SKU in Pier. If publication fails, resolve the connection or SKU in Pier, refresh the desk and review the current draft before approving again. Publication does not add inventory.
+Use **Stock** to review units on hand, committed to paid orders, held at checkout or available to sell. Save an updated count with a reason and review it under **Recent stock movements**. Before moving a live Pier-managed variant to Stall, take its listing offline and settle outstanding warehouse orders for it.
 
 ## Optional product details
 
@@ -46,7 +46,7 @@ In the editor, **Shop listing** holds the product's page address (handle), compa
 
 **Images and videos** are uploaded from the editor: PNG, JPEG, GIF or WebP images and MP4 or WebM videos of up to 700 KB each. Stall reads each file's own bytes, so a file whose content does not match its type is refused. Every file needs alt text; the first image leads the gallery. A file is public only while a published listing shows it, and staff can preview any file.
 
-**Options and variants.** Add up to three options (for example Size and Color) and generate their combinations. Each variant has its own SKU, which must exist in Pier before you publish, and may override the product price and compare-at price and carry its own cost, weight, dimensions, HS code, country of origin, customs description and image. Availability is each variant's own Pier availability; stock modes other than Pier are the stock clauses' work. Archiving a variant removes it from the shop but keeps every past order line.
+**Options and variants.** Add up to three options (for example Size and Color) and generate their combinations. Each variant has its own SKU, with either a store-managed count or an active Pier item before publication, and may override the product price and compare-at price and carry its own cost, weight, dimensions, HS code, country of origin, customs description and image. Availability comes from each variant's stock authority. Archiving a variant removes it from the shop but keeps every past order line.
 
 **Personalization.** Add up to five fields: text with a character limit (for example engraving, 20 characters), a choice list, or a file upload limited to the types you select (PNG, JPG, PDF) and a size of at most 700 KB. Any field can be required and can add a price (for example +$5.00 per item). Shoppers' answers are checked against these fields before **Add to basket** and again at checkout; the add-on price is added to the line, shown in the basket, order, packing slip and confirmation email, and exported. An uploaded file is stored privately: only a signed-in owner or administrator can download it from the order, and erasing the customer's contact (Settings) deletes the file while keeping the order line and its price.
 

@@ -8,7 +8,11 @@ import { products, readOrder, saveOrder } from './store'
 import { stockLocation, stockReasons, type LocalStockBalance, type LocalStockMovement } from './stock-facts'
 
 export async function localStockBalances(db: D1Database, productSku?: string) {
- const select = 'SELECT product_id AS productSku, sku, on_hand AS onHand, committed, held, available, revision FROM st_local_stock_balance'
+ const select = `SELECT b.product_id AS productSku, b.sku, b.on_hand AS onHand, b.committed, b.held, b.available, b.revision,
+  CASE WHEN b.held>0 THEN (
+   SELECT MIN(expires_at) FROM st_local_stock_claims c
+   WHERE c.product_id=b.product_id AND c.sku=b.sku AND c.status='held' AND c.expires_at>unixepoch()
+  ) END AS nextHoldExpiresAt FROM st_local_stock_balance b`
  const statement = productSku === undefined ? db.prepare(select + ' ORDER BY product_id, sku') : db.prepare(select + ' WHERE product_id=? ORDER BY sku').bind(productSku)
  return (await statement.all<LocalStockBalance>()).results
 }
