@@ -16,6 +16,7 @@ import { marketplaceState,recordMarketplaceSales } from './tax/marketplace'
 import { readTaxConfiguration,saveTaxConfiguration,readTaxExemptions,saveTaxExemption } from './tax/configuration'
 import { taxLiability,taxReportCsv,taxNexus } from './tax/reports'
 import { taxOwner,taxBoundaryFor,taxReadiness,taxHistory,previewTax } from './tax'
+import { sendCartReminders } from './customers/recovery'
 import { cartResponse } from './customers/cart'
 import { guestOrderResponse } from './customers/guest-orders'
 import { privacyResponse } from './customers/privacy'
@@ -298,7 +299,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
  }
 }
 /** The minute's scheduled run: confirm payments still awaiting Stripe and release lapsed promotion holds. */
-export async function stallScheduled(original:Bindings) {
+export async function stallScheduled(original:Bindings,now=Date.now()) {
  const base=runtimeBindings(original)
  if(base.RER_DEMO==='1') return
  const env=await withConnections(base)
@@ -306,6 +307,7 @@ export async function stallScheduled(original:Bindings) {
  await expireCustomerRegistrations(env)
  await checkAwaitingPayments(env)
  await releaseExpiredHolds(env)
+ await sendCartReminders(env,now)
  await runWorkflows(env)
  await observeStock(env)
 }

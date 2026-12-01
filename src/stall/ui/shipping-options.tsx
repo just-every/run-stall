@@ -13,7 +13,7 @@ export function useShippingQuote(lines: QuoteLine[], zip: string, initialService
   const postalCode = zipOf(zip), key = JSON.stringify({ lines, postalCode, revision })
   const current = result?.key === key ? result : undefined, quote = current?.quote
   useEffect(() => {
-    if (!lines.length) { setLoading(false); return }
+    if (!lines.length) return
     let active = true
     request<Quote>('/api/stall/shipping/quote', { lines, postalCode })
       .then(quote => { if (active) setResult({ key, quote }) }).catch(error => { if (active) setResult({ key, problem: errorMessage(error) }) })

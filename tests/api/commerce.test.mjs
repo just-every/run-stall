@@ -2198,3 +2198,129 @@ test('a shop with mail off (MAIL_PROVIDER=none) takes a paid order, records its 
   assert.deepEqual(h.messages,[]);
  } finally { await h.close(); await pier.close() }
 });
+
+test('RECOVERY-001 sends one consented reminder and restores a freshly reviewable basket after price and stock changes',async()=>{
+ const stock=volumeStock(['MUG-BLUE','TOWEL-NAT']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex')
+ const bindings={PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret}
+ const h=await installation({bindings,outboundService:edge.handle})
+ let destination
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450)
+  await publish(h,'TOWEL-NAT','Natural linen towel',1800)
+  await h.command('shipping.configure',{shippingCents:625})
+  const cartPath='/api/stall/cart',recovery=cartPath+'/recovery'
+  const address={name:'A Shopper',line1:'1 Maker Lane',city:'Austin',state:'TX',postal_code:'78702',country:'US'}
+  const mugs=[{sku:'MUG-BLUE',quantity:1}],lines=[...mugs,{sku:'TOWEL-NAT',quantity:2}]
+  const subscriber=async name=>({email:name+'@example.test',as:await h.signIn(name+'@example.test')})
+  const reminderMessages=()=>h.messages.filter(({subject})=>subject==='Your basket is waiting')
+  const minute=async now=>assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(now),cron:'* * * * *'})).outcome,'ok')
+  const abandoned=await subscriber('recovery-abandoned'),paid=await subscriber('recovery-paid')
+  const withdrawn=await subscriber('recovery-withdrawn'),erased=await subscriber('recovery-erased')
+  const expires=await subscriber('recovery-expires'),quiet=await subscriber('recovery-no-opt-in'),canceled=await subscriber('recovery-canceled')
+  const optIn=async (shopper,basket=mugs)=>{
+   const {reminder}=await h.api(recovery,undefined,{as:shopper.as})
+   assert.deepEqual(reminder,{email:shopper.email,policyVersion:'1',pending:false})
+   return (await h.api(cartPath,{storefront:true,customerEmail:shopper.email,lines:basket,reminderPolicyVersion:reminder.policyVersion},{as:shopper.as})).cart
+  }
+  const start=async (who,cart)=>{
+   const {cart:saved}=await h.api(cartPath,{storefront:true,lines:cart.value.lines,customerEmail:who.email},{as:who.as})
+   assert.equal(saved.id,cart.id,'a returning shopper reviews the same cart that carries their reminder')
+   const identity={cartId:saved.id,revision:saved.revision}
+   const quote=await h.api(cartPath+'/review',identity,{as:who.as})
+   const intent={...identity,reviewToken:quote.reviewToken}
+   const {orderId}=await h.api(cartPath+'/checkout',intent,{as:who.as})
+   const session=[...edge.sessions.values()].find(s=>s.client_reference_id===orderId)
+   return {intent,session}
+  }
+
+  assert.deepEqual(await h.api(recovery,undefined,{as:''}),{reminder:null,canSignIn:true})
+  await h.api(cartPath,{storefront:true,customerEmail:abandoned.email,lines,reminderPolicyVersion:'1'},{as:'',status:403})
+  await h.api(cartPath,{storefront:true,customerEmail:paid.email,lines,reminderPolicyVersion:'1'},{as:abandoned.as,status:403})
+  await h.api(cartPath,{storefront:true,customerEmail:quiet.email,lines:mugs},{as:quiet.as})
+  const first=await start(abandoned,await optIn(abandoned,lines))
+  const completed=await start(paid,await optIn(paid))
+  await optIn(withdrawn)
+  await h.api('/api/stall/account/consent',{emailMarketing:false,smsMarketing:false},{as:withdrawn.as})
+  await h.api('/api/stall/account/consent',{emailMarketing:true,smsMarketing:false},{as:withdrawn.as})
+  await optIn(erased)
+  await h.command('customer.erase',{email:erased.email,confirm:'ERASE'})
+  await optIn(expires)
+  await optIn(canceled)
+  assert.equal((await h.api(recovery,undefined,{as:canceled.as})).reminder.pending,true)
+  await h.api(recovery+'/cancel',{},{as:'',status:401})
+  assert.equal((await h.api(recovery+'/cancel',{},{as:canceled.as})).canceled,true)
+
+  // The minute job observes provider payment before attempting recovery.
+  edge.pay(completed.session.id)
+  const now=Date.now(),hour=3600000
+  await minute(now+23*hour)
+  assert.deepEqual(reminderMessages(),[])
+  await minute(now+25*hour)
+  assert.deepEqual(reminderMessages().map(m=>m.to[0]),[expires.email],'an open Stripe checkout cannot be replaced')
+  edge.expire(first.session.id)
+  await Promise.all([minute(now+26*hour),minute(now+26*hour)])
+  assert.deepEqual(reminderMessages().map(m=>m.to[0]),[expires.email,abandoned.email])
+  const mail=reminderMessages()[1]
+  const link=new URL(mail.text.match(/https:\/\/[^\s]+#restore-basket=[a-f0-9]{64}/)[0])
+  assert.equal(link.origin,h.origin)
+  assert.equal(link.pathname,'/shop')
+  assert.equal(link.search,'')
+  const token=new URLSearchParams(link.hash.slice(1)).get('restore-basket')
+  await h.api(recovery,{token},{as:'',headers:{origin:'https://another-shop.example.test'},status:403})
+
+  await reviseProduct(h,'MUG-BLUE','Blue ceramic mug',2900)
+  stock.setAvailable('TOWEL-NAT','1')
+  const opened=await h.request(recovery,{method:'POST',as:'',body:{token}})
+  assert.equal(opened.status,200)
+  const cookie=opened.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+  const {cart}=await opened.json()
+  const restoredLines=[...mugs,{sku:'TOWEL-NAT',quantity:1}]
+  assert.deepEqual(cart.value,{
+   customerEmail:'',lines:restoredLines,recovery:{
+    omissions:[],
+    quantityChanges:[{sku:'TOWEL-NAT',previousQuantity:2,currentQuantity:1}],
+    priceChanges:[{sku:'MUG-BLUE',previousUnitCents:2450,currentUnitCents:2900}],
+   },
+  })
+  assert.equal(cart.locked,false)
+  await h.api(recovery,{token},{as:'',status:404})
+  await h.api(cartPath+'?cartId='+cart.id,undefined,{as:'',status:404})
+  assert.equal((await h.api(cartPath+'/checkout',{cartId:cart.id,revision:cart.revision,reviewToken:null},{as:cookie,status:409})).error.code,'REVIEW_CHANGED')
+  await h.api(cartPath+'/checkout',first.intent,{as:abandoned.as,status:409})
+  assert.equal(edge.sessions.size,2)
+
+  const saved=(await h.api(cartPath,{cartId:cart.id,revision:cart.revision,lines:restoredLines,customerEmail:abandoned.email,shopper:{address}},{as:cookie})).cart
+  const identity={cartId:saved.id,revision:saved.revision}
+  const next=await h.api(cartPath+'/review',identity,{as:cookie})
+  assert.equal(next.review.totalCents,5325)
+  const result=await h.api(cartPath+'/checkout',{...identity,reviewToken:next.reviewToken},{as:cookie})
+  const session=[...edge.sessions.values()].find(s=>s.client_reference_id===result.orderId)
+  assert.equal(session.amount_total,5325)
+  assert.equal((await deliverWebhook(h,secret,edge.pay(session.id))).response.status,200)
+
+  const unsubscribe=new URL(mail.text.match(/https:\/\/[^\s]+#unsubscribe-reminders=[a-f0-9]{64}/)[0])
+  await optIn(abandoned)
+  const exported=await h.api('/api/stall/exports/records'),savedArchive=await archive(h)
+  const recoveryHashes=(await h.db.prepare('SELECT token_hash FROM st_cart_recovery WHERE token_hash IS NOT NULL').all()).results
+  for(const exportedCopy of [exported,savedArchive]){
+   const encoded=JSON.stringify(exportedCopy)
+   assert.ok(!encoded.includes(token),'the restore link stays local')
+   assert.ok(recoveryHashes.every(row=>!encoded.includes(row.token_hash)),'the archive and business export omit reminder authority')
+  }
+  destination=await installation({bindings,outboundService:edge.handle})
+  await restore(destination,savedArchive)
+  assert.deepEqual((await destination.api('/api/stall/exports/records')).nativeCart,exported.nativeCart)
+  assert.equal((await destination.db.prepare('SELECT COUNT(*) AS count FROM st_cart_recovery').first()).count,0)
+  await destination.api(recovery,{token},{as:'',status:404})
+  assert.equal((await (await destination.mf.getWorker()).scheduled({scheduledTime:new Date(now+27*hour),cron:'* * * * *'})).outcome,'ok')
+  assert.equal(destination.messages.length,0,'archive restore cannot send a source reminder')
+
+  assert.deepEqual(await h.api(recovery+'/unsubscribe',{token:new URLSearchParams(unsubscribe.hash.slice(1)).get('unsubscribe-reminders')},{as:''}),{unsubscribed:true})
+  assert.equal((await h.api('/api/stall/account/consent',undefined,{as:abandoned.as})).emailMarketing,false)
+  await minute(now+27*hour)
+  const expiresToken=reminderMessages()[0].text.match(/#restore-basket=([a-f0-9]{64})/)[1]
+  await minute(now+9*24*hour)
+  await h.api(recovery,{token:expiresToken},{as:'',status:404})
+  assert.equal(reminderMessages().length,2,'paid, withdrawn, erased, unsubscribed and duplicate jobs never send')
+ }finally{await destination?.close();await h.close()}
+})

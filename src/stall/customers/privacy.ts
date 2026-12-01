@@ -5,6 +5,7 @@ import { clearAnalyticsCookies } from '../analytics/model'
 import { email,fail,integer,requirePerson,text,type Actor } from '../model'
 import { rawBody } from '../stripe'
 import { account,customerActor,customerCommit } from './account'
+import { cancelReminders } from './recovery'
 const json=(value:unknown,status=200,headers:Record<string,string>={})=>Response.json(value,{status,headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',...headers}})
 async function input(r:Request) {let value:any;try{value=JSON.parse(await rawBody(r,100000))}catch{fail('INPUT','Supply a JSON object.',400)}if(!value||typeof value!=='object'||Array.isArray(value))fail('INPUT','Supply a JSON object.',400);return value}
 function origin(r:Request,env:Bindings) {if(r.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s privacy controls.',403)}
@@ -24,6 +25,7 @@ async function capture(env:Bindings,a:Actor,p:any,source:string) {
   statements.push(env.DB.prepare('INSERT INTO st_customer_consents SELECT ?,?,?,?,?,?,NULL,?,COALESCE((SELECT MAX(seq) FROM st_customer_consents),0)+1').bind(crypto.randomUUID(),email,channel,Number(subscribed),source,cfg.policyVersion,stamp))
   statements.push(subscribed?env.DB.prepare('DELETE FROM st_customer_suppressions WHERE email_hash=? AND channel=?').bind(hash,channel):env.DB.prepare('INSERT OR REPLACE INTO st_customer_suppressions VALUES(?,?,?)').bind(hash,channel,stamp))
  }
+ if(!p.emailMarketing)statements.push(cancelReminders(env.DB,hash))
  await customerCommit(env,a,[...statements,audit(env.DB,a,crypto.randomUUID(),'customer.consent-captured')])
  return consentHistory(env,a)
 }
@@ -61,7 +63,10 @@ async function importConsent(request:Request,env:Bindings,p:any) {
   // Repeat the suppression fence inside the transaction; an erasure racing
   // this reviewed import cannot reactivate old marketing authority.
   statements.push(env.DB.prepare(`INSERT INTO st_customer_consents SELECT ?,?,?,CASE WHEN ?=1 AND NOT EXISTS(SELECT 1 FROM st_customer_suppressions WHERE email_hash=? AND channel=?) THEN 1 ELSE 0 END,'import',?,?,?,COALESCE((SELECT MAX(seq) FROM st_customer_consents),0)+1`).bind(crypto.randomUUID(),address,channel,Number(subscribed),hash,channel,cfg.policyVersion,proof?JSON.stringify(proof):null,stamp))
-  if(row.status==='unsubscribed')statements.push(env.DB.prepare('INSERT OR IGNORE INTO st_customer_suppressions VALUES(?,?,?)').bind(hash,channel,stamp))
+  if(row.status==='unsubscribed'){
+   statements.push(env.DB.prepare('INSERT OR IGNORE INTO st_customer_suppressions VALUES(?,?,?)').bind(hash,channel,stamp))
+   if(channel==='email')statements.push(cancelReminders(env.DB,hash))
+  }
  }
  await commit(env.DB,a,[...statements,audit(env.DB,a,crypto.randomUUID(),'customer.consent-imported')])
  return {imported:p.rows.length,downstream:'not_connected',proofLabel:'Owner supplied; not provider verified'}
@@ -99,7 +104,7 @@ export async function privacyResponse(request:Request,env:Bindings):Promise<Resp
 }
 export async function privacyErasureStatements(db:D1Database,email:string) {
  const hash=await digest(email),at=new Date().toISOString()
- return [...analyticsErasureStatements(db,email),db.prepare("INSERT OR REPLACE INTO st_customer_suppressions VALUES(?,'email',?)").bind(hash,at),db.prepare("INSERT OR REPLACE INTO st_customer_suppressions VALUES(?,'sms',?)").bind(hash,at),db.prepare('DELETE FROM st_customer_consents WHERE email=?').bind(email),db.prepare("UPDATE st_customer_privacy_requests SET email=NULL,status='erased',completed_at=? WHERE email=? AND kind='erasure'").bind(at,email),db.prepare("UPDATE st_customer_privacy_requests SET email=NULL WHERE email=?").bind(email)]
+ return [cancelReminders(db,hash),...analyticsErasureStatements(db,email),db.prepare("INSERT OR REPLACE INTO st_customer_suppressions VALUES(?,'email',?)").bind(hash,at),db.prepare("INSERT OR REPLACE INTO st_customer_suppressions VALUES(?,'sms',?)").bind(hash,at),db.prepare('DELETE FROM st_customer_consents WHERE email=?').bind(email),db.prepare("UPDATE st_customer_privacy_requests SET email=NULL,status='erased',completed_at=? WHERE email=? AND kind='erasure'").bind(at,email),db.prepare("UPDATE st_customer_privacy_requests SET email=NULL WHERE email=?").bind(email)]
 }
 export async function privacyBusinessRecords(db:D1Database) {
  const [history,suppressions,requests,settings,visitors]=await Promise.all([db.prepare('SELECT * FROM st_customer_consents ORDER BY created_at,id').all(),db.prepare('SELECT email_hash,channel,created_at FROM st_customer_suppressions ORDER BY email_hash,channel').all(),db.prepare('SELECT * FROM st_customer_privacy_requests ORDER BY created_at,id').all(),db.prepare('SELECT * FROM st_customer_privacy_config').all(),db.prepare('SELECT policy_version,value_json,updated_at FROM st_customer_visitor_preferences ORDER BY id_hash').all()])

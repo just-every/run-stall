@@ -19,15 +19,16 @@ export function selectLines(input:any):Selected[] {
 export async function priceLines(env:Bindings,selection:Selected[]) {
  const stock=await catalogue(env)
  const lines:Line[]=[]
- for(const line of selection) {
-  const product=stock.items.find(item=>item.sku===line.sku)
-  if(!product) fail('PRODUCT','A selected product is no longer published.')
-  if(BigInt(line.quantity)*1000000n>decimal(product.available)) fail('STOCK','There is not enough available stock. Refresh the shop.')
-  integer(product.unitCents,'Product unit cents',1)
-  const personalization=await personalize(env,product.personalization,line.sku,line.personalization),addOnCents=personalization.reduce((sum,answer)=>sum+answer.addOnCents,0)
-  lines.push({sku:line.sku,quantity:line.quantity,itemId:product.itemId,name:product.name,description:product.description,unitCents:product.unitCents+addOnCents,...(product.productSku!==line.sku?{productSku:product.productSku}:{}),...(product.variant?{variant:product.variant.options}:{}),...(personalization.length?{personalization,addOnCents}:{})})
- }
+ for(const line of selection) lines.push(await priceLine(env,line,stock.items.find(item=>item.sku===line.sku)))
  return lines
+}
+
+export async function priceLine(env:Bindings,line:Selected,product:Awaited<ReturnType<typeof catalogue>>['items'][number]|undefined):Promise<Line> {
+ if(!product) fail('PRODUCT','A selected product is no longer published.')
+ if(BigInt(line.quantity)*1000000n>decimal(product.available)) fail('STOCK','There is not enough available stock. Refresh the shop.')
+ integer(product.unitCents,'Product unit cents',1)
+ const personalization=await personalize(env,product.personalization,line.sku,line.personalization),addOnCents=personalization.reduce((sum,answer)=>sum+answer.addOnCents,0)
+ return {sku:line.sku,quantity:line.quantity,itemId:product.itemId,name:product.name,description:product.description,unitCents:product.unitCents+addOnCents,...(product.productSku!==line.sku?{productSku:product.productSku}:{}),...(product.variant?{variant:product.variant.options}:{}),...(personalization.length?{personalization,addOnCents}:{})}
 }
 
 /** Both retail doors snapshot the same published prices, stock and the chosen shipping service. */

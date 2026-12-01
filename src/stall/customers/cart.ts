@@ -14,6 +14,7 @@ import { promotionCode } from '../promotions/model'
 import { customerCommit,requireProvenEmail } from './account'
 import { reorder } from './reorder'
 import { checkoutFields,fieldReport,fieldSave,shopperDetails } from './checkout-details'
+import { cancelPendingReminder,findReminderCart,prepareReminder,reminderMailEnabled,reminderOptions,restoreBasket,unsubscribeReminder } from './recovery'
 import { rate } from '../headless/auth'
 export type CartContext={actor:Actor|null;guestHash:string;cookie:string;client:string;analytics?:AnalyticsSnapshot}
 export type NativeCart={id:string;owner_email:string|null;guest_hash:string|null;revision:string;value_json:string;updated_at:string;review_digest:string|null;checkout_key:string|null;checkout_intent:string|null;order_id:string|null}
@@ -30,7 +31,7 @@ export async function cartContext(request:Request,env:Bindings):Promise<CartCont
 }
 function ownership(ctx:CartContext) {return ctx.actor?{sql:'owner_email=?',value:ctx.actor.email.toLowerCase()}:{sql:'owner_email IS NULL AND guest_hash=?',value:ctx.guestHash}}
 // Reorders and merchant buy links have their own storefront entry points.
-const storefrontCart = (owner:string) => `SELECT * FROM st_shop_carts WHERE ${owner} AND json_type(value_json,'$.source') IS NULL AND json_type(value_json,'$.reorder') IS NULL ORDER BY updated_at DESC,rowid DESC LIMIT 1`
+const storefrontCart = (owner:string) => `SELECT * FROM st_shop_carts WHERE ${owner} AND json_type(value_json,'$.source') IS NULL AND json_type(value_json,'$.reorder') IS NULL AND json_type(value_json,'$.recovery') IS NULL ORDER BY updated_at DESC,rowid DESC LIMIT 1`
 async function storefront(env:Bindings,ctx:CartContext) {
  const own=ownership(ctx),row=await env.DB.prepare(storefrontCart(own.sql)).bind(own.value).first<NativeCart>()
  const accountEmail=ctx.actor?.email.toLowerCase()
@@ -53,52 +54,66 @@ export async function cartRead(env:Bindings,ctx:CartContext,id?:string):Promise<
 }
 export async function cartWrite(env:Bindings,ctx:CartContext,statements:D1PreparedStatement[]) {if(ctx.actor)await customerCommit(env,ctx.actor,statements);else await env.DB.batch([...statements,env.DB.prepare('DELETE FROM st_guard')])}
 function selection(value:any):Selected[] {if(Array.isArray(value)&&!value.length)return [];return selectLines(value)}
-export async function cartCreate(env:Bindings,ctx:CartContext,value:any,guards:D1PreparedStatement[]=[]) {
+export async function cartCreate(env:Bindings,ctx:CartContext,value:any,guards:D1PreparedStatement[]=[],after?:(id:string,revision:string)=>D1PreparedStatement[]) {
  const id=crypto.randomUUID(),stamp=new Date().toISOString(),revision=crypto.randomUUID()
- await cartWrite(env,ctx,[...guards,env.DB.prepare('INSERT INTO st_shop_carts VALUES(?,?,?,?,?,?,NULL,NULL,NULL,NULL)').bind(id,ctx.actor?.email.toLowerCase()??null,ctx.actor?null:ctx.guestHash,revision,JSON.stringify(value),stamp),env.DB.prepare('INSERT INTO st_audit VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),id,ctx.actor?'customer:'+ctx.actor.id:'guest','cart.created',stamp)])
+ await cartWrite(env,ctx,[...guards,env.DB.prepare('INSERT INTO st_shop_carts VALUES(?,?,?,?,?,?,NULL,NULL,NULL,NULL)').bind(id,ctx.actor?.email.toLowerCase()??null,ctx.actor?null:ctx.guestHash,revision,JSON.stringify(value),stamp),...(after?.(id,revision)??[]),env.DB.prepare('INSERT INTO st_audit VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),id,ctx.actor?'customer:'+ctx.actor.id:'guest','cart.created',stamp)])
  return (await cartRead(env,ctx,id))!
 }
 async function save(env:Bindings,ctx:CartContext,p:any,storefrontOnly=false) {
- if(Object.keys(p).some(k=>!['cartId','revision','lines','customerEmail','shopper','shipping','promotionCode','taxQuoteId','taxTotalCents','source'].includes(k)))fail('INPUT','Use the supported cart fields only.',400)
- const previous=p.cartId?await cartRead(env,ctx,text(p.cartId,'Cart ID',100)):null
- if(previous&&(previous.revision!==p.revision||previous.checkout_key))fail('CART_LOCKED','Cart changed or checkout already started. Review or copy it before changing it.')
- const address=ctx.actor?ctx.actor.email.toLowerCase():p.customerEmail?email(p.customerEmail):''
- if(ctx.actor&&p.customerEmail&&email(p.customerEmail)!==address)fail('CUSTOMER_AUTH','An account checkout uses only its verified mailbox.',403)
- if(p.source&&!previous)fail('INPUT','Open a merchant checkout link to set its channel.',400)
- const source=previous?JSON.parse(previous.value_json).source:undefined
- const lineage=previous?JSON.parse(previous.value_json).reorder:undefined
- const value={...(source?{source}:{}),...(lineage?{reorder:lineage}:{}),...(p.taxQuoteId?{taxQuoteId:text(p.taxQuoteId,'Tax quote ID',36),taxTotalCents:integer(p.taxTotalCents,'Tax-inclusive total cents',50,99999999)}:{}),lines:selection(p.lines??[]),customerEmail:address,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{}),...(p.promotionCode!==undefined?{promotionCode:promotionCode(p.promotionCode)}:{})}
+ if(Object.keys(p).some(k=>!['cartId','revision','lines','customerEmail','shopper','shipping','promotionCode','taxQuoteId','taxTotalCents','source','storefront','reminderPolicyVersion'].includes(k)))fail('INPUT','Use the supported cart fields only.',400)
+ const requested=p.cartId?await cartRead(env,ctx,text(p.cartId,'Cart ID',100)):null
+ if(requested&&(requested.revision!==p.revision||requested.checkout_key))fail('CART_LOCKED','Cart changed or checkout already started. Review or copy it before changing it.')
+ if(p.source&&!requested)fail('INPUT','Open a merchant checkout link to set its channel.',400)
+ const verified=ctx.actor?.email.toLowerCase(),address=p.customerEmail?email(p.customerEmail):verified??''
+ const lines=selection(p.lines??[])
+ const previous=requested??(p.storefront===true&&verified===address&&lines.length
+  ? await findReminderCart(env,address,lines) : null)
+ const old=previous?JSON.parse(previous.value_json):{}
+ const storefront=previous?old.storefront===true:p.storefront===true
+ if(verified&&address!==verified)fail('CUSTOMER_AUTH','An account checkout uses only its verified mailbox.',403)
+ const {source,reorder:lineage,recovery}=old
+ if(p.reminderPolicyVersion!==undefined&&(!(storefront||storefrontOnly)||!lines.length))fail('INPUT','Choose a storefront basket before requesting a reminder.',400)
+ const reminder=p.reminderPolicyVersion===undefined?undefined:await prepareReminder(env,ctx,address,p.reminderPolicyVersion,lines)
+ const value={...(storefront?{storefront}:{}),...(source?{source}:{}),...(lineage?{reorder:lineage}:{}),...(recovery?{recovery}:{}),...(p.taxQuoteId?{taxQuoteId:text(p.taxQuoteId,'Tax quote ID',36),taxTotalCents:integer(p.taxTotalCents,'Tax-inclusive total cents',50,99999999)}:{}),lines,customerEmail:address,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{}),...(p.promotionCode!==undefined?{promotionCode:promotionCode(p.promotionCode)}:{})}
  const own=ownership(ctx)
  if(!previous) {
   const guards=storefrontOnly?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM (${storefrontCart(own.sql)}) WHERE checkout_key IS NULL) THEN 0 ELSE 1 END`).bind(own.value)]:[]
-  return cartPublic(await cartCreate(env,ctx,value,guards))
+  return cartPublic(await cartCreate(env,ctx,value,guards,reminder))
  }
- await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET value_json=?,revision=?,updated_at=?,review_digest=NULL WHERE id=? AND revision=? AND checkout_key IS NULL AND ${own.sql}`).bind(JSON.stringify(value),crypto.randomUUID(),new Date().toISOString(),previous.id,previous.revision,own.value),changed(env.DB)])
+ const revision=crypto.randomUUID()
+ const carryReminder=old.customerEmail===address&&JSON.stringify(old.lines)===JSON.stringify(lines)
+  ? [env.DB.prepare('UPDATE st_cart_recovery SET cart_revision=? WHERE cart_id=? AND cart_revision=?').bind(revision,previous.id,previous.revision)]
+  : []
+ await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET value_json=?,revision=?,updated_at=?,review_digest=NULL WHERE id=? AND revision=? AND checkout_key IS NULL AND ${own.sql}`).bind(JSON.stringify(value),revision,new Date().toISOString(),previous.id,previous.revision,own.value),changed(env.DB),...(reminder?.(previous.id,revision)??carryReminder)])
  return cartPublic((await cartRead(env,ctx,previous.id))!)
 }
+
 export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
  const value=JSON.parse(row.value_json)
  if(['checkout_link','buy_button'].includes(value.source?.channel))await activeBuyLink(env,value.source.id)
- const selected=selectLines(value.lines),customerEmail=ctx.actor?.email.toLowerCase()??email(value.customerEmail),details=await shopperDetails(env.DB,value.shopper)
- if(!details?.address)fail('ADDRESS_REQUIRED','Choose a native delivery address before checkout review.',400)
- if(details.address.country!=='US')fail('DESTINATION_UNAVAILABLE','This shop’s current checkout serves US delivery only. Your Canadian address and basket are preserved.',400)
- const shipping={...(value.shipping??{}),postalCode:details.address.postal_code},priced=await priceSelection(env,selected,undefined,shipping)
- const promotion=await purchasePromotion(env,{...value,customerEmail},priced,ctx.actor?.email.toLowerCase())
- const tax=await checkoutTax(env,{taxQuoteId:value.taxQuoteId,expectedTotalCents:value.taxTotalCents},priced.lines,priced.shippingCents-(promotion?.snapshot.shippingDiscountCents??0),customerEmail,priced.shipping,promotion?.snapshot,ctx.actor?.email.toLowerCase())
- if(tax&&tax.destinationHash!==await taxDestinationHash(env,details.address))fail('TAX_ADDRESS','Calculate tax for this exact delivery address before reviewing checkout.')
- const totalCents=tax?.totalCents??(priced.totalCents-(promotion?.discountCents??0)),shopper={...value.shopper,fieldsRevision:details.fieldsRevision},review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,totalCents,payableCents:totalCents,shopper:details,promotion:promotion?.snapshot??null}
- return {review,digest:await digest(JSON.stringify(review)),intent:{...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,postalCode:details.address.postal_code,quote:priced.shipping.quote},shopper,...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
+ const selected=selectLines(value.lines),customerEmail=email(value.customerEmail),details=await shopperDetails(env.DB,value.shopper)
+ const verified=ctx.actor?.email.toLowerCase()===customerEmail?customerEmail:undefined
+ if(!value.storefront&&!details?.address)fail('ADDRESS_REQUIRED','Choose a native delivery address before checkout review.',400)
+ if(details?.address&&details.address.country!=='US')fail('DESTINATION_UNAVAILABLE','This shop’s current checkout serves US delivery only. Your Canadian address and basket are preserved.',400)
+ const shipping=details?.address?{...value.shipping,postalCode:details.address.postal_code}:value.shipping
+ const priced=await priceSelection(env,selected,undefined,shipping)
+ const promotion=await purchasePromotion(env,{...value,customerEmail},priced,verified)
+ const tax=await checkoutTax(env,{taxQuoteId:value.taxQuoteId,expectedTotalCents:value.taxTotalCents},priced.lines,priced.shippingCents-(promotion?.snapshot.shippingDiscountCents??0),customerEmail,priced.shipping,promotion?.snapshot,verified)
+ if(tax&&details?.address&&tax.destinationHash!==await taxDestinationHash(env,details.address))fail('TAX_ADDRESS','Calculate tax for this exact delivery address before reviewing checkout.')
+ const totalCents=tax?.totalCents??(priced.totalCents-(promotion?.discountCents??0)),shopper=details?{...value.shopper,fieldsRevision:details.fieldsRevision}:undefined,review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,totalCents,payableCents:totalCents,shopper:details,promotion:promotion?.snapshot??null}
+ return {review,digest:await digest(JSON.stringify(review)),intent:{...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,postalCode:priced.shipping.postalCode,quote:priced.shipping.quote},...(shopper?{shopper}:{}),...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
 }
 async function review(env:Bindings,ctx:CartContext,p:any) {
  const row=(await cartRead(env,ctx,text(p.cartId,'Cart ID',100)))!
  if(row.revision!==p.revision||row.checkout_key)fail('CART_LOCKED','Review the current cart before payment.')
  const quoted=await cartQuote(env,ctx,row),own=ownership(ctx)
+ if(p.expectedTotalCents!==undefined&&integer(p.expectedTotalCents,'Reviewed total cents',50,99999999)!==quoted.review.totalCents)fail('PRICE_CHANGED','The total changed. Refresh the shop and review the current total.')
  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET review_digest=? WHERE id=? AND revision=? AND checkout_key IS NULL AND ${own.sql}`).bind(quoted.digest,row.id,row.revision,own.value),changed(env.DB)])
  return {...cartPublic(row),review:quoted.review,reviewToken:quoted.digest}
 }
 async function buy(env:Bindings,ctx:CartContext,p:any) {
  const row=(await cartRead(env,ctx,text(p.cartId,'Cart ID',100)))!,own=ownership(ctx)
- if(row.revision!==p.revision||row.review_digest!==p.reviewToken)fail('REVIEW_CHANGED','Review this exact current cart before payment.')
+ if(row.revision!==p.revision||!row.review_digest||row.review_digest!==p.reviewToken)fail('REVIEW_CHANGED','Review this exact current cart before payment.')
  if(row.checkout_key?.startsWith('restored:'))fail('RESTORED_CART','This restored cart has no spending authority. Copy its lines and review a new cart.')
  let intent:any
  if(!row.checkout_key) {
@@ -145,13 +160,19 @@ export async function cartResponse(request:Request,env:Bindings):Promise<Respons
   const a=await current(request,env);if(request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s settings.',403);return json(await fieldSave(env,a,await input(request)))
  }
  if(path==='/api/stall/checkout-fields/report'&&request.method==='GET') {const a=await current(request,env);requireOwner(a);await live(env,a);return json(await fieldReport(env.DB,text(url.searchParams.get('field'),'Field',40)))}
- if(!['/api/stall/cart','/api/stall/cart/review','/api/stall/cart/checkout','/api/stall/cart/claim','/api/stall/cart/copy','/api/stall/cart/reorder'].includes(path))return null
+ if(!['/api/stall/cart','/api/stall/cart/review','/api/stall/cart/checkout','/api/stall/cart/claim','/api/stall/cart/copy','/api/stall/cart/reorder','/api/stall/cart/recovery','/api/stall/cart/recovery/unsubscribe','/api/stall/cart/recovery/cancel'].includes(path))return null
  const ctx=await cartContext(request,env)
- await rate(env,'native-cart:'+ctx.guestHash,120)
+ const isRecovery=path.startsWith('/api/stall/cart/recovery')
+ if(isRecovery&&request.method==='POST')await rate(env,'cart-recovery:'+ctx.client,30)
+ else await rate(env,'native-cart:'+ctx.guestHash,120)
+ if(path==='/api/stall/cart/recovery'&&request.method==='GET')return json({reminder:await reminderOptions(env,ctx),canSignIn:!ctx.actor&&reminderMailEnabled(env)})
  const storefrontOnly=url.searchParams.get('storefront')==='1'
  if(path==='/api/stall/cart'&&request.method==='GET'&&storefrontOnly)return json(await storefront(env,ctx),ctx)
  if(path==='/api/stall/cart'&&request.method==='GET')return json({cart:await cartRead(env,ctx,url.searchParams.get('cartId')??undefined).then(r=>r?cartPublic(r):null)},ctx)
  const p=await input(request)
+ if(path==='/api/stall/cart/recovery'&&request.method==='POST')return json(await restoreBasket(env,ctx,p.token),ctx)
+ if(path==='/api/stall/cart/recovery/cancel'&&request.method==='POST')return json(await cancelPendingReminder(env,ctx))
+ if(path==='/api/stall/cart/recovery/unsubscribe'&&request.method==='POST')return json(await unsubscribeReminder(env,p.token),ctx)
  if(path==='/api/stall/cart/reorder'&&request.method==='POST')return json(await reorder(env,ctx,p),ctx)
  if(path==='/api/stall/cart'&&request.method==='POST')return json({cart:await save(env,ctx,p,storefrontOnly)},ctx)
  if(path==='/api/stall/cart/review'&&request.method==='POST')return json(await review(env,ctx,p),ctx)

@@ -1,3 +1,4 @@
+import { RecoveryLink } from './recovery-link'
 import { useLoaderData } from '@tanstack/react-router'
 import { previewHref, type StorefrontTheme } from '../theme'
 import { ThemedStorefront } from './storefront-theme'
@@ -21,11 +22,24 @@ export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
 export function Shop() {
  const published = useLoaderData({ from: '/shop' })
- const [buy,setBuy]=useState('')
+ const [buy, setBuy] = useState('')
+ const [recovery, setRecovery] = useState<{ token: string; unsubscribe: boolean } | { cartId: string }>()
  useEffect(() => {
-   const search = new URLSearchParams(location.search)
-   if (!search.has('themePreview')) setBuy(search.get('buy') ?? '')
+   const url = new URL(location.href)
+   if (url.searchParams.has('themePreview')) return
+   const fragment = new URLSearchParams(url.hash.slice(1))
+   const unsubscribe = fragment.get('unsubscribe-reminders'), token = unsubscribe ?? fragment.get('restore-basket')
+   const cartId = url.searchParams.get('basket')
+   if (token !== null) {
+     history.replaceState(history.state, '', url.pathname + url.search)
+     setRecovery({ token, unsubscribe: unsubscribe !== null })
+   } else if (cartId) {
+     setRecovery({ cartId })
+   } else {
+     setBuy(url.searchParams.get('buy') ?? '')
+   }
  }, [])
+ if (recovery) return <RecoveryLink {...recovery} close={() => { history.replaceState(history.state, '', '/shop'); setRecovery(undefined) }} />
  return buy?<BuyLink id={buy} close={()=>{history.replaceState(null,'','/shop');setBuy('')}}/>:<ThemedStorefront published={published}>{(theme, preview) => <ShopBrowse theme={theme} preview={preview} />}</ThemedStorefront>
 }
 function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: string }) {

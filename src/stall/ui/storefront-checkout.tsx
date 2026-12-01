@@ -28,6 +28,8 @@ type Review = {
     payableCents: number
   }
 }
+type Reminder = { email: string; policyVersion: string; pending: boolean }
+
 const signin = '/signin?returnTo=%2Fshop%23basket'
 
 export function StorefrontBasket({ basket, items, checkoutReady }: { basket: Basket; items: Item[]; checkoutReady: boolean }) {
@@ -78,7 +80,18 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
   const [working, setWorking] = useState(false)
   const emailInput = useRef<HTMLInputElement>(null)
   const reviewHeading = useRef<HTMLHeadingElement>(null)
+  const [reminder, setReminder] = useState<Reminder | null>(null)
+  const [canSignInForReminder, setCanSignInForReminder] = useState(false)
+  const [reminderSaved, setReminderSaved] = useState('')
   const accountEmail = basket.state?.accountEmail
+  const reminderLines = JSON.stringify(cart.value.lines)
+  useEffect(() => {
+    let active = true
+    void request<{ reminder: Reminder | null; canSignIn: boolean }>('/api/stall/cart/recovery').then(result => {
+      if (active) { setReminder(result.reminder); setCanSignInForReminder(result.canSignIn) }
+    }).catch(() => {})
+    return () => { active = false }
+  }, [accountEmail])
   const busy = working || basket.busy
   const questions = useCheckoutAnswers(cart.value.shopper)
   const us = address.country === 'US'
@@ -109,6 +122,31 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
     if (!emailInput.current?.reportValidity()) return
     const saved = await basket.save({ lines: cart.value.lines, customerEmail: email.trim(), shopper: details(), shipping, promotionCode: promotionCode || undefined })
     if (saved) location.assign(signin)
+  }
+
+  async function saveReminder() {
+    if (!reminder || busy || reminder.email !== accountEmail) return
+    setWorking(true)
+    changed()
+    try {
+      const saved = await basket.save(cart.value, cart, reminder.policyVersion)
+      if (saved) {
+        setReminder({ ...reminder, pending: true })
+        setReminderSaved(reminderLines)
+      }
+    } finally { setWorking(false) }
+  }
+
+  async function cancelReminder() {
+    if (!reminder || busy) return
+    setWorking(true)
+    setProblem('')
+    try {
+      await request('/api/stall/cart/recovery/cancel', {})
+      setReminder({ ...reminder, pending: false })
+      setReminderSaved('')
+    } catch (error) { setProblem(errorMessage(error)) }
+    finally { setWorking(false) }
   }
 
   async function reviewOrder(event: FormEvent) {
@@ -164,6 +202,13 @@ function Checkout({ basket, cart, items, checkoutReady }: { basket: Basket; cart
         <TaxCheckout state={tax} disabled={busy || !shipping || !zip || !email || !address.line1 || !address.city || !address.state || promotion.blocked} useDeliveryAddress />
       </> : <Notice>This shop accepts payments for US addresses only. You can save your Canadian address and basket.</Notice>}
       <CheckoutAnswers state={questions} disabled={busy} changed={changed} />
+      {canSignInForReminder && <p className="st-small">Sign in to request a basket reminder.</p>}
+      {reminder && reminder.email === accountEmail && <div className="st-stack">
+        <p className="st-small">You can ask for one email if you leave this basket. It will link back to your items for a fresh checkout review.</p>
+        <button type="button" className="st-secondary" disabled={busy || reminderLines === reminderSaved} onClick={() => void saveReminder()}>Email me if I leave this basket</button>
+        {reminderLines === reminderSaved && <p role="status">Reminder requested for this basket.</p>}
+        {reminder.pending && <button type="button" className="st-secondary" disabled={busy} onClick={() => void cancelReminder()}>Cancel pending basket reminder</button>}
+      </div>}
       <button disabled={busy || !questions.definition || !!questions.problem || (us && (!checkoutReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
     </form>}
     {review && <>

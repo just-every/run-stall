@@ -339,6 +339,12 @@
     },
     {
       "binding": "DB",
+      "name": "0055_cart_recovery.sql",
+      "sha256": "123dfb4b0ec363dcb2682a30b47e49fd4ab863af29d8d6442c8e9450f2d8d211",
+      "sql": "CREATE TABLE st_cart_recovery (\n cart_id TEXT PRIMARY KEY NOT NULL REFERENCES st_shop_carts(id) ON DELETE CASCADE,\n cart_revision TEXT NOT NULL,\n email_hash TEXT NOT NULL,\n policy_version TEXT NOT NULL,\n snapshot_json TEXT NOT NULL CHECK(json_valid(snapshot_json)),\n due_at INTEGER NOT NULL,\n expires_at INTEGER NOT NULL,\n token_hash TEXT UNIQUE,\n used_at INTEGER\n);\nCREATE INDEX st_cart_recovery_due ON st_cart_recovery(due_at) WHERE token_hash IS NULL;\nCREATE INDEX st_cart_recovery_email ON st_cart_recovery(email_hash);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0055_order_drafts.sql",
       "sha256": "659edf56c1cd8c82a2e3df64e3ecac4428d3e2d3bce90a3466e2d1588c7aaadf",
       "sql": "CREATE TABLE st_order_drafts (\n id TEXT PRIMARY KEY NOT NULL,\n revision TEXT NOT NULL,\n value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n invoice_expires_at INTEGER,\n invoice_opened_at INTEGER,\n order_id TEXT UNIQUE REFERENCES st_orders(id)\n);\nCREATE INDEX st_order_drafts_email ON st_order_drafts(json_extract(value_json,'$.customerEmail'));\n"

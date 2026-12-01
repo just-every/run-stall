@@ -54,6 +54,6 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       return await unknownProductPage(request, bindings) ? new Response(document.body, { status: 404, headers: document.headers }) : document
     }))
   },
-  // Every minute: confirm Checkout payments Stripe has taken but no webhook reported.
-  async scheduled(_event, env, execution) { execution.waitUntil(stallScheduled(env)) },
+  // Every minute: reconcile payments, then process due cart reminders and shop work.
+  async scheduled(event, env, execution) { execution.waitUntil(stallScheduled(env, event.scheduledTime)) },
 } satisfies ExportedHandler<Bindings>, { seed: seedDemo })

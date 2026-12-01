@@ -56,11 +56,12 @@ export function useBasket(enabled = true) {
     }
   }
 
-  async function save(value: CartValue, cart = state?.cart) {
+  async function save(value: CartValue, cart = state?.cart, reminderPolicyVersion?: string) {
     const { reorder: _reorder, ...fields } = value
     return change(async () => (await request<{ cart: Cart }>(storefront, {
       ...(cart ? cartReference(cart) : {}),
       ...fields,
+      ...(reminderPolicyVersion ? { reminderPolicyVersion } : {}),
       customerEmail: state?.accountEmail ?? fields.customerEmail,
     })).cart)
   }
