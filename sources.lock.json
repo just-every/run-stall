@@ -188,7 +188,7 @@
       "executable": false
     },
     ".gitignore": {
-      "sha256": "d1ab7cdcfee1ff3333c22e96b87472eb43f96d286547f49b94f29d5fee26798a",
+      "sha256": "e236b44874288f067ea86a2091cd38c4d3874ee35df675c56150cadd5a41893f",
       "executable": false
     },
     ".node-version": {
@@ -240,7 +240,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "22cfd35bbb481026ed1984a4fa10fc592101e5857755f3b0b6b9fac2777ef256",
+      "sha256": "c460321001a6c167cbdf3634a58ea0ebc924078a8322d0f609aba95593639d90",
       "executable": false
     },
     "docs/BUSINESS-EXPORTS.md": {
@@ -296,7 +296,7 @@
       "executable": false
     },
     "docs/README.md": {
-      "sha256": "07db13e1188ade8e95d37b01fa88968e406cc108cbebb36d1204cea79e5e9409",
+      "sha256": "e0d756d080787b6bfbb42631d4836aa8ad5be9852d9f846b9bdbe1188ef9262b",
       "executable": false
     },
     "docs/RETURNS.md": {
@@ -332,7 +332,7 @@
       "executable": false
     },
     "docs/WORKFLOWS.md": {
-      "sha256": "f8e42ad8e3164bb11c7b9dba878e6422813396c24a31a9f132ada449afd233c2",
+      "sha256": "cafa7118f08731f40188dc4814a68830c604c563c7cac1c37cb8f29c7f9c63ec",
       "executable": false
     },
     "edition.json": {

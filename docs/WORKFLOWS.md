@@ -141,6 +141,17 @@ retry under their original live rule revision. Erasure removes the minimal
 customer requests and notifications and stops related customer follow-ups;
 in-flight scans cannot recreate them after the scrub.
 
+## Restore and reassign a rule
+
+In **Settings → Workflows and follow-up**, check any rule marked **Local
+activation required**. Recreate the responsible account and grant its shop role
+in **Settings → Staff permissions** if needed. In the workflow command API,
+send `workflow.save` with the saved rule's ID, current revision and full
+`rule` value. Replace only `assigneeId` with the new active operator's ID.
+Saving pauses the rule. Use **Explain matches** to review it, then **Activate
+rule** to authorize future scans on this installation. Review existing tasks
+separately: they retain the responsibility and due date set on creation.
+
 Warehouse stock movement, accounting posting and approved-integration invocation
 with budget policy remain unimplemented. Full return/exchange handling and the
 wider discount types remain RETURN-001/002 and PROMO-001. FLOW-001 remains
