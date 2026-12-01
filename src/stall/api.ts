@@ -41,7 +41,8 @@ import { shipmentCommand } from './fulfilment'
 import { refreshShipments } from './shipment-sync'
 import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
-import { checkout } from './checkout'
+import { checkout,reviewGiftCard } from './checkout'
+import { manageGiftCards } from './customers/gift-cards'
 import { uploadMedia,mediaResponse } from './media'
 import { uploadPersonalization,uploadResponse } from './personalization'
 import { priceLines,selectLines,validateLine } from './order-selection'
@@ -141,6 +142,12 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/tax/quote'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s checkout to review tax.',403)
    return json(await quoteTax(env,await body(request),await verifiedTaxCustomer(request,env)))
+  }
+  if(path==='/api/stall/gift-cards')return json(await manageGiftCards(request,env,()=>body(request)))
+  if(path==='/api/stall/gift-cards/quote'&&request.method==='POST') {
+   if(request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s checkout to review a gift card.',403)
+   const input=await body(request)
+   return json(await reviewGiftCard(env,input,await clientKey(env,request),input.taxQuoteId?await verifiedTaxCustomer(request,env):undefined))
   }
   if(path==='/api/stall/checkout'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own checkout page.',403)

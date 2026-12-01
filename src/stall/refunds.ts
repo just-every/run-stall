@@ -1,16 +1,17 @@
+import { payableCents,refundGiftCard } from './customers/gift-cards'
 import { requireTaxDestination,taxTestMode } from './tax/commerce-provider'
 import { ensureRefundTax } from './tax/transactions'
 import { refundAuthority } from './permissions'
 import type { Bindings } from '../auth.server'
 import { actorLabel,approval,fail,requirePerson,shopCurrency,text,type Actor,type Order,type Refund } from './model'
-import { createRefund,retrieveRefund } from './stripe'
+import { createRefund,retrieveRefund,stripeRefundCents } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { refundValue } from './refund-values'
 import { exactRevision,liveApproval } from './fulfilment'
 import { staffRefundLabel } from './payment-labels'
 import { observedStripeWork } from './integration-work'
 function refundResult(order:Order,r:Refund,result:any):Refund {
- if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==r.amountCents||result.currency!==shopCurrency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
+ if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==stripeRefundCents(r)||result.currency!==shopCurrency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
  return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status}
 }
 async function paidAtReviewedAddress(env:Bindings,order:Order) {
@@ -26,7 +27,10 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
   if(order.refunds.some(r=>r.status==='pending')) fail('REFUND_PENDING','Reconcile the pending refund before preparing another.')
   const components=refundValue(order,p)
   if(components.kind==='address_change'&&await paidAtReviewedAddress(env,order))fail('REFUND_KIND','The address paid in Stripe matches the reviewed tax address. Fulfil the order instead.',409)
-  const draft:Refund={id:crypto.randomUUID(),...components,reason:text(p.reason,'Refund reason',500),status:'draft',preparedBy:actorLabel(actor)}
+  // Refund the external payment first, then return the remaining value to the original card.
+  const stripeUsed=order.refunds.filter(r=>r.status==='succeeded').reduce((sum,r)=>sum+stripeRefundCents(r),0)
+  const giftCardCents=order.giftCard?Math.max(0,components.amountCents-(payableCents(order)-stripeUsed)):0
+  const draft:Refund={id:crypto.randomUUID(),...components,...(giftCardCents?{giftCardCents}:{}),reason:text(p.reason,'Refund reason',500),status:'draft',preparedBy:actorLabel(actor)}
   return saveOrder(env,{...order,refunds:[...order.refunds.filter(r=>r.status!=='draft'),draft]},'refund.prepared',actor)
  }
  requirePerson(actor)
@@ -57,9 +61,14 @@ export async function finishRefund(env:Bindings,actor:Actor,order:Order,r:Refund
   const next:Refund={...r,source:'staff',label:staffRefundLabel,status:'succeeded'}
   return saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},'refund.staff-recorded',actor)
  }
+ const save=async(next:Refund)=>saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},`refund.${next.status}`,actor,'stripe',{before:[],after:()=>refundGiftCard(env.DB,order,next)})
+ if(stripeRefundCents(r)===0&&r.giftCardCents) {
+  const next={...r,status:'succeeded' as const}
+  return ensureRefundTax(env,await save(next),next)
+ }
  const result=r.stripeId||recoveredStripeId?await retrieveRefund(env,r.stripeId??recoveredStripeId!):await createRefund(env,order,r,allowCreate)
  const next=refundResult(order,r,result)
  await observedStripeWork(env.DB,`stall-refund-${r.id}`,next.stripeId!)
- order=await saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},`refund.${next.status}`,actor)
+ order=await save(next)
  return ensureRefundTax(env,order,next)
 }

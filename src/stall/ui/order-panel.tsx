@@ -80,8 +80,9 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ZIP ${order.shipping.postalCode}`, `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
       {order.tax&&<><p><span>Sales tax</span><span className="st-money">{money(order.tax.taxCents)}</span></p><details><summary>Tax calculation and transaction</summary><dl className="st-definition"><div><dt>Calculation</dt><dd>{order.tax.calculationId}</dd></div><div><dt>Tax transaction</dt><dd>{order.tax.transactionId??'Awaiting original transaction evidence'}</dd></div></dl></details></>}
       <p><span>Order total · USD</span><strong>{money(order.totalCents)}</strong></p>
-      <p><span>Payment</span><span>{order.payment?.source==='staff' ? `Recorded ${shortTime(order.payment.paidAt)}` : order.payment ? `Paid ${shortTime(order.payment.paidAt)} · Stripe` : humanLabel(order.status)}</span></p>
+      <p><span>Payment</span><span>{order.payment?.source==='staff' ? `Recorded ${shortTime(order.payment.paidAt)}` : order.payment ? `Paid ${shortTime(order.payment.paidAt)} · ${order.giftCard?order.payment.intentId?'gift card and Stripe':'gift card':'Stripe'}` : humanLabel(order.status)}</span></p>
       {order.payment?.source==='staff'&&<p className="st-small">{staffPaymentLabel}</p>}
+      {order.giftCard&&<p><span>Gift card ending {order.giftCard.lastFour}</span><span>{money(order.giftCard.amountCents)}</span></p>}
       {order.manualPayment&&<p><span>{order.manualPayment.method.replace('_',' ')} · received {order.manualPayment.receivedOn}</span><span>{order.manualPayment.reference}</span></p>}
       {order.taxTreatment&&<p>No tax recorded</p>}
       {!!refunded && <p><span>Refunded</span><span>−{money(refunded)}</span></p>}

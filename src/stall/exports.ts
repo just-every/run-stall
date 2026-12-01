@@ -1,4 +1,5 @@
 import { analyticsLabels } from './analytics/model'
+import { payableCents } from './customers/gift-cards'
 import { businessExtensions } from './business-extensions'
 import { fail, shopCurrency, type Approval, type Order, type ProductValue } from './model'
 import { orders, products } from './store'
@@ -37,6 +38,7 @@ function commercialOrder(order: Order) {
   id: order.id, revision: order.revision, analytics:analyticsLabels(order.analytics), analyticsExcluded:order.analyticsExcluded, shopper:order.shopper, customerEmail: order.customerEmail, channel: order.channel ?? 'online', taxTreatment: order.taxTreatment,
   notes: order.notes?.map(note=>({...note,at:utc(note.at)})), tags: order.tags,
   manualPayment: order.manualPayment ? {...order.manualPayment,at:utc(order.manualPayment.at)} : undefined,
+  ...(order.giftCard?{giftCardCents:order.giftCard.amountCents,stripeCents:payableCents(order)}:{}),
   totalCents: order.totalCents, shippingCents: order.shippingCents ?? 0, shipping: order.shipping, currency: order.currency, status: order.status,
   pierOrigin: order.pierOrigin, pierCustomerId: order.pierCustomerId,
   assignments: order.assignments?.map(change=>({...fields(change,['id','assigneeId','by']),at:utc(change.at)})),
@@ -50,7 +52,7 @@ function commercialOrder(order: Order) {
   shipment: shipment ? { ...fields(shipment, ['id', 'reference', 'status', 'preparedBy', 'pierShipmentId']), approval: approved(shipment.approval),
    dispatches: shipment.dispatches?.map(dispatch => ({ ...fields(dispatch, ['id', 'reference', 'deliveryStatus']), shippedAt: utc(dispatch.shippedAt),
     tracking: dispatch.tracking.map(tracking => fields(tracking, ['carton', 'trackingCode', 'trackingUrl'])) })) } : undefined,
-  refunds: order.refunds.map(refund => ({ ...fields(refund, ['id', 'kind', 'taxTreatment', 'accountingCategory', 'amountCents', 'reason', 'status', 'preparedBy', 'stripeId', 'source']),
+  refunds: order.refunds.map(refund => ({ ...fields(refund, ['id', 'kind', 'taxTreatment', 'accountingCategory', 'amountCents', 'giftCardCents', 'reason', 'status', 'preparedBy', 'stripeId', 'source']),
    ...(refund.source==='staff'?{label:'Refund recorded by staff; Stall moved no money'}:{}), approval: approved(refund.approval), startedAt: utc(refund.startedAt), lines: refund.lines.map(line => fields(line, ['sku', 'quantity'])) })),
  }
 }
@@ -83,10 +85,10 @@ function reconciliation(order: Order) {
 const columns: Record<string, string[]> = {
  products: ['id', 'revision', 'state', 'sku', 'name', 'description', 'unitCents', 'currency', 'active', 'publishAt', 'archived', 'approval', 'details'],
  customers: ['email', 'orderCount', 'firstOrderAt', 'lastOrderAt', 'orderIds', 'currency', 'paidCents', 'refundedCents'],
- orders: ['analyticsExcluded','analytics','shopper','notes', 'tags', 'channel', 'manualPayment', 'taxTreatment', 'assignments', 'id', 'revision', 'customerEmail', 'status', 'createdAt', 'erasedAt', 'totalCents', 'shippingCents', 'shipping', 'currency', 'shippingDetails', 'checkout', 'payment', 'reservation', 'shipment', 'refunds'],
+ orders: ['analyticsExcluded','analytics','shopper','notes', 'tags', 'channel', 'manualPayment', 'taxTreatment', 'assignments', 'id', 'revision', 'customerEmail', 'status', 'createdAt', 'erasedAt', 'totalCents', 'giftCardCents', 'stripeCents', 'shippingCents', 'shipping', 'currency', 'shippingDetails', 'checkout', 'payment', 'reservation', 'shipment', 'refunds'],
  lines: ['orderId', 'lineNumber', 'sku', 'productSku', 'name', 'variant', 'personalization', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents', 'lineTotalCents', 'currency'],
- payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'currency'],
- refunds: ['source', 'label', 'orderId', 'id', 'kind', 'taxTreatment', 'accountingCategory', 'amountCents', 'currency', 'reason', 'status', 'preparedBy', 'approval', 'startedAt', 'stripeId', 'lines'],
+ payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'giftCardCents', 'stripeCents', 'currency'],
+ refunds: ['source', 'label', 'orderId', 'id', 'kind', 'taxTreatment', 'accountingCategory', 'amountCents', 'giftCardCents', 'currency', 'reason', 'status', 'preparedBy', 'approval', 'startedAt', 'stripeId', 'lines'],
  shipments: ['orderId', 'id', 'reference', 'status', 'preparedBy', 'approval', 'pierShipmentId', 'dispatches'],
  'pier-work': [...pierWorkFields],
  'stripe-work': ['id', 'orderId', 'kind', 'status', 'attempts', 'attemptedAt', 'observedAt', 'providerId', 'errorCode'],
@@ -126,7 +128,7 @@ export async function businessExport(db: D1Database, kind: string): Promise<Resp
   case 'orders': rows = orderRecords; break
   case 'lines': rows = history.flatMap(order => order.lines.map((line, index) => ({ orderId: order.id, lineNumber: index + 1,
    ...fields(line, ['sku', 'productSku', 'name', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents']), ...(line.variant ? { variant: line.variant } : {}), ...(line.personalization ? { personalization: line.personalization.map(answer => fields(answer, ['key', 'label', 'type', 'value', 'addOnCents'])) } : {}), lineTotalCents: line.quantity * line.unitCents, currency: order.currency }))); break
-  case 'payments': rows = orderRecords.flatMap(order => order.payment ? [{ orderId: order.id, ...order.payment, amountCents: order.totalCents, currency: order.currency }] : []); break
+  case 'payments': rows = orderRecords.flatMap(order => order.payment ? [{ orderId: order.id, ...order.payment, amountCents: order.totalCents, giftCardCents:order.giftCardCents, stripeCents:order.stripeCents, currency: order.currency }] : []); break
   case 'refunds': rows = orderRecords.flatMap(order => order.refunds.map(refund => ({ orderId: order.id, currency: order.currency, ...refund }))); break
   case 'shipments': rows = orderRecords.flatMap(order => order.shipment ? [{ orderId: order.id, ...order.shipment }] : []); break
   default: rows = reconciliationRecords

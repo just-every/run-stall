@@ -15,6 +15,7 @@ import { Analytics } from './analytics'
 import { AnalyticsSettings } from './analytics-settings'
 import { Settings } from './settings'
 import { Promotions } from './promotions'
+import { GiftCards } from './gift-cards'
 import { CustomerDirectory } from './customer-directory'
 import { RequestIntake } from './request-intake'
 import { DeskShell, recordOf, viewOf, type DeskView } from './shell'
@@ -58,7 +59,7 @@ export function ShopDesk() {
       {allowed&&view === 'shipping' && state.shipping && (canApprove ? <ShippingView data={state.shipping} busy={busy} run={run} reload={reload} /> : <Section title="Shipping"><p>Only an owner or administrator can change shipping profiles.</p></Section>)}
       {allowed&&view === 'customers' && <CustomerDirectory canReviewRegistration={!state.actor.agent&&role==='owner'} canManage={!state.actor.agent&&['owner','admin'].includes(role)} query={query} />}
       {allowed&&view === 'requests' && <RequestIntake />}
-      {allowed&&view === 'promotions' && <Promotions />}
+      {allowed&&view === 'promotions' && <><Promotions />{!state.actor.agent&&<HydrationUnit><GiftCards /></HydrationUnit>}</>}
       {allowed&&view === 'move-in' && (canApprove ? <MoveIn reload={reload} /> : <Section title="Move in from Shopify"><p>Only an owner or administrator can import products.</p></Section>)}
       {allowed&&view === 'reports' && <Analytics products={state.products} />}
       {allowed&&view === 'history' && <Activity state={state} query={query} />}

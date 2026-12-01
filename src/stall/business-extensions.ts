@@ -1,6 +1,7 @@
 import { analyticsBusinessRecords } from './analytics/costs'
 import { reviewBusinessRecords } from './reviews/store'
 import { historyBusinessRecords } from './customers/order-history'
+import { giftCardRecords } from './customers/gift-cards'
 import { balanceBusinessRecords } from './customers/balances'
 import { merchandisingProposals } from './proposals'
 import { cartBusinessRecords } from './customers/cart'
@@ -39,6 +40,7 @@ export async function businessExtensions(db:D1Database) {
   nativeCart:await cartBusinessRecords(db),
   customerDirectory:await customerBusinessRecords(db),
   customerBalances:await balanceBusinessRecords(db),
+  giftCards:await giftCardRecords(db),
   customerOrderHistory:await historyBusinessRecords(db),
   customerPrivacy:await privacyBusinessRecords(db),
   risk:{rules:rules?JSON.parse(rules.value_json):null,observations:observations.results.map(r=>JSON.parse(r.value_json)),decisions:decisions.results,notifications:alerts.results},

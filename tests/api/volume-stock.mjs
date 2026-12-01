@@ -3,16 +3,30 @@
 import assert from 'node:assert/strict';
 export function volumeStock(skus=Array.from({length:200},(_,i)=>`MAKER-${i}`)) {
  const items=skus.map((sku,i)=>({id:`item-${i}`,sku,archived:false}));
- const orders=new Map(),payments=new Map(),available=new Map();
+ const orders=new Map(),shipments=new Map(),payments=new Map(),available=new Map();
  async function forward(request) {
   const url=new URL(request.url);
   assert.equal(url.origin,'https://stock.example.test');
-  if(request.method==='GET'&&url.pathname==='/api/pier/state') return Response.json({items,locations:[{id:'shelf',kind:'bin'}],parties:[{id:'shop',kind:'customer'}],positions:items.map(item=>({itemId:item.id,locationId:'shelf',status:'sellable',available:available.get(item.sku)??'10000'})),orders:[...orders.values()],shipments:[]});
+  if(request.method==='GET'&&url.pathname==='/api/pier/state') return Response.json({items,locations:[{id:'shelf',kind:'bin'}],parties:[{id:'shop',kind:'customer'}],positions:items.map(item=>({itemId:item.id,locationId:'shelf',status:'sellable',available:available.get(item.sku)??'10000'})),orders:[...orders.values()],shipments:[...shipments.values()]});
   assert.equal(url.pathname,'/api/pier/commands');
   const {type,payload,commandId}=await request.json();
   if(type==='order.create') {
    if(!orders.has(commandId)) orders.set(commandId,{id:commandId,reference:commandId,customerId:payload.customerId,lines:payload.lines.map((line,i)=>({...line,id:`${commandId}-${i}`,reserved:line.quantity,cancelled:'0',dispatched:'0'}))});
    return Response.json({result:orders.get(commandId)});
+  }
+  if(type==='dispatch.create') {
+   const order=[...orders.values()].find(order=>order.id===payload.orderId);
+   assert.ok(order);
+   if(!shipments.has(commandId)) {
+    const lines=payload.lines.map(line=>{
+     const original=order.lines.find(original=>original.id===line.orderLineId);
+     assert.ok(original);
+     original.dispatched=String(Number(original.dispatched)+Number(line.quantity));
+     return {...line,itemId:original.itemId};
+    });
+    shipments.set(commandId,{id:commandId,orderId:order.id,reference:payload.shipmentReference,createdAt:new Date().toISOString(),lines});
+   }
+   return Response.json({result:shipments.get(commandId)});
   }
   assert.equal(type,'order.channelPayment');
   payments.set(commandId,payload.payment);

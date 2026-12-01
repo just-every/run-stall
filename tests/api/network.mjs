@@ -75,7 +75,7 @@ export function stripeEdge({forward,livemode=false}={}) {
  }
  function pay(id,address={line1:'1 Maker Lane',line2:null,city:'Austin',state:'TX',postal_code:'78702',country:'US'}) {
   const s=sessions.get(id);assert.ok(s);
-  Object.assign(s,{status:'complete',payment_status:'paid',payment_intent:'pi_'+randomUUID().replaceAll('-',''),collected_information:{shipping_details:{name:'Test Customer',address}}});
+  Object.assign(s,{status:'complete',payment_status:s.amount_total===0?'no_payment_required':'paid',payment_intent:s.amount_total===0?null:'pi_'+randomUUID().replaceAll('-',''),collected_information:{shipping_details:{name:'Test Customer',address}}});
   return s;
  }
  function expire(id) {

@@ -1,3 +1,4 @@
+import { payableCents } from './customers/gift-cards'
 import type { Bindings } from '../auth.server'
 import { audit,changed,commit,digest,live,systemAudit } from './access'
 import { fail,integer,requirePerson,requireSupplier,text,type Actor,type Order } from './model'
@@ -48,7 +49,7 @@ function matched(signals:Signal[],config:Rules):string[] {
 /** The caller supplies a canonical PaymentIntent fetched server-side from Stripe,
  * after authenticating any callback. Never pass event.data.object to this helper. */
 function signalsFrom(order:Order,intent:any):Signal[] {
- if(!order.payment?.intentId||intent?.object!=='payment_intent'||intent.id!==order.payment.intentId||intent.metadata?.stall_order_id!==order.id||intent.amount!==order.totalCents||intent.currency!==order.currency||intent.status!=='succeeded') fail('RISK_PAYMENT_MISMATCH','Risk observations must match the verified order payment.',409)
+ if(!order.payment?.intentId||intent?.object!=='payment_intent'||intent.id!==order.payment.intentId||intent.metadata?.stall_order_id!==order.id||intent.amount!==payableCents(order)||intent.currency!==order.currency||intent.status!=='succeeded') fail('RISK_PAYMENT_MISMATCH','Risk observations must match the verified order payment.',409)
  const charge=intent.latest_charge
  // Stripe returns a string until latest_charge is expanded. Absence cannot count as low risk.
  if(!charge||typeof charge!=='object'||charge.object!=='charge'||typeof charge.id!=='string'||charge.payment_intent!==intent.id) fail('RISK_UNAVAILABLE','Retrieve the payment with its latest charge before reviewing risk.',503)

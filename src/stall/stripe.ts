@@ -1,3 +1,4 @@
+import { payableCents } from './customers/gift-cards'
 import { netLineCents } from './promotions/paid-values'
 import { taxTestMode,commerceCall } from './tax/commerce-provider'
 import { taxCommerceState } from './tax/commerce'
@@ -29,16 +30,38 @@ async function request(env:Bindings,path:string,form?:URLSearchParams,key?:strin
 function writeWindow(at:string) { if(Date.now()-Date.parse(at)>23*3600000) fail('STRIPE_RECOVERY','This unresolved operation is outside the safe retry window. Recover its existing Stripe ID in the dashboard before continuing.',409) }
 export async function createCheckout(env:Bindings,o:Order,allowCreate=false,beforeEffect?:()=>Promise<void>) {
  const form=new URLSearchParams({mode:'payment',customer_email:o.customerEmail!,client_reference_id:o.id,'metadata[stall_order_id]':o.id,'payment_intent_data[metadata][stall_order_id]':o.id,success_url:env.AUTH_ORIGIN+'/order?checkout=success&orderId='+encodeURIComponent(o.id),cancel_url:env.AUTH_ORIGIN+'/order?checkout=cancelled&orderId='+encodeURIComponent(o.id),...(o.shipping?.service.kind==='pickup'?{}:{'shipping_address_collection[allowed_countries][0]':shopCountry})})
- o.lines.forEach((l,i)=>{form.set(`line_items[${i}][quantity]`,String(o.promotion?.lineDiscounts?.length?1:l.quantity));form.set(`line_items[${i}][price_data][currency]`,shopCurrency);form.set(`line_items[${i}][price_data][unit_amount]`,String(o.promotion?.lineDiscounts?.length?netLineCents(o,l):l.unitCents));form.set(`line_items[${i}][price_data][product_data][name]`,o.promotion?.lineDiscounts?.length?`${l.name} · ${l.quantity} item(s)`:l.name);if(l.personalization?.length)form.set(`line_items[${i}][price_data][product_data][description]`,l.personalization.map(a=>`${a.label}: ${a.value}`).join('; ').slice(0,500))})
- if(o.tax?.taxCents) {const i=o.lines.length;form.set(`line_items[${i}][quantity]`,'1');form.set(`line_items[${i}][price_data][currency]`,shopCurrency);form.set(`line_items[${i}][price_data][unit_amount]`,String(o.tax.taxCents));form.set(`line_items[${i}][price_data][product_data][name]`,'Sales tax');form.set('metadata[stall_tax_calculation]',o.tax.calculationId);form.set('payment_intent_data[metadata][stall_tax_calculation]',o.tax.calculationId)}
- const shippingCents=o.shippingCents??0
+ let giftCents=o.giftCard?.amountCents??0
+ function afterGiftCard(cents:number) {
+  const applied=Math.min(cents,giftCents)
+  giftCents-=applied
+  return cents-applied
+ }
+ if(payableCents(o)===0&&o.giftCard)form.delete('payment_intent_data[metadata][stall_order_id]')
+ o.lines.forEach((line,i)=>{
+  const extended=!!o.promotion?.lineDiscounts?.length||giftCents>0
+  form.set(`line_items[${i}][quantity]`,String(extended?1:line.quantity))
+  form.set(`line_items[${i}][price_data][currency]`,shopCurrency)
+  form.set(`line_items[${i}][price_data][unit_amount]`,String(extended?afterGiftCard(netLineCents(o,line)):line.unitCents))
+  form.set(`line_items[${i}][price_data][product_data][name]`,extended?`${line.name} · ${line.quantity} item(s)`:line.name)
+  if(line.personalization?.length)form.set(`line_items[${i}][price_data][product_data][description]`,line.personalization.map(a=>`${a.label}: ${a.value}`).join('; ').slice(0,500))
+ })
+ if(o.tax?.taxCents) {
+  const i=o.lines.length
+  form.set(`line_items[${i}][quantity]`,'1')
+  form.set(`line_items[${i}][price_data][currency]`,shopCurrency)
+  form.set(`line_items[${i}][price_data][unit_amount]`,String(afterGiftCard(o.tax.taxCents)))
+  form.set(`line_items[${i}][price_data][product_data][name]`,'Sales tax')
+  form.set('metadata[stall_tax_calculation]',o.tax.calculationId)
+  if(payableCents(o)>0)form.set('payment_intent_data[metadata][stall_tax_calculation]',o.tax.calculationId)
+ }
+ const shippingCents=afterGiftCard(o.shippingCents??0)
  if(shippingCents>0) {
   form.set('shipping_options[0][shipping_rate_data][type]','fixed_amount')
   form.set('shipping_options[0][shipping_rate_data][fixed_amount][amount]',String(shippingCents))
   form.set('shipping_options[0][shipping_rate_data][fixed_amount][currency]',shopCurrency)
   form.set('shipping_options[0][shipping_rate_data][display_name]',o.shipping?.service.name??'Domestic shipping')
  }
- return stripeWrite(env,{id:`stall-checkout-${o.id}`,orderId:o.id,kind:'checkout',value:{lines:o.lines,totalCents:o.totalCents,shippingCents:o.shippingCents??0,currency:o.currency,...(o.tax?{taxCalculationId:o.tax.calculationId,taxCents:o.tax.taxCents}:{})}},()=>stripe(env,'/checkout/sessions',form,`stall-checkout-${o.id}`),id=>originalCheckout(env,o,id),allowCreate,async()=>{await beforeEffect?.(); if(o.tax) {
+ return stripeWrite(env,{id:`stall-checkout-${o.id}`,orderId:o.id,kind:'checkout',value:{lines:o.lines,totalCents:o.totalCents,shippingCents:o.shippingCents??0,currency:o.currency,...(o.giftCard?{giftCardCents:o.giftCard.amountCents}:{}),...(o.tax?{taxCalculationId:o.tax.calculationId,taxCents:o.tax.taxCents}:{})}},()=>stripe(env,'/checkout/sessions',form,`stall-checkout-${o.id}`),id=>originalCheckout(env,o,id),allowCreate,async()=>{await beforeEffect?.(); if(o.tax) {
   taxTestMode(env)
   const [account,mode,config]=await Promise.all([commerceCall(env,'/account'),taxCommerceState(env),readTaxConfiguration(env)])
   if(account.id!==o.tax.accountId||!mode.enabled||mode.revision!==o.tax.commerceRevision||config.revision!==o.tax.configRevision||o.tax.expiresAt<=Date.now()/1000)fail('TAX_CHANGED','Tax account, sale authority, configuration or quote expiry changed. Review a fresh quote before payment.')
@@ -47,15 +70,22 @@ writeWindow(o.createdAt);if(!env.STRIPE_SECRET_KEY)fail('STRIPE_UNAVAILABLE','Co
 }
 export const checkoutSession=(env:Bindings,id:string)=>stripe(env,'/checkout/sessions/'+encodeURIComponent(id))
 export async function createRefund(env:Bindings,o:Order,r:Refund,allowCreate=false) {
- if(o.payment?.source==='staff'||!o.payment?.intentId) fail('PAYMENT','Only a verified Stripe payment can be refunded through Stripe.')
- return stripeWrite(env,{id:`stall-refund-${r.id}`,orderId:o.id,kind:'refund',value:{intentId:o.payment!.intentId,amountCents:r.amountCents,currency:o.currency}},()=>stripe(env,'/refunds',new URLSearchParams({payment_intent:o.payment!.intentId!,amount:String(r.amountCents),'metadata[stall_order_id]':o.id,'metadata[stall_refund_id]':r.id}),`stall-refund-${r.id}`),id=>originalRefund(env,o,r,id),allowCreate,()=>{writeWindow(r.startedAt!);if(!env.STRIPE_SECRET_KEY)fail('STRIPE_UNAVAILABLE','Connect Stripe before sending this saved operation.',503)})
+ const amountCents=stripeRefundCents(r)
+ if(o.payment?.source==='staff'||!o.payment?.intentId||amountCents<=0) fail('PAYMENT','Only a verified Stripe payment can be refunded through Stripe.')
+ return stripeWrite(env,{id:`stall-refund-${r.id}`,orderId:o.id,kind:'refund',value:{intentId:o.payment!.intentId,amountCents,currency:o.currency}},()=>stripe(env,'/refunds',new URLSearchParams({payment_intent:o.payment!.intentId!,amount:String(amountCents),'metadata[stall_order_id]':o.id,'metadata[stall_refund_id]':r.id}),`stall-refund-${r.id}`),id=>originalRefund(env,o,r,id),allowCreate,()=>{writeWindow(r.startedAt!);if(!env.STRIPE_SECRET_KEY)fail('STRIPE_UNAVAILABLE','Connect Stripe before sending this saved operation.',503)})
 }
+export const stripeRefundCents=(refund:Refund)=>refund.amountCents-(refund.giftCardCents??0)
 export const retrieveRefund=(env:Bindings,id:string)=>stripe(env,'/refunds/'+encodeURIComponent(id))
+export function sessionPaid(order:Order,session:any) {
+ return order.giftCard&&payableCents(order)===0?session.payment_status==='no_payment_required'&&session.status==='complete':session.payment_status==='paid'
+}
 export function validateSession(o:Order,s:any,paid=false) {
- if(typeof s?.id!=='string'||!/^cs_[A-Za-z0-9_]+$/.test(s.id)||s.object!=='checkout.session'||s.mode!=='payment'||s.client_reference_id!==o.id||s.metadata?.stall_order_id!==o.id||s.currency!==shopCurrency||s.amount_total!==o.totalCents||(o.checkout&&o.checkout.id!==s.id)||(o.payment&&o.payment.sessionId!==s.id)) fail('PAYMENT_MISMATCH','Stripe session does not match this order.',400)
- if((o.shippingCents??0)>0&&s.total_details?.amount_shipping!==o.shippingCents) fail('PAYMENT_MISMATCH','Stripe shipping does not match the reviewed shipping charge.',400)
+ if(typeof s?.id!=='string'||!/^cs_[A-Za-z0-9_]+$/.test(s.id)||s.object!=='checkout.session'||s.mode!=='payment'||s.client_reference_id!==o.id||s.metadata?.stall_order_id!==o.id||s.currency!==shopCurrency||s.amount_total!==payableCents(o)||(o.checkout&&o.checkout.id!==s.id)||(o.payment&&o.payment.sessionId!==s.id)) fail('PAYMENT_MISMATCH','Stripe session does not match this order.',400)
+ const shippingCents=Math.min(o.shippingCents??0,payableCents(o))
+ if(shippingCents>0&&s.total_details?.amount_shipping!==shippingCents) fail('PAYMENT_MISMATCH','Stripe shipping does not match the reviewed shipping charge.',400)
  if(o.tax&&s.livemode!==false)fail('TAX_MODE','Taxed payments must remain in Stripe test mode.',400)
- if(paid&&(s.payment_status!=='paid'||s.status!=='complete'||typeof s.payment_intent!=='string'||!/^pi_[A-Za-z0-9_]+$/.test(s.payment_intent)||(o.payment&&o.payment.intentId!==s.payment_intent))) fail('PAYMENT_MISMATCH','Stripe has not confirmed the expected completed payment.',400)
+ const hasExpectedIntent=o.giftCard&&payableCents(o)===0?s.payment_intent===null:typeof s.payment_intent==='string'&&/^pi_[A-Za-z0-9_]+$/.test(s.payment_intent)
+ if(paid&&(!sessionPaid(o,s)||s.status!=='complete'||!hasExpectedIntent||(o.payment&&o.payment.intentId!==(s.payment_intent??undefined)))) fail('PAYMENT_MISMATCH','Stripe has not confirmed the expected completed payment.',400)
 }
 export async function signedEvent(request:Request,env:Bindings) {
  if(!env.STRIPE_WEBHOOK_SECRET) fail('WEBHOOK_UNAVAILABLE','Stripe webhook is not configured.',503)

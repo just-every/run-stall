@@ -81,7 +81,7 @@ export async function demoPier(db: D1Database, path: string, body?: any): Promis
 }
 
 export function sessionObject(s: StripeSession) {
- return { id: s.id, object: 'checkout.session', mode: 'payment', client_reference_id: s.orderId, metadata: { stall_order_id: s.orderId }, customer_email: s.email, currency: shopCurrency, amount_total: s.amount, total_details: { amount_shipping: s.shippingCents ?? 0 }, payment_status: s.paid ? 'paid' : 'unpaid', status: s.status, payment_intent: s.intent, url: s.status === 'open' ? `https://checkout.stripe.com/c/pay/${s.id}` : null, collected_information: s.paid ? { shipping_details: s.shipping } : null }
+ return { id: s.id, object: 'checkout.session', mode: 'payment', client_reference_id: s.orderId, metadata: { stall_order_id: s.orderId }, customer_email: s.email, currency: shopCurrency, amount_total: s.amount, total_details: { amount_shipping: s.shippingCents ?? 0 }, payment_status: s.paid ? (s.amount===0?'no_payment_required':'paid') : 'unpaid', status: s.status, payment_intent: s.amount===0?null:s.intent, url: s.status === 'open' ? `https://checkout.stripe.com/c/pay/${s.id}` : null, collected_information: s.paid ? { shipping_details: s.shipping } : null }
 }
 export const refundObject = (r: StripeRefund) => ({ id: r.id, object: 'refund', amount: r.amount, currency: shopCurrency, payment_intent: r.intent, metadata: { stall_order_id: r.orderId, stall_refund_id: r.refundId }, status: r.status })
 

@@ -1,10 +1,11 @@
+import { GiftCardCode,useGiftCard } from './storefront-checkout'
 import { BuyLink } from './buy-link'
 import { TaxCheckout,useTaxCheckout } from './tax-checkout'
 import type { CustomField } from '../product-details'
 import { CustomFields } from './product-details'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
-import { request, errorMessage, money } from './api'
+import { request, errorMessage, money, RequestError } from './api'
 import { Chrome, Empty, Notice, ProviderLinks, Section } from './primitives'
 import { useDiscovery } from './discovery'
 import { Facets, NoResults, Pager, ResultsBar, SearchBox } from './discovery-views'
@@ -53,21 +54,32 @@ function ShopBrowse() {
   useEffect(() => { setReview(false); key.current = '' }, [service?.code, service?.quote])
   const tax=useTaxCheckout({lines,customerEmail:email.trim(),shipping:shippingInput,...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})},zip,value=>{setReview(false);key.current='';setZip(value)})
   const total = tax.quote?.totalCents??(subtotal + shipping - (promotion.applied?.discountCents ?? 0))
+  const purchase = {lines,customerEmail:email.trim(),shipping:shippingInput,expectedTotalCents:total,...(tax.quote?{taxQuoteId:tax.quote.quoteId}:{}),...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})}
+  const gift = useGiftCard(purchase,!!(service && chosen.length && email.trim() && !promotion.blocked && !tax.blocked))
+  const giftQuote = gift.current?.quote
   useEffect(()=>{setReview(false);key.current=''},[tax.quote?.quoteId])
   const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > Number(item.available)))
   function changed() { setReview(false); key.current = ''; setError('') }
   async function checkout(event: FormEvent) {
     event.preventDefault()
-    if (lock.current || !chosen.length || invalid || !service || promotion.blocked || tax.blocked) return
+    if (lock.current || !chosen.length || invalid || !service || promotion.blocked || tax.blocked || gift.blocked) return
     if (!review) { setReview(true); return }
     lock.current = true; setBusy(true); setError('')
     key.current ||= crypto.randomUUID()
     try {
-      const result = await request<{ url: string }>('/api/stall/checkout', { ...(tax.quote?{taxQuoteId:tax.quote.quoteId}:{}),...(promotion.applied&&promotion.code.trim() ? { promotionCode: promotion.code.trim() } : {}), customerEmail: email.trim(), lines: chosen.map(item => ({ sku: item.sku, quantity: Number(quantities[item.sku]), ...(extras[item.sku]?.personalization ? { personalization: extras[item.sku].personalization } : {}) })), expectedTotalCents: total, shipping: { service: service!.code, ...(zipOf(zip) ? { postalCode: zipOf(zip) } : {}), quote: service!.quote }, idempotencyKey: key.current })
+      const result = await request<{ url: string }>('/api/stall/checkout', {
+        ...purchase,idempotencyKey:key.current,...(giftQuote?{giftCardCode:gift.code.trim(),expectedGiftCardCents:giftQuote.giftCardCents}:{})
+      })
       const url = new URL(result.url, window.location.origin)
       if (!(url.protocol === 'https:' && url.hostname === 'checkout.stripe.com') && !(url.origin === window.location.origin && url.pathname === '/order')) throw new Error('The payment provider did not return a valid hosted Stripe checkout. Contact the shop.')
       window.location.assign(url.href)
-    } catch (error) { setError(errorMessage(error)); lock.current = false; setBusy(false) }
+    } catch (error) {
+      if(error instanceof RequestError&&['GIFT_CARD_CHANGED','GIFT_CARD_EMPTY','CHECKOUT_EXPIRED'].includes(error.code??'')) {
+        gift.clear()
+        changed()
+      }
+      setError(errorMessage(error)); lock.current = false; setBusy(false)
+    }
   }
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
     <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>
@@ -102,9 +114,12 @@ function ShopBrowse() {
           <div className="st-row"><span>Product subtotal</span><strong>{money(subtotal)}</strong></div><ShippingChoice state={options} zip={zip} setZip={value => { changed(); setZip(value) }} busy={busy} /><div className="st-row"><span>{service?.name ?? 'Shipping'}</span><strong>{service ? money(shipping) : 'Choose an option'}</strong></div>
           <PromotionCode state={promotion} busy={busy} changed={changed} />
           <TaxCheckout state={tax} disabled={busy||!service||!chosen.length||promotion.blocked} />
-          <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div><p className="st-small">This total includes the products and the shipping option you chose. Payment opens on Stripe’s secure hosted checkout. Your order is confirmed after payment is verified.</p>
+          <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div>
+          <GiftCardCode state={gift} busy={busy} changed={changed}/>
+          {giftQuote&&<div className="st-row"><span>Due at checkout</span><strong>{money(giftQuote.payableCents)}</strong></div>}
+          <p className="st-small">Continue to secure checkout to confirm your order{giftQuote?.payableCents===0?' with your gift card':'; Stripe collects any remaining payment'}.</p>
           {review && <Notice>Check these quantities, your email and the exact total before continuing.</Notice>}
-          <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(total)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
+          <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || gift.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? (giftQuote?.payableCents===0?'Continue with gift card':`Pay ${money(giftQuote?.payableCents??total)} with Stripe`) : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
         </div>
       </form>}
     </Section>
