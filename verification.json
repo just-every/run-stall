@@ -40,7 +40,8 @@
       "hosted": true,
       "commands": [
         "pnpm run build",
-        "pnpm run test:runtime"
+        "pnpm run test:runtime",
+        "node tests/ui/real-home.mjs tests/ui/recovery-journey.mjs"
       ]
     },
     {

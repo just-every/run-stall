@@ -454,7 +454,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `src/stall/ui/shop.tsx`; `src/stall/customers/recovery.ts`; `tests/api/commerce.test.mjs` — “RECOVERY-001 sends one consented reminder and restores a freshly reviewable basket after price and stock changes” proves one reminder to an explicitly opted-in verified shopper, an expiring one-use link, price and stock explanations, fresh delivery and checkout review, and suppression after payment, unsubscribe or erasure.
+  **Current evidence:** `src/stall/ui/shop.tsx`; `src/stall/customers/recovery.ts`; `tests/api/commerce.test.mjs` — “RECOVERY-001 sends one consented reminder and restores a freshly reviewable basket after price and stock changes” proves one reminder to an explicitly opted-in verified shopper, an expiring one-use link, price and stock explanations, fresh delivery and checkout review, and suppression after payment, unsubscribe or erasure. `tests/ui/recovery-journey.mjs` proves opt-in, cancellation, following the captured link, basket reload, and fresh review with the emitted Worker at 1440 and 390.
 
   **Remaining gap:** Fixed 24-hour delay and seven-day restore window. A started Stripe checkout must be verified expired. Reminders require configured outbound mail and a verified shopper account. Merchant-configurable timing, templates, frequency caps, incentives, pause and recovery attribution remain open.
 

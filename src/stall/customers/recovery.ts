@@ -7,6 +7,7 @@ import { catalogue, decimal } from '../pier'
 import { readOrder } from '../store'
 import { checkoutSession, validateSession } from '../stripe'
 import { cartCreate, cartPublic, type CartContext } from './cart'
+import { customerCommit } from './account'
 
 const day = 24 * 60 * 60 * 1000
 const linkLifetime = 7 * day
@@ -25,11 +26,12 @@ export function reminderMailEnabled(env: Bindings) {
 
 export async function reminderOptions(env: Bindings, ctx: CartContext) {
  if (!ctx.actor || !reminderMailEnabled(env)) return null
- const address = ctx.actor.email.toLowerCase()
- const row = await env.DB.prepare(`SELECT ${policy} AS policyVersion WHERE NOT EXISTS (
-  SELECT 1 FROM st_customer_suppressions WHERE email_hash=? AND channel='email'
- )`).bind(await digest(address)).first<{ policyVersion: string }>()
- return row ? { ...row, email: address } : null
+ const address = ctx.actor.email.toLowerCase(), hash = await digest(address)
+ const row = await env.DB.prepare(`SELECT ${policy} AS policyVersion, EXISTS (
+  SELECT 1 FROM ${source} WHERE r.email_hash=? AND r.cart_revision=c.revision AND r.token_hash IS NULL AND r.expires_at>? AND ${allowed}
+ ) AS pending WHERE NOT EXISTS (SELECT 1 FROM st_customer_suppressions WHERE email_hash=? AND channel='email')`)
+  .bind(hash, Date.now(), hash).first<{ policyVersion: string; pending: number }>()
+ return row ? { policyVersion: row.policyVersion, pending: !!row.pending, email: address } : null
 }
 
 export async function prepareReminder(env: Bindings, ctx: CartContext, address: string, version: unknown, lines: Selected[]) {
@@ -56,20 +58,21 @@ export function cancelReminders(db: D1Database, emailHash: string) {
 
 // Wait for an authoritative expired status when Stripe already has an openable
 // checkout. An unknown provider outcome must never start a second checkout.
-async function expiredCheckout(env: Bindings, row: Recovery) {
- if (!row.checkout_key) return true
+async function checkoutRecoveryState(env: Bindings, row: Recovery) {
+ if (!row.checkout_key) return 'available'
  const record = row.order_id ? { id: row.order_id } : await env.DB.prepare(
   "SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?"
  ).bind(await digest(row.checkout_key)).first<{ id: string }>()
- if (!record) return false
+ if (!record) return 'waiting'
  const order = await readOrder(env.DB, record.id)
- if (order.payment || order.erasedAt || !order.checkout) return false
+ if (order.payment || order.erasedAt) return 'closed'
+ if (!order.checkout) return 'waiting'
  try {
   const session = await checkoutSession(env, order.checkout.id)
   validateSession(order, session)
-  return session.status === 'expired' && session.payment_status === 'unpaid'
+  return session.status === 'expired' && session.payment_status === 'unpaid' ? 'available' : 'waiting'
  } catch (error) {
-  if (error instanceof Problem) return false
+  if (error instanceof Problem) return 'waiting'
   throw error
  }
 }
@@ -86,7 +89,12 @@ export async function sendCartReminders(env: Bindings, now: number) {
   FROM ${source} WHERE r.token_hash IS NULL AND r.cart_revision=c.revision AND r.due_at<=? AND ${allowed}
   ORDER BY r.due_at LIMIT 20`).bind(now).all<Recovery>()
  for (const row of results) {
-  if (!await expiredCheckout(env, row)) {
+  const checkout = await checkoutRecoveryState(env, row)
+  if (checkout === 'closed') {
+   await env.DB.prepare('DELETE FROM st_cart_recovery WHERE cart_id=? AND cart_revision=? AND token_hash IS NULL').bind(row.cart_id, row.revision).run()
+   continue
+  }
+  if (checkout === 'waiting') {
    await env.DB.prepare('UPDATE st_cart_recovery SET due_at=? WHERE cart_id=? AND token_hash IS NULL AND due_at<=?').bind(now + 15 * 60000, row.cart_id, now).run()
    continue
   }
@@ -127,18 +135,20 @@ export async function restoreBasket(env: Bindings, ctx: CartContext, token: unkn
  const row = await env.DB.prepare(`SELECT r.*,c.revision,c.checkout_key,c.order_id,c.value_json
   FROM ${source} WHERE r.token_hash=? AND r.used_at IS NULL AND r.cart_revision=c.revision AND r.expires_at>? AND ${allowed}`)
   .bind(hash, Date.now()).first<Recovery>()
- if (!row || !await expiredCheckout(env, row)) return unavailable()
+ if (!row || await checkoutRecoveryState(env, row) !== 'available') return unavailable()
  const original: { lines: Selected[] } = JSON.parse(row.value_json)
  const snapshot: Snapshot = JSON.parse(row.snapshot_json)
  const stock = await catalogue(env), lines: Selected[] = [], omissions: { sku: string; reason: string }[] = []
  const priceChanges: { sku: string; previousUnitCents: number; currentUnitCents: number }[] = []
+ const quantityChanges: { sku: string; previousQuantity: number; currentQuantity: number }[] = []
  for (const old of snapshot) {
-  const selected = original.lines.find(line => line.sku === old.sku)!
   const product = stock.items.find(item => item.sku === old.sku)
-  if (!product || BigInt(old.quantity) * 1000000n > decimal(product.available)) {
-   omissions.push({ sku: old.sku, reason: product ? `Only ${product.available} available. Your basket had ${old.quantity}.` : 'This item is no longer available.' })
+  const quantity = product ? Math.min(old.quantity, Number(decimal(product.available) / 1000000n)) : 0
+  if (!product || quantity < 1) {
+   omissions.push({ sku: old.sku, reason: product ? 'This item is sold out.' : 'This item is no longer available.' })
    continue
   }
+  const selected = { ...original.lines.find(line => line.sku === old.sku)!, quantity }
   if (product.personalization?.some(field => field.type === 'file' && (field.required || selected.personalization?.[field.key]))) {
    omissions.push({ sku: old.sku, reason: 'Add this item again with a new personalization file.' })
    continue
@@ -146,6 +156,7 @@ export async function restoreBasket(env: Bindings, ctx: CartContext, token: unkn
   try {
    const current = await priceLine(env, selected, product)
    if (current.unitCents !== old.unitCents) priceChanges.push({ sku: old.sku, previousUnitCents: old.unitCents, currentUnitCents: current.unitCents })
+   if (quantity !== old.quantity) quantityChanges.push({ sku: old.sku, previousQuantity: old.quantity, currentQuantity: quantity })
    lines.push(selected)
   } catch (error) {
    if (!(error instanceof Problem)) throw error
@@ -164,9 +175,16 @@ export async function restoreBasket(env: Bindings, ctx: CartContext, token: unkn
  ]
  // The private link carries merchandise only. Start a guest cart with fresh
  // delivery, payment, contact and marketing choices, even in a signed-in tab.
- const recovery = { omissions, priceChanges }
+ const recovery = { omissions, priceChanges, quantityChanges }
  const cart = await cartCreate(env, { ...ctx, actor: null }, { lines, customerEmail: '', recovery }, guards)
  return { cart: cartPublic(cart) }
+}
+
+export async function cancelPendingReminder(env: Bindings, ctx: CartContext) {
+ if (!ctx.actor) fail('CUSTOMER_AUTH', 'Sign in to cancel your basket reminder.', 401)
+ const hash = await digest(ctx.actor.email.toLowerCase())
+ await customerCommit(env, ctx.actor, [env.DB.prepare('DELETE FROM st_cart_recovery WHERE email_hash=? AND token_hash IS NULL').bind(hash)])
+ return { canceled: true }
 }
 
 export async function unsubscribeReminder(env: Bindings, token: unknown) {

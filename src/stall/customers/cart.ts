@@ -14,7 +14,7 @@ import { promotionCode } from '../promotions/model'
 import { customerCommit,requireProvenEmail } from './account'
 import { reorder } from './reorder'
 import { checkoutFields,fieldReport,fieldSave,shopperDetails } from './checkout-details'
-import { prepareReminder,reminderMailEnabled,reminderOptions,restoreBasket,unsubscribeReminder } from './recovery'
+import { cancelPendingReminder,prepareReminder,reminderMailEnabled,reminderOptions,restoreBasket,unsubscribeReminder } from './recovery'
 import { rate } from '../headless/auth'
 export type CartContext={actor:Actor|null;guestHash:string;cookie:string;client:string;analytics?:AnalyticsSnapshot}
 export type NativeCart={id:string;owner_email:string|null;guest_hash:string|null;revision:string;value_json:string;updated_at:string;review_digest:string|null;checkout_key:string|null;checkout_intent:string|null;order_id:string|null}
@@ -130,7 +130,7 @@ export async function cartResponse(request:Request,env:Bindings):Promise<Respons
   const a=await current(request,env);if(request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s settings.',403);return json(await fieldSave(env,a,await input(request)))
  }
  if(path==='/api/stall/checkout-fields/report'&&request.method==='GET') {const a=await current(request,env);requireOwner(a);await live(env,a);return json(await fieldReport(env.DB,text(url.searchParams.get('field'),'Field',40)))}
- if(!['/api/stall/cart','/api/stall/cart/review','/api/stall/cart/checkout','/api/stall/cart/claim','/api/stall/cart/copy','/api/stall/cart/reorder','/api/stall/cart/recovery','/api/stall/cart/recovery/unsubscribe'].includes(path))return null
+ if(!['/api/stall/cart','/api/stall/cart/review','/api/stall/cart/checkout','/api/stall/cart/claim','/api/stall/cart/copy','/api/stall/cart/reorder','/api/stall/cart/recovery','/api/stall/cart/recovery/unsubscribe','/api/stall/cart/recovery/cancel'].includes(path))return null
  const ctx=await cartContext(request,env)
  const isRecovery=path.startsWith('/api/stall/cart/recovery')
  if(isRecovery&&request.method==='POST')await rate(env,'cart-recovery:'+ctx.client,30)
@@ -139,6 +139,7 @@ export async function cartResponse(request:Request,env:Bindings):Promise<Respons
  if(path==='/api/stall/cart'&&request.method==='GET')return json({cart:await cartRead(env,ctx,url.searchParams.get('cartId')??undefined).then(r=>r?cartPublic(r):null)},ctx)
  const p=await input(request)
  if(path==='/api/stall/cart/recovery'&&request.method==='POST')return json(await restoreBasket(env,ctx,p.token),ctx)
+ if(path==='/api/stall/cart/recovery/cancel'&&request.method==='POST')return json(await cancelPendingReminder(env,ctx))
  if(path==='/api/stall/cart/recovery/unsubscribe'&&request.method==='POST')return json(await unsubscribeReminder(env,p.token),ctx)
  if(path==='/api/stall/cart/reorder'&&request.method==='POST')return json(await reorder(env,ctx,p),ctx)
  if(path==='/api/stall/cart'&&request.method==='POST')return json({cart:await save(env,ctx,p)},ctx)

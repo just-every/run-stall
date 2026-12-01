@@ -22,16 +22,17 @@ export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
 type Extras = Record<string, Pick<BasketLine, 'personalization' | 'addOnCents' | 'detail'>>
 export function Shop() {
- const [buy,setBuy]=useState(''),[recovery,setRecovery]=useState<{token:string;unsubscribe:boolean}>()
+ const [buy,setBuy]=useState(''),[recovery,setRecovery]=useState<{token:string;unsubscribe:boolean}|{cartId:string}>()
  useEffect(()=>{
   const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1))
-  const unsubscribe=fragment.get('unsubscribe-reminders'),token=unsubscribe??fragment.get('restore-basket')
+  const unsubscribe=fragment.get('unsubscribe-reminders'),token=unsubscribe??fragment.get('restore-basket'),cartId=url.searchParams.get('basket')
   if(token!==null){
    history.replaceState(history.state,'',url.pathname+url.search)
    setRecovery({token,unsubscribe:unsubscribe!==null})
-  }else setBuy(url.searchParams.get('buy')??'')
+  }else if(cartId)setRecovery({cartId})
+  else setBuy(url.searchParams.get('buy')??'')
  },[])
- if(recovery)return <RecoveryLink {...recovery} close={()=>setRecovery(undefined)}/>
+ if(recovery)return <RecoveryLink {...recovery} close={()=>{history.replaceState(history.state,'','/shop');setRecovery(undefined)}}/>
  return buy?<BuyLink id={buy} close={()=>{history.replaceState(null,'','/shop');setBuy('')}}/>:<ShopBrowse/>
 }
 
@@ -39,7 +40,7 @@ function ShopBrowse() {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null)
   const [quantities, setQuantities] = useState<Record<string, string>>({}), [extras, setExtras] = useState<Extras>({}), [stored, setStored] = useState(false)
   const [email, setEmail] = useState(''), [review, setReview] = useState<{reviewToken:string;review:{totalCents:number}}>(), [zip, setZip] = useState('')
-  const [cart,setCart]=useState<Cart>(),[reminder,setReminder]=useState<{email:string;policyVersion:string}|null>(null),[reminderSaved,setReminderSaved]=useState(''),[reminderSignIn,setReminderSignIn]=useState(false)
+  const [cart,setCart]=useState<Cart>(),[reminder,setReminder]=useState<{email:string;policyVersion:string;pending:boolean}|null>(null),[reminderSaved,setReminderSaved]=useState(''),[reminderSignIn,setReminderSignIn]=useState(false)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
   const lock = useRef(false)
   const browse = useDiscovery()
@@ -85,8 +86,17 @@ function ShopBrowse() {
       const result=await request<{cart:Cart}>('/api/stall/cart',{
         ...cartInput(reminder.email),...(cart&&!cart.locked?{cartId:cart.id,revision:cart.revision}:{}),reminderPolicyVersion:reminder.policyVersion,
       })
-      setCart(result.cart);setReview(undefined);setEmail(reminder.email)
+      setCart(result.cart);setReview(undefined);setEmail(reminder.email);setReminder({...reminder,pending:true})
       setReminderSaved(JSON.stringify({lines,email:reminder.email}))
+    } catch (error) {setError(errorMessage(error))}
+    finally {lock.current=false;setBusy(false)}
+  }
+  async function cancelReminder() {
+    if (!reminder || lock.current) return
+    lock.current=true;setBusy(true);setError('')
+    try {
+      await request('/api/stall/cart/recovery/cancel',{})
+      setReminder({...reminder,pending:false});setReminderSaved('')
     } catch (error) {setError(errorMessage(error))}
     finally {lock.current=false;setBusy(false)}
   }
@@ -157,6 +167,7 @@ function ShopBrowse() {
             <button type="button" className="st-secondary" disabled={busy||invalid||reminderBasket===reminderSaved} onClick={()=>void saveReminder()}>Email me if I leave this basket</button>
             {reminderBasket===reminderSaved&&<p role="status">Reminder requested for this basket.</p>}
           </div>}
+          {reminder?.pending&&!review&&<button type="button" className="st-secondary" disabled={busy} onClick={()=>void cancelReminder()}>Cancel pending basket reminder</button>}
           {review && <Notice>Check these quantities, your email and the exact total before continuing.</Notice>}
           <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(review.review.totalCents)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(undefined)}>Edit order</button>}</div>
         </div>

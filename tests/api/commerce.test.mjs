@@ -1898,10 +1898,10 @@ test('RECOVERY-001 sends one consented reminder and restores a freshly reviewabl
   const minute=async now=>assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(now),cron:'* * * * *'})).outcome,'ok')
   const abandoned=await subscriber('recovery-abandoned'),paid=await subscriber('recovery-paid')
   const withdrawn=await subscriber('recovery-withdrawn'),erased=await subscriber('recovery-erased')
-  const expires=await subscriber('recovery-expires'),quiet=await subscriber('recovery-no-opt-in')
+  const expires=await subscriber('recovery-expires'),quiet=await subscriber('recovery-no-opt-in'),canceled=await subscriber('recovery-canceled')
   const optIn=async (shopper,basket=mugs)=>{
    const {reminder}=await h.api(recovery,undefined,{as:shopper.as})
-   assert.deepEqual(reminder,{email:shopper.email,policyVersion:'1'})
+   assert.deepEqual(reminder,{email:shopper.email,policyVersion:'1',pending:false})
    return (await h.api(cartPath,{storefront:true,customerEmail:shopper.email,lines:basket,reminderPolicyVersion:reminder.policyVersion},{as:shopper.as})).cart
   }
   const start=async (who,cart)=>{
@@ -1926,6 +1926,10 @@ test('RECOVERY-001 sends one consented reminder and restores a freshly reviewabl
   await optIn(erased)
   await h.command('customer.erase',{email:erased.email,confirm:'ERASE'})
   await optIn(expires)
+  await optIn(canceled)
+  assert.equal((await h.api(recovery,undefined,{as:canceled.as})).reminder.pending,true)
+  await h.api(recovery+'/cancel',{},{as:'',status:401})
+  assert.equal((await h.api(recovery+'/cancel',{},{as:canceled.as})).canceled,true)
 
   // The minute job observes provider payment before attempting recovery.
   edge.pay(completed.session.id)
@@ -1950,9 +1954,11 @@ test('RECOVERY-001 sends one consented reminder and restores a freshly reviewabl
   assert.equal(opened.status,200)
   const cookie=opened.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
   const {cart}=await opened.json()
+  const restoredLines=[...mugs,{sku:'TOWEL-NAT',quantity:1}]
   assert.deepEqual(cart.value,{
-   customerEmail:'',lines:mugs,recovery:{
-    omissions:[{sku:'TOWEL-NAT',reason:'Only 1 available. Your basket had 2.'}],
+   customerEmail:'',lines:restoredLines,recovery:{
+    omissions:[],
+    quantityChanges:[{sku:'TOWEL-NAT',previousQuantity:2,currentQuantity:1}],
     priceChanges:[{sku:'MUG-BLUE',previousUnitCents:2450,currentUnitCents:2900}],
    },
   })
@@ -1963,13 +1969,13 @@ test('RECOVERY-001 sends one consented reminder and restores a freshly reviewabl
   await h.api(cartPath+'/checkout',first.intent,{as:abandoned.as,status:409})
   assert.equal(edge.sessions.size,2)
 
-  const saved=(await h.api(cartPath,{cartId:cart.id,revision:cart.revision,lines:mugs,customerEmail:abandoned.email,shopper:{address}},{as:cookie})).cart
+  const saved=(await h.api(cartPath,{cartId:cart.id,revision:cart.revision,lines:restoredLines,customerEmail:abandoned.email,shopper:{address}},{as:cookie})).cart
   const identity={cartId:saved.id,revision:saved.revision}
   const next=await h.api(cartPath+'/review',identity,{as:cookie})
-  assert.equal(next.review.totalCents,3525)
+  assert.equal(next.review.totalCents,5325)
   const result=await h.api(cartPath+'/checkout',{...identity,reviewToken:next.reviewToken},{as:cookie})
   const session=[...edge.sessions.values()].find(s=>s.client_reference_id===result.orderId)
-  assert.equal(session.amount_total,3525)
+  assert.equal(session.amount_total,5325)
   assert.equal((await deliverWebhook(h,secret,edge.pay(session.id))).response.status,200)
 
   const unsubscribe=new URL(mail.text.match(/https:\/\/[^\s]+#unsubscribe-reminders=[a-f0-9]{64}/)[0])
