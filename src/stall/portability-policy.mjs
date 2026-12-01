@@ -12,6 +12,7 @@ export const portabilityPolicy = {
  excludeTables: ['st_bank_transfer_settings','st_bank_transfer_instructions','st_review_state','st_customer_order_history_state','st_customer_registrations','st_customer_registration_limits','st_guest_order_links','st_cart_recovery','st_headless_apps','st_headless_subscriptions','st_headless_limits','st_workflow_authority','st_promotion_authority','st_staff','st_agent_tokens','st_connections','st_guard','st_email_changes','st_email_link_sessions','rer_dependency_keys','rer_dependency_pending','rer_dependency_codes'],
  // Preserve customer/cart and delivery history without transferring authority.
  exportRow(table,row) {
+  if(table==='st_contact_messages')return {...row,client_key:null}
   if(table==='st_analytics_visitors')return {...row,id_hash:inert(row.id_hash),privacy_hash:inert(row.privacy_hash)}
   if(table==='st_analytics_sessions') {const value=JSON.parse(row.value_json);return {...row,visitor_hash:inert(row.visitor_hash),value_json:JSON.stringify({...value,privacyHash:inert(value.privacyHash),restored:true})}}
   if(table==='st_orders') {

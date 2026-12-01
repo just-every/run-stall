@@ -28,10 +28,10 @@ export function Brand({ href, logoUrl }: { href: string; logoUrl?: string }) {
   </a>
 }
 /** The storefront's and order page's header: the lockup and the two doors. */
-export function Chrome({ logoUrl, preview }: { logoUrl?: string; preview?: string }) {
+export function Chrome({ logoUrl, preview, current = 'shop' }: { logoUrl?: string; preview?: string; current?: 'shop' | 'contact' } = {}) {
   const shop = previewHref('/shop', preview)
   return <div className="st-store-chrome">
-    <HydrationUnit><header className="st-store-header"><Brand href={shop} logoUrl={logoUrl} /><nav aria-label="Main navigation"><a href={shop} aria-current="page">Shop</a><a href="/app">Shop desk</a><a href="/order">Order help</a></nav></header></HydrationUnit>
+    <HydrationUnit><header className="st-store-header"><Brand href={shop} logoUrl={logoUrl} /><nav aria-label="Main navigation"><a href={shop} aria-current={current === 'shop' ? 'page' : undefined}>Shop</a><a href="/app">Shop desk</a><a href="/order">Order help</a><a href="/shop/contact" aria-current={current === 'contact' ? 'page' : undefined}>Contact</a></nav></header></HydrationUnit>
     <HydrationUnit><HeaderMenu preview={preview} /></HydrationUnit>
     {!preview && <HydrationUnit><AnalyticsConsent /></HydrationUnit>}
   </div>

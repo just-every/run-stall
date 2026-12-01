@@ -1,5 +1,5 @@
 import { listingState } from '../listing'
-import { handleOf } from '../listing-checks'
+import { publishedProduct } from '../shop-pages'
 import { products } from '../store'
 import { fail } from '../model'
 import { decode, fileHeaders } from '../files'
@@ -17,7 +17,7 @@ export async function productReviews(db:D1Database,productId:string):Promise<Pub
  })
 }
 export async function publishedReviews(db:D1Database,handle:string) {
- const product=(await products(db)).find(row=>listingState(row.value)==='published'&&handleOf(row.value)===handle)
+ const product=await publishedProduct(db,handle)
  return product?{product,reviews:await productReviews(db,product.id)}:null
 }
 export async function reviewMedia(db:D1Database,id:string) {

@@ -381,6 +381,12 @@
     },
     {
       "binding": "DB",
+      "name": "0055_storefront_contact.sql",
+      "sha256": "38a608197dbf83b3687c4d65babbaa1fbb524a920b00d32af568b7b710ffccce",
+      "sql": "CREATE TABLE st_contact_messages (\n  id TEXT PRIMARY KEY,\n  email TEXT NOT NULL,\n  order_reference TEXT,\n  message TEXT NOT NULL,\n  received_at INTEGER NOT NULL,\n  client_key TEXT,\n  review_reason TEXT CHECK (review_reason IN ('honeypot','sender_limit','client_limit')),\n  mail_status TEXT NOT NULL CHECK (mail_status IN ('held','forwarding','sent','failed','unavailable','suppressed'))\n);\nCREATE INDEX st_contact_messages_received ON st_contact_messages(received_at,id);\nCREATE INDEX st_contact_messages_sender ON st_contact_messages(email,received_at);\nCREATE INDEX st_contact_messages_client ON st_contact_messages(client_key,received_at);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0055_storefront_themes.sql",
       "sha256": "67b349e7d217b87e70ebb913e2a347e2e8e2dcbe542507ef1a12977a509b6524",
       "sql": "CREATE TABLE st_theme_revisions (\n  id TEXT PRIMARY KEY NOT NULL,\n  value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n  published_at TEXT\n);\nCREATE TABLE st_theme_state (\n  id INTEGER PRIMARY KEY CHECK(id=1),\n  draft_id TEXT REFERENCES st_theme_revisions(id),\n  published_id TEXT REFERENCES st_theme_revisions(id)\n);\n"

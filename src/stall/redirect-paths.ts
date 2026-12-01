@@ -1,3 +1,5 @@
+import { contactProductPath } from './shop-paths'
+
 const reserved = new Set([
  'api', 'app', 'assets', 'auth', 'brand', 'docs', 'exports', 'fonts', 'health', 'order', 'setup',
  'signin', 'site', 'stall', 'apple-touch-icon.png', 'favicon.ico', 'rer-theme.css', 'robots.txt', 'sitemap.xml',
@@ -16,11 +18,12 @@ export function redirectPath(value: string): string | null {
 }
 
 export function productRedirectHandle(path: string): string | undefined {
+ if (path === contactProductPath) return 'contact'
  return /^\/shop\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(path)?.[1]
 }
 
 export function reservedRedirectSource(path: string): boolean {
  const segment = decodeURIComponent(path.split('/')[1]).toLowerCase()
  return reserved.has(segment) || segment.startsWith('.') || segment.startsWith('_') ||
-  (segment === 'shop' && !productRedirectHandle(path))
+  (segment === 'shop' && (path === '/shop/contact' || path === contactProductPath || !productRedirectHandle(path)))
 }

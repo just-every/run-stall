@@ -1,3 +1,4 @@
+import { productPath } from '../shop-paths'
 import type { Bindings } from '../../auth.server'
 import { sellables } from '../listing'
 import { handleOf } from '../listing-checks'
@@ -22,7 +23,7 @@ export function googleAttributes(attributes: FeedItem['attributes']) {
 
 export function channelMapping(value: Omit<ProductValue, 'draft'>, origin: string) {
  const image = value.details?.media?.find(entry => entry.kind === 'image')
- const link = `${origin}/shop/${handleOf(value)}`
+ const link = `${origin}${productPath(handleOf(value))}`
  const items: FeedItem[] = sellables(value).map(item => ({
   id: item.sku, item_group_id: value.sku, title: item.label ? `${value.name} — ${item.label}` : value.name,
   description: value.description, price: `${(item.unitCents / 100).toFixed(2)} USD`,

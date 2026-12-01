@@ -45,6 +45,7 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   ...cartErasureStatements(env.DB,address),
   ...await privacyErasureStatements(env.DB,address),
   ...customerErasureStatements(env.DB,address),
+  env.DB.prepare('DELETE FROM st_contact_messages WHERE email=?').bind(address),
   ...await customerRegistrationErasureStatements(env.DB,address),
   ...balanceErasureStatements(env.DB,address),
   ...historyErasureStatements(env.DB,address),

@@ -1,3 +1,4 @@
+import { productPath } from '../shop-paths'
 import { Buffer } from 'node:buffer'
 import { audit, commit, digest } from '../access'
 import { listingState } from '../listing'
@@ -61,10 +62,10 @@ async function plan(db: D1Database, input: Input) {
   if (occupied.has(productRedirectHandle(source) ?? '')) return error('SOURCE_CONFLICT', 'A published or scheduled Stall product already uses the source.')
   const handle = target && productRedirectHandle(target.replace(/^\/products\//, '/shop/'))
   const productId = handle ? published.get(handle) : undefined
-  if (!productId) return error('MISSING_DESTINATION', 'Choose a published Stall product at /shop/<handle>, or a matching Shopify /products/<handle>.')
+  if (!handle || !productId) return error('MISSING_DESTINATION', 'Choose a published Stall product at /shop/<handle>, or a matching Shopify /products/<handle>.')
   const savedId = existing.get(source)
   if (savedId && savedId !== productId) return error('SOURCE_CONFLICT', 'The source already redirects to a different product.')
-  return { ...value, source, status: savedId ? 'unchanged' : 'ready', destination: '/shop/' + handle, productId }
+  return { ...value, source, status: savedId ? 'unchanged' : 'ready', destination: productPath(handle), productId }
  })
  const fingerprint = await digest(JSON.stringify([csv, outcomes.map(outcome =>
   outcome.status === 'unchanged' ? { ...outcome, status: 'ready' } : outcome)]))

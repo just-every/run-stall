@@ -14,6 +14,8 @@ import { Route as InvoiceRouteImport } from './routes/invoice'
 import { Route as OrderRouteImport } from './routes/order'
 import { Route as ShopRouteImport } from './routes/shop'
 import { Route as ShopHandleRouteImport } from './routes/shop_.$handle'
+import { Route as ShopContactRouteImport } from './routes/shop_.contact'
+import { Route as ShopContactProductRouteImport } from './routes/shop_.contact_.product'
 
 const AppRoute = AppRouteImport.update({
   id: '/app',
@@ -40,6 +42,16 @@ const ShopHandleRoute = ShopHandleRouteImport.update({
   path: '/shop/$handle',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShopContactRoute = ShopContactRouteImport.update({
+  id: '/shop_/contact',
+  path: '/shop/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShopContactProductRoute = ShopContactProductRouteImport.update({
+  id: '/shop_/contact_/product',
+  path: '/shop/contact/product',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/app': typeof AppRoute
@@ -47,6 +59,8 @@ export interface FileRoutesByFullPath {
   '/order': typeof OrderRoute
   '/shop': typeof ShopRoute
   '/shop/$handle': typeof ShopHandleRoute
+  '/shop/contact': typeof ShopContactRoute
+  '/shop/contact/product': typeof ShopContactProductRoute
 }
 export interface FileRoutesByTo {
   '/app': typeof AppRoute
@@ -54,6 +68,8 @@ export interface FileRoutesByTo {
   '/order': typeof OrderRoute
   '/shop': typeof ShopRoute
   '/shop/$handle': typeof ShopHandleRoute
+  '/shop/contact': typeof ShopContactRoute
+  '/shop/contact/product': typeof ShopContactProductRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +78,37 @@ export interface FileRoutesById {
   '/order': typeof OrderRoute
   '/shop': typeof ShopRoute
   '/shop_/$handle': typeof ShopHandleRoute
+  '/shop_/contact': typeof ShopContactRoute
+  '/shop_/contact_/product': typeof ShopContactProductRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/app' | '/invoice' | '/order' | '/shop' | '/shop/$handle'
+  fullPaths:
+    | '/app'
+    | '/invoice'
+    | '/order'
+    | '/shop'
+    | '/shop/$handle'
+    | '/shop/contact'
+    | '/shop/contact/product'
   fileRoutesByTo: FileRoutesByTo
-  to: '/app' | '/invoice' | '/order' | '/shop' | '/shop/$handle'
-  id: '__root__' | '/app' | '/invoice' | '/order' | '/shop' | '/shop_/$handle'
+  to:
+    | '/app'
+    | '/invoice'
+    | '/order'
+    | '/shop'
+    | '/shop/$handle'
+    | '/shop/contact'
+    | '/shop/contact/product'
+  id:
+    | '__root__'
+    | '/app'
+    | '/invoice'
+    | '/order'
+    | '/shop'
+    | '/shop_/$handle'
+    | '/shop_/contact'
+    | '/shop_/contact_/product'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -77,6 +117,8 @@ export interface RootRouteChildren {
   OrderRoute: typeof OrderRoute
   ShopRoute: typeof ShopRoute
   ShopHandleRoute: typeof ShopHandleRoute
+  ShopContactRoute: typeof ShopContactRoute
+  ShopContactProductRoute: typeof ShopContactProductRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -116,6 +158,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShopHandleRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shop_/contact': {
+      id: '/shop_/contact'
+      path: '/shop/contact'
+      fullPath: '/shop/contact'
+      preLoaderRoute: typeof ShopContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shop_/contact_/product': {
+      id: '/shop_/contact_/product'
+      path: '/shop/contact/product'
+      fullPath: '/shop/contact/product'
+      preLoaderRoute: typeof ShopContactProductRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -125,6 +181,8 @@ const rootRouteChildren: RootRouteChildren = {
   OrderRoute: OrderRoute,
   ShopRoute: ShopRoute,
   ShopHandleRoute: ShopHandleRoute,
+  ShopContactRoute: ShopContactRoute,
+  ShopContactProductRoute: ShopContactProductRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

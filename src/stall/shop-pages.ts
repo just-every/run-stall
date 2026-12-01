@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { handleOf } from './listing-checks'
 import { listingState } from './listing'
 import { products } from './store'
+import { contactProductHandle, contactProductPath, productPath } from './shop-paths'
 import type { ProductValue } from './model'
 import { productRedirectHandle, redirectPath, reservedRedirectSource } from './redirect-paths'
 
@@ -16,7 +17,7 @@ export async function shopRedirect(request: Request, env: Bindings): Promise<Res
  const product: ProductValue = JSON.parse(target.value_json)
  if (listingState(product) !== 'published') return null
  const handle = handleOf(product)
- const destination = '/shop/' + handle
+ const destination = productPath(handle)
  if (productRedirectHandle(destination) !== handle || destination === source) return null
  const sourceHandle = productRedirectHandle(source)
  if (sourceHandle && (await products(env.DB)).some(row =>
@@ -24,11 +25,18 @@ export async function shopRedirect(request: Request, env: Bindings): Promise<Res
  return new Response(null, { status: 301, headers: { location: destination, 'cache-control': 'no-store' } })
 }
 
+export async function publishedProduct(db: D1Database, handle: string) {
+ return (await products(db)).find(product => listingState(product.value) === 'published' && handleOf(product.value) === handle)
+}
+
 /** An unknown or unpublished product handle is a real 404 document, not a 200 page that says so. */
 export async function unknownProductPage(request: Request, env: Bindings): Promise<boolean> {
- const match = request.method === 'GET' && /^\/shop\/([^/]+)\/?$/.exec(new URL(request.url).pathname)
- if (!match) return false
+ if (request.method !== 'GET') return false
+ const path = new URL(request.url).pathname.replace(/\/$/, '')
+ const match = /^\/shop\/([^/]+)$/.exec(path)
+ if (!match && path !== contactProductPath) return false
  let handle: string
- try { handle = decodeURIComponent(match[1]) } catch { return true }
- return !(await products(env.DB).catch(() => [])).some(product => listingState(product.value) === 'published' && handleOf(product.value) === handle)
+ try { handle = match ? decodeURIComponent(match[1]) : contactProductHandle } catch { return true }
+ if (match && handle === contactProductHandle) return false
+ return !(await publishedProduct(env.DB, handle).catch(() => undefined))
 }

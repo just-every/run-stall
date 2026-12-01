@@ -1,6 +1,7 @@
 import { terms, type Merchandising } from './merchandising'
 import type { Collection } from './collections'
 import { customFieldValue, type CustomField } from './product-details'
+import { productPath } from './shop-paths'
 
 type Item = { sku: string; unitCents: number; available: string; variant?: { options: Record<string, string> } }
 type Product = { sku: string; handle: string; name: string; description?: string; listedAt?: string; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; customFields?: CustomField[]; skus: string[] }
@@ -130,7 +131,7 @@ export function suggest(source: Source, query: string) {
  if (!alts.length) return []
  const matches = (text: string) => { const w = words(text); return alts.some(alt => alt.split(' ').every(token => w.some(word => word.startsWith(token)))) }
  const listed = source.products.filter(product => source.items.some(item => product.skus.includes(item.sku)))
- const products = listed.filter(product => matches(product.name) || product.skus.some(sku => matches(sku))).slice(0, 5).map(product => ({ kind: 'product', label: product.name, href: `/shop/${product.handle}` }))
+ const products = listed.filter(product => matches(product.name) || product.skus.some(sku => matches(sku))).slice(0, 5).map(product => ({ kind: 'product', label: product.name, href: productPath(product.handle) }))
  const lists = source.collections.map(entry => entry.value).filter(entry => entry.published && matches(entry.title)).slice(0, 2).map(entry => ({ kind: 'collection', label: entry.title, href: `/shop?collection=${encodeURIComponent(entry.handle)}` }))
  const categories = [...new Set(listed.flatMap(product => product.categories ?? []))].filter(matches).slice(0, 2).map(label => ({ kind: 'category', label, href: `/shop?category=${encodeURIComponent(label)}` }))
  return [...products, ...lists, ...categories].slice(0, 8)

@@ -4,7 +4,8 @@ import { recordAnalytics } from './analytics-events'
 // One product's own page: gallery, option choice, personalization, and add to basket.
 import { useEffect, useState } from 'react'
 import { ProductReviews } from './product-reviews'
-import { useLoaderData, useLocation, useParams } from '@tanstack/react-router'
+import { useLocation } from '@tanstack/react-router'
+import type { productPageData } from '../product-seo'
 import { HydrationUnit } from '../../base/hydration/unit'
 import { request, errorMessage, money } from './api'
 import { useBasket } from './basket'
@@ -17,16 +18,13 @@ import { Tooltip } from './tooltip'
 import { ProductDelivery } from './shipping-options'
 
 const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => b[key] === value)
-export function ProductPage() {
-  const seo = useLoaderData({ from: '/shop_/$handle' })
-  return <ThemedStorefront published={seo.theme}>{(_, preview) => <ProductDetailsPage preview={preview} />}</ThemedStorefront>
+export function ProductPage({ handle, data }: { handle: string; data: Awaited<ReturnType<typeof productPageData>> }) {
+  return <ThemedStorefront published={data.theme}>{(_, preview) => <ProductDetailsPage handle={handle} reviews={data.reviews} preview={preview} />}</ThemedStorefront>
 }
-function ProductDetailsPage({ preview }: { preview?: string }) {
+function ProductDetailsPage({ handle, reviews, preview }: { handle: string; reviews: Awaited<ReturnType<typeof productPageData>>['reviews']; preview?: string }) {
   const shop = previewHref('/shop', preview)
   const basket = useBasket(!preview)
-  const seo = useLoaderData({ from: '/shop_/$handle' })
   const variant = useLocation({ select: location => new URLSearchParams(location.searchStr).get('variant') })
-  const { handle = '' } = useParams({ strict: false }) as { handle?: string }
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
   const [pickedOptions, setPicked] = useState<Record<string, string> | null>(null), [shown, setShown] = useState(0), [answers, setAnswers] = useState<Answers>({}), [quantity, setQuantity] = useState('1')
   const [busy, setBusy] = useState(false), [added, setAdded] = useState('')
@@ -91,7 +89,7 @@ function ProductDetailsPage({ preview }: { preview?: string }) {
       <div className="st-actions"><button type="button" disabled={!!preview || busy || basket.busy || !ready || !basket.state || basket.state.cart?.locked} onClick={() => void add()}>{busy ? 'Checking…' : item ? `Add to basket · ${money(unit * (count || 1))}` : 'Add to basket'}</button><a className="st-secondary st-button" href={shop}>Back to the shop</a></div>
     </div></section></HydrationUnit>}
     {!product && error && !loading && <Notice error>{error}</Notice>}
-    <ProductReviews reviews={seo.reviews} />
+    <ProductReviews reviews={reviews} />
     <HydrationUnit><Section title="Need something else?" className="st-store-panel"><p><a href={shop}>All products</a></p></Section></HydrationUnit>
   <FooterMenu preview={preview} /></>
 }

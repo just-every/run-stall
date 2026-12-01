@@ -56,9 +56,9 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `src/stall/shop-pages.ts`; `tests/api/imports.test.mjs`; `tests/ui/review-import-journey.mjs`
+  **Current evidence:** `tests/ui/contact-journey.mjs` proves the public contact form and optional order reference, validation with input retained, one message in Customer requests and one simulated email with shopper Reply-To, older held messages accessible to staff, and an existing contact-handle product accessible from the new page. `tests/api/contact.test.mjs` covers concurrent retries, changed-payload refusal, sender and network limits, origin and staff authorization, inbox pagination, unconfirmed forwarding, owner exports and restore without replay, and email erasure. `tests/api/imports.test.mjs` and `tests/ui/review-import-journey.mjs` cover legacy paths redirecting directly to published products.
 
-  **Remaining gap:** Imported legacy paths redirect directly to current published products. The full content journey, automatic redirects from previous slugs, contact form and newsletter signup remain open.
+  **Remaining gap:** The per-installation contact inbox keeps messages for 30 days. Clean submissions forward to the configured owner mailbox through adapters with Reply-To support. The managed RER relay keeps submissions in the desk. A honeypot and hourly limits of three per sender and ten per observed network address hold messages for review. Products with the handle `contact` use `/shop/contact/product` and are linked from `/shop/contact` when published. Automatic redirects from previous slugs, Turnstile, help-desk integrations, newsletter signup, and the broader content and search visibility work remain open.
 
 - **MOBILE-001 — Accessible mobile shopping and merchant work.** The complete catalog-to-receipt, account, return and merchant order workflows work at 390 and 1440 pixels with keyboard and screen-reader labels, visible focus, sufficient contrast and actionable errors. WCAG 2.2 AA is the target. Human-readable state and freshness distinguish unavailable data from zero stock or success; failed actions retain input and prevent duplicate submission.
 
