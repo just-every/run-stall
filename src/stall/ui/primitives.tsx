@@ -1,3 +1,4 @@
+import { previewHref } from '../theme'
 import { AnalyticsConsent } from './analytics-consent'
 import type { ReactNode } from 'react'
 import { humanLabel, shortId, usePerson, When } from './presentation'
@@ -19,7 +20,19 @@ function RecordedValue({ value, field = '' }: { value: unknown; field?: string }
 export function RecordDetail({ value, label }: { value: unknown; label: string }) { return <details><summary>{label}</summary><RecordedValue value={value} /></details> }
 const toneOf = (value: string): Tone => value === 'failed' ? 'bad' : ['Setup required', 'shortfall', 'draft'].includes(value) ? 'need' : undefined
 export function Badge({ children, value, tone = toneOf(value) }: { children?: ReactNode; value: string; tone?: Tone }) { return <span className={`st-badge${tone ? ` st-badge-${tone}` : ''}`}>{children ?? humanLabel(value)}</span> }
-export function Brand({ href }: { href: string }) { return <a className="st-brand" href={href}><img src="/brand/mark.svg" width="32" height="33" alt="" /><span data-rer-name>Stall</span></a> }
+export function Brand({ href, logoUrl }: { href: string; logoUrl?: string }) {
+  return <a className="st-brand" href={href}>
+    {logoUrl ? <><img className="st-theme-logo" src={logoUrl} width="148" height="40" referrerPolicy="no-referrer" alt="" /><span className="st-sr-only">Shop home</span></>
+      : <><img src="/brand/mark.svg" width="32" height="33" alt="" /><span data-rer-name>Stall</span></>}
+  </a>
+}
 /** The storefront's and order page's header: the lockup and the two doors. */
-export function Chrome() { return <div className="st-store-chrome"><HydrationUnit><header className="st-store-header"><Brand href="/shop" /><nav aria-label="Main navigation"><a href="/shop" aria-current="page">Shop</a><a href="/app">Shop desk</a><a href="/order">Order help</a></nav></header></HydrationUnit><HydrationUnit><HeaderMenu /></HydrationUnit><HydrationUnit><AnalyticsConsent /></HydrationUnit></div> }
+export function Chrome({ logoUrl, preview }: { logoUrl?: string; preview?: string }) {
+  const shop = previewHref('/shop', preview)
+  return <div className="st-store-chrome">
+    <HydrationUnit><header className="st-store-header"><Brand href={shop} logoUrl={logoUrl} /><nav aria-label="Main navigation"><a href={shop} aria-current="page">Shop</a><a href="/app">Shop desk</a><a href="/order">Order help</a></nav></header></HydrationUnit>
+    <HydrationUnit><HeaderMenu preview={preview} /></HydrationUnit>
+    {!preview && <HydrationUnit><AnalyticsConsent /></HydrationUnit>}
+  </div>
+}
 export function ProviderLinks() { return <p className="st-small">Connect your stock provider and payments before taking orders. <a href="https://github.com/just-every/run-stall/blob/main/docs/CONNECTIONS.md" target="_blank" rel="noreferrer">Pier and Stripe connection guide</a> · <a href="https://docs.stripe.com/checkout/quickstart" target="_blank" rel="noreferrer">Stripe setup guide</a></p> }
