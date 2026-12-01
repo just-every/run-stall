@@ -46,6 +46,8 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
   const can=useCan()
   const person = usePerson(), need = needs(order), draft = draftOf(order)
   const shipment = draft?.kind === 'shipment' ? order.shipment : undefined, refund = draft?.kind === 'refund' ? draft.refund : undefined
+  const pendingApproval = order.shipment?.status === 'pending' ? order.shipment.approval : undefined
+  const retryParcel = pendingApproval && canApprove && can('shipment.approve') && !can('order.reconcile')
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
     : refund && canApprove && can('refund.approve') ? <button disabled={busy} onClick={() => void run('refund.approve', { orderId: order.id, revision: order.revision })}>Approve {money(refund.amountCents)} refund · revision {shortId(order.revision)}</button> : null
   const failed = order.refunds.some(refund => refund.status === 'failed')
@@ -55,7 +57,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
       {shipment ? <p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}</p>
         : <p>{statusLine(order)}</p>}
-      {order.shipment?.status === 'pending' && <p>Approval recorded; Pier confirmation is pending. Reconcile to retry safely.</p>}
+      {order.shipment?.status === 'pending' && <p>Approval recorded; Pier confirmation is pending. {retryParcel ? 'Retry this parcel to check the original dispatch.' : 'Reconcile to retry safely.'}</p>}
       {order.refunds.some(refund => refund.status === 'pending') && <p>Reconcile this order to retrieve Stripe’s latest refund result.</p>}
       {failed && <p>Stripe did not complete a refund. Prepare a new refund if one is still owed.</p>}
     </div></div>}
@@ -63,6 +65,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
     {editing === 'refund' && refund && <div className="st-panel-edit"><RefundForm order={order} busy={busy} run={run} initial={refund} onCancel={() => edit(null)} /></div>}
     {(approve || draft || pendingWork(order)) && <div className="st-actions st-panel-actions">
       {approve}
+      {retryParcel && <button className="st-secondary" disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: pendingApproval.revision })}>Retry approved parcel</button>}
       {draft && !editing && can(draft.kind==='refund'?'refund.prepare':'shipment.prepare') && <button className="st-secondary" disabled={busy} onClick={() => edit(draft.kind)}>Edit<span className="st-sr-only"> {draft.kind === 'refund' ? 'refund' : 'shipping'}</span></button>}
       {pendingWork(order) && can('order.reconcile') && <button className="st-secondary" disabled={busy} onClick={() => void run('order.reconcile', { orderId: order.id })}>Reconcile</button>}
     </div>}

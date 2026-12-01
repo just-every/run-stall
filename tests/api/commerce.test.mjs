@@ -550,6 +550,9 @@ test('SHIP-003: the order desk approves two exact parcels and recovers a lost fi
  try {
   await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
   await publish(h,'TOWEL-NAT','Natural linen towel',1800);
+  const fulfillment=await h.signIn('fulfillment@example.test');
+  const {operator:staff}=await h.api('/auth/session',undefined,{as:fulfillment});
+  await h.command('staff.configure',{actorId:staff.id,staffRole:'fulfillment'});
   const bought=await purchase(h,edge,{quantities:[2,1],expectedTotalCents:6700});
   assert.equal((await deliverWebhook(h,secret,edge.pay(bought.session.id))).response.status,200);
   let value=await order(h,bought.orderId);
@@ -571,11 +574,13 @@ test('SHIP-003: the order desk approves two exact parcels and recovers a lost fi
   assert.deepEqual(reviewed.shipment.lines,[{orderLineId:mugId,itemId:mug.itemId,quantity:'1'}]);
   assert.equal(commands().length,0);
   edge.loseNextPierResponse('dispatch.create');
-  await h.command('shipment.approve',firstApproval,{status:503});
+  await h.command('shipment.approve',firstApproval,{as:fulfillment,status:503});
   assert.equal((await dispatches()).length,1);
+  assert.equal((await h.api('/api/stall/state',undefined,{as:fulfillment})).orders.find(entry=>entry.id===orderId).shipment.status,'pending');
+  await h.command('order.reconcile',{orderId},{as:fulfillment,status:403});
 
   // Replay the exact approval before a desk refresh can recover it.
-  value=await h.command('shipment.approve',firstApproval);
+  value=await h.command('shipment.approve',firstApproval,{as:fulfillment});
   assert.equal(value.status,'reserved');
   assert.equal(value.shipment.status,'partial');
   assert.equal(value.shipment.dispatches[0].parcel.approval.revision,firstApproval.revision);
@@ -597,7 +602,9 @@ test('SHIP-003: the order desk approves two exact parcels and recovers a lost fi
   const commercial=records.orders.find(record=>record.id===orderId).shipment;
   assert.deepEqual(commercial.lines,value.shipment.lines);
   assert.deepEqual(commercial.dispatches[0].lines,reviewed.shipment.lines);
-  assert.deepEqual(commercial.dispatches[0].parcel,value.shipment.dispatches[0].parcel);
+  const {scopeRevision,...commercialApproval}=value.shipment.dispatches[0].parcel.approval;
+  assert.ok(scopeRevision,'staff approval keeps local grant evidence in the archive');
+  assert.deepEqual(commercial.dispatches[0].parcel,{...value.shipment.dispatches[0].parcel,approval:commercialApproval});
   const csv=readCsv(await (await h.request('/api/stall/exports/shipments')).text()).find(row=>row.orderId===orderId);
   assert.deepEqual(JSON.parse(csv.lines),commercial.lines);
   assert.deepEqual(JSON.parse(csv.dispatches),commercial.dispatches);
