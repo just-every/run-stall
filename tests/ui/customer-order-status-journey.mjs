@@ -11,12 +11,7 @@ const destination={name:'Taylor Morgan',street1:'417 Montgomery Street',city:'Sa
 // Worker, own-account projection and browser remain the real application.
 let journey,journeyError
 try {
- const stock=volumeStock([sku]),forward=stock.forward,dispatches=[]
- stock.forward=async request=>{
-  const response=await forward(request)
-  if(request.method==='GET'&&new URL(request.url).pathname==='/api/pier/state')return Response.json({...await response.json(),shipments:dispatches})
-  return response
- }
+ const stock=volumeStock([sku]),dispatches=stock.shipments
  journey=await startJourney({name:'customer-order-status',stock,skus:[sku]})
  const {h,page,context,ready,edge,secret,capture}=journey
  const member=await h.signIn(email),foreign=await h.signIn('synthetic-stall-2306@example.test')
@@ -27,10 +22,19 @@ try {
  let order=(await h.api('/api/stall/state')).orders.find(row=>row.id===bought.orderId)
  const native=stock.orders.get(order.reservation.id)
  const label={trackingCode:'synthetic-stall-2307',trackingUrl:'https://carrier.example.test/track/synthetic-stall-2307'}
- dispatches.push({id:'synthetic-stall-2308',orderId:native.id,reference:'synthetic-stall-2309',createdAt:new Date(Date.now()-86400000).toISOString(),deliveryStatus:'in transit',tracking:[{carton:1,...label}],lines:native.lines.map(line=>({orderLineId:line.id,itemId:line.itemId,quantity:line.quantity}))})
+ dispatches.set('synthetic-stall-2308',{id:'synthetic-stall-2308',orderId:native.id,reference:'synthetic-stall-2309',createdAt:new Date(Date.now()-86400000).toISOString(),deliveryStatus:'in transit',tracking:[{carton:1,...label}],lines:native.lines.map(line=>({orderLineId:line.id,itemId:line.itemId,quantity:line.quantity}))})
  order=(await h.api('/api/stall/state')).orders.find(row=>row.id===bought.orderId)
  assert.equal(order.shipment.status,'shipped')
  assert.equal(order.shipment.dispatches[0].tracking[0].trackingCode,label.trackingCode)
+
+ await page.goto(ready.url+'/app#orders')
+ await page.locator('#orders .st-order-id').click()
+ const shipping=page.locator('.st-order-panel section').filter({has:page.getByRole('heading',{name:'Shipping',exact:true})})
+ for(const width of [1440,390]) {
+  await page.setViewportSize({width,height:1000})
+  await shipping.getByText('Tracking email accepted by mail provider',{exact:false}).waitFor()
+  assert.equal(await shipping.getByRole('link',{name:'Track '+label.trackingCode,exact:true}).getAttribute('href'),label.trackingUrl)
+ }
 
  let as=member
  await context.route('**/api/stall/**',async route=>{
@@ -78,6 +82,7 @@ try {
  assert.deepEqual([...stock.orders.values()],positions)
  assert.equal(edge.refunds.size,refundsBefore)
  const own=await h.api('/api/stall/account',undefined,{as:member})
+ assert.equal(own.orders.find(row=>row.id===order.id).shipment.dispatches[0].trackingNotice,undefined)
  assert.equal(own.requests.find(row=>row.id===receipt.case.id).goodsReceivedAt,received.created_at)
  await showOwnOrder()
  await inspect('CUSTOMER-001-return-goods-received',{request:true,received:true})
@@ -108,7 +113,7 @@ try {
  await capture('CUSTOMER-001-foreign-current-order-refused')
  assert.deepEqual(journey.errors,[])
  await journey.dev.assertRunning()
- console.log('PASS CUSTOMER-001 own current tracking, refund and recorded return facts with foreign refusal at 1440 and 390')
+ console.log('PASS MAIL-001 order desk mail status and CUSTOMER-001 own tracking, refund and return facts with foreign refusal at 1440 and 390')
 }catch(error){
  journeyError=error
  if(journey?.page)await journey.page.screenshot({path:resolve(process.env.STALL_SCREENSHOTS??'./test-results/customer-order-status','failure.png'),fullPage:true})

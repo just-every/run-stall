@@ -18,11 +18,19 @@ import { OrderAssignment } from './order-assignment'
 import { OrderNotes } from './order-notes'
 import { staffPaymentLabel,staffRefundLabel } from '../payment-labels'
 import { OrderHistory } from './order-history'
+import type { TrackingNotice } from '../model'
 
 type Editing = 'shipment' | 'refund' | null
 
 function ApprovalRecord({ approval }: { approval?: Approval }) { const person = usePerson(); return approval ? <p className="st-small">Approved by {person(approval.by)} · <When at={approval.at} /> · revision {shortId(approval.revision)}</p> : null }
 
+const trackingNoticeLabel: Record<TrackingNotice['status'], string> = {
+  queued: 'Tracking email queued',
+  submitted: 'Tracking email accepted by mail provider',
+  failed: 'Tracking email failed',
+  uncertain: 'Tracking email send outcome unconfirmed',
+  suppressed: 'Tracking email suppressed in development',
+}
 function Dispatches({ order }: { order: Order }) {
   return <>{order.shipment?.dispatches?.map(shipment => <div key={shipment.id}>
     <p className="st-reference">{shipment.reference}</p>
@@ -31,6 +39,11 @@ function Dispatches({ order }: { order: Order }) {
       {tracking.carton !== undefined && <>Carton {tracking.carton} · </>}
       {tracking.trackingUrl ? <a href={tracking.trackingUrl} target="_blank" rel="noreferrer">Track {tracking.trackingCode ?? 'shipment'}</a> : tracking.trackingCode ?? 'Tracking not supplied by Pier'}
     </p>)}
+    {shipment.trackingNotice && <p className="st-small">
+      {shipment.trackingNotice.status === 'queued' && order.erasedAt ? 'Tracking email skipped after customer erasure'
+       : shipment.trackingNotice.status === 'queued' && order.trackingMailRestored ? 'Tracking email was queued at the time of export'
+       : trackingNoticeLabel[shipment.trackingNotice.status]} · <When at={shipment.trackingNotice.at} />
+    </p>}
   </div>)}</>
 }
 

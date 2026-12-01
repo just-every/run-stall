@@ -3,20 +3,29 @@ import { fail, Problem, type Actor, type Order, type PierDispatch } from './mode
 import { assertOriginalPier, decimal, pierState } from './pier'
 import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
+import { sendTrackingNotices } from './order-mail'
 
 const plain = (value:unknown):string|undefined => typeof value==='string'&&value.length<=500?value:undefined
+function trackingCode(value:unknown) {
+ const code=plain(value)?.trim()
+ return code&&!/[\x00-\x1f\x7f]/.test(code)?code:undefined
+}
 function trackingUrl(value:unknown) {
- try { const url=new URL(String(value));return url.protocol==='https:'&&!url.username&&!url.password?url.href:undefined }catch { return undefined }
+ if(typeof value!=='string') return undefined
+ try { const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:undefined }catch { return undefined }
 }
 function dispatchRecord(value:any):PierDispatch {
  return {id:value.id,reference:value.reference,
   ...(typeof value.createdAt==='string'&&Number.isFinite(Date.parse(value.createdAt))?{shippedAt:value.createdAt}:{}),
   ...(plain(value.deliveryStatus)?{deliveryStatus:plain(value.deliveryStatus)}:{}),
-  tracking:Array.isArray(value.tracking)?value.tracking.map((t:any)=>({
-   ...(Number.isSafeInteger(t?.carton)?{carton:t.carton}:{}),
-   ...(plain(t?.trackingCode)?{trackingCode:plain(t.trackingCode)}:{}),
-   ...(trackingUrl(t?.trackingUrl)?{trackingUrl:trackingUrl(t.trackingUrl)}:{}),
-  })):[]}
+  tracking:Array.isArray(value.tracking)?value.tracking.map((t:any)=>{
+   const code=trackingCode(t?.trackingCode),url=trackingUrl(t?.trackingUrl)
+   return {
+    ...(Number.isSafeInteger(t?.carton)?{carton:t.carton}:{}),
+    ...(code?{trackingCode:code}:{}),
+    ...(url?{trackingUrl:url}:{}),
+   }
+  }):[]}
 }
 
 /** Read actual dispatches, including warehouse work performed entirely in Pier.
@@ -55,15 +64,27 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   return quantity===wanted
  }).map(line=>line.sku)
  const complete=fulfilledSkus.length===order.lines.length
- const records:PierDispatch[]=dispatched.map(dispatchRecord),previous=order.shipment
+ const previous=order.shipment,previousDispatches=new Map(previous?.dispatches?.map(dispatch=>[dispatch.id,dispatch]))
+ const records:PierDispatch[]=dispatched.map((value:any)=>{
+  const dispatch=dispatchRecord(value)
+  const saved=previousDispatches.get(dispatch.id)
+  if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
+  else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
+   &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))) {
+   dispatch.trackingNotice={status:'queued',at:new Date().toISOString()}
+  }
+  return dispatch
+ })
  // Only a complete original dispatch can close Stall's uncertain command.
  const original=previous?.status==='pending'&&complete&&dispatched.length===1&&dispatched[0].reference===previous.reference?dispatched[0]:null
  if(original) await observePierWork(env.DB,`stall-ship-${previous!.id}`,original.id)
  const own=previous?.pierShipmentId?ids.has(previous.pierShipmentId):previous?.status==='pending'&&dispatched.some((s:any)=>s.reference===previous.reference)
  const shipment={...(own?previous:{}),id:own?previous!.id:records[0].id,reference:records.map(s=>s.reference).join(' · '),status:complete?'shipped' as const:'partial' as const,preparedBy:own?previous!.preparedBy:'pier',pierShipmentId:records[0].id,dispatches:records,...(!complete?{fulfilledSkus}:{fulfilledSkus:undefined})}
  const status=complete?'shipped' as const:order.status==='shipped'?'reserved' as const:order.status
- if(JSON.stringify(shipment)===JSON.stringify(previous)&&status===order.status) return order
- return saveOrder(env,{...order,status,shipment},'shipment.observed',actor,'pier')
+ if(JSON.stringify(shipment)!==JSON.stringify(previous)||status!==order.status) {
+  order=await saveOrder(env,{...order,status,shipment},'shipment.observed',actor,'pier')
+ }
+ return sendTrackingNotices(env,order,actor)
 }
 
 /** One shared read for the desk. A damaged/restored order must not prevent
