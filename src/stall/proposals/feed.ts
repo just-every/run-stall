@@ -82,7 +82,7 @@ export async function validateFeedInventory(env: Bindings, feed: Feed): Promise<
   const stock = await catalogue(env), missing: string[] = []
   const items = feed.items.map((item): FeedItem => {
    const current = stock.items.find(entry => entry.sku === item.id && entry.productSku === item.item_group_id)
-   if (!current) { missing.push(item.id); return item }
+   if (!current || current.digital) { missing.push(item.id); return item }
    return { ...item, availability: feedAvailability(current.available), inventoryEvidence: { source: 'Pier', observedAt: stock.observedAt, available: current.available } }
   })
   const errors = feed.errors.filter(error => error !== needsStock)

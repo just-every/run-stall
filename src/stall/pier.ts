@@ -1,8 +1,8 @@
 import { netLineCents } from './promotions/paid-values'
 import type { Bindings } from '../auth.server'
-import { fail,type Line,type Order,type ShipmentLine } from './model'
+import { fail,physicalLines,type Line,type Order,type ShipmentLine } from './model'
 import { products } from './store'
-import { listingState } from './listing'
+import { listingState,sellables } from './listing'
 import { listingEntries } from './listing-view'
 import { demoEffect } from '../modules/demo/index.mjs'
 import { demoPier } from './demo/providers'
@@ -44,22 +44,34 @@ async function call(env:Bindings,path:string,body?:unknown):Promise<any> {
 }
 export const pierState=(env:Bindings)=>call(env,'/api/pier/state')
 export async function catalogue(env:Bindings) {
+ const found=await catalogueForPricing(env)
+ return {...found,items:found.items.map(item=>{
+  const {digitalFile,available,itemId,...listing}=item
+  return digitalFile?{...listing,digital:true as const,quantityLimit:1000,available:undefined,itemId:undefined}
+   :{...listing,digital:undefined,available,itemId}
+ })}
+}
+export async function catalogueForPricing(env:Bindings,skus?:string[]) {
  const now=Date.now(),listings=(await products(env.DB)).filter(p=>listingState(p.value,now)==='published')
  // An unpublished shop has no stock promises to ask Pier about.
  if(!listings.length) return {items:[],products:[],observedAt:new Date().toISOString(),checkoutReady:false}
- const state=await pierState(env)
- if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
- if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
- const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
- const stock=(sku:string)=>{
-  const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
-  if(!item) return null
-  return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
+ const entriesToPrice=listings.flatMap(({value})=>sellables(value)).filter(entry=>!skus||skus.includes(entry.sku))
+ let stock:(sku:string)=>{itemId:string;available:string}|null=()=>null
+ if(entriesToPrice.some(entry=>!entry.variant?.digitalFile)) {
+  const state=await pierState(env)
+  if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
+  if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
+  const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
+  stock=(sku)=>{
+   const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
+   if(!item) return null
+   return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
+  }
  }
  const entries=listings.map(p=>listingEntries(p.value,stock)).filter(entry=>entry.items.length)
  return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env)}
 }
-export function assertOriginalPier(env:Bindings,order:Order) { if(pierOrigin(env)!==order.pierOrigin||env.PIER_CUSTOMER_ID!==order.pierCustomerId) fail('PIER_CHANGED','Reconnect the original Pier installation and shop customer before reconciling this order.') }
+export function assertOriginalPier(env:Bindings,order:Order):asserts order is Order & {pierOrigin:string;pierCustomerId:string} { if(pierOrigin(env)!==order.pierOrigin||env.PIER_CUSTOMER_ID!==order.pierCustomerId) fail('PIER_CHANGED','Reconnect the original Pier installation and shop customer before reconciling this order.') }
 async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWrite>[2],providerCorrelation:string) {
  assertOriginalPier(env,o)
  return pierWrite(env,{orderId:o.id,pierOrigin:o.pierOrigin,pierCustomerId:o.pierCustomerId,providerCorrelation},command,
@@ -68,11 +80,12 @@ async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWr
 }
 export async function reserveOrder(env:Bindings,o:Order) {
  assertOriginalPier(env,o)
- const result=await commandWork(env,o,{commandId:`stall-reserve-${o.id}`,type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:o.lines.flatMap(l=>{const cents=netLineCents(o,l),unit=Math.floor(cents/l.quantity),extra=cents%l.quantity;return [{itemId:l.itemId,quantity:l.quantity-extra,price:unit},{itemId:l.itemId,quantity:extra,price:unit+1}].filter(b=>b.quantity>0).map(b=>({...b,quantity:String(b.quantity),price:(b.price/100).toFixed(2)}))})}},o.id)
+ const lines=physicalLines(o.lines)
+ const result=await commandWork(env,o,{commandId:`stall-reserve-${o.id}`,type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:lines.flatMap(l=>{const cents=netLineCents(o,l),unit=Math.floor(cents/l.quantity),extra=cents%l.quantity;return [{itemId:l.itemId,quantity:l.quantity-extra,price:unit},{itemId:l.itemId,quantity:extra,price:unit+1}].filter(b=>b.quantity>0).map(b=>({...b,quantity:String(b.quantity),price:(b.price/100).toFixed(2)}))})}},o.id)
  if(typeof result?.id!=='string') fail('PIER_RESPONSE','Pier did not return the reserved order. Reconcile the same order to recover it.',502)
  // Pier's order contains merchandise only. Allocate that portion of the verified
  // charge to it; the separate shipping charge and gross payment remain in Stall.
- const merchandiseCents=o.lines.reduce((sum,line)=>sum+netLineCents(o,line),0)
+ const merchandiseCents=lines.reduce((sum,line)=>sum+netLineCents(o,line),0)
  if(o.payment?.intentId) await commandWork(env,o,{commandId:`stall-payment-${o.id}`,type:'order.channelPayment',payload:{orderId:result.id,payment:{provider:'stripe',reference:o.payment.intentId,amount:(merchandiseCents/100).toFixed(2),currency:o.currency.toUpperCase(),paidAt:o.payment.paidAt,orderReference:o.id}}},o.payment.intentId)
  return result
 }
@@ -83,7 +96,7 @@ export async function reserveExchange(env:Bindings,o:Order,caseId:string,lines:{
  const stock=await catalogue(env)
  const wanted=lines.map(line=>{
   const item=stock.items.find(entry=>entry.sku===line.sku)
-  if(!item||(!journaled&&BigInt(line.quantity)*SCALE>decimal(item.available))) fail('EXCHANGE_STOCK',`${line.sku} is no longer available in the requested quantity. Refuse the exchange or offer a return.`)
+  if(!item?.itemId||(!journaled&&BigInt(line.quantity)*SCALE>decimal(item.available))) fail('EXCHANGE_STOCK',`${line.sku} is no longer available in the requested quantity. Refuse the exchange or offer a return.`)
   return {itemId:item.itemId,quantity:line.quantity,unitCents:line.unitCents}
  })
  const result=await commandWork(env,o,{commandId,type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:wanted.map(l=>({itemId:l.itemId,quantity:String(l.quantity),price:(l.unitCents/100).toFixed(2)}))}},caseId)
@@ -98,7 +111,7 @@ export function fullyReserved(result:any,lines:Line[],splitLines=false) {
 }
 export function reservedShipmentLines(o:Order):ShipmentLine[] {
  return (o.reservation?.lines??[]).map(line=>{
-  if(typeof line?.id!=='string'||!o.lines.some(l=>l.itemId===line.itemId))fail('PIER_RESPONSE','Pier order line is missing. Reconcile this order first.',502)
+  if(typeof line?.id!=='string'||!physicalLines(o.lines).some(l=>l.itemId===line.itemId))fail('PIER_RESPONSE','Pier order line is missing. Reconcile this order first.',502)
   return {orderLineId:line.id,itemId:line.itemId,quantity:line.quantity}
  })
 }

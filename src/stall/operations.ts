@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { stripeWork,workRecord } from './integration-work'
 import { pierWork,pierWorkRecord } from './pier-work'
 import { providerConfiguration,providerObservations } from './ops-providers'
+import { maxUploadBytes } from './listing'
 export { probeProviders } from './ops-providers'
 
 export type SchedulerResult={checked:number;confirmed:number;failed:number;lastErrorCode?:string}
@@ -27,10 +28,15 @@ export async function databaseReadiness(env:Bindings) {
 }
 const overdue="json_extract(o.value_json,'$.status')='awaiting_payment'"
 const checkout="json_extract(o.value_json,'$.status')='checkout_pending'"
-const reservation="json_extract(o.value_json,'$.status') IN ('paid','shortfall')"
+const digital="json_extract(o.value_json,'$.shipping.service.kind') IS 'digital'"
+const reservation=`json_extract(o.value_json,'$.status') IN ('paid','shortfall') AND NOT (${digital})`
+const digitalTax=`(${digital}) AND json_extract(o.value_json,'$.status')='paid'
+ AND json_type(o.value_json,'$.tax')='object' AND json_extract(o.value_json,'$.tax.transactionId') IS NULL
+ AND NOT EXISTS (SELECT 1 FROM json_each(o.value_json,'$.refunds') r
+  WHERE json_extract(r.value,'$.kind')='address_change' AND json_extract(r.value,'$.status')='succeeded')`
 const shipment="json_extract(o.value_json,'$.shipment.status') IN ('draft','pending','partial')"
 const refund="EXISTS(SELECT 1 FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status') IN ('draft','pending','failed'))"
-const needs=`(${checkout} OR ${overdue} OR ${reservation} OR ${shipment} OR ${refund})`
+const needs=`(${checkout} OR ${overdue} OR (${reservation}) OR (${digitalTax}) OR ${shipment} OR ${refund})`
 type OutstandingRow={id:string;revision:string;status:string;createdAt:string;checkoutSessionId:string|null;paymentIntentId:string|null;reservationId:string|null;reservationReference:string|null;shipmentId:string|null;shipmentReference:string|null;shipmentStatus:string|null;refunds:string}
 const safeCode=(value:unknown)=>typeof value==='string'&&/^[A-Z][A-Z0-9_]{0,79}$/.test(value)?value:undefined
 /** Human-only caller is enforced by the operations HTTP door; no provider calls. */
@@ -48,6 +54,7 @@ export async function operationsSnapshot(env:Bindings) {
    coalesce(sum(CASE WHEN ${overdue} AND json_extract(o.value_json,'$.createdAt')>? THEN 1 ELSE 0 END),0) AS eligiblePayment,
    coalesce(sum(CASE WHEN ${overdue} AND json_extract(o.value_json,'$.createdAt')<=? THEN 1 ELSE 0 END),0) AS outsideAutoConfirmationAge,
    coalesce(sum(CASE WHEN ${reservation} THEN 1 ELSE 0 END),0) AS reservation,
+   coalesce(sum(CASE WHEN ${digitalTax} THEN 1 ELSE 0 END),0) AS digitalTax,
    coalesce(sum(CASE WHEN ${shipment} THEN 1 ELSE 0 END),0) AS shipment,
    coalesce(sum(CASE WHEN ${refund} THEN 1 ELSE 0 END),0) AS refund
    FROM st_orders o WHERE ${needs}`).bind(since,since).first<Record<string,number>>(),
@@ -80,4 +87,4 @@ export async function operationsSnapshot(env:Bindings) {
   storage:{usedBytes:database.sizeBytes,source:'D1 query metadata size_after'},
  }
 }
-export const operationLimits={outstandingList:100,importList:100,automaticPaymentsPerRun:20,automaticPaymentAgeHours:25,commerceBodyBytes:100000,stripeWebhookBodyBytes:1000000,importBodyBytes:1000000,importCsvBytes:262144,archiveHttpBodyBytes:25165824,archivePartBytes:16777216,importBatchSize:10,importBatchesPerRequest:1,checkoutLines:50,quantityPerLine:1000}
+export const operationLimits={outstandingList:100,importList:100,automaticPaymentsPerRun:20,automaticPaymentAgeHours:25,commerceBodyBytes:100000,stripeWebhookBodyBytes:1000000,importBodyBytes:1000000,importCsvBytes:262144,archiveHttpBodyBytes:25165824,archivePartBytes:16777216,importBatchSize:10,importBatchesPerRequest:1,checkoutLines:50,quantityPerLine:1000,digitalFileBytes:maxUploadBytes}

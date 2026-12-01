@@ -40,7 +40,7 @@ function ProductDetailsPage({ handle, reviews, preview }: { handle: string; revi
   const fields = product?.personalization ?? [], addOn = fields.reduce((sum, field) => sum + (answers[field.key]?.value ? field.addOnCents ?? 0 : 0), 0)
   const previous = basket.state?.cart?.value.lines.find(line => line.sku === item?.sku)
   const unit = item ? item.unitCents + addOn : 0, count = Number(quantity)
-  const remaining = Math.min(1000, Math.floor(Number(item?.available ?? 0))) - (previous?.quantity ?? 0)
+  const remaining = Math.min(1000, item?.quantityLimit ?? Math.floor(Number(item?.available ?? 0))) - (previous?.quantity ?? 0)
   const tooLong = fields.some(field => field.type === 'text' && [...(answers[field.key]?.value ?? '')].length > field.maxLength!)
   const ready = !tooLong && !!item && Number.isSafeInteger(count) && count >= 1 && count <= remaining
   const personalization = Object.fromEntries(fields.flatMap(field => answers[field.key]?.value ? [[field.key, answers[field.key].value]] : []))
@@ -76,7 +76,7 @@ function ProductDetailsPage({ handle, reviews, preview }: { handle: string; revi
       })}</div></fieldset>)}
       {linkedOptions && stocked.length > 1 && Object.keys(picked).length > 0 && <button type="button" className="st-secondary" onClick={() => { setPicked({}); setAdded('') }}>Clear variant selection</button>}
       {options.length > 0 && Object.keys(picked).length === options.length && !item && <Notice error>This combination is not available. Choose another.</Notice>}
-      {item && <p className="st-small">{Number(item.available) > 0 ? `${item.available} available` : 'Sold out'}{item.variant ? ` · ${item.sku}` : ''}</p>}
+      {item && <p className="st-small">{item.digital ? 'Digital download after payment' : Number(item.available) > 0 ? `${item.available} available` : 'Sold out'}{item.variant ? ` · ${item.sku}` : ''}</p>}
       <CustomFields fields={product.customFields} />
       {product.attributes?.length ? <dl className="st-attributes">{product.attributes.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}</dl> : null}
       {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={!!preview || busy} />}

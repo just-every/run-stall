@@ -14,7 +14,7 @@ import { readOrder,saveOrder } from './store'
 import { paidCheckoutResult,paidSession,reservePaid } from './payments'
 import { sendConfirmation } from './order-mail'
 import { requireTaxDestination } from './tax/commerce-provider'
-import { email,fail,integer,Problem,shopCurrency,text,type Order } from './model'
+import { email,fail,integer,physicalLines,Problem,shopCurrency,text,type Order } from './model'
 import { promotionCode } from './promotions/model'
 import { purchasePromotion,reservePromotion } from './promotions/eligibility'
 import { rate } from './headless/auth'
@@ -45,16 +45,17 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   if(order.requestDigest!==requestDigest||order.erasedAt) fail('IDEMPOTENCY','This checkout key belongs to a different or erased purchase. Start a new checkout.')
  } else {
   const shopper=await shopperDetails(env.DB,p.shopper)
-  if(shopper?.address&&shopper.address.country!=='US')fail('DESTINATION_UNAVAILABLE','This checkout currently serves US delivery only.',400)
   const transfer=bankTransfer?await bankTransferSettings(env.DB):undefined
   if(transfer) {
    if(!transfer.revision||!transfer.enabled||taxMode.enabled) fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for this checkout.',409)
   } else if(!credit&&!paymentsReady(env)) fail('STRIPE_UNAVAILABLE','Connect Stripe on Settings before accepting payments.',503)
   const priced=await priceSelection(env,selection,undefined,p.shipping)
+  if(priced.shipping.service.kind!=='digital'&&shopper?.address&&shopper.address.country!=='US')fail('DESTINATION_UNAVAILABLE','This checkout currently serves US delivery only.',400)
   const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail)
   // Automatic offers reserve the same shared budget as explicit codes.
   if(qualified&&client!==undefined)await rate(env,'promotion-checkout:'+client,5)
   if(qualified&&p.expectedTotalCents===undefined)fail('REVIEW_REQUIRED','Review the promotion and exact total before creating checkout.',400)
+  if((bankTransfer||credit)&&priced.lines.some(line=>line.digitalFile)) fail('DIGITAL_CHECKOUT','Digital files are delivered through verified Stripe checkout.',400)
   const {lines,shipping}=priced,shippingCents=priced.shippingCents-(qualified?.snapshot.shippingDiscountCents??0),netTotalCents=priced.totalCents-(qualified?.discountCents??0)
   let shippingDetails:Order['shippingDetails']
   if(bankTransfer&&shipping.service.kind!=='pickup') {
@@ -68,7 +69,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   if(bankTransfer&&tax) fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for taxed checkout.')
   if(!tax&&p.expectedTotalCents!==undefined&&integer(p.expectedTotalCents,'Reviewed total cents',credit?1:50,99999999)!==totalCents) fail('PRICE_CHANGED','The promotion or total changed. Review the current quote before paying.')
   const id=crypto.randomUUID(),revision=crypto.randomUUID(),at=new Date().toISOString()
-  const pending:Order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...(shopper?{shopper}:{}),...(bankTransfer?{bankTransfer:true as const,taxTreatment:'no_tax_recorded' as const}:{}),...(shippingDetails?{shippingDetails}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:bankTransfer?'awaiting_payment':'checkout_pending',createdAt:at,requestDigest,checkoutKey,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,refunds:[]}
+  const pending:Order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...(shopper?{shopper}:{}),...(bankTransfer?{bankTransfer:true as const,taxTreatment:'no_tax_recorded' as const}:{}),...(shippingDetails?{shippingDetails}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:bankTransfer?'awaiting_payment':'checkout_pending',createdAt:at,requestDigest,checkoutKey,...(physicalLines(lines).length?{pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!}:{}),refunds:[]}
   order=pending
   if(credit) {
    if(!shopper?.address)fail('ADDRESS_REQUIRED','Choose a delivery address before paying with store credit.',400)

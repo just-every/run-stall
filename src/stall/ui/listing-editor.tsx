@@ -15,8 +15,10 @@ export function useListing(initial?: ProductDetails) {
   const [categories, setCategories] = useState(initial?.categories?.join(', ') ?? ''), [tags, setTags] = useState(initial?.tags?.join(', ') ?? ''), [customs, setCustoms] = useState(initial?.customsDescription ?? '')
   const [attributes, setAttributes] = useState<Attribute[]>(initial?.attributes ?? []), [media, setMedia] = useState<Media[]>(initial?.media ?? [])
   const [options, setOptions] = useState<OptionRow[]>(initial?.options?.map(option => ({ name: option.name, values: option.values.join(', ') })) ?? []), [variants, setVariants] = useState<VariantRow[]>(initial?.variants?.map(rowOf) ?? [])
+  const [uploading, setUploading] = useState(false)
   const [fields, setFields] = useState<FieldRow[]>(initial?.personalization?.map(fieldRowOf) ?? [])
   function read(): Listing {
+    if (uploading) throw new Error('Wait for the private file upload to finish.')
     const result: Listing = { ...(initial?.seo ? { seo: initial.seo } : {}) }
     if (handle.trim()) result.handle = handle.trim()
     if (compareAt.trim()) result.compareAtCents = dollars(compareAt.trim(), 'Compare-at price')
@@ -29,7 +31,7 @@ export function useListing(initial?: ProductDetails) {
     if (fields.length) result.personalization = readFields(fields)
     return result
   }
-  return { handle, setHandle, compareAt, setCompareAt, categories, setCategories, tags, setTags, customs, setCustoms, attributes, setAttributes, media, setMedia, options, setOptions, variants, setVariants, fields, setFields, read }
+  return { handle, setHandle, compareAt, setCompareAt, categories, setCategories, tags, setTags, customs, setCustoms, attributes, setAttributes, media, setMedia, options, setOptions, variants, setVariants, fields, setFields, uploading, setUploading, read }
 }
 export function ListingEditor({ input, sku, busy }: { input: ReturnType<typeof useListing>; sku: string; busy: boolean }) {
   return <div className="st-stack">
@@ -46,7 +48,7 @@ export function ListingEditor({ input, sku, busy }: { input: ReturnType<typeof u
       <button type="button" className="st-secondary" disabled={input.attributes.length >= 30} onClick={() => input.setAttributes([...input.attributes, { name: '', value: '' }])}>Add an attribute</button>
     </fieldset></details>
     <details onInvalidCapture={event => { event.currentTarget.open = true }}><summary>Images and videos</summary><MediaEditor media={input.media} setMedia={input.setMedia} busy={busy} /></details>
-    <details onInvalidCapture={event => { event.currentTarget.open = true }}><summary>Options and variants</summary><VariantsEditor sku={sku} options={input.options} setOptions={input.setOptions} variants={input.variants} setVariants={input.setVariants} media={input.media} busy={busy} /></details>
+    <details onInvalidCapture={event => { event.currentTarget.open = true }}><summary>Options and variants</summary><VariantsEditor sku={sku} options={input.options} setOptions={input.setOptions} variants={input.variants} setVariants={input.setVariants} media={input.media} busy={busy || input.uploading} setUploading={input.setUploading} /></details>
     <details onInvalidCapture={event => { event.currentTarget.open = true }}><summary>Personalization</summary><PersonalizationEditor rows={input.fields} setRows={input.setFields} busy={busy} /></details>
   </div>
 }
@@ -63,7 +65,7 @@ export function ListingView({ details }: { details?: ProductDetails }) {
       {details.attributes?.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}
       {details.media && <div><dt>Media</dt><dd>{details.media.map((item, index) => <span key={item.id}>{index ? ' · ' : ''}{item.kind} {index + 1}: {item.alt}</span>)}</dd></div>}
     </dl>
-    {details.variants && <table><caption>Variants</caption><thead><tr><th scope="col">SKU</th><th scope="col">Options</th><th scope="col">Price</th><th scope="col">State</th></tr></thead><tbody>{details.variants.map(variant => <tr key={variant.sku}><td>{variant.sku}</td><td>{Object.values(variant.options).join(' / ')}</td><td>{variant.unitCents === undefined ? 'Product price' : money(variant.unitCents)}</td><td>{variant.archived ? 'Archived' : 'On sale'}</td></tr>)}</tbody></table>}
+    {details.variants && <table><caption>Variants</caption><thead><tr><th scope="col">SKU</th><th scope="col">Options</th><th scope="col">Price</th><th scope="col">State</th></tr></thead><tbody>{details.variants.map(variant => <tr key={variant.sku}><td>{variant.sku}</td><td>{Object.values(variant.options).join(' / ')}</td><td>{variant.unitCents === undefined ? 'Product price' : money(variant.unitCents)}</td><td>{variant.archived ? 'Archived' : 'On sale'}{variant.digitalFile && <small> · Download: {variant.digitalFile.name}</small>}</td></tr>)}</tbody></table>}
     {details.personalization && <ul>{details.personalization.map(field => <li key={field.key}>{field.label} · {field.type}{field.type === 'text' ? ` up to ${field.maxLength} characters` : field.type === 'choice' ? `: ${field.choices.join(', ')}` : ` ${field.fileTypes.join('/')} up to ${Math.floor(field.maxBytes / 1000)} KB`}{field.required ? ' · required' : ''}{field.addOnCents ? ` · +${money(field.addOnCents)}` : ''}</li>)}</ul>}
   </div>
 }

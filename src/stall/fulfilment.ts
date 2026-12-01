@@ -6,7 +6,7 @@ import { allocateShipment,approvedShipmentLines,assertOriginalPier,decimal,dispa
 import { observePierWork } from './pier-work'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
-import { approval,actorLabel,fail,integer,requirePerson,text,type Actor,type Approval,type Order } from './model'
+import { approval,actorLabel,fail,integer,physicalLines,requirePerson,text,type Actor,type Approval,type Order } from './model'
 export async function liveApproval(env:Bindings,actor:Actor,a?:Approval,right='fulfillment') {
  await live(env,actor)
  if(!a||!await env.DB.prepare(`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))` ).bind(a.by,a.version,a.scopeRevision??'',right).first()) fail('APPROVAL_REVOKED','The recorded approver no longer has authority. Review with a current approver.')
@@ -21,7 +21,7 @@ function parcelLines(order:Order,selection:unknown) {
  const wanted=new Map<string,bigint>()
  for(const entry of selection) {
   const line=order.lines.find(line=>line.sku===entry?.sku)
-  if(!line||wanted.has(line.itemId)) fail('INPUT','Choose each order line at most once.',400)
+  if(!line?.itemId||wanted.has(line.itemId)) fail('INPUT','Choose each order line at most once.',400)
   wanted.set(line.itemId,BigInt(integer(entry.quantity,'Parcel quantity',1))*SCALE)
  }
  return allocateShipment(order,wanted)
@@ -110,7 +110,7 @@ async function checkPickupStock(env:Bindings,order:Order,dispatch?:ReturnType<ty
  }
  if(work?.provider_id) fail('PICKUP_STOCK','Pier is missing the dispatch already recorded for this pickup. Restore its dispatch history before continuing.')
  const split=order.promotion?.lineDiscounts?.some(line=>line.discountCents>0)
- if(!fullyReserved(current,order.lines,split)||current.lines.length!==original.lines.length||!original.lines.every(line=>current.lines.some((entry:any)=>entry.id===line.id&&entry.itemId===line.itemId&&decimal(entry.quantity)===decimal(line.quantity))))
+ if(!fullyReserved(current,physicalLines(order.lines),split)||current.lines.length!==original.lines.length||!original.lines.every(line=>current.lines.some((entry:any)=>entry.id===line.id&&entry.itemId===line.itemId&&decimal(entry.quantity)===decimal(line.quantity))))
   fail('PICKUP_STOCK','Pier no longer holds the full original pickup reservation. Check the order in Pier.')
 }
 

@@ -381,12 +381,6 @@
     },
     {
       "binding": "DB",
-      "name": "0055_storefront_contact.sql",
-      "sha256": "38a608197dbf83b3687c4d65babbaa1fbb524a920b00d32af568b7b710ffccce",
-      "sql": "CREATE TABLE st_contact_messages (\n  id TEXT PRIMARY KEY,\n  email TEXT NOT NULL,\n  order_reference TEXT,\n  message TEXT NOT NULL,\n  received_at INTEGER NOT NULL,\n  client_key TEXT,\n  review_reason TEXT CHECK (review_reason IN ('honeypot','sender_limit','client_limit')),\n  mail_status TEXT NOT NULL CHECK (mail_status IN ('held','forwarding','sent','failed','unavailable','suppressed'))\n);\nCREATE INDEX st_contact_messages_received ON st_contact_messages(received_at,id);\nCREATE INDEX st_contact_messages_sender ON st_contact_messages(email,received_at);\nCREATE INDEX st_contact_messages_client ON st_contact_messages(client_key,received_at);\n"
-    },
-    {
-      "binding": "DB",
       "name": "0055_storefront_themes.sql",
       "sha256": "67b349e7d217b87e70ebb913e2a347e2e8e2dcbe542507ef1a12977a509b6524",
       "sql": "CREATE TABLE st_theme_revisions (\n  id TEXT PRIMARY KEY NOT NULL,\n  value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n  published_at TEXT\n);\nCREATE TABLE st_theme_state (\n  id INTEGER PRIMARY KEY CHECK(id=1),\n  draft_id TEXT REFERENCES st_theme_revisions(id),\n  published_id TEXT REFERENCES st_theme_revisions(id)\n);\n"
@@ -399,9 +393,27 @@
     },
     {
       "binding": "DB",
+      "name": "0056_storefront_contact.sql",
+      "sha256": "38a608197dbf83b3687c4d65babbaa1fbb524a920b00d32af568b7b710ffccce",
+      "sql": "CREATE TABLE st_contact_messages (\n  id TEXT PRIMARY KEY,\n  email TEXT NOT NULL,\n  order_reference TEXT,\n  message TEXT NOT NULL,\n  received_at INTEGER NOT NULL,\n  client_key TEXT,\n  review_reason TEXT CHECK (review_reason IN ('honeypot','sender_limit','client_limit')),\n  mail_status TEXT NOT NULL CHECK (mail_status IN ('held','forwarding','sent','failed','unavailable','suppressed'))\n);\nCREATE INDEX st_contact_messages_received ON st_contact_messages(received_at,id);\nCREATE INDEX st_contact_messages_sender ON st_contact_messages(email,received_at);\nCREATE INDEX st_contact_messages_client ON st_contact_messages(client_key,received_at);\n"
+    },
+    {
+      "binding": "DB",
       "name": "0057_parcel_claims.sql",
       "sha256": "bcbed835142802fe571a39522751828314605e6d6fa4762e337a39203ddb033e",
       "sql": "CREATE TABLE st_parcel_claims (\n id TEXT PRIMARY KEY NOT NULL,\n order_id TEXT NOT NULL,\n dispatch_id TEXT NOT NULL,\n revision TEXT NOT NULL,\n value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n UNIQUE(order_id,dispatch_id)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0058_digital_downloads.sql",
+      "sha256": "108ffecb7ed9a9a3f4472c7a98ee5606e665685141713a0eb5bca36f4be5d107",
+      "sql": "-- Private merchant files travel with the business archive, like catalog media.\n-- Uploaded versions are immutable so past purchases keep the original bytes.\nCREATE TABLE st_digital_files (\n id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL,\n data TEXT NOT NULL, created_at TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0059_download_uses.sql",
+      "sha256": "d95c5af03674e8baa395d3c1566ff1f0f582d7bf02f1a7075a39f67346ef741b",
+      "sql": "-- Consumption belongs to the order line, including after a shop restore.\nCREATE TABLE st_download_uses (\n order_id TEXT NOT NULL REFERENCES st_orders(id), line_index INTEGER NOT NULL,\n used INTEGER NOT NULL CHECK(used > 0), PRIMARY KEY(order_id, line_index)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

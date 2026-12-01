@@ -1,12 +1,12 @@
 import { digest } from './access'
-import { fail, type DeliveryEstimate, type Line, type OrderShipping } from './model'
+import { fail, physicalLines, type DeliveryEstimate, type Line, type OrderShipping } from './model'
 import { products } from './store'
 import { sellables } from './listing'
 import { businessTimeZone } from './preferences'
 import { localInstant, localParts, minute, shiftDate } from './workflows/time'
 import { profileFor, shippingAssignments, shippingPlaces, shippingProfiles, type Delivery, type Pickup, type Profile, type Service, type ShippingCalendar } from './shipping-profiles'
 
-export type QuoteService = { code: string; name: string; kind: 'ship' | 'pickup' | 'delivery'; cents: number; quote: string; detail?: string; place?: Pickup | Delivery; estimate?: DeliveryEstimate }
+export type QuoteService = { code: string; name: string; kind: OrderShipping['service']['kind']; cents: number; quote: string; detail?: string; place?: Pickup | Delivery; estimate?: DeliveryEstimate }
 export type Quote = { postalCode?: string; services: QuoteService[]; notes: string[]; unserved: { sku: string; name: string; profile: string }[]; needsPostalCode: boolean; estimateNeedsPostalCode?: true }
 type Group = { id: string; revision: string; profile: Profile; lines: Line[]; quantity: number; subtotalCents: number; grams: number | null }
 const usd = (cents: number) => '$' + (cents / 100).toFixed(2)
@@ -59,6 +59,11 @@ function shippingSchedule(calendar: ShippingCalendar, at: number, day: string, z
 
 /** Every profile must offer a shipped service. Its charge is summed and its estimate covers arrival of the whole basket. */
 async function shippingOptions(db: D1Database, lines: Line[], postalCode?: string) {
+ lines = physicalLines(lines)
+ if (!lines.length) {
+  const service: QuoteService = { code: 'digital', name: 'Digital download', kind: 'digital', cents: 0, quote: await digest('digital') }
+  return { quote: { services: [service], notes: [], unserved: [], needsPostalCode: false } as Quote, profiles: [] }
+ }
  const at = Date.now()
  const [profiles, assigned, places, catalog] = await Promise.all([shippingProfiles(db), shippingAssignments(db), shippingPlaces(db), products(db)])
  const grams = new Map<string, number | undefined>()
@@ -147,5 +152,5 @@ export async function chooseShipping(db: D1Database, lines: Line[], input: unkno
  else if (!quote.services.length) unavailable()
  else fail('SHIPPING_CHOICE', `Choose a delivery option: ${quote.services.map(entry => entry.name).join(', ')}.`, 409)
  if (choice.quote !== undefined && choice.quote !== service!.quote) changed()
- return { service: service!, shipping: { service: { code: service!.code, name: service!.name, kind: service!.kind }, ...(postalCode ? { postalCode } : {}), quote: service!.quote, profiles, ...(service!.place ? { place: service!.place } : {}), ...(service!.estimate ? { estimate: service!.estimate } : {}) } }
+ return { service: service!, shipping: { service: { code: service!.code, name: service!.name, kind: service!.kind }, ...(postalCode && service!.kind !== 'digital' ? { postalCode } : {}), quote: service!.quote, profiles, ...(service!.place ? { place: service!.place } : {}), ...(service!.estimate ? { estimate: service!.estimate } : {}) } }
 }

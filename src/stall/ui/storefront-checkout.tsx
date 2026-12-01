@@ -15,9 +15,9 @@ type Review = {
   reviewToken: string
   revision: string
   review: {
-    lines: { sku: string; name: string; quantity: number; unitCents: number }[]
+    lines: { sku: string; name: string; quantity: number; unitCents: number; digital?: boolean }[]
     customerEmail: string
-    shopper: CartShopper & { fieldLabels: Record<string, string> }
+    shopper?: CartShopper & { fieldLabels: Record<string, string> }
     shipping: { service: { name: string }; estimate?: import('../model').DeliveryEstimate }
     subtotalCents: number
     discountCents: number
@@ -58,15 +58,17 @@ function BasketLine({ line, item, basket, disabled }: { line: CartLine; item?: I
   const [quantity, setQuantity] = useState(String(line.quantity))
   useEffect(() => { setQuantity(String(line.quantity)) }, [line.quantity])
   const count = Number(quantity)
-  const valid = Number.isSafeInteger(count) && count >= 1 && count <= Math.min(1000, Number(item?.available ?? 0))
+  const maximum = Math.min(1000, item?.quantityLimit ?? Number(item?.available ?? 0))
+  const valid = Number.isSafeInteger(count) && count >= 1 && count <= maximum
   const name = item?.name ?? line.sku
   return <li className="st-stack">
     <strong>{name} × {line.quantity}</strong>
+    {item?.digital && <small>Digital download</small>}
     {!item && <small>This product is no longer available to purchase.</small>}
     {item?.personalization?.filter(field => line.personalization?.[field.key]).map(field =>
       <small key={field.key}>{field.label}: {field.type === 'file' ? 'File attached' : line.personalization?.[field.key]}{field.addOnCents ? ` (+${money(field.addOnCents)} each)` : ''}</small>)}
     <form className="st-row" onSubmit={event => { event.preventDefault(); if (valid) void basket.setLine({ ...line, quantity: count }) }}>
-      <label>Quantity<span className="st-sr-only"> in basket for {name}</span><input type="number" min="1" max={Math.min(1000, Number(item?.available ?? 0))} value={quantity} disabled={disabled || !item || Number(item.available) <= 0} onChange={event => setQuantity(event.target.value)} /></label>
+      <label>Quantity<span className="st-sr-only"> in basket for {name}</span><input type="number" min="1" max={maximum} value={quantity} disabled={disabled || maximum <= 0} onChange={event => setQuantity(event.target.value)} /></label>
       <button className="st-secondary" aria-label={`Update ${name} quantity`} disabled={disabled || !valid || count === line.quantity}>Update</button>
       <button type="button" className="st-link" aria-label={`Remove ${name}`} disabled={disabled} onClick={() => void basket.setLine({ ...line, quantity: 0 })}>Remove</button>
     </form>
@@ -105,17 +107,19 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
   }, [accountEmail])
   const busy = working || basket.busy
   const questions = useCheckoutAnswers(cart.value.shopper)
+  const digitalOnly = cart.value.lines.every(line => items.some(item => item.sku === line.sku && item.digital))
+  const hasDownloads = cart.value.lines.some(line => items.some(item => item.sku === line.sku && item.digital))
   const us = address.country === 'US'
   const zip = zipOf(address.postal_code)
-  const delivery = useShippingQuote(us ? cart.value.lines : [], address.postal_code, cart.value.shipping?.service)
-  const shipping = delivery.chosen && { service: delivery.chosen.code, quote: delivery.chosen.quote, postalCode: zip }
+  const delivery = useShippingQuote(us || digitalOnly ? cart.value.lines : [], digitalOnly ? '' : address.postal_code, cart.value.shipping?.service)
+  const shipping = delivery.chosen && { service: delivery.chosen.code, quote: delivery.chosen.quote, ...(digitalOnly ? {} : { postalCode: zip }) }
   const purchase = { lines: cart.value.lines, customerEmail: email.trim(), shipping }
   const promotion = usePromotionCode(purchase, cart.value.promotionCode)
   const promotionCode = promotion.code.trim()
   const tax = useTaxCheckout({ ...purchase, ...(promotionCode ? { promotionCode } : {}) }, address.postal_code,
-    postal_code => { setAddress(current => ({ ...current, postal_code })); changed() }, address, true)
+    postal_code => { setAddress(current => ({ ...current, postal_code })); changed() }, address, !digitalOnly)
 
-  const offerBankTransfer = !!bankTransferAvailable && !tax.enabled && !tax.requiresReview
+  const offerBankTransfer = !!bankTransferAvailable && !hasDownloads && !tax.enabled && !tax.requiresReview
   const bankTransfer = offerBankTransfer && (paymentMethod === 'bank_transfer' || !checkoutReady)
   const paymentReady = checkoutReady || bankTransfer
   const review = receipt?.revision === cart.revision ? receipt : undefined
@@ -125,7 +129,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
 
   function details(): CartShopper {
     return {
-      address,
+      ...(digitalOnly ? {} : { address }),
       fieldsRevision: questions.definition?.revision,
       answers: Object.fromEntries((questions.definition?.fields ?? []).map(field => [field.key, questions.answers[field.key] ?? ''])),
       note: questions.note, giftMessage: questions.giftMessage, giftReceipt: questions.giftReceipt,
@@ -175,7 +179,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
 
   async function reviewOrder(event: FormEvent) {
     event.preventDefault()
-    if (busy || !questions.definition || (us && (!shipping || !zip || tax.blocked || promotion.blocked))) return
+    if (busy || !questions.definition || ((us || digitalOnly) && (!shipping || (!digitalOnly && !zip) || tax.blocked || promotion.blocked))) return
     setWorking(true)
     changed()
     try {
@@ -183,7 +187,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
         lines: cart.value.lines, customerEmail: email.trim(), shopper: details(), shipping,
         promotionCode: promotionCode || undefined,
         ...(bankTransfer ? { paymentMethod: 'bank_transfer' as const } : {}),
-        ...(tax.quote && us ? { taxQuoteId: tax.quote.quoteId, taxTotalCents: tax.quote.totalCents } : {}),
+        ...(tax.quote && (us || digitalOnly) ? { taxQuoteId: tax.quote.quoteId, taxTotalCents: tax.quote.totalCents } : {}),
       })
       if (saved) setReview(await request<Review>('/api/stall/cart/review', cartReference(saved)))
     } catch (error) {
@@ -217,14 +221,14 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
     {!review && <form className="st-stack" onSubmit={event => void reviewOrder(event)}>
       <label>Email for your order<input ref={emailInput} type="email" autoComplete="email" maxLength={254} required readOnly={!!accountEmail} disabled={busy} value={email} onChange={event => { setEmail(event.target.value); changed() }} /></label>
       {!accountEmail && <button type="button" className="st-secondary" disabled={busy} onClick={() => void signIn()}>Save email and sign in</button>}
-      <fieldset className="st-stack" disabled={busy}><legend>Delivery address</legend>
+      {!digitalOnly && <fieldset className="st-stack" disabled={busy}><legend>Delivery address</legend>
         <AddressFields value={address} change={value => { setAddress(value); changed() }} />
-      </fieldset>
-      {us ? <>
+      </fieldset>}
+      {us || digitalOnly ? <>
         <ShippingChoice state={delivery} zip={address.postal_code} busy={busy} />
         {delivery.unasked && shipping && <div className="st-row"><span>{delivery.chosen?.name}</span><strong>{money(delivery.chosen!.cents)}</strong></div>}
         <PromotionCode state={promotion} busy={busy} changed={changed} />
-        <TaxCheckout state={tax} disabled={busy || !shipping || !zip || !email || !address.line1 || !address.city || !address.state || promotion.blocked} useDeliveryAddress />
+        <TaxCheckout state={tax} disabled={busy || !shipping || !email || (!digitalOnly && (!zip || !address.line1 || !address.city || !address.state)) || promotion.blocked} useDeliveryAddress={!digitalOnly} />
       </> : <Notice>This shop accepts payments for US addresses only. You can save your Canadian address and basket.</Notice>}
       {offerBankTransfer && (checkoutReady
         ? <label>Payment method<select value={paymentMethod} disabled={busy} onChange={event => { setPaymentMethod(event.target.value); changed() }}><option value="stripe">Stripe</option><option value="bank_transfer">Bank transfer</option></select></label>
@@ -237,8 +241,8 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
         {reminderLines === reminderSaved && <p role="status">Reminder requested for this basket.</p>}
         {reminder.pending && <button type="button" className="st-secondary" disabled={busy} onClick={() => void cancelReminder()}>Cancel pending basket reminder</button>}
       </div>}
-      {!!creditCents && <button type="button" className="st-secondary" disabled={busy} onClick={() => void useStoreCredit()}>Use store credit · {money(creditCents)} available</button>}
-      <button disabled={busy || !questions.definition || !!questions.problem || (us && (!paymentReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
+      {!!creditCents && !hasDownloads && <button type="button" className="st-secondary" disabled={busy} onClick={() => void useStoreCredit()}>Use store credit · {money(creditCents)} available</button>}
+      <button disabled={busy || !questions.definition || !!questions.problem || ((us || digitalOnly) && (!paymentReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
     </form>}
     {review && <>
       <ReviewedOrder data={review.review} heading={reviewHeading} />
@@ -251,17 +255,17 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
 }
 
 function ReviewedOrder({ data, heading }: { data: Review['review']; heading: React.Ref<HTMLHeadingElement> }) {
-  const address = data.shopper.address
-  const answers = Object.entries(data.shopper.answers ?? {})
+  const address = data.shopper?.address
+  const answers = Object.entries(data.shopper?.answers ?? {})
   return <div className="st-stack" aria-label="Reviewed order totals">
     <h3 ref={heading} tabIndex={-1}>Review your order</h3>
     <p>{data.customerEmail}</p>
     {address && <address>{address.name}<br />{address.line1}<br />{address.line2 && <>{address.line2}<br /></>}{address.city}, {address.state} {address.postal_code} · {address.country}</address>}
-    {data.shopper.note && <p>Order note: {data.shopper.note}</p>}
-    {data.shopper.giftMessage && <p>Gift message: {data.shopper.giftMessage}</p>}
-    {data.shopper.giftReceipt && <p>Gift receipt requested</p>}
-    {!!answers.length && <dl className="st-stack">{answers.map(([key, value]) => <div key={key}><dt>{data.shopper.fieldLabels[key]}</dt><dd>{value}</dd></div>)}</dl>}
-    <ul className="st-lines">{data.lines.map(line => <li key={line.sku}><span>{line.name} × {line.quantity}</span><strong>{money(line.unitCents * line.quantity)}</strong></li>)}</ul>
+    {data.shopper?.note && <p>Order note: {data.shopper.note}</p>}
+    {data.shopper?.giftMessage && <p>Gift message: {data.shopper.giftMessage}</p>}
+    {data.shopper?.giftReceipt && <p>Gift receipt requested</p>}
+    {!!answers.length && <dl className="st-stack">{answers.map(([key, value]) => <div key={key}><dt>{data.shopper?.fieldLabels[key]}</dt><dd>{value}</dd></div>)}</dl>}
+    <ul className="st-lines">{data.lines.map(line => <li key={line.sku}><span>{line.name} × {line.quantity}{line.digital && <small className="st-line-detail">Digital download</small>}</span><strong>{money(line.unitCents * line.quantity)}</strong></li>)}</ul>
     <div className="st-row"><span>Product subtotal</span><strong>{money(data.subtotalCents)}</strong></div>
     <div className="st-row"><span>Discount</span><strong>{data.discountCents > 0 ? '−' : ''}{money(data.discountCents)}</strong></div>
     <div className="st-row"><span>Gift cards · unavailable</span><strong>{money(data.giftCardCents)}</strong></div>

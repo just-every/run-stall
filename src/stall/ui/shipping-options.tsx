@@ -20,12 +20,13 @@ export function useShippingQuote(lines: QuoteLine[], zip: string, initialService
     return () => { active = false }
   }, [key])
   // One shipped service with nothing to ask needs no choice; pickup and delivery are always chosen by the shopper.
-  const unasked = !!quote && quote.services.length === 1 && quote.services[0].kind === 'ship' && !quote.needsPostalCode
+  const unasked = !!quote && quote.services.length === 1 && ['ship', 'digital'].includes(quote.services[0].kind) && !quote.needsPostalCode
   const chosen = quote?.services.find(service => service.code === picked) ?? (unasked ? quote!.services[0] : undefined)
   return { quote, chosen, picked, setPicked, problem: current?.problem, loading: !!lines.length && !current, unasked, reload: () => setRevision(value => value + 1) }
 }
 export function ShippingChoice({ state, zip, setZip, busy }: { state: ReturnType<typeof useShippingQuote>; zip: string; setZip?: (value: string) => void; busy: boolean }) {
   const { quote, chosen, setPicked, problem, loading, unasked } = state
+  if (chosen?.kind === 'digital') return null
   return <div className="st-stack" aria-label="Shipping options">
     {setZip && (quote?.needsPostalCode || zip) && <label>ZIP code for shipping options<input inputMode="numeric" autoComplete="postal-code" maxLength={10} value={zip} disabled={busy} onChange={event => setZip(event.target.value)} /></label>}
     {zip && !zipOf(zip) && <p className="st-small" role="status">Enter a five-digit US ZIP code.</p>}

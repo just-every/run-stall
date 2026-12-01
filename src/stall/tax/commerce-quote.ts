@@ -44,7 +44,8 @@ export async function quoteTax(env:Bindings,p:any,verifiedCustomerEmail?:string)
   row=(await env.DB.prepare('SELECT * FROM st_tax_quotes WHERE id=?').bind(id).first<QuoteRow>())!
   if(row.intent_hash!==intentHash)fail('IDEMPOTENCY','This quote identity belongs to another intent.')
  }
- const form=new URLSearchParams({currency:'usd','customer_details[address_source]':'shipping','shipping_cost[amount]':String(shippingCents),'shipping_cost[tax_behavior]':'exclusive','expand[]':'line_items.data.tax_breakdown'})
+ const addressSource=priced.shipping.service.kind==='digital'?'billing':'shipping'
+ const form=new URLSearchParams({currency:'usd','customer_details[address_source]':addressSource,'shipping_cost[amount]':String(shippingCents),'shipping_cost[tax_behavior]':'exclusive','expand[]':'line_items.data.tax_breakdown'})
  form.append('expand[]','shipping_cost.tax_breakdown')
  if(exemption)form.set('customer_details[taxability_override]','customer_exempt')
  for(const [key,value] of Object.entries(destination))form.set(`customer_details[address][${key}]`,value)
@@ -63,7 +64,7 @@ export async function quoteTax(env:Bindings,p:any,verifiedCustomerEmail?:string)
  const returned=await commerceCall(env,'/tax/calculations/'+encodeURIComponent(value.id)+'/line_items?limit=100&expand[]=data.tax_breakdown')
  if(value.object!=='tax.calculation'||value.currency!=='usd'||value.livemode!==false||value.tax_amount_inclusive!==0||!Array.isArray(returned.data)||returned.has_more!==false||returned.data.length!==expected.length)fail('TAX_RESPONSE','Stripe returned incomplete calculation evidence.',502)
  const sameAddress=(actual:any,expected:any)=>['line1','line2','city','state','postal_code','country'].every(key=>(actual?.[key]??'')===(expected[key]??''))
- if(!sameAddress(value.customer_details?.address,destination)||!sameAddress(value.ship_from_details?.address,config.shipFrom)||value.customer_details?.address_source!=='shipping'||value.shipping_cost?.amount!==shippingCents||value.shipping_cost?.tax_behavior!=='exclusive'||(value.customer_details?.taxability_override==='customer_exempt')!==!!exemption)fail('TAX_MISMATCH','Stripe calculated a different destination, exemption or shipping intent.',502)
+ if(!sameAddress(value.customer_details?.address,destination)||!sameAddress(value.ship_from_details?.address,config.shipFrom)||value.customer_details?.address_source!==addressSource||value.shipping_cost?.amount!==shippingCents||value.shipping_cost?.tax_behavior!=='exclusive'||(value.customer_details?.taxability_override==='customer_exempt')!==!!exemption)fail('TAX_MISMATCH','Stripe calculated a different destination, exemption or shipping intent.',502)
  const lines=expected.map(line=>{const matches=returned.data.filter((item:any)=>item.reference===line.reference);if(matches.length!==1||matches[0].metadata?.stall_quote_id!==id||matches[0].metadata?.stall_intent!==intentHash)fail('TAX_MISMATCH','Calculation lines belong to another tax intent.',502);return {...calculationItem(matches[0],line,!!exemption),sku:line.sku}})
  if(!Array.isArray(value.tax_breakdown)||[...value.tax_breakdown.map((b:any)=>unpricedObligation(b,expected.some(l=>l.taxCode===nontaxableCode))),...(value.shipping_cost?.tax_breakdown??[]).map((b:any)=>unpricedObligation(b,expected.some(l=>l.taxCode===nontaxableCode)))].some(Boolean))fail('TAX_CONFIGURATION','Stripe cannot confirm complete supported tax coverage for this purchase.',503)
  const shippingTaxCents=integer(value.shipping_cost?.amount_tax,'Shipping tax cents',0,99999999),taxCents=integer(value.tax_amount_exclusive,'Tax cents',0,99999999)

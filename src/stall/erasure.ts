@@ -21,12 +21,21 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
  if (actor.role !== 'owner') fail('FORBIDDEN', 'Only the owner may erase a customer email.', 403)
  if (payload.confirm !== 'ERASE') fail('CONFIRM', 'Type ERASE to confirm.', 400)
  const address = email(payload.email)
- const pendingOrder = `SELECT id FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=? AND
-  (json_extract(value_json,'$.status') NOT IN ('shipped','picked_up') OR
-   json_extract(value_json,'$.shipment.status')='pending' OR EXISTS
-   (SELECT 1 FROM json_each(st_orders.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending')) LIMIT 1`
- const pending = await env.DB.prepare(pendingOrder).bind(address).first()
- if (pending) fail('PENDING_EFFECT', 'Complete fulfillment and resolve pending refund effects before erasing customer details.')
+ const unsettled = `SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=? AND (
+  CASE WHEN json_extract(value_json,'$.shipping.service.kind')='digital' THEN
+   json_extract(value_json,'$.payment.paidAt') IS NULL OR (
+    json_type(value_json,'$.tax')='object' AND json_extract(value_json,'$.tax.transactionId') IS NULL AND NOT EXISTS (
+     SELECT 1 FROM json_each(value_json,'$.refunds') r
+     WHERE json_extract(r.value,'$.kind')='address_change' AND json_extract(r.value,'$.status')='succeeded'
+    )
+   )
+  ELSE json_extract(value_json,'$.status') NOT IN ('shipped','picked_up') END
+  OR json_extract(value_json,'$.shipment.status')='pending'
+  OR EXISTS (SELECT 1 FROM json_each(value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending')
+ )`
+ if (await env.DB.prepare(unsettled + ' LIMIT 1').bind(address).first()) {
+  fail('PENDING_EFFECT', 'Resolve open payments, shipments and refunds before erasing customer details.')
+ }
  const portability = await createPortability({ db: env.DB, policy: portabilityPolicy })
  const erasedAt = new Date().toISOString()
  // Customer-uploaded files leave with the contact; the order line keeps only that a file was erased.
@@ -37,7 +46,7 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   return [env.DB.prepare('UPDATE st_orders SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(order), crypto.randomUUID(), row.id, row.revision), changed(env.DB)]
  })
  await commit(env.DB, actor, [
-  env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(${pendingOrder}) THEN 0 ELSE 1 END`).bind(address),
+  env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN NOT EXISTS (${unsettled}) THEN 1 ELSE 0 END`).bind(address),
   env.DB.prepare("DELETE FROM st_order_drafts WHERE json_extract(value_json,'$.customerEmail')=?").bind(address),
   ...scrubbed,
   ...reviewErasureStatements(env.DB,address,await digest(address)),
@@ -64,7 +73,7 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
     'id',json_extract(note.value,'$.id'),'by',json_extract(note.value,'$.by'),
     'at',json_extract(note.value,'$.at'),'text','Erased with customer contact'))
     FROM json_each(st_orders.value_json,'$.notes') note))),
-   '$.shopper','$.shippingDetails','$.tags','$.manualPayment.reference','$.shipping.postalCode','$.shipping.quote'),revision=lower(hex(randomblob(16)))
+   '$.shopper','$.shippingDetails','$.taxBillingAddress','$.tags','$.manualPayment.reference','$.shipping.postalCode','$.shipping.quote'),revision=lower(hex(randomblob(16)))
    WHERE json_extract(value_json,'$.customerEmail')=?`).bind(erasedAt, address),
   audit(env.DB, actor, crypto.randomUUID(), 'customer.email-erased'),
  ])

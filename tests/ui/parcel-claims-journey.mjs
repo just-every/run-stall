@@ -24,7 +24,7 @@ try {
  const page = await context.newPage(), errors = []
  page.on('pageerror', error => errors.push(error.message))
  const owner = (await h.api('/auth/session')).operator.id
- const beforeClaims = await installation({ built: true, throughMigration: '0056_payment_promotion_evidence.sql' })
+ const beforeClaims = await installation({ built: true, throughMigration: '0056_storefront_contact.sql' })
  let order
  try {
   order = await storedOrder(beforeClaims, 'parcel-order')

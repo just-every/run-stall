@@ -1,4 +1,4 @@
-import { fail, type Order } from './model'
+import { fail, physicalLines, type Order } from './model'
 import type { ShippingBatch } from './shipping-batch-model'
 import { readOrder } from './store'
 
@@ -7,7 +7,7 @@ function slip(order: Order, heading: 'h1' | 'h2', reference?: string) {
  const to = order.shippingDetails, shopper = order.shopper
  const showPrices = !shopper?.giftReceipt
  const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`
- const rows = order.lines.map(line => {
+ const rows = physicalLines(order.lines).map(line => {
   const variant = Object.entries(line.variant ?? {}).map(([name, value]) => `${name}: ${value}`).join(', ')
   const answers = (line.personalization ?? []).map(answer => {
    const value = answer.fileId ? `<a href="/api/stall/uploads/${esc(answer.fileId)}">${esc(answer.value)}</a>` : esc(answer.value)

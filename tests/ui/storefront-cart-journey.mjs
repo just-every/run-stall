@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { installation } from '../api/harness.mjs'
 import { volumeStock } from '../api/volume-stock.mjs'
 import { addShopItem, fillShopAddress, updateShopQuantity } from './storefront-kit.mjs'
-import { deliverWebhook, publish, stripeEdge } from '../api/network.mjs'
+import { deliverWebhook, publish, sendFile, stripeEdge } from '../api/network.mjs'
 
 const stock = volumeStock(['TEE-S', 'TEE-M', 'MUG'])
 let stockReadsUntilFailure = 0
@@ -207,6 +207,35 @@ try {
   await basket.getByRole('button', { name: 'Continue to Stripe' }).click()
   await page.waitForURL('https://checkout.stripe.com/**')
   assert.deepEqual([...edge.sessions.values()].map(session => session.amount_total), [2225, 6425], 'retry recovered one checkout at the fresh total')
+  const file = await sendFile(h, '/api/stall/digital-files?name=pattern.zip', Buffer.from('Private pattern'), 'application/zip')
+  assert.equal(file.status, 200)
+  const pattern = await h.command('product.prepare', {
+    sku: 'PATTERN', name: 'Sewing pattern', description: 'A downloadable pattern', unitCents: 1250, active: true,
+    details: {
+      options: [{ name: 'Format', values: ['Download'] }],
+      variants: [{ sku: 'PATTERN-ZIP', options: { Format: 'Download' }, digitalFile: await file.json() }],
+    },
+  })
+  await h.command('product.approve', { sku: pattern.id, revision: pattern.revision })
+  const digital = await shopper(390)
+  await digital.page.goto(h.origin + '/shop/pattern')
+  await digital.page.getByRole('button', { name: 'Download', exact: true }).click()
+  await digital.page.getByRole('button', { name: /^Add to basket ·/ }).click()
+  await digital.page.getByRole('link', { name: 'Review your basket and check out' }).waitFor()
+  await digital.page.goto(h.origin + '/shop')
+  await expect(digital.page.getByText('Sewing pattern — Download × 1', { exact: true })).toBeVisible()
+  await expect(digital.page.getByRole('group', { name: 'Delivery address' })).toHaveCount(0)
+  await digital.page.getByLabel('Email for your order').fill('pattern-buyer@example.test')
+  await digital.page.getByLabel('How did you hear about us? (required)').selectOption('Friend')
+  await digital.page.getByRole('button', { name: 'Review order', exact: true }).click()
+  await digital.page.getByRole('button', { name: 'Pay $12.50 with Stripe', exact: true }).click()
+  await digital.page.waitForURL('https://checkout.stripe.com/**')
+  const digitalSession = [...edge.sessions.values()].at(-1)
+  assert.equal(digitalSession.shipping_address_collection, null)
+  assert.equal((await deliverWebhook(h, secret, edge.pay(digitalSession.id))).response.status, 200)
+  await digital.page.goto(h.origin + '/order?checkout=success&orderId=' + digitalSession.client_reference_id)
+  await expect(digital.page.getByRole('link', { name: 'Download pattern.zip' })).toBeVisible()
+  await digital.context.close()
   assert.deepEqual(errors, [])
   console.log('PASS CART-001 guest purchase, persistent browser cart, matching-account handoff, repricing, pre-order failure and checkout recovery at desktop and phone widths')
 } finally {

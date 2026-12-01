@@ -19,7 +19,7 @@ import { useBasket } from './basket'
 import { StorefrontBasket } from './storefront-checkout'
 export interface Media { id: string; kind: 'image' | 'video'; alt: string; url: string }
 export interface PersonalizationField { key: string; label: string; required?: boolean; addOnCents?: number; type: 'text' | 'choice' | 'file'; maxLength?: number; choices?: string[]; fileTypes?: string[]; maxBytes?: number }
-export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available: string; active?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
+export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available?: string; quantityLimit?: number; active?: boolean; digital?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
 export interface ShopProduct { sku: string; handle: string; name: string; description?: string; customFields?: CustomField[]; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; media?: Media[]; options?: { name: string; values: string[] }[]; personalization?: PersonalizationField[]; skus: string[] }
 export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?: string; checkoutReady: boolean; bankTransferAvailable?: boolean }
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
@@ -116,7 +116,7 @@ function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: stri
       {catalogue && <div className="st-browse st-stack"><SearchBox preview={preview} value={browse.params.get('q') ?? ''} onSubmit={value => browse.go(next => value ? next.set('q', value) : next.delete('q'))} />
         {browse.problem && <Notice error>{browse.problem}</Notice>}
         {browse.result && <><ResultsBar result={browse.result} params={browse.params} go={browse.go} /><details className="st-filters" open={typeof matchMedia === 'undefined' ? true : !matchMedia('(max-width: 900px)').matches}><summary>Filters</summary><Facets result={browse.result} params={browse.params} go={browse.go} /></details></>}</div>}
-      <p role="status" hidden={!loading}>Checking available products with Pier…</p>
+      <p role="status" hidden={!loading}>Checking product availability…</p>
       {error && <Notice error>{error}</Notice>}
       {!loading && !catalogue && <Empty><h3>The shop is not ready for orders</h3><p>Live stock and payment connections need to be available before checkout can open. Please try again later.</p></Empty>}
       {catalogue && !catalogue.checkoutReady && !catalogue.bankTransferAvailable && <Notice>Card payments are unavailable. The shop owner needs to connect Stripe checkout.</Notice>}
@@ -129,16 +129,16 @@ function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: stri
         {!!items.length && browse.result?.total !== 0 && <div className="st-product-grid">{shown.map(product => {
           const stocked = items.filter(item => product.skus.includes(item.sku)), first = stocked[0]
           if (!first) return null
-          const image = product.media?.find(media => media.kind === 'image'), from = Math.min(...stocked.map(item => item.unitCents)), sold = stocked.every(item => Number(item.available) <= 0)
+          const image = product.media?.find(media => media.kind === 'image'), from = Math.min(...stocked.map(item => item.unitCents)), sold = stocked.every(item => !item.digital && Number(item.available) <= 0)
           const simple = plain(product) && stocked.length === 1
           const inBasket = basket.state?.cart?.value.lines.find(line => line.sku === first.sku)?.quantity ?? 0
-          const remaining = Math.min(1000, Math.floor(Number(first.available))) - inBasket
+          const remaining = Math.min(1000, first.quantityLimit ?? Math.floor(Number(first.available))) - inBasket
           const count = Number(quantities[first.sku] ?? '1')
           const canAdd = !preview && !!basket.state && !basket.busy && !basket.state.cart?.locked && Number.isSafeInteger(count) && count >= 1 && count <= remaining
           return <div className={`st-product st-stack${image ? ' has-image' : ''}`} key={product.sku}>
             {image && <a className="st-product-image" href={previewHref(productPath(product.handle), preview)}><img src={image.url} alt={image.alt} loading="lazy" /></a>}
             <div><small>{product.sku}</small><h3><a href={previewHref(productPath(product.handle), preview)}>{product.name}</a></h3></div><p>{product.description}</p><CustomFields fields={product.customFields} />
-            {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{Number(first.available) > 0 ? `${first.available} available` : 'Sold out'}</span></div>
+            {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{first.digital ? 'Digital download' : Number(first.available) > 0 ? `${first.available} available` : 'Sold out'}</span></div>
               <form className="st-stack" onSubmit={event => { event.preventDefault(); if (canAdd) void add(first, count) }}>
                 <label>Quantity<span className="st-sr-only"> for {first.name}</span><input type="number" min="1" max={remaining} step="1" inputMode="numeric" value={quantities[first.sku] ?? '1'} disabled={!!preview || remaining < 1} onChange={event => setQuantities(current => ({ ...current, [first.sku]: event.target.value }))} /></label>
                 <button aria-label={`Add to basket: ${first.name}`} disabled={!canAdd}>Add to basket</button>

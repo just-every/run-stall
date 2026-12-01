@@ -69,7 +69,7 @@ export async function googleShoppingFeed(env: Bindings): Promise<GoogleShoppingF
   const stock = new Map(items.map(item => [item.sku, item]))
   for (const item of candidates) {
    const current = stock.get(item.id)
-   if (current?.productSku !== item.item_group_id) {
+   if (!current || current.digital || current.productSku !== item.item_group_id) {
     feed.excluded.push({ productSku: item.item_group_id, sku: item.id, reasons: ['No current stock evidence for this SKU in Pier.'] })
    } else {
     feed.included.push({ ...item, availability: feedAvailability(current.available) })

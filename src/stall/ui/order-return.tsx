@@ -2,14 +2,15 @@
 import { useEffect, useState } from 'react'
 import { request, errorMessage, money } from './api'
 import { Chrome, Notice, Section } from './primitives'
+import { OrderDownloads } from './order-downloads'
 import { CustomerAccount } from './customer-account'
 import type { PickupSummary } from '../pickup'
 import { ShopperPickup } from './pickup'
 
 
-interface Summary { lines: { name: string; quantity: number; unitCents: number; detail: string[] }[]; shippingCents: number; discountCents?: number; taxCents?: number; totalCents: number; pickup?: PickupSummary; storeCredit?: { appliedCents: number; remainingCents: number } }
+interface Summary { lines: { name: string; quantity: number; unitCents: number; detail: string[]; digital?: boolean }[]; shippingCents: number; discountCents?: number; taxCents?: number; totalCents: number; pickup?: PickupSummary; storeCredit?: { appliedCents: number; remainingCents: number } }
 type Confirmation = { status: string; summary: Summary; paymentMethod?: 'bank_transfer'; bankTransfer?: { instructions: string; reference: string } }
-type Outcome = { kind: 'checking' | 'cancelled' | 'none' } | { kind: 'complete'; result: Confirmation } | { kind: 'error'; message: string }
+type Outcome = { kind: 'checking' | 'cancelled' | 'none' } | { kind: 'complete'; result: Confirmation; orderId: string } | { kind: 'error'; message: string }
 
 export function OrderReturn() {
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'checking' })
@@ -20,7 +21,7 @@ export function OrderReturn() {
     if (!orderId || (checkout !== 'success' && checkout !== 'bank-transfer')) return setOutcome({ kind: 'none' })
     const transferKey=new URLSearchParams(location.hash.slice(1)).get('transferKey')
     request<Confirmation>('/api/stall/checkout/confirm', { orderId, ...(checkout === 'bank-transfer' ? { transferKey } : {}) })
-      .then(result => setOutcome({ kind: 'complete', result }))
+      .then(result => setOutcome({ kind: 'complete', result, orderId }))
       .catch(error => setOutcome({ kind: 'error', message: errorMessage(error) }))
   }, [])
   if (outcome.kind === 'none') return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><CustomerAccount /><a href="/shop">Return to the shop</a></main></div>
@@ -29,9 +30,10 @@ export function OrderReturn() {
   const title = paid ? 'Thank you, your payment is confirmed' : result?.bankTransfer ? 'Order placed · awaiting bank transfer' : outcome.kind === 'cancelled' ? 'Payment canceled' : 'Thanks for visiting the checkout'
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><Section title={title}>
     {outcome.kind === 'checking' && <p role="status">Checking your order…</p>}
-    {paid && <p>{bank?'The shop recorded receipt of your bank transfer.':result?.summary.storeCredit?'You paid with store credit.':'Stripe confirmed your payment.'}{!bank&&!result?.summary.pickup&&' The shop is preparing your order and will ship it to the address you gave at checkout.'}</p>}
+    {paid && <p>{bank?'The shop recorded receipt of your bank transfer.':result?.summary.storeCredit?'You paid with store credit.':'Stripe confirmed your payment.'}{!bank&&!result?.summary.pickup&&result?.summary.lines.some(line=>!line.digital)&&' The shop is preparing your order and will ship it to the address you gave at checkout.'}</p>}
+    {paid && outcome.kind === 'complete' && result?.summary.lines.some(line => line.digital) && <OrderDownloads orderId={outcome.orderId} offerSignIn />}
     {result?.summary.pickup && <ShopperPickup pickup={result.summary.pickup} />}
-    {result && !paid && !bank && <p>Stripe has not confirmed this payment yet. The shop checks again every minute and prepares your order once Stripe confirms it. You do not need to pay again.</p>}
+    {result && !paid && !bank && <p>Stripe has not confirmed this payment yet. The shop checks again every minute and prepares your order once Stripe confirms it. You do not need to pay again. <button type="button" className="st-link" onClick={() => location.reload()}>Check payment again</button></p>}
     {result?.bankTransfer && <section aria-label="Bank transfer instructions" className="st-stack" style={{overflowWrap:'anywhere'}}><h3>Bank transfer instructions</h3><p>Send exactly <strong>{money(result.summary.totalCents)} USD</strong> and include order reference <strong>{result.bankTransfer.reference}</strong>. The shop will prepare your order after staff record receipt.</p><p style={{whiteSpace:'pre-wrap'}}>{result.bankTransfer.instructions}</p></section>}
     {result && <section aria-label="Your order" className="st-stack"><ul className="st-lines">{result.summary.lines.map(line => <li key={line.name}><span>{line.name} × {line.quantity}{line.detail.map(entry => <small key={entry} className="st-line-detail">{entry}</small>)}</span><strong>{money(line.quantity * line.unitCents)}</strong></li>)}</ul><div className="st-row"><span>Shipping</span><strong>{money(result.summary.shippingCents)}</strong></div>{!!result.summary.discountCents&&<div className="st-row"><span>Discount</span><strong>−{money(result.summary.discountCents)}</strong></div>}{result.summary.taxCents !== undefined && <div className="st-row"><span>Tax</span><strong>{money(result.summary.taxCents)}</strong></div>}<div className="st-total"><span>Total · USD</span><strong>{money(result.summary.totalCents)}</strong></div>
       {result.summary.storeCredit && <>

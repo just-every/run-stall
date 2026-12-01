@@ -3,7 +3,7 @@ import { operatorMail } from '../../mail.server.mjs'
 import { changed, digest, systemAudit } from '../access'
 import { fail, Problem, type Line } from '../model'
 import { priceLine, priceLines, type Selected } from '../order-selection'
-import { catalogue, decimal } from '../pier'
+import { catalogueForPricing, decimal } from '../pier'
 import { readOrder } from '../store'
 import { checkoutSession, validateSession } from '../stripe'
 import { cartCreate, cartPublic, type CartContext, type NativeCart } from './cart'
@@ -149,12 +149,12 @@ export async function restoreBasket(env: Bindings, ctx: CartContext, token: unkn
  if (!row || await checkoutRecoveryState(env, row) !== 'available') return unavailable()
  const original: { lines: Selected[] } = JSON.parse(row.value_json)
  const snapshot: Snapshot = JSON.parse(row.snapshot_json)
- const stock = await catalogue(env), lines: Selected[] = [], omissions: { sku: string; reason: string }[] = []
+ const stock = await catalogueForPricing(env, snapshot.map(line => line.sku)), lines: Selected[] = [], omissions: { sku: string; reason: string }[] = []
  const priceChanges: { sku: string; previousUnitCents: number; currentUnitCents: number }[] = []
  const quantityChanges: { sku: string; previousQuantity: number; currentQuantity: number }[] = []
  for (const old of snapshot) {
   const product = stock.items.find(item => item.sku === old.sku)
-  const quantity = product ? Math.min(old.quantity, Number(decimal(product.available) / 1000000n)) : 0
+  const quantity = product ? product.digitalFile ? old.quantity : Math.min(old.quantity, Number(decimal(product.available) / 1000000n)) : 0
   if (!product || quantity < 1) {
    omissions.push({ sku: old.sku, reason: product ? 'This item is sold out.' : 'This item is no longer available.' })
    continue
