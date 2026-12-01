@@ -4124,7 +4124,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "b8bba0ce887626d68d01440aaf518443a0dbbb0bcc257f138fac0423f2b27272",
+      "sha256": "2ac8298d2938b047f2c227e2819237aa0eb04ed46a4aeb31511d253fffd1a6ff",
       "executable": false
     },
     "tests/api/imports.test.mjs": {
@@ -4208,7 +4208,7 @@
       "executable": false
     },
     "tests/ui/contact-journey.mjs": {
-      "sha256": "5837c78d9b548fd4f75a552a28fe7510e7bb026caa3a05d944fb68111dca2d2f",
+      "sha256": "68a23f3585f46b395b6bcf1a67640852d4de83ba5e2e6e8bc6baf3b2439356cd",
       "executable": false
     },
     "tests/ui/customer-account-journey.mjs": {
@@ -4312,7 +4312,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "6b67256f768e9ee41107cd90e5c2150249bdbb312d99f3b1d5a4ab757dde0f26",
+      "sha256": "62bf6c282c0c2b8c334ebb92926a5aba9bf9e2b9797654ba6e6c1564d2589533",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

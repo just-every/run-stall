@@ -1,28 +1,40 @@
 import assert from 'node:assert/strict'
-import { expect } from '@playwright/test'
-import { startJourney } from './journey-kit.mjs'
+import { createServer } from 'node:net'
+import { chromium, expect } from '@playwright/test'
+import { installation } from '../api/harness.mjs'
+import { finishCleanup } from '../owned-dev.mjs'
 
-let journey, journeyError
+// Run after rer build. Only the outbound mail provider is simulated.
+const socket = createServer()
+await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
+const origin = `https://127.0.0.1:${socket.address().port}`
+await new Promise(resolve => socket.close(resolve))
+
+let h, browser, journeyError
 try {
-  journey = await startJourney({ name: 'contact', skus: [] })
-  const { page, ready, h, capture } = journey
+  h = await installation({ origin, emitted: true, outboundService: () => new Response(null, { status: 502 }) })
+  browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic', '--ignore-certificate-errors'] })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  const page = await context.newPage(), errors = []
+  page.on('pageerror', error => errors.push(error.message))
   const apiPath = '/api/stall/contact'
-  let submission
-  await page.route('**/api/stall/contact', async route => {
-    submission = route.request().postDataJSON()
-    const response = await h.request(apiPath, { method: 'POST', body: submission, as: '' })
-    await route.fulfill({ status: response.status, contentType: 'application/json', body: await response.text() })
-  })
+  const checkWidths = async () => {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 })
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Page overflows at ${width}px`)
+    }
+  }
 
-  await page.goto(ready.url + '/shop')
-  const contactPage = page.waitForNavigation()
+  await page.goto(origin + '/shop')
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Contact', exact: true }).click()
-  assert.equal((await contactPage).status(), 200)
-  assert.equal(new URL(page.url()).pathname, '/shop/contact')
+  await page.waitForURL(url => url.pathname === '/shop/contact')
+  const document = await h.request('/shop/contact', { as: '' })
+  assert.equal(document.status, 200)
+  assert.match(await document.text(), /Contact the shop/)
   const form = page.getByRole('form', { name: 'Contact the shop' })
-  await capture('STORE-003-contact-form', form)
+  await expect(form).toBeVisible()
+  await checkWidths()
   const email = form.getByLabel('Your email'), reference = form.getByLabel('Order reference (optional)'), message = form.getByLabel('Message')
-  await page.setViewportSize({ width: 390, height: 1000 })
   await email.fill('shopper@example.test')
   await reference.fill('TEST-41')
   await message.fill('   ')
@@ -31,10 +43,13 @@ try {
   await expect(reference).toHaveValue('TEST-41')
   await expect(email).toHaveValue('shopper@example.test')
   await message.fill('Can you help me find the tracking number?')
+  const submitted = page.waitForResponse(response => new URL(response.url()).pathname === apiPath)
   await form.getByRole('button', { name: 'Send message' }).click()
   await expect(form.getByRole('status')).toHaveText('Your message was received.')
   await expect(message).toHaveValue('')
-  const valid = submission
+  const response = await submitted
+  assert.equal(response.status(), 202)
+  const valid = response.request().postDataJSON()
   assert.ok(valid.submissionId)
   const replay = await h.api(apiPath, valid, { as: '', status: 202 })
   assert.deepEqual(replay, { received: true })
@@ -64,7 +79,15 @@ try {
   assert.match(mail.text, /Can you help me find the tracking number\?/)
   await h.api(apiPath + '/inbox', undefined, { as: '', status: 401 })
 
-  await page.goto(ready.url + '/app#requests')
+  await context.addCookies(h.cookie.split('; ').map(cookie => {
+    const equals = cookie.indexOf('=')
+    return { name: cookie.slice(0, equals), value: cookie.slice(equals + 1), url: origin }
+  }))
+  await page.goto(origin + '/setup')
+  await page.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Finish setup' }).click()
+  await page.waitForURL(url => url.pathname === '/app')
+  await page.goto(origin + '/app#requests')
   const inbox = page.getByRole('region', { name: 'Storefront messages' })
   const article = id => inbox.getByRole('article', { name: `Message ${id}`, exact: true })
   const clean = article(valid.submissionId)
@@ -78,8 +101,8 @@ try {
   await expect(overLimit).toContainText('<img src=x onerror=alert(1)>')
   await expect(overLimit.locator('img')).toHaveCount(0)
   await expect(inbox.getByRole('article')).toHaveCount(5)
-  await capture('STORE-003-contact-desk', inbox)
-  assert.deepEqual(journey.errors, [])
+  await checkWidths()
+  assert.deepEqual(errors, [])
   console.log('PASS STORE-003 storefront contact, one simulated email with Reply-To, and scripted submissions held in Customer requests')
 } catch (error) { journeyError = error; throw error }
-finally { await journey?.finish(journeyError) }
+finally { await finishCleanup(async () => { try { await browser?.close() } finally { await h?.close() } }, journeyError) }
