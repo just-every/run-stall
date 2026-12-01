@@ -4000,7 +4000,7 @@
       "executable": false
     },
     "src/stall/ui/types.ts": {
-      "sha256": "68d432e22b54f83859a0bc32f2d3dacedc065ed32fe944c59bf9b3a3272e8658",
+      "sha256": "e7ff2f3f0bf7b047bdbcc024a4533a90cebb16d5f2c8baebbafcf8325c0c7a79",
       "executable": false
     },
     "src/stall/ui/variants-editor.tsx": {
