@@ -9,6 +9,80 @@ import { volumeStock } from './volume-stock.mjs';
 import { readCsv } from './csv-reader.mjs';
 const state=h=>h.api('/api/stall/state');
 const order=async(h,id)=>(await state(h)).orders.find(o=>o.id===id);
+test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain sends from replaying',async()=>{
+ const stock=volumeStock(['MUG-BLUE']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const started=Promise.withResolvers(),release=Promise.withResolvers();
+ const recipient='tracking@example.test',uncertainRecipient='tracking-uncertain@example.test';
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle,mailResponse:async message=>{
+  if(message.subject!=='Track your shipment') return;
+  if(message.to.includes(uncertainRecipient)) return new Response(null,{status:503});
+  if(message.text.includes('WAREHOUSE-TWO')) { started.resolve();await release.promise; }
+ }});
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
+  async function paid(email,quantity) {
+   const bought=await purchase(h,edge,{email,skus:['MUG-BLUE'],quantities:[quantity]});
+   assert.equal((await deliverWebhook(h,secret,edge.pay(bought.session.id))).response.status,200);
+   const value=await order(h,bought.orderId);
+   return {id:value.id,native:stock.orders.get(value.reservation.id)};
+  }
+  function dispatch(native,id,reference,tracking=[]) {
+   const line=native.lines[0];
+   const value={id,orderId:native.id,reference,tracking,lines:[{orderLineId:line.id,itemId:line.itemId,quantity:'1'}]};
+   stock.shipments.push(value);
+   return value;
+  }
+  const messages=()=>h.messages.filter(message=>message.subject==='Track your shipment');
+  const {id,native}=await paid(recipient,2);
+  const reconcile=()=>h.command('order.reconcile',{orderId:id});
+  const first=dispatch(native,'pier-dispatch-1','WAREHOUSE-ONE',[{carton:1,trackingCode:' ',trackingUrl:'javascript:alert(1)'}]);
+  let result=await reconcile();
+  assert.equal(result.shipment.status,'partial');
+  assert.equal(result.shipment.dispatches[0].trackingNotice,undefined);
+  assert.equal(messages().length,0);
+
+  first.tracking=[{carton:1,trackingCode:'TRACK-ONE',trackingUrl:'https://carrier.example.test/one?shipment=1&carton=1'},{carton:2,trackingCode:'TRACK-ONE-B',trackingUrl:'http://carrier.example.test/invalid'}];
+  result=await reconcile();
+  assert.equal(result.shipment.dispatches[0].trackingNotice.status,'submitted');
+  assert.equal(typeof result.shipment.dispatches[0].trackingNotice.providerMessageId,'string');
+  const second=dispatch(native,'pier-dispatch-2','WAREHOUSE-TWO',[{trackingCode:'TRACK-TWO',trackingUrl:'https://carrier.example.test/two'}]);
+  const refreshing=order(h,id);
+  await Promise.race([started.promise,refreshing.then(()=>assert.fail('Second shipment did not reach the mail capture'))]);
+  try {
+   result=await reconcile();
+   assert.equal(result.shipment.status,'shipped');
+   assert.equal(result.shipment.dispatches[1].trackingNotice.status,'uncertain');
+   assert.equal(messages().length,2);
+  } finally { release.resolve(); }
+  assert.equal((await refreshing).shipment.dispatches[1].trackingNotice.status,'submitted');
+  second.deliveryStatus='delivered';
+  await reconcile();
+  await order(h,id);
+  assert.deepEqual(messages().map(message=>message.to),[[recipient],[recipient]]);
+  assert.deepEqual(messages().map(message=>message.text),[
+   'Your shipment WAREHOUSE-ONE is on its way.\n\nCarton 1: TRACK-ONE — https://carrier.example.test/one?shipment=1&carton=1\nCarton 2: TRACK-ONE-B',
+   'Your shipment WAREHOUSE-TWO is on its way.\n\nTracking: TRACK-TWO — https://carrier.example.test/two',
+  ]);
+  assert.match(messages()[0].html,/href="https:\/\/carrier\.example\.test\/one\?shipment=1&#38;carton=1"/);
+  assert.doesNotMatch(messages()[0].html,/\/invalid/);
+
+  const another=await paid(uncertainRecipient,1);
+  dispatch(another.native,'pier-dispatch-3','WAREHOUSE-THREE',[{trackingCode:'TRACK-THREE'}]);
+  result=await order(h,another.id);
+  assert.equal(result.shipment.dispatches[0].trackingNotice.status,'uncertain');
+  await h.command('order.reconcile',{orderId:another.id});
+  assert.equal((await order(h,another.id)).shipment.dispatches[0].trackingNotice.status,'uncertain');
+  assert.equal(messages().filter(message=>message.to.includes(uncertainRecipient)).length,1);
+
+  const legacy=await paid('tracking-legacy@example.test',1);
+  const {id:legacyId,reference,tracking}=dispatch(legacy.native,'pier-dispatch-4','WAREHOUSE-FOUR',[{trackingCode:'TRACK-FOUR'}]);
+  // Pre-feature orders could already have tracking recorded without a notice.
+  const legacyShipment={id:legacyId,reference,status:'shipped',preparedBy:'pier',pierShipmentId:legacyId,dispatches:[{id:legacyId,reference,tracking}]};
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.status','shipped','$.shipment',json(?)) WHERE id=?").bind(JSON.stringify(legacyShipment),legacy.id).run();
+  assert.equal((await order(h,legacy.id)).shipment.dispatches[0].trackingNotice,undefined);
+  assert.equal(messages().length,3);
+ } finally { release.resolve();await h.close(); }
+});
 test('free shipping promotions reserve real checkout budgets atomically and redeem only verified paid orders',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex'),received=[];
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-801',STRIPE_WEBHOOK_SECRET:secret},outboundService:async request=>{

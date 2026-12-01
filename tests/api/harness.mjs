@@ -6,7 +6,7 @@ import { mkdtemp,readFile,readdir,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
-export async function installation({bindings={},outboundService,source=resolve('.'),entry,base='/api/stall',origin:requestedOrigin,onProgress=()=>{}}={}) {
+export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,base='/api/stall',origin:requestedOrigin,onProgress=()=>{}}={}) {
  const root=source;
  const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
  onProgress('bundle');
@@ -16,7 +16,8 @@ export async function installation({bindings={},outboundService,source=resolve('
  // Fake only the external mail boundary; Pier remains the real pinned Worker.
  const mailEdge=async request=>{
   if(new URL(request.url).hostname==='api.resend.com') {
-   messages.push(await request.json());return Response.json({id:randomUUID()});
+   const message=await request.json();
+   messages.push(message);return await mailResponse?.(message)??Response.json({id:randomUUID()});
   }
   // Node fetch supplies its own framing when forwarding the workerd request.
   const headers=Object.fromEntries([...request.headers].filter(([name])=>!['connection','transfer-encoding','content-length','host','expect'].includes(name)));

@@ -282,7 +282,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Current evidence:** `src/stall/shipment-sync.ts`; `src/stall/ui/order-panel.tsx`; `tests/api/commerce.test.mjs`
 
-  **Remaining gap:** Owner refresh reads actual Pier partial and full dispatches, carton tracking and delivery status; split shipments are aggregated by order line. Stall can still prepare and approve a whole-order Pier dispatch. Carrier label purchase, tracking emails and wider delivery exceptions remain absent.
+  **Remaining gap:** Owner refresh reads actual Pier partial and full dispatches, carton tracking and delivery status. Split shipments are aggregated by order line, and a confirmed dispatch with tracking queues a shopper email under MAIL-001. Stall can still prepare and approve a whole-order Pier dispatch. Carrier label purchase and wider delivery exceptions remain absent.
 
 - **SHIP-004 — Shipping profiles for specific products.** Merchants group products or variants into shipping profiles: a general profile every product starts in, plus custom profiles (at least the 99 Shopify allows) for items such as oversized, fragile, free-shipping or local-only goods. Each profile has its own ship-from locations, zones, rates (free, flat, weight- or price-based, carrier-calculated, with optional surcharge or handling fee) and allowed services, and can be pickup-only or local-delivery-only. Products and variants are assigned to a profile in the product editor, the bulk editor and catalog CSV (CATALOG-001/002), and Shopify shipping profiles map across in migration (MIGRATE-001). For a cart that spans profiles, each offered service is priced as the sum of each profile's rate for its own items in that service; a service is offered only when every profile in the cart allows it; a pickup-only or local-delivery-only item removes shipped services for the order and says which item caused it. A variant whose profile does not serve the destination is refused before payment, naming the line and keeping the rest of the basket. Each quote records the profile revisions it used; editing a profile or reassigning a product invalidates open quotes, and the paid order keeps the profile revision and quoted charge it was sold under.
 
@@ -442,11 +442,11 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Buy, split-ship, deliver, return and refund an order through public doors; inspect the corresponding provider messages, safe order links and the PDF receipt, and confirm the default staff new-order email. With SMS consent verify shipment and delivery texts and STOP. Mark a pickup order ready and a local-delivery order out for delivery and delivered (SHIP-007), and verify one notice per step carrying the location, hours and instructions. Edit the order-confirmation template's logo, color and copy, preview it, send a test, and verify the next delivered confirmation matches. Add a sender domain, publish its DNS records and verify DKIM and SPF pass in the delivered message's headers; verify an unverified domain cannot be selected. Request a back-in-stock notice on a sold-out variant, restock it and verify exactly one message. Repeat callbacks, inject a bounce and lose a send response; verify deduplication, visible uncertainty and staff follow-up without falsely claiming inbox receipt.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/api/commerce.test.mjs` proves one Base mail submission per confirmed Pier dispatch with its own tracking details, including tracking added after dispatch, concurrent reconciliation and an uncertain response. `tests/ui/customer-order-status-journey.mjs` checks the provider acknowledgment in the order desk at 1440 and 390.
 
-  **Remaining gap:** No implementation found. Shared sign-in mail infrastructure does not implement order and customer transactional notifications.
+  **Remaining gap:** Tracking notices queue when Pier reconciliation first records usable tracking and are submitted through the configured Base mail adapter. Existing tracking records are left alone. The desk shows queued, submitted, failed, uncertain or development-suppressed status. A claimed attempt with an uncertain outcome is never automatically replayed. Other transactional notices beyond the existing plain-text order confirmation, delivery and bounce evidence, failed-work tasks, SMS, PDFs, templates and sender-domain verification remain open.
 
 - **RECOVERY-001 — Abandoned-checkout recovery to a valid basket.** Merchants configure consent-aware recovery timing, templates, frequency caps and incentives. An eligible abandoned checkout receives a secure expiring cart link; returning shoppers get current prices, stock, tax and delivery options with changes explained. Payment, unsubscribe, erasure or merchant pause cancels pending recovery; duplicate jobs do not resend. Reports attribute recovered orders and costs without counting unrelated purchases.
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

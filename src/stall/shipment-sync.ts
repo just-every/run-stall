@@ -66,9 +66,10 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  const previous=order.shipment,previousDispatches=new Map(previous?.dispatches?.map(dispatch=>[dispatch.id,dispatch]))
  const records:PierDispatch[]=dispatched.map((value:any)=>{
   const dispatch=dispatchRecord(value)
-  const saved=previousDispatches.get(dispatch.id)?.trackingNotice
-  if(saved) dispatch.trackingNotice=saved
-  else if(!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)) {
+  const saved=previousDispatches.get(dispatch.id)
+  if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
+  else if(!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
+   &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))) {
    dispatch.trackingNotice={status:'queued',at:new Date().toISOString()}
   }
   return dispatch
