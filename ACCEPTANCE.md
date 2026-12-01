@@ -452,11 +452,11 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Abandon guest and account checkouts, advance the configured schedule, receive one recovery message and return through its link after price and stock changes. Buy, unsubscribe and erase before later steps; verify suppression, expiry, renewed review and accurate recovered-order attribution.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `src/stall/ui/shop.tsx`; `src/stall/customers/recovery.ts`; `tests/api/commerce.test.mjs` — “RECOVERY-001 sends one consented reminder and restores a freshly reviewable basket after price and stock changes” proves one reminder to an explicitly opted-in verified shopper, an expiring one-use link, price and stock explanations, fresh delivery and checkout review, and suppression after payment, unsubscribe or erasure.
 
-  **Remaining gap:** No implementation found. Target journey not implemented.
+  **Remaining gap:** Fixed 24-hour delay and seven-day restore window. A started Stripe checkout must be verified expired. Reminders require configured outbound mail and a verified shopper account. Merchant-configurable timing, templates, frequency caps, incentives, pause and recovery attribution remain open.
 
 - **MARKET-001 — Mango and consent-aware lifecycle marketing connections.** Stall connects catalog, customer consent and segments, order, checkout and refund events to sibling [Mango](https://github.com/just-every/run-mango), and supports Klaviyo and Mailchimp email and SMS stacks. Mapping previews, scoped authorization, backfill, suppression and delivery outcomes are inspectable. Mango owns cross-campaign marketing work; Stall owns commerce eligibility, checkout recovery and order truth. No sale or external contact list silently creates marketing consent. Before this capability ships new provider work, it inherits INTEGRATION-001: installation-local secret custody, least privilege, mapping and data-boundary previews, durable original intent and correlation and attempt and outcome and recovery without replacement uncertain effects.
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

@@ -1,4 +1,6 @@
 import { BuyLink } from './buy-link'
+import { RecoveryLink } from './recovery-link'
+import type { Cart } from './customer-types'
 import { TaxCheckout,useTaxCheckout } from './tax-checkout'
 import type { CustomField } from '../product-details'
 import { CustomFields } from './product-details'
@@ -20,19 +22,32 @@ export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
 type Extras = Record<string, Pick<BasketLine, 'personalization' | 'addOnCents' | 'detail'>>
 export function Shop() {
- const [buy,setBuy]=useState('')
- useEffect(()=>setBuy(new URL(location.href).searchParams.get('buy')??''),[])
+ const [buy,setBuy]=useState(''),[recovery,setRecovery]=useState<{token:string;unsubscribe:boolean}>()
+ useEffect(()=>{
+  const url=new URL(location.href),fragment=new URLSearchParams(url.hash.slice(1))
+  const unsubscribe=fragment.get('unsubscribe-reminders'),token=unsubscribe??fragment.get('restore-basket')
+  if(token!==null){
+   history.replaceState(history.state,'',url.pathname+url.search)
+   setRecovery({token,unsubscribe:unsubscribe!==null})
+  }else setBuy(url.searchParams.get('buy')??'')
+ },[])
+ if(recovery)return <RecoveryLink {...recovery} close={()=>setRecovery(undefined)}/>
  return buy?<BuyLink id={buy} close={()=>{history.replaceState(null,'','/shop');setBuy('')}}/>:<ShopBrowse/>
 }
+
 function ShopBrowse() {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null)
   const [quantities, setQuantities] = useState<Record<string, string>>({}), [extras, setExtras] = useState<Extras>({}), [stored, setStored] = useState(false)
-  const [email, setEmail] = useState(''), [review, setReview] = useState(false), [zip, setZip] = useState('')
+  const [email, setEmail] = useState(''), [review, setReview] = useState<{reviewToken:string;review:{totalCents:number}}>(), [zip, setZip] = useState('')
+  const [cart,setCart]=useState<Cart>(),[reminder,setReminder]=useState<{email:string;policyVersion:string}|null>(null),[reminderSaved,setReminderSaved]=useState(''),[reminderSignIn,setReminderSignIn]=useState(false)
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
-  const key = useRef(''), lock = useRef(false)
+  const lock = useRef(false)
   const browse = useDiscovery()
-  async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
-  useEffect(() => { void load() }, [])
+  async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(undefined); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
+  useEffect(() => {
+    void load()
+    void request<{reminder:typeof reminder;canSignIn:boolean}>('/api/stall/cart/recovery').then(result=>{setReminder(result.reminder);setReminderSignIn(result.canSignIn)}).catch(()=>{})
+  }, [])
   useEffect(() => {
     const lines = readBasket()
     setQuantities(Object.fromEntries(lines.map(line => [line.sku, String(line.quantity)])))
@@ -50,24 +65,57 @@ function ShopBrowse() {
   const lines = chosen.map(item => ({ sku: item.sku, quantity: Number(quantities[item.sku]), ...(extras[item.sku]?.personalization ? { personalization: extras[item.sku].personalization } : {}) }))
   const shippingInput = service ? { service: service.code, ...(zipOf(zip) ? { postalCode: zipOf(zip) } : {}), quote: service.quote } : undefined
   const promotion = usePromotionCode({ lines, customerEmail: email.trim(), shipping: shippingInput, subtotal, shippingCents: shipping })
-  useEffect(() => { setReview(false); key.current = '' }, [service?.code, service?.quote])
-  const tax=useTaxCheckout({lines,customerEmail:email.trim(),shipping:shippingInput,...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})},zip,value=>{setReview(false);key.current='';setZip(value)})
+  useEffect(() => { setReview(undefined) }, [service?.code, service?.quote])
+  const tax=useTaxCheckout({lines,customerEmail:email.trim(),shipping:shippingInput,...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})},zip,value=>{setReview(undefined);setZip(value)})
   const total = tax.quote?.totalCents??(subtotal + shipping - (promotion.applied?.discountCents ?? 0))
-  useEffect(()=>{setReview(false);key.current=''},[tax.quote?.quoteId])
+  useEffect(()=>{setReview(undefined)},[tax.quote?.quoteId])
   const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > Number(item.available)))
-  function changed() { setReview(false); key.current = ''; setError('') }
+  const reminderBasket=JSON.stringify({lines,email:email.trim().toLowerCase()})
+  const canRemind=reminder&&(!email.trim()||email.trim().toLowerCase()===reminder.email)
+  function changed() { setReview(undefined); setError('') }
+  function cartInput(customerEmail:string) {
+    return {storefront:true,lines,customerEmail,shipping:shippingInput,
+      ...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{}),
+      ...(tax.quote?{taxQuoteId:tax.quote.quoteId,taxTotalCents:total}:{})}
+  }
+  async function saveReminder() {
+    if (!canRemind || lock.current) return
+    lock.current=true;setBusy(true);setError('')
+    try {
+      const result=await request<{cart:Cart}>('/api/stall/cart',{
+        ...cartInput(reminder.email),...(cart&&!cart.locked?{cartId:cart.id,revision:cart.revision}:{}),reminderPolicyVersion:reminder.policyVersion,
+      })
+      setCart(result.cart);setReview(undefined);setEmail(reminder.email)
+      setReminderSaved(JSON.stringify({lines,email:reminder.email}))
+    } catch (error) {setError(errorMessage(error))}
+    finally {lock.current=false;setBusy(false)}
+  }
   async function checkout(event: FormEvent) {
     event.preventDefault()
     if (lock.current || !chosen.length || invalid || !service || promotion.blocked || tax.blocked) return
-    if (!review) { setReview(true); return }
     lock.current = true; setBusy(true); setError('')
-    key.current ||= crypto.randomUUID()
     try {
-      const result = await request<{ url: string }>('/api/stall/checkout', { ...(tax.quote?{taxQuoteId:tax.quote.quoteId}:{}),...(promotion.applied&&promotion.code.trim() ? { promotionCode: promotion.code.trim() } : {}), customerEmail: email.trim(), lines: chosen.map(item => ({ sku: item.sku, quantity: Number(quantities[item.sku]), ...(extras[item.sku]?.personalization ? { personalization: extras[item.sku].personalization } : {}) })), expectedTotalCents: total, shipping: { service: service!.code, ...(zipOf(zip) ? { postalCode: zipOf(zip) } : {}), quote: service!.quote }, idempotencyKey: key.current })
+      if (!review) {
+        const saved=await request<{cart:Cart}>('/api/stall/cart',{
+          ...cartInput(email.trim()),...(cart&&!cart.locked?{cartId:cart.id,revision:cart.revision}:{}),
+        })
+        setCart(saved.cart)
+        setReview(await request<NonNullable<typeof review>>('/api/stall/cart/review',{cartId:saved.cart.id,revision:saved.cart.revision,expectedTotalCents:total}))
+        return
+      }
+      const result = await request<{ url: string }>('/api/stall/cart/checkout', {cartId:cart!.id,revision:cart!.revision,reviewToken:review.reviewToken})
       const url = new URL(result.url, window.location.origin)
       if (!(url.protocol === 'https:' && url.hostname === 'checkout.stripe.com') && !(url.origin === window.location.origin && url.pathname === '/order')) throw new Error('The payment provider did not return a valid hosted Stripe checkout. Contact the shop.')
       window.location.assign(url.href)
-    } catch (error) { setError(errorMessage(error)); lock.current = false; setBusy(false) }
+    } catch (error) {
+      setError(errorMessage(error))
+      if(review&&cart) {
+        // Retain the review for an idempotent retry after the provider effect
+        // started. A pre-payment refusal requires a fresh review.
+        const current=await request<{cart:Cart}>('/api/stall/cart?cartId='+encodeURIComponent(cart.id)).catch(()=>null)
+        if(current){setCart(current.cart);if(!current.cart.locked)setReview(undefined)}
+      }
+    } finally { lock.current=false;setBusy(false) }
   }
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
     <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>
@@ -103,8 +151,14 @@ function ShopBrowse() {
           <PromotionCode state={promotion} busy={busy} changed={changed} />
           <TaxCheckout state={tax} disabled={busy||!service||!chosen.length||promotion.blocked} />
           <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div><p className="st-small">This total includes the products and the shipping option you chose. Payment opens on Stripe’s secure hosted checkout. Your order is confirmed after payment is verified.</p>
+          {reminderSignIn&&!!chosen.length&&!review&&<p className="st-small"><a href="/signin?returnTo=%2Fshop">Sign in to request a basket reminder</a></p>}
+          {canRemind && !!chosen.length && !review && <div className="st-stack">
+            <p className="st-small">You can ask for one email if you leave this basket. It will link back to your items for a fresh checkout review.</p>
+            <button type="button" className="st-secondary" disabled={busy||invalid||reminderBasket===reminderSaved} onClick={()=>void saveReminder()}>Email me if I leave this basket</button>
+            {reminderBasket===reminderSaved&&<p role="status">Reminder requested for this basket.</p>}
+          </div>}
           {review && <Notice>Check these quantities, your email and the exact total before continuing.</Notice>}
-          <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(total)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
+          <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(review.review.totalCents)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(undefined)}>Edit order</button>}</div>
         </div>
       </form>}
     </Section>
