@@ -89,6 +89,10 @@ transfer. The complete JSON also names the saved IANA business time zone;
 timestamp fields remain UTC. Full archives preserve the preference and
 assignments while the receiving installation keeps its own staff and permissions.
 
+The `searchTerms` array in the complete JSON contains all retained normalized
+queries and counts, in descending search frequency. The desk's Search report
+shows a top-25 view. Earlier Stall exports also used that preview limit.
+
 Product rows include a JSON `details` cell containing supported cost, gram weight,
 millimeter dimensions, tax category, HS code, country of origin and typed custom
 fields. JSON records carry the same object under each current/prepared value.

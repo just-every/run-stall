@@ -10,10 +10,18 @@ export async function recordSearch(db: D1Database, query: string, results: numbe
   db.prepare('DELETE FROM st_search_terms WHERE query IN (SELECT query FROM st_search_terms WHERE (SELECT COUNT(*) FROM st_search_terms)>? ORDER BY searches,last_at LIMIT 500)').bind(cap),
  ])
 }
+type SearchRow = { query: string; searches: number; empty: number; last_at: string }
+const searchTerm = (row: SearchRow) => ({ query: row.query, searches: row.searches, noResults: row.empty, lastAt: row.last_at })
+const byPopularity = 'ORDER BY searches DESC,last_at DESC,query'
+
+export async function exportSearchTerms(db: D1Database) {
+ const { results } = await db.prepare(`SELECT * FROM st_search_terms ${byPopularity}`).all<SearchRow>()
+ return results.map(searchTerm)
+}
+
 export async function searchReport(db: D1Database) {
- const row = (r: any) => ({ query: r.query, searches: r.searches, noResults: r.empty, lastAt: r.last_at })
- const top = (await db.prepare('SELECT * FROM st_search_terms ORDER BY searches DESC,last_at DESC LIMIT 25').all<any>()).results.map(row)
- const empty = (await db.prepare('SELECT * FROM st_search_terms WHERE empty>0 ORDER BY empty DESC,last_at DESC LIMIT 25').all<any>()).results.map(row)
+ const top = (await db.prepare(`SELECT * FROM st_search_terms ${byPopularity} LIMIT 25`).all<SearchRow>()).results.map(searchTerm)
+ const empty = (await db.prepare('SELECT * FROM st_search_terms WHERE empty>0 ORDER BY empty DESC,last_at DESC LIMIT 25').all<SearchRow>()).results.map(searchTerm)
  const totals = await db.prepare('SELECT COALESCE(SUM(searches),0) AS searches,COALESCE(SUM(empty),0) AS empty,COUNT(*) AS queries FROM st_search_terms').first<any>()
  return { top, noResults: empty, totals: { searches: totals.searches, noResultSearches: totals.empty, distinctQueries: totals.queries } }
 }

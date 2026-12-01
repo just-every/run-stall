@@ -1,0 +1,28 @@
+{
+  "product": {
+    "sku": "SM-DRY-12",
+    "name": "Back Cove 12 L dry bag",
+    "description": "A welded roll-top bag sized for a spare fleece and lunch.",
+    "unitCents": 3400,
+    "active": true,
+    "details": {
+      "categories": ["Coastal paddling"]
+    }
+  },
+  "nextCategory": "Cold-water paddling",
+  "timeZone": "America/New_York",
+  "workflow": {
+    "name": "Replenish dry bags before the afternoon pick",
+    "trigger": "low_stock",
+    "dueMinutes": 90,
+    "conditions": {
+      "sku": "SM-DRY-12",
+      "stockAtMost": 4
+    },
+    "action": "task"
+  },
+  "staff": {
+    "email": "rowan@saltmarsh.example.test",
+    "role": "fulfillment"
+  }
+}

@@ -2,6 +2,30 @@
 
 The owner invites an account from Settings → Staff permissions (native email sign-in), then gives it one shop role. Native owner and administrator sign-ins keep their existing shop authority. Product grants do not change identity-provider control or native account administration.
 
+## Invite and test a narrower account
+
+1. Open `/app#settings` as owner. Under **Staff permissions**, invite the
+   intended mailbox. Keep its native sign-in role **member**.
+2. On a hosted shop, accept the invitation from a separate browser profile.
+   Mail must be configured. In local development, mail is suppressed. From
+   the same running checkout, use `rer dev --as packer@example.test` with
+   the exact invited address. Open that private `RER_OPEN` link in a separate
+   local browser profile. Keep the owner profile signed in.
+3. Refresh the owner's Settings after the invitee signs in. When the account
+   shows **active**, choose a **Shop role** and **Save permissions**. Reload
+   the invitee's desk. A Fulfillment member can open **Orders** and
+   **Follow-up tasks**. The account menu shows the shop role.
+4. Check the boundaries in the invitee's session. A Fulfillment member
+   can complete their assigned follow-up and add an internal order note.
+   They cannot edit catalog records, configure workflow rules, refund, or
+   download business exports. To check the server boundary, open
+   `/api/stall/exports/records` in that profile and expect HTTP 403.
+
+A new installation requires a new invitation and grant. Staff IDs belong to
+the installation that issued them. After restoring, review workflow rules
+against the new staff list before activating them. See [Workflows](WORKFLOWS.md)
+for the current rule and task recovery behavior.
+
 | Shop role | Current workflows |
 | --- | --- |
 | Catalog | Product drafts and publication, media, collections, bulk product import and undo |

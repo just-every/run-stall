@@ -240,11 +240,11 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "22cfd35bbb481026ed1984a4fa10fc592101e5857755f3b0b6b9fac2777ef256",
+      "sha256": "f537ebd1ad47fb23b20f8a4be0e2fcdc6b01b1225439599e6bf15ef82e826979",
       "executable": false
     },
     "docs/BUSINESS-EXPORTS.md": {
-      "sha256": "918897229f499d093be0c61bcb562d256adf34c48a16486f27353962bbad379a",
+      "sha256": "dad389276030184f0c3bcc096ab78d6a29fb33ac5be8228be337b9330e19d345",
       "executable": false
     },
     "docs/BUY-LINKS.md": {
@@ -320,7 +320,7 @@
       "executable": false
     },
     "docs/STAFF-PERMISSIONS.md": {
-      "sha256": "3fbb87c3a4ca0fb15c1513854386791d139e6d0eac035e90abbb4ca71fbaaed7",
+      "sha256": "53a92c40587f06c007d718b508b4007fe31b8948814957042584c0fb4b9b4197",
       "executable": false
     },
     "docs/tax-001-test-mode-receipt.json": {
@@ -336,11 +336,23 @@
       "executable": false
     },
     "docs/WORKFLOWS.md": {
-      "sha256": "f8e42ad8e3164bb11c7b9dba878e6422813396c24a31a9f132ada449afd233c2",
+      "sha256": "880493bd5d87615ebec30af84053222d952b8a772902db5554920fbcf19dd844",
       "executable": false
     },
     "edition.json": {
       "sha256": "50440793962174fb72dd77e6aadc0d5cd6e65d6df97d6bbec29a8f544dc50593",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/branding.patch": {
+      "sha256": "2f941d6cf56f18c80dc34c22085cdaab3b75181f2c85c8876753248e398d06fe",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/README.md": {
+      "sha256": "69b3b3f881897f3073833d016413a33c987d5b4e9caca180e2b6a24adaeba742",
+      "executable": false
+    },
+    "examples/saltmarsh-outdoor/shop.json": {
+      "sha256": "41835f33743c2e374fdcd28c89cf70761ddba3de6749526b7abc73e4df71ff18",
       "executable": false
     },
     "fixtures/reviews-judge.csv": {
@@ -832,7 +844,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "45209699b4e369096e0eb810c51665c55eac7a7a47abe9a756a6e6b9f93892a1",
+      "sha256": "a4f76e0e7bc62dd276ddd74806909bcbff3963a282068b1abc1a8055e204e471",
       "executable": false
     },
     "RELEASE.json": {
@@ -3200,7 +3212,7 @@
       "executable": false
     },
     "src/stall/exports.ts": {
-      "sha256": "2a77f3d9f2cab796288af3ae9df45bac0b15e958607722957fe7e0f40c793a73",
+      "sha256": "8ec548d300a8503e1876428fc5f98f061daa26f4582a33ed5f90dd7953d988a6",
       "executable": false
     },
     "src/stall/facts.ts": {
@@ -3544,7 +3556,7 @@
       "executable": false
     },
     "src/stall/search-report.ts": {
-      "sha256": "a6c63861b2885fdcbb784d94b090a3e620528dc76a45c2012675e0e51477a735",
+      "sha256": "c09e3cc6776e9d307d358b067dbccdc9f3c0595bc530a1681c1a2c3512768754",
       "executable": false
     },
     "src/stall/shipment-sync.ts": {
@@ -3672,7 +3684,7 @@
       "executable": false
     },
     "src/stall/ui/app.tsx": {
-      "sha256": "82327a27371ca943c2dd518cf9e30862ce7369a0635f70b1753d00610565bfe3",
+      "sha256": "9e6d4ac697961c15ec4e486aef4a9bcfeb3199b1b5661b68af323c631de7ced6",
       "executable": false
     },
     "src/stall/ui/authority.tsx": {
@@ -3932,11 +3944,11 @@
       "executable": false
     },
     "src/stall/ui/settings.tsx": {
-      "sha256": "16df026dcc927dcc7d9b5adfe4ce2e58617964c4d2cd2b9f212dc16ca3f41434",
+      "sha256": "c1a93ad927f6ef94d3ccbe73b301f872220d65f4dcca0038c7d7c653b674d43a",
       "executable": false
     },
     "src/stall/ui/shell.tsx": {
-      "sha256": "85053ffd07f69e766369f7e3f4bde31443170ef745814966ad7b90200d7fefbe",
+      "sha256": "783aa6ce96123deee4f1eb120baff5ad5986e50ebc325cfc0c14fad39d4d82cf",
       "executable": false
     },
     "src/stall/ui/shipping-assign.tsx": {
@@ -4020,7 +4032,7 @@
       "executable": false
     },
     "src/stall/ui/workflows.tsx": {
-      "sha256": "a518c64e7851e5139fbffdd9b8b8f4106cdab529b15247038076c7d982b779ed",
+      "sha256": "b4649e9c9c5c10f8b167406940757925ad6dd52f8e6aa7bf4463d8756004c807",
       "executable": false
     },
     "src/stall/workflows/commands.ts": {
@@ -4052,7 +4064,7 @@
       "executable": false
     },
     "src/stall/workflows/snapshot.ts": {
-      "sha256": "d16e78f2ce8101a5b5ebc595e81feac6a4e06871303d1419ad81b3ad7ad70175",
+      "sha256": "93739978cea2d5ccd36831a5d81d5eee0d71a8abeac86fcddfef4b01fc03315b",
       "executable": false
     },
     "src/stall/workflows/sources.ts": {
@@ -4113,6 +4125,10 @@
     },
     "tests/api/imports.test.mjs": {
       "sha256": "e67defcece98e3192177d9c96192cdbf51ddf90b960deb196847a11c36f4d353",
+      "executable": false
+    },
+    "tests/api/lifecycle.test.mjs": {
+      "sha256": "8d46ec210e0dd3458a5e24a9f6d76886963c1c74e12772501adf82effadc6c44",
       "executable": false
     },
     "tests/api/local-payments.test.mjs": {
@@ -4284,7 +4300,7 @@
       "executable": false
     },
     "tests/ui/workflow-journey.mjs": {
-      "sha256": "cbc09b81f94b573ddedbf15aa249ec4a5615aa3a0672cedb6e8f5d842b5293b3",
+      "sha256": "dab74840edfb0fad565c3098fcd55122176da891b04a2a5eb421e40f6839108a",
       "executable": false
     },
     "tsconfig.json": {

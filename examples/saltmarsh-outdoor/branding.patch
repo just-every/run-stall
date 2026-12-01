@@ -1,0 +1,150 @@
+diff --git a/public/fonts/fonts.css b/public/fonts/fonts.css
+index aabc3ac..7742cb4 100644
+--- a/public/fonts/fonts.css
++++ b/public/fonts/fonts.css
+@@ -29,12 +29,12 @@ button, input, select, textarea { font-family: inherit; }
+   --line-soft: #f1efec;
+   --row: #f6f5f3;
+   --chip: #f2f1ef;
+-  --tangerine: #ff6a13;
+-  --tangerine-press: #f25b07;
+-  --tangerine-text: #c2410c;
+-  --tangerine-tint: #fff0e5;
+-  --tangerine-wash: #fff6f0;
+-  --tangerine-line: #ffd2b5;
++  --tangerine: #216454;
++  --tangerine-press: #216454;
++  --tangerine-text: #184c40;
++  --tangerine-tint: #e2f0eb;
++  --tangerine-wash: #f0f7f4;
++  --tangerine-line: #abcec3;
+   --alert-ink: #8e2a0a;
+   --alert-tint: #fff1e8;
+   --kraft: #d4904f;
+diff --git a/public/stall/base.css b/public/stall/base.css
+index aa88311..0404f63 100644
+--- a/public/stall/base.css
++++ b/public/stall/base.css
+@@ -22,7 +22,7 @@ body:has(.st-app) { margin: 0; padding: 0; background: var(--surface); }
+ /* Buttons: the tangerine pill is the primary action; quiet outlined pills
+    for the rest; red only for erasing or undoing. */
+ .st-app button, .st-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; max-width: 100%; padding: 9px 18px; border: 1px solid var(--tangerine-press); border-radius: 999px; background: var(--tangerine-press); color: #fff; font: 600 14px/1.2 var(--font-body); cursor: pointer; text-decoration: none; transition: background .12s ease, border-color .12s ease; }
+-.st-app button:hover { background: #e45204; border-color: #e45204; }
++.st-app button:hover { background: #184c40; border-color: #184c40; }
+ .st-app button.st-secondary, .st-app .st-secondary { background: var(--surface); border-color: var(--field-line); color: var(--ink); font-weight: 500; }
+ .st-app button.st-secondary:hover { background: var(--row); border-color: var(--faint); }
+ .st-app button.st-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+diff --git a/src/branding.json b/src/branding.json
+index e2a36d2..733bff4 100644
+--- a/src/branding.json
++++ b/src/branding.json
+@@ -1,4 +1,4 @@
+ {
+-  "name": "Stall",
+-  "primaryColor": "#FF6A13"
++  "name": "Saltmarsh Outdoor Co.",
++  "primaryColor": "#216454"
+ }
+diff --git a/src/identity.ts b/src/identity.ts
+index 65e1027..e9608d3 100644
+--- a/src/identity.ts
++++ b/src/identity.ts
+@@ -8,7 +8,7 @@ import site from '../deploy-site.json'
+ export const identity: EditionIdentity = {
+   product: branding.name,
+   deployment: branding.name,
+-  purpose: '{deployment} sells your products online: a storefront, Stripe checkout, stock held in Pier, shipping and refunds, each one recorded.',
++  purpose: '{deployment} ships paddle and trail essentials from our warehouse in Biddeford, Maine.',
+   tagline: 'Your stall never closes. Free, open source online shops for US makers and small shops.',
+   signInPath: '/signin',
+   // The run site `rer deploy --site` publishes (deploy-site.json).
+diff --git a/src/routes/order.tsx b/src/routes/order.tsx
+index 7750f5c..19616c8 100644
+--- a/src/routes/order.tsx
++++ b/src/routes/order.tsx
+@@ -1,4 +1,5 @@
++import branding from '../branding.json'
+ import { createFileRoute } from '@tanstack/react-router'
+ import { OrderReturn } from '../stall/ui/order-return'
+ import { storeStyles } from '../stall/ui/styles'
+-export const Route = createFileRoute('/order')({ head: () => ({ meta: [{ title: 'Order · Stall' }], links: storeStyles }), component: OrderReturn })
++export const Route = createFileRoute('/order')({ head: () => ({ meta: [{ title: `Order · ${branding.name}` }], links: storeStyles }), component: OrderReturn })
+diff --git a/src/routes/shop.tsx b/src/routes/shop.tsx
+index 297eea3..17c11f8 100644
+--- a/src/routes/shop.tsx
++++ b/src/routes/shop.tsx
+@@ -1,4 +1,5 @@
++import branding from '../branding.json'
+ import { createFileRoute } from '@tanstack/react-router'
+ import { Shop } from '../stall/ui/shop'
+ import { storeStyles } from '../stall/ui/styles'
+-export const Route = createFileRoute('/shop')({ head: () => ({ meta: [{ title: 'Shop · Stall' }], links: storeStyles }), component: Shop })
++export const Route = createFileRoute('/shop')({ head: () => ({ meta: [{ title: `Shop · ${branding.name}` }], links: storeStyles }), component: Shop })
+diff --git a/src/routes/shop_.$handle.tsx b/src/routes/shop_.$handle.tsx
+index 44fe82c..412ed45 100644
+--- a/src/routes/shop_.$handle.tsx
++++ b/src/routes/shop_.$handle.tsx
+@@ -1,5 +1,6 @@
++import branding from '../branding.json'
+ import { createFileRoute } from '@tanstack/react-router'
+ import { productSeo } from '../stall/product-seo'
+ import { ProductPage } from '../stall/ui/product-page'
+ import { storeStyles } from '../stall/ui/styles'
+-export const Route = createFileRoute('/shop_/$handle')({ loader: ({ params }) => productSeo({ data: params.handle }), head: ({ loaderData }) => ({ meta: [{ title: loaderData?.title ?? 'Product · Stall' }, ...(loaderData?.description ? [{ name: 'description', content: loaderData.description }] : [])], scripts: loaderData?.structuredData ? [{ type: 'application/ld+json', children: JSON.stringify(loaderData.structuredData).replace(/</g, '\\u003c') }] : [], links: storeStyles }), component: ProductPage })
++export const Route = createFileRoute('/shop_/$handle')({ loader: ({ params }) => productSeo({ data: params.handle }), head: ({ loaderData }) => ({ meta: [{ title: loaderData?.title ?? `Product · ${branding.name}` }, ...(loaderData?.description ? [{ name: 'description', content: loaderData.description }] : [])], scripts: loaderData?.structuredData ? [{ type: 'application/ld+json', children: JSON.stringify(loaderData.structuredData).replace(/</g, '\\u003c') }] : [], links: storeStyles }), component: ProductPage })
+diff --git a/src/stall/product-seo.server.ts b/src/stall/product-seo.server.ts
+index fdc3d80..24c651e 100644
+--- a/src/stall/product-seo.server.ts
++++ b/src/stall/product-seo.server.ts
+@@ -1,9 +1,10 @@
++import branding from '../branding.json'
+ import { env } from 'cloudflare:workers'
+ import type { Bindings } from '../auth.server'
+ import { aggregateReviews,publishedReviews } from './reviews/store'
+ export async function publicProductSeo(handle:string) {
+  const found=await publishedReviews((env as Bindings).DB,handle)
+- if(!found)return {title:'Product · Stall',description:'',reviews:[],structuredData:null}
++ if(!found)return {title:`Product · ${branding.name}`,description:'',reviews:[],structuredData:null}
+  const {product,reviews}=found,aggregate=aggregateReviews(reviews)
+  return {title:product.value.details?.seo?.title??product.value.name,description:product.value.details?.seo?.description??product.value.description,reviews,
+   structuredData:{'@context':'https://schema.org','@type':'Product',name:product.value.name,sku:product.value.sku,description:product.value.description,
+diff --git a/src/stall/ui/primitives.tsx b/src/stall/ui/primitives.tsx
+index 865b58a..3a9d0d1 100644
+--- a/src/stall/ui/primitives.tsx
++++ b/src/stall/ui/primitives.tsx
+@@ -1,3 +1,4 @@
++import branding from '../../branding.json'
+ import { AnalyticsConsent } from './analytics-consent'
+ import type { ReactNode } from 'react'
+ import { humanLabel, shortId, usePerson, When } from './presentation'
+@@ -19,7 +20,7 @@ function RecordedValue({ value, field = '' }: { value: unknown; field?: string }
+ export function RecordDetail({ value, label }: { value: unknown; label: string }) { return <details><summary>{label}</summary><RecordedValue value={value} /></details> }
+ const toneOf = (value: string): Tone => value === 'failed' ? 'bad' : ['Setup required', 'shortfall', 'draft'].includes(value) ? 'need' : undefined
+ export function Badge({ children, value, tone = toneOf(value) }: { children?: ReactNode; value: string; tone?: Tone }) { return <span className={`st-badge${tone ? ` st-badge-${tone}` : ''}`}>{children ?? humanLabel(value)}</span> }
+-export function Brand({ href }: { href: string }) { return <a className="st-brand" href={href}><img src="/brand/mark.svg" width="32" height="33" alt="" /><span data-rer-name>Stall</span></a> }
++export function Brand({ href }: { href: string }) { return <a className="st-brand" href={href}><img src="/brand/mark.svg" width="32" height="33" alt="" /><span data-rer-name>{branding.name}</span></a> }
+ /** The storefront's and order page's header: the lockup and the two doors. */
+ export function Chrome() { return <div className="st-store-chrome"><HydrationUnit><header className="st-store-header"><Brand href="/shop" /><nav aria-label="Main navigation"><a href="/shop" aria-current="page">Shop</a><a href="/app">Shop desk</a><a href="/order">Order help</a></nav></header></HydrationUnit><HydrationUnit><HeaderMenu /></HydrationUnit><HydrationUnit><AnalyticsConsent /></HydrationUnit></div> }
+ export function ProviderLinks() { return <p className="st-small">Connect your stock provider and payments before taking orders. <a href="https://github.com/just-every/run-stall/blob/main/docs/CONNECTIONS.md" target="_blank" rel="noreferrer">Pier and Stripe connection guide</a> · <a href="https://docs.stripe.com/checkout/quickstart" target="_blank" rel="noreferrer">Stripe setup guide</a></p> }
+diff --git a/src/stall/ui/shop.tsx b/src/stall/ui/shop.tsx
+index e26c3e8..b54c33f 100644
+--- a/src/stall/ui/shop.tsx
++++ b/src/stall/ui/shop.tsx
+@@ -70,7 +70,7 @@ function ShopBrowse() {
+     } catch (error) { setError(errorMessage(error)); lock.current = false; setBusy(false) }
+   }
+   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
+-    <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>
++    <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Gear for Maine water and woods.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Paddle and trail essentials, packed in Biddeford, Maine.'}</p></header></HydrationUnit>
+     <Section title="Products" className="st-store-panel"><div className="st-row"><p>Stock is checked again when you continue to payment.</p><button className="st-secondary" onClick={() => void load()} disabled={loading || busy}>Refresh availability</button></div>
+       {catalogue && <div className="st-browse st-stack"><SearchBox value={browse.params.get('q') ?? ''} onSubmit={value => browse.go(next => value ? next.set('q', value) : next.delete('q'))} />
+         {browse.problem && <Notice error>{browse.problem}</Notice>}
+@@ -80,7 +80,7 @@ function ShopBrowse() {
+       {!loading && !catalogue && <Empty><h3>The shop is not ready for orders</h3><p>Live stock and payment connections need to be available before checkout can open. Please try again later.</p></Empty>}
+       {catalogue && !catalogue.checkoutReady && <Notice>Payments are not available yet. The shop owner needs to connect Stripe checkout before orders can be accepted.</Notice>}
+       {catalogue && browse.result && browse.result.total === 0 && items.length > 0 && <NoResults result={browse.result} go={browse.go} />}
+-      {catalogue && !items.length && <Empty><h3>No products available yet</h3><p>The owner is preparing the catalog. Check back soon.</p></Empty>}
++      {catalogue && !items.length && <Empty><h3>No products available yet</h3><p>We’re getting the next batch ready in Biddeford. Check back soon.</p></Empty>}
+       {!loading && (!catalogue || !catalogue.checkoutReady || !items.length) && <ProviderLinks />}
+       {!!items.length && !(browse.result?.total === 0) && <form className="st-shop-layout" onSubmit={event => void checkout(event)}>
+         <div className="st-product-grid">{shown.map(product => {

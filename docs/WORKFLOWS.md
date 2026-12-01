@@ -16,6 +16,11 @@ functional staff grant. Assignment grants no commerce authority. Agents and
 ungranted members cannot manage rules or read workflow work. Mutations require
 the installation's exact Origin and live native authority, including at commit.
 
+Granted members find their assigned tasks and alerts under **Shop desk →
+Follow-up tasks**. Native owners and administrators manage rules under
+**Settings → Workflows and follow-up**. Members see the rule name on their
+task while that rule revision remains available.
+
 ## HTTP and command contract
 
 `GET /api/stall/workflows` returns `rules`, `tasks`, `notifications`, active

@@ -2,6 +2,26 @@
 
 Stall archives contain business records and customer information. Store them privately. Products, orders, recorded approvals, provider references and import custody travel with an archive. Authentication records, sessions, sign-in links, agent credentials and private configuration do not. A destination keeps its own owner and authentication records.
 
+## Capture the shop for recovery or move-out
+
+| Keep | What it covers |
+| --- | --- |
+| **Settings → Business exports → All business records (JSON)** | Readable commercial data for migration and analysis. Choose the individual CSVs for spreadsheet consumers. See [the export field inventory](BUSINESS-EXPORTS.md). |
+| **Settings → Your installation, your data → Download archive** or local `rer export` | Stall's restorable domain state, including data the commercial download omits, such as import custody. The archive manifest identifies the covered tables and exclusions. |
+| The exact committed source and the private installation configuration | Retain the shop commit and lockfiles in Git. Keep owner and provider settings in private custody and record the staff roles to regrant after recovery. |
+| The inventory and payment providers' own exports | Preserve the stock and payment records held in Pier and Stripe through those services. |
+
+Pause edits and incoming orders while collecting comparable copies. Wait for
+in-flight provider work before putting a recovered shop into service. Store
+the source commit and the date next to the archive, and keep copies of any
+original assets or source files you rely on outside Stall.
+
+Reserve a fresh destination for the restore. A business download is itself
+audited, so downloading records from the destination before restoring can
+make it nonempty. Compare records and test staff/provider setup **after** the
+restore. For an upgrade, [test the merge and migration on that
+copy](UPGRADING.md).
+
 ## Download a backup from the desk
 
 1. Sign in as the owner and open **Shop desk → Settings → Your installation, your data**.

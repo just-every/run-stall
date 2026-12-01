@@ -19,6 +19,7 @@ export const deskViews = [
   { id: 'move-in', label: 'Move in', icon: 'moveIn' },
   { id: 'reports', label: 'Reports', icon: 'activity' },
   { id: 'history', label: 'Activity', icon: 'activity' },
+  { id: 'workflows', label: 'Follow-up tasks', icon: 'activity' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[]
 export type DeskView = typeof deskViews[number]['id']

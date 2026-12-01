@@ -26,7 +26,7 @@ Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-stall`
 
 RER installs the pinned dependencies and Node 22.20.0, builds and migrates local D1, prepares the local owner, and starts the app. Allow several minutes on the first run. Open the private `RER_OPEN` link in the terminal, then select **Finish setup**. Keep that link private. Open `/app` on the `RER_READY` origin for the shop desk, and `/shop` for the customer storefront. Repeat `rer dev` after an interruption; it resumes. Stop with `rer dev --stop` or Ctrl-C. Use `rer dev --port 8899` if another checkout occupies your saved app port.
 
-To claim the install with your own mailbox, run `npx -y @runeditrun/rer setup just-every/run-stall --owner-email you@example.com` in place of the start line, then `cd run-stall && rer dev`. Development mail is suppressed. Use the private `RER_OPEN` owner entry locally; ordinary invitations require a hosted installation with configured mail. The owner may invite administrators or members through Base's `/auth/invite` API (see [commands](docs/COMMANDS.md)); only owners/admins manage shop records, and members cannot use the desk APIs.
+To claim the install with your own mailbox, run `npx -y @runeditrun/rer setup just-every/run-stall --owner-email you@example.com` in place of the start line, then `cd run-stall && rer dev`. Development mail is suppressed. Use the private `RER_OPEN` link locally. [Staff permissions](docs/STAFF-PERMISSIONS.md) shows how to invite a member, sign them in locally with `rer dev --as EMAIL`, and grant access to a specific shop role. Hosted invitations require configured mail.
 
 A fresh installation contains no invented stock, products, orders or payment provider. The desk shows which connections are missing. Your local app works without a domain or paid provider account; a purchase needs the real connections below. Tests exercise the whole purchase flow with fakes only at external network edges.
 
@@ -76,7 +76,7 @@ Dry run validates and builds with zero provider requests. Real deploy provisions
 
 ## Upgrade an adapted shop
 
-[Merge and rehearse a Stall release](docs/UPGRADING.md) using your shop’s source and a private installation archive.
+[Merge and rehearse a Stall release](docs/UPGRADING.md) using your shop’s source and a private installation archive. The [Saltmarsh Outdoor Co. example](examples/saltmarsh-outdoor/README.md) exercises catalog categories, warehouse follow-up, staff access and data recovery.
 
 ## Development and verification
 

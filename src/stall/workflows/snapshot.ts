@@ -14,6 +14,7 @@ export async function workflowSnapshot(env:Bindings,actor:Actor) {
  const [list,tasks,counts,notifications,staff,requests,timeZone,drafts]=await Promise.all([
   all?rules(env):Promise.resolve([]),
   env.DB.prepare(`SELECT ${taskColumns},o.revision AS orderRevision,json_extract(o.value_json,'$.status') AS orderStatus,json_extract(o.value_json,'$.shipment.status') AS shipmentStatus,json_extract(o.value_json,'$.totalCents') AS totalCents,
+   (SELECT json_extract(r.value_json,'$.name') FROM st_workflow_rules r WHERE r.id=t.rule_id AND r.revision=t.rule_revision) AS ruleName,
    (SELECT json_group_array(json_object('sku',json_extract(l.value,'$.sku'),'name',json_extract(l.value,'$.name'),'quantity',json_extract(l.value,'$.quantity'))) FROM json_each(o.value_json,'$.lines') l) AS orderLines,
    ${riskBlock('o.id')} AS riskBlocked,
    EXISTS(SELECT 1 FROM st_workflow_rules r WHERE r.id=t.rule_id AND r.revision=t.rule_revision AND r.state='active' AND ${authoritySql()}) AS ruleAvailable,

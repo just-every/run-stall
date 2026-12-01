@@ -17,12 +17,13 @@ import { Settings } from './settings'
 import { Promotions } from './promotions'
 import { CustomerDirectory } from './customer-directory'
 import { RequestIntake } from './request-intake'
+import { Workflows } from './workflows'
 import { DeskShell, recordOf, viewOf, type DeskView } from './shell'
 import { needs, orderTabs } from './order-status'
 import { defaultTimeZone, People, TimeZone } from './presentation'
 
 const searchLabel: Partial<Record<DeskView, string>> = { orders: 'Search orders, customers, items', products: 'Search products or SKUs', history: 'Search activity, records or people' }
-const titles: Record<DeskView, string> = { orders: 'Orders', products: 'Products', shopfront: 'Collections & search', shipping: 'Shipping', promotions: 'Promotions', requests: 'Customer requests', customers: 'Customers', 'move-in': 'Move in', history: 'Activity', reports: 'Reports', settings: 'Settings' }
+const titles: Record<DeskView, string> = { orders: 'Orders', products: 'Products', shopfront: 'Collections & search', shipping: 'Shipping', promotions: 'Promotions', requests: 'Customer requests', customers: 'Customers', 'move-in': 'Move in', history: 'Activity', reports: 'Reports', workflows: 'Follow-up tasks', settings: 'Settings' }
 
 export function ShopDesk() {
   const [state, setState] = useState<State | null>(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
@@ -43,11 +44,12 @@ export function ShopDesk() {
   }
   const permissionActor=state?{...state.actor,agent:!!state.actor.agent}:{role:'member',agent:false}
   const allowedViews:DeskView[]=state&&['owner','admin'].includes(state.actor.role)?['orders','products','shopfront','shipping','promotions','requests','customers','move-in','history',...(!state.actor.agent&&!state.actor.staffRole?['reports' as const]:[]),'settings']:[...(permits(permissionActor,'support')?['customers' as const]:[]),...(permits(permissionActor,'orders')?['orders' as const]:[]),...(permits(permissionActor,'catalog')?['products' as const,'move-in' as const]:[]),...((permits(permissionActor,'marketing')||permits(permissionActor,'catalog'))?['shopfront' as const]:[]),...(permits(permissionActor,'admin')?['shipping' as const]:[]),'settings']
+  if (state?.actor.staffRole && !state.actor.agent && !['owner', 'admin'].includes(state.actor.role)) allowedViews.push('workflows')
   const allowed=allowedViews.includes(view)
   const role = state?.actor.role.toLowerCase() ?? '', owner = role === 'owner', canApprove = !!state && !state.actor.agent && (['owner', 'admin'].includes(role)||!!state.actor.staffRole)
   const open = state?.orders.filter(order => orderTabs[1].keep(order) || needs(order)).length ?? 0
   const label = searchLabel[view]
-  const actor = state && { name: state.people[state.actor.id] ?? state.actor.email, email: state.actor.email, role: state.actor.role }
+  const actor = state && { name: state.people[state.actor.id] ?? state.actor.email, email: state.actor.email, role: role === 'member' ? state.actor.staffRole?.replaceAll('_', ' ') ?? role : role }
   return <DeskShell allowedViews={allowedViews} view={view} counts={{ orders: open }} host={host} actor={actor ?? undefined} search={label ? { label, value: query, onChange: setQuery } : undefined}>
     <HydrationUnit><div className="st-messages" aria-live="polite">{loading && <p role="status" className="st-loading">Loading your shop…</p>}{error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}</div></HydrationUnit>
     {state ? <TimeZone.Provider value={state.timeZone ?? defaultTimeZone}><People.Provider value={state.people}><Authority.Provider value={permissionActor}>
@@ -62,6 +64,7 @@ export function ShopDesk() {
       {allowed&&view === 'move-in' && (canApprove ? <MoveIn reload={reload} /> : <Section title="Move in from Shopify"><p>Only an owner or administrator can import products.</p></Section>)}
       {allowed&&view === 'reports' && <Analytics products={state.products} />}
       {allowed&&view === 'history' && <Activity state={state} query={query} />}
+      {allowed&&view === 'workflows' && <><h1>Follow-up tasks</h1><Workflows /></>}
       {allowed&&view === 'settings' && <><Settings state={state} owner={owner} busy={busy} run={run} reload={reload} />{!state.actor.agent && !state.actor.staffRole && ['owner','admin'].includes(role) && <AnalyticsSettings orders={state.orders} owner={owner} />}</>}
     </Authority.Provider></People.Provider></TimeZone.Provider> : !loading && <Section title="Shop desk unavailable"><p>Sign in with your operator account to manage this shop. If you are already signed in, resolve the error above and refresh.</p><a href="/signin?returnTo=%2Fapp">Sign in</a></Section>}
   </DeskShell>
