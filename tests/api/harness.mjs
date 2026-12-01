@@ -6,7 +6,7 @@ import { mkdtemp,readFile,readdir,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
-export async function installation({bindings={},outboundService,source=resolve('.'),entry,useBuild=false,base='/api/stall',origin:requestedOrigin,onProgress=()=>{}}={}) {
+export async function installation({bindings={},outboundService,source=resolve('.'),entry,useBuild=false,throughMigration,base='/api/stall',origin:requestedOrigin,onProgress=()=>{}}={}) {
  const root=source;
  const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
  onProgress('bundle');
@@ -36,7 +36,15 @@ export async function installation({bindings={},outboundService,source=resolve('
  try {
   await mf.ready;onProgress('runtime ready');
   const db=await mf.getD1Database('DB');
-  for(const file of (await readdir(join(root,'migrations/core'))).filter(f=>f.endsWith('.sql')).sort()) await db.batch(unstable_splitSqlQuery(await readFile(join(root,'migrations/core',file),'utf8')).map(sql=>db.prepare(sql)));
+  const migrations=(await readdir(join(root,'migrations/core'))).filter(f=>f.endsWith('.sql')).sort();
+  if(throughMigration) assert.ok(migrations.includes(throughMigration),'requested migration exists');
+  if(useBuild) await db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)').run();
+  for(const file of migrations) {
+   const statements=unstable_splitSqlQuery(await readFile(join(root,'migrations/core',file),'utf8')).map(sql=>db.prepare(sql));
+   if(useBuild) statements.push(db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file));
+   await db.batch(statements);
+   if(file===throughMigration) break;
+  }
   onProgress('migrations ready');
   let cookie='';
   const request=(path,{method='GET',body,as=cookie,headers={}}={})=>mf.dispatchFetch(origin+path,{method,redirect:'manual',headers:{origin,host:new URL(origin).host,'content-type':'application/json',...(as?{cookie:as}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});

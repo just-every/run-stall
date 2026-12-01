@@ -374,7 +374,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `tests/api/parcel-claims.test.mjs` covers staff access, stale writes, one resolution, unchanged shipment, CSV and JSON exports, archive restore and erasure. `tests/ui/parcel-claims-journey.mjs` exercises the built order desk and recovery of a stale draft.
+  **Current evidence:** `tests/api/parcel-claims.test.mjs` covers staff access, stale writes, one resolution, unchanged shipment, CSV and JSON exports, archive restore and erasure. `tests/ui/parcel-claims-journey.mjs` restores a pre-claim archive through the built Worker, then exercises the order desk and recovery of a stale draft.
 
   **Remaining gap:** General edits, cancellation and automatic insurance reference capture from labels remain open.
 

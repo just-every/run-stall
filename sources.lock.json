@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "37bc4701359be6baffb17b9b76c52c9a685930ed35734ce42fae489ca7fa073e",
+      "sha256": "02173b2a77a1a6df90d9c84b127c1ae896c1e164d27fa47bc338e9d4867c4452",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "481126a6bcb0aa3d0b94e10b7546ea298be1e37f5e43c4721d6bd56e647ed13f",
+      "sha256": "871d569fb5013a153c3f01f3b216a27b5fc4cffa1fb60c06f65921344b62fb1e",
       "executable": false
     },
     "deploy-demo.json": {
@@ -240,7 +240,7 @@
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
-      "sha256": "22cfd35bbb481026ed1984a4fa10fc592101e5857755f3b0b6b9fac2777ef256",
+      "sha256": "794cb4c9cbd9ffbfa7cced4a01145280d9e801b01ce011fb9806d2a65ce638d4",
       "executable": false
     },
     "docs/BUSINESS-EXPORTS.md": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "6c8ff3719fc99978fbcce99c63f3947149fe35bc1cdb6125fbf25d912b4700bf",
+      "sha256": "214b7b28fdaa7e9206159e25ae059a916555d077ce54884182ead3b3528a3e0c",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -2892,7 +2892,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "025aaa8933cc7dce1ed95f4f081a13989ac2f5daeab32ae8d1dfc63d58dafded",
+      "sha256": "5f5b455c5e91d87412f801acc1d455504b8648553025c059d6cdaa8434d67129",
       "executable": false
     },
     "src/site/docs/DocsArticle.tsx": {
@@ -3096,7 +3096,7 @@
       "executable": false
     },
     "src/stall/base-exports.d.ts": {
-      "sha256": "693ce0ecb297d85bf2ace04079f34cc1ac56e73d4e5f0e78af50617efad6cb79",
+      "sha256": "c7c2c432e9c464ea2141cb5e7ca3fcf75982ea33d4fe4fa6cacfb0487791eb65",
       "executable": false
     },
     "src/stall/business-extensions.ts": {
@@ -3628,7 +3628,7 @@
       "executable": false
     },
     "src/stall/tools.ts": {
-      "sha256": "79d684745ba0d06f7ea3d9e3865a42e7c9daed372f551675ee3e161dfac0e5a0",
+      "sha256": "4aa977c118ce3e1475a747c3fcbaf64ce79589ab8e6892c679f8cd8b97b5c7e8",
       "executable": false
     },
     "src/stall/ui/activity.tsx": {
@@ -4116,7 +4116,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "5a2384f53f1bfc1118dcc2ab6ddc1a83517fef14256ddd2ebb912e2df422cfb4",
+      "sha256": "c97259e12977a32c7f4661a6647908a2e36ed5ac3fccade2685f878688407037",
       "executable": false
     },
     "tests/api/imports.test.mjs": {
@@ -4264,7 +4264,7 @@
       "executable": false
     },
     "tests/ui/parcel-claims-journey.mjs": {
-      "sha256": "4fc43f9b30ce42051b6e3a97dab0ef519892257851f1a2b3de8b83a21ea3391c",
+      "sha256": "5338e9a9aa442a4ad7a33d1f433abe36f8a8b02a2817024aa60dd162b32a2a0f",
       "executable": false
     },
     "tests/ui/promotion-journey.mjs": {
@@ -4320,7 +4320,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "2542772b1ba0b5d914324981892bd7c5eb6539e4374cff87a4ed5453347b2e90",
+      "sha256": "35d8575c1d310355f3b9d95d2a1365b79a5cfa94e3d385230737dc64777656ca",
       "executable": false
     },
     "wrangler.jsonc": {

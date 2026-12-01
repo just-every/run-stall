@@ -14,6 +14,10 @@ Take another backup after changes you need to preserve. An archive does not back
 
 Use an installation with no product or order data. Restore refuses a nonempty destination and verifies the archive before completing the transfer.
 
+An archive created before parcel claims were added can restore when its
+migration history matches the receiving build. Its orders and shipments are
+restored, and the new claims table starts empty.
+
 1. Sign in as the destination's owner and open **Settings → Your installation, your data → Restore an archive into this empty installation**.
 2. Select **Choose archive** and open your complete archive.
 3. Expand **Review archive manifest**. Check its source and contents, then tick **I have reviewed this archive and confirm restoring it into this empty installation.**

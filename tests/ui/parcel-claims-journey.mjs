@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
-import { installation } from '../api/harness.mjs'
+import { archive, installation, restore } from '../api/harness.mjs'
 import { storedOrder } from '../api/parcel-claim-fixture.mjs'
 
 const h = await installation({ useBuild: true })
@@ -24,7 +24,17 @@ try {
  const page = await context.newPage(), errors = []
  page.on('pageerror', error => errors.push(error.message))
  const owner = (await h.api('/auth/session')).operator.id
- const order = await storedOrder(h, 'parcel-order')
+ const beforeClaims = await installation({ useBuild: true, throughMigration: '0054_native_catalog.sql' })
+ let order
+ try {
+  order = await storedOrder(beforeClaims, 'parcel-order')
+  await restore(h, await archive(beforeClaims))
+ } finally {
+  await beforeClaims.close()
+ }
+ const restored = await h.api('/api/stall/orders/parcel-claims?orderId=' + order.id)
+ assert.deepEqual(restored.claims, [])
+ assert.deepEqual(restored.dispatches, [{ id: order.shipment.pierShipmentId, reference: order.shipment.reference }])
  const draft = await h.command('refund.prepare', { orderId: order.id, revision: order.revision, kind: 'goodwill', amountCents: 500, reason: 'Parcel damage' })
  const approved = await h.command('refund.approve', { orderId: order.id, revision: draft.revision })
  const [refund] = approved.refunds
@@ -83,7 +93,7 @@ try {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Order panel overflows at ${width}px`)
  }
  assert.deepEqual(errors, [])
- console.log('PASS ORDER-004 parcel claim opened at 1440px, stale draft recovered and claim closed at 390px, saved claim checked at both widths')
+ console.log('PASS ORDER-004 restored a pre-claim archive, opened a claim at 1440px, recovered a stale draft and closed the claim at 390px, then checked the saved claim at both widths')
 } finally {
  await browser?.close()
  await h.close()
