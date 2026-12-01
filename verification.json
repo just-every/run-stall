@@ -17,7 +17,7 @@
       "browser": false,
       "hosted": false,
       "commands": [
-        "pnpm exec node --test --test-concurrency=1 tests/api/commerce.test.mjs tests/api/data.test.mjs tests/api/dev-invitations.test.mjs tests/api/demo.test.mjs tests/api/operations.test.mjs tests/api/returns.test.mjs"
+        "pnpm exec node --test --test-concurrency=1 tests/api/commerce.test.mjs tests/api/data.test.mjs tests/api/dev-invitations.test.mjs tests/api/demo.test.mjs tests/api/operations.test.mjs tests/api/returns.test.mjs tests/api/storefront-theme.test.mjs"
       ]
     },
     {
@@ -42,7 +42,8 @@
       "hosted": true,
       "commands": [
         "pnpm run build",
-        "pnpm run test:runtime"
+        "pnpm run test:runtime",
+        "node tests/ui/theme-journey.mjs"
       ]
     },
     {

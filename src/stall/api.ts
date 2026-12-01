@@ -1,3 +1,4 @@
+import { authorizeTheme, previewTheme, themeCommand, themeEditorState } from './theme.server'
 import { analyticsLabels } from './analytics/model'
 import { analyticsCaptureResponse } from './analytics/capture-api'
 import { checkoutAnalytics,analyticsRetentionStatements } from './analytics/capture'
@@ -101,6 +102,12 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
  if(!path.startsWith('/api/stall/')) return null
  try {
   const base=runtimeBindings(original)
+  if(['/api/stall/theme/editor','/api/stall/theme/preview'].includes(path)&&request.method==='GET') {
+   const actor=await current(request,base)
+   authorizeTheme(actor);await live(base,actor)
+   if(path==='/api/stall/theme/editor') return json(await themeEditorState(base.DB))
+   return json(await previewTheme(base.DB,text(new URL(request.url).searchParams.get('revision'),'Theme revision',60)))
+  }
   // A demo uses its simulated providers; otherwise saved Settings connections fill unset secrets.
   const env=base.RER_DEMO==='1'?base:await withConnections(base)
   const captured=await analyticsCaptureResponse(request,env);if(captured)return captured
@@ -248,6 +255,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['shipment.prepare','shipment.approve'].includes(type)) result=await shipmentCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
+   else if(['theme.save','theme.publish','theme.rollback'].includes(type)) result=await themeCommand(env.DB,actor,type,payload)
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)
    else if(['order.note.add','order.note.redact','order.tag.add','order.tag.remove'].includes(type)) result=await orderNoteCommand(env,actor,type,payload)
    else if(type==='order.manual') result=await createManualOrder(env,actor,payload)

@@ -12,13 +12,14 @@ export function cartReference(cart: CartReference) {
   return { cartId: cart.id, revision: cart.revision }
 }
 
-export function useBasket() {
+export function useBasket(enabled = true) {
   const [state, setState] = useState<StorefrontCart>()
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
 
   async function reload() {
+    if (!enabled) return
     try {
       const current = await request<StorefrontCart>(storefront)
       if (!current.accountEmail && !current.cart) {
@@ -35,10 +36,10 @@ export function useBasket() {
       setProblem(errorMessage(error))
     }
   }
-  useEffect(() => { void reload() }, [])
+  useEffect(() => { void reload() }, [enabled])
 
   async function change(action: () => Promise<Cart>) {
-    if (pending.current || !state) return
+    if (!enabled || pending.current || !state) return
     pending.current = true
     setBusy(true)
     setProblem('')

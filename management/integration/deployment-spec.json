@@ -342,6 +342,12 @@
       "name": "0055_shop_redirects.sql",
       "sha256": "8d126d8b530ccfaa776d0a77d1b7526674e285518ccd08cd03a3c2f6aab263f4",
       "sql": "CREATE TABLE st_shop_redirects (\n from_path TEXT PRIMARY KEY NOT NULL,\n product_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_storefront_themes.sql",
+      "sha256": "67b349e7d217b87e70ebb913e2a347e2e8e2dcbe542507ef1a12977a509b6524",
+      "sql": "CREATE TABLE st_theme_revisions (\n  id TEXT PRIMARY KEY NOT NULL,\n  value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n  published_at TEXT\n);\nCREATE TABLE st_theme_state (\n  id INTEGER PRIMARY KEY CHECK(id=1),\n  draft_id TEXT REFERENCES st_theme_revisions(id),\n  published_id TEXT REFERENCES st_theme_revisions(id)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

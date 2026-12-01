@@ -34,9 +34,9 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `src/stall/ui/shop.tsx`; `src/stall/ui/primitives.tsx`
+  **Current evidence:** `src/stall/ui/settings.tsx`; `tests/ui/theme-journey.mjs` proves private preview, publication and rollback at 1440 and 390 pixels with stable product links and baskets. `tests/api/storefront-theme.test.mjs` proves owner and administrator authority, stale-write refusal, complete theme record export and restore, and refusal of unsupported archive fields.
 
-  **Remaining gap:** A fixed branded storefront exists; the theme library, switching, duplication, export and re-import, visual building, storefront password, domain management, revision controls and a measured performance run are absent.
+  **Remaining gap:** Owners and administrators can customize the logo, accent, typography and hero of two starters. Installation archives preserve theme settings and revision history, including image references. A standalone theme source and asset archive, theme duplication, visual page building, storefront passwords, custom domains and measured performance remain open.
 
 - **STORE-002 — Navigation, collections and product discovery.** Shoppers browse menus, manual or rule-based collections and category landing pages, search product names and SKUs and attributes, and filter and sort by price, availability, variant attributes and collection. Results, counts, empty states and shareable URLs agree with published, sellable catalog data; unpublished products stay private. Search offers predictive suggestions as the shopper types, and merchants tune it with synonyms (for example "tee" and "t-shirt"), boosted or pinned products for a query, and a search report of top queries and queries with no results.
 

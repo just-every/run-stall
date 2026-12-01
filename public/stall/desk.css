@@ -325,3 +325,11 @@
   #tax-reports .st-tax-table td[colspan] { display: block; }
   #tax-reports .st-tax-table td[colspan]::before { content: none; }
 }
+
+.st-theme-fields { border: 0; padding: 0; margin: 0; }
+.st-theme-fields input[type=color] { max-width: 100px; padding: 4px; cursor: pointer; }
+.st-theme-history { padding: 0; margin: 12px 0 0; list-style: none; }
+.st-theme-history > li + li { padding-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 600px) {
+  .st-theme-fields .st-form-grid { grid-template-columns: minmax(0, 1fr); }
+}

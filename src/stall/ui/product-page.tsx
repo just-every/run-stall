@@ -1,3 +1,5 @@
+import { previewHref } from '../theme'
+import { ThemedStorefront } from './storefront-theme'
 import { recordAnalytics } from './analytics-events'
 // One product's own page: gallery, option choice, personalization, and add to basket.
 import { useEffect, useState } from 'react'
@@ -6,7 +8,7 @@ import { useLoaderData, useLocation, useParams } from '@tanstack/react-router'
 import { HydrationUnit } from '../../base/hydration/unit'
 import { request, errorMessage, money } from './api'
 import { useBasket } from './basket'
-import { Chrome, Empty, Notice, Section } from './primitives'
+import { Empty, Notice, Section } from './primitives'
 import { FooterMenu } from './menus'
 import { CustomFields } from './product-details'
 import { Personalization, type Answers } from './personalization-form'
@@ -15,7 +17,12 @@ import { Tooltip } from './tooltip'
 
 const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => b[key] === value)
 export function ProductPage() {
-  const basket = useBasket()
+  const seo = useLoaderData({ from: '/shop_/$handle' })
+  return <ThemedStorefront published={seo.theme}>{(_, preview) => <ProductDetailsPage preview={preview} />}</ThemedStorefront>
+}
+function ProductDetailsPage({ preview }: { preview?: string }) {
+  const shop = previewHref('/shop', preview)
+  const basket = useBasket(!preview)
   const seo = useLoaderData({ from: '/shop_/$handle' })
   const variant = useLocation({ select: location => new URLSearchParams(location.searchStr).get('variant') })
   const { handle = '' } = useParams({ strict: false }) as { handle?: string }
@@ -30,7 +37,7 @@ export function ProductPage() {
   const picked = pickedOptions ?? linkedOptions ?? {}
   const item: Item | undefined = options.length ? stocked.find(entry => entry.variant && same(entry.variant.options, picked)) : stocked[0]
   useEffect(() => { const media = item?.variant?.mediaId && product?.media?.findIndex(entry => entry.id === item.variant!.mediaId); if (typeof media === 'number' && media >= 0) setShown(media) }, [item?.sku])
-  useEffect(()=>{if(!item?.sku)return;const record=()=>void recordAnalytics('product_view',item.sku);record();addEventListener('stall-analytics-consented',record);return ()=>removeEventListener('stall-analytics-consented',record)},[item?.sku])
+  useEffect(()=>{if(preview||!item?.sku)return;const record=()=>void recordAnalytics('product_view',item.sku);record();addEventListener('stall-analytics-consented',record);return ()=>removeEventListener('stall-analytics-consented',record)},[item?.sku,preview])
   const fields = product?.personalization ?? [], addOn = fields.reduce((sum, field) => sum + (answers[field.key]?.value ? field.addOnCents ?? 0 : 0), 0)
   const previous = basket.state?.cart?.value.lines.find(line => line.sku === item?.sku)
   const unit = item ? item.unitCents + addOn : 0, count = Number(quantity)
@@ -38,7 +45,7 @@ export function ProductPage() {
   const tooLong = fields.some(field => field.type === 'text' && [...(answers[field.key]?.value ?? '')].length > field.maxLength!)
   const ready = !tooLong && !!item && Number.isSafeInteger(count) && count >= 1 && count <= remaining
   async function add() {
-    if (!item || busy) return
+    if (preview || !item || busy) return
     setBusy(true); setError(''); setAdded('')
     try {
       const personalization = Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer.value).map(([key, answer]) => [key, answer.value]))
@@ -53,9 +60,9 @@ export function ProductPage() {
     } catch (failure) { setError(errorMessage(failure)) } finally { setBusy(false) }
   }
   const media = product?.media ?? [], current = media[shown]
-  return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
+  return <>
     {loading && <p role="status">Loading this product…</p>}
-    {!loading && !product && <Empty><h3>This product is not available</h3><p>It may have been unpublished or moved. <a href="/shop">Browse the shop</a>.</p></Empty>}
+    {!loading && !product && <Empty><h3>This product is not available</h3><p>It may have been unpublished or moved. <a href={shop}>Browse the shop</a>.</p></Empty>}
     {product && <HydrationUnit><section className="st-pdp"><div className="st-gallery">
       {current ? current.kind === 'video' ? <video key={current.id} controls src={current.url} aria-label={current.alt} /> : <img key={current.id} src={current.url} alt={current.alt} /> : <div className="st-gallery-empty" aria-hidden="true" />}
       {media.length > 1 && <div className="st-thumbs" role="group" aria-label="Product images and videos">{media.map((entry, index) => <Tooltip key={entry.id} label={`Show ${entry.kind} ${index + 1}`}><button type="button" className="st-thumb" aria-pressed={index === shown} aria-label={`Show ${entry.kind} ${index + 1}: ${entry.alt}`} onClick={() => setShown(index)}>{entry.kind === 'image' ? <img src={entry.url} alt="" /> : <span aria-hidden="true">▶</span>}</button></Tooltip>)}</div>}
@@ -72,16 +79,16 @@ export function ProductPage() {
       {item && <p className="st-small">{Number(item.available) > 0 ? `${item.available} available` : 'Sold out'}{item.variant ? ` · ${item.sku}` : ''}</p>}
       <CustomFields fields={product.customFields} />
       {product.attributes?.length ? <dl className="st-attributes">{product.attributes.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}</dl> : null}
-      {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={busy} />}
-      <label>Quantity<input type="number" min="1" max={Math.max(1, remaining)} step="1" inputMode="numeric" value={quantity} onChange={event => { setQuantity(event.target.value); setAdded('') }} /></label>
+      {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={!!preview || busy} />}
+      <label>Quantity<input type="number" min="1" max={Math.max(1, remaining)} step="1" inputMode="numeric" disabled={!!preview} value={quantity} onChange={event => { setQuantity(event.target.value); setAdded('') }} /></label>
       {previous && <p className="st-small">{previous.quantity} already in your basket. <a href="/shop#basket">Edit your basket</a>.</p>}
       {(error || basket.problem) && <Notice error>{error || basket.problem}</Notice>}
       {basket.state?.cart?.locked && <Notice>Checkout has already started. <a href="/shop#basket">Open your basket</a>.</Notice>}
       {added && <Notice>{added} <a href="/shop#basket">Review your basket and check out</a>.</Notice>}
-      <div className="st-actions"><button type="button" disabled={busy || basket.busy || !ready || !basket.state || basket.state.cart?.locked} onClick={() => void add()}>{busy ? 'Checking…' : item ? `Add to basket · ${money(unit * (count || 1))}` : 'Add to basket'}</button><a className="st-secondary st-button" href="/shop">Back to the shop</a></div>
+      <div className="st-actions"><button type="button" disabled={!!preview || busy || basket.busy || !ready || !basket.state || basket.state.cart?.locked} onClick={() => void add()}>{busy ? 'Checking…' : item ? `Add to basket · ${money(unit * (count || 1))}` : 'Add to basket'}</button><a className="st-secondary st-button" href={shop}>Back to the shop</a></div>
     </div></section></HydrationUnit>}
     {!product && error && !loading && <Notice error>{error}</Notice>}
     <ProductReviews reviews={seo.reviews} />
-    <HydrationUnit><Section title="Need something else?" className="st-store-panel"><p><a href="/shop">All products</a></p></Section></HydrationUnit>
-  <FooterMenu /></main></div>
+    <HydrationUnit><Section title="Need something else?" className="st-store-panel"><p><a href={shop}>All products</a></p></Section></HydrationUnit>
+  <FooterMenu preview={preview} /></>
 }

@@ -1,3 +1,5 @@
+import { permits } from '../permissions'
+import { StorefrontThemeEditor } from './theme-editor'
 import { TaxCommerceControls } from './tax-checkout'
 import { TaxSettings } from './tax-settings'
 import { TaxReports } from './tax-reports'
@@ -24,9 +26,14 @@ const providerRows: Record<string, [string, string]> = { pier: ['Pier stock', 'C
 /** Each connection's name and job. A shop on this computer confirms payments by asking Stripe. */
 export const providers = (state: State): Record<string, [string, string]> => state.connectionDetails?.stripe.local && !state.connectionDetails.stripe.webhook ? { ...providerRows, webhook: ['Payment confirmations', 'Stall asks Stripe; webhooks are for an online shop'] } : providerRows
 export function Settings({ state, owner, busy, run, reload }: { state: State; owner: boolean; busy: boolean; run: Run; reload: () => Promise<void> }) {
-  if(!['owner','admin'].includes(state.actor.role))return <Section title="Your staff account"><p>{state.actor.email} · {state.actor.staffRole?.replace('_',' ')}</p><p>Your permissions are checked on every action. Ask the owner to change your shop role.</p><a href="/auth/settings/identity">Account settings</a><Workflows />{state.actor.staffRole==='administrator'&&<ShopTimeZone timeZone={state.timeZone??defaultTimeZone} busy={busy} run={run} />}</Section>
+  const canEditTheme = !state.actor.agent && permits({ ...state.actor, agent: false }, 'admin')
+  if (!['owner', 'admin'].includes(state.actor.role)) {
+    const account = <Section title="Your staff account"><p>{state.actor.email} · {state.actor.staffRole?.replace('_',' ')}</p><p>Your permissions are checked on every action. Ask the owner to change your shop role.</p><a href="/auth/settings/identity">Account settings</a><Workflows />{state.actor.staffRole==='administrator'&&<ShopTimeZone timeZone={state.timeZone??defaultTimeZone} busy={busy} run={run} />}</Section>
+    return canEditTheme ? <div className="st-settings"><StorefrontThemeEditor />{account}</div> : account
+  }
   return <div className="st-settings">
     <h1>Settings</h1>
+    {canEditTheme && <StorefrontThemeEditor />}
     <Section id="connections" title="Provider connections">
       <p>Stall is <a href="https://github.com/just-every/run-stall/blob/main/LICENSE" target="_blank" rel="noreferrer">free and open source under the MIT license</a>. No Stall license key, subscription, seat, product, order or revenue limit is required. Connected providers and hosting charge you under their own pricing.</p>
       <ul className="st-connections">{Object.entries(state.connections).map(([name, ready]) => <li key={name}><div><strong>{providers(state)[name]?.[0] ?? name}</strong><small>{providers(state)[name]?.[1]}</small></div><Badge value={ready ? 'Configured' : 'Setup required'} tone={ready ? undefined : 'need'} /></li>)}</ul>
