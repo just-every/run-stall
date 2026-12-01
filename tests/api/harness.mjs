@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
-export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,base='/api/stall',origin:requestedOrigin,built=false,onProgress=()=>{}}={}) {
+export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,onProgress=()=>{}}={}) {
  const root=source;
  const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
  onProgress('bundle');
@@ -25,8 +25,8 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   const response=await fetch(request.url,{method:request.method,headers,...(['GET','HEAD'].includes(request.method)?{}:{body:await request.arrayBuffer()})});
   return new Response(await response.arrayBuffer(),{status:response.status,headers:Object.fromEntries(response.headers)});
  };
- let port=0;
- if(built) {
+ let port=requestedPort;
+ if(built&&!port) {
   const socket=createServer();
   await new Promise((resolve,reject)=>socket.once('error',reject).listen(0,'127.0.0.1',resolve));
   port=socket.address().port;
@@ -39,7 +39,7 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   modulesRoot:server,
   modules:['index.js',...chunks.map(file=>join('assets',file))].map(file=>({type:'ESModule',path:join(server,file)})),
   assets:{directory:join(root,'dist/client'),binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}},
- }:{upstream:origin,script:bundled.outputFiles[0].text};
+ }:{upstream:origin,script:bundled.outputFiles[0].text,...(assets?{assets:{directory:assets,binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}}}:{})};
  const options=({...convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,SETUP_TOKEN:setup,MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...bindings},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}}),resourcePersistencePath:directory});
  
  const mf=new Miniflare(options);

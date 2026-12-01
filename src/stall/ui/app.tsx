@@ -35,10 +35,10 @@ export function ShopDesk() {
   useEffect(() => { void reload().catch(error => setError(errorMessage(error))).finally(() => setLoading(false)) }, [])
   // New and newly paid orders appear without a reload: the minute's payment check confirms them.
   useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === 'visible' && !lock.current) void reload().catch(() => { /* The next refresh or action shows the problem. */ }) }, 60000); return () => clearInterval(timer) }, [])
-  async function run(type: string, payload: unknown) {
+  async function run(type: string, payload: unknown, onSaved?: (result: unknown) => void) {
     if (lock.current) return false
     lock.current = true; setBusy(true); setError(''); setNotice('')
-    try { await request('/api/stall/commands', { type, payload }); await reload(); setNotice('Saved. The latest recorded state is shown.'); return true }
+    try { const {result}=await request<{result:unknown}>('/api/stall/commands', { type, payload }); await reload(); onSaved?.(result); setNotice('Saved. The latest recorded state is shown.'); return true }
     catch (error) { setError(errorMessage(error)); try { await reload() } catch { /* Keep the last known state visible; the action error remains explicit. */ } return false }
     finally { lock.current = false; setBusy(false) }
   }

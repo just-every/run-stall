@@ -23,6 +23,7 @@ export const portabilityPolicy = {
   }
   if(table==='st_analytics_cost_preferences')return {...row,enabled:0}
   if(table==='st_analytics_history_previews')return {...row,by_actor:inert(row.by_actor)}
+  if(table==='st_order_drafts')return {...row,invoice_expires_at:null,invoice_opened_at:null}
   if(table==='st_buy_links')return {...row,restored:1}
   if(table==='st_merch_proposals') { const value=JSON.parse(row.value_json); return {...row,value_json:JSON.stringify({...value,status:'restored',approval:undefined})} }
   if(['st_tax_commerce','st_tax_quotes','st_tax_transactions'].includes(table)) return {...row,restored:1}

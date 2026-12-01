@@ -69,6 +69,8 @@
       "/signin",
       "/shop",
       "/order",
+      "/invoice",
+      "/api/stall/invoice",
       "/api/stall/catalogue",
       "/api/stall/checkout",
       "/api/stall/webhook"

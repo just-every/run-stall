@@ -37,6 +37,11 @@ try {
   assert.ok(Number.isFinite(Date.parse(health.database.checkedAt)))
   const document = await fetch(origin)
   assert.equal(document.status, 200)
+  const invoice = await fetch(origin + '/invoice')
+  assert.equal(invoice.status, 200)
+  assert.match(invoice.headers.get('cache-control') ?? '', /no-store/)
+  assert.equal(invoice.headers.get('x-robots-tag'), 'noindex, nofollow')
+  assert.equal(invoice.headers.get('referrer-policy'), 'no-referrer')
   for (const path of ['/missing', '/health/extra', '/api', '/api/missing', '/shop/no-such-product']) {
     assert.equal((await fetch(`${origin}${path}`)).status, 404, path)
   }

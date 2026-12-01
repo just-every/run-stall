@@ -12,6 +12,7 @@ import { searchReport } from './search-report'
 import { shippingAssignments, shippingPlaces, shippingProfiles } from './shipping-profiles'
 import { themeRecords } from './theme.server'
 import { exportedBatches } from './shipping-batches'
+import { orderDraftRecords } from './manual-orders'
 
 const kinds = ['products', 'customers', 'orders', 'lines', 'payments', 'refunds', 'shipments', 'reconciliation', 'stripe-work', 'pier-work', 'redirects', 'records'] as const
 type Row = Record<string, unknown>
@@ -37,7 +38,7 @@ function productValue(value: Omit<ProductValue, 'draft'>) {
 function commercialOrder(order: Order) {
  const shipment = order.shipment, shipping = order.shippingDetails, pickup = order.pickup
  return {
-  id: order.id, revision: order.revision, analytics:analyticsLabels(order.analytics), analyticsExcluded:order.analyticsExcluded, shopper:order.shopper, customerEmail: order.customerEmail, channel: order.channel ?? 'online', taxTreatment: order.taxTreatment,
+  id: order.id, revision: order.revision, draftId: order.draftId, analytics:analyticsLabels(order.analytics), analyticsExcluded:order.analyticsExcluded, shopper:order.shopper, customerEmail: order.customerEmail, channel: order.channel ?? 'online', taxTreatment: order.taxTreatment,
   notes: order.notes?.map(note=>({...note,at:utc(note.at)})), tags: order.tags,
   manualPayment: order.manualPayment ? {...order.manualPayment,at:utc(order.manualPayment.at)} : undefined,
   totalCents: order.totalCents, shippingCents: order.shippingCents ?? 0, shipping: order.shipping, currency: order.currency, status: order.status,
@@ -92,7 +93,7 @@ function reconciliation(order: Order) {
 const columns: Record<string, string[]> = {
  products: ['id', 'revision', 'state', 'sku', 'name', 'description', 'unitCents', 'currency', 'active', 'publishAt', 'archived', 'approval', 'details'],
  customers: ['email', 'orderCount', 'firstOrderAt', 'lastOrderAt', 'orderIds', 'currency', 'paidCents', 'refundedCents'],
- orders: ['analyticsExcluded','analytics','shopper','notes', 'tags', 'channel', 'manualPayment', 'taxTreatment', 'assignments', 'id', 'revision', 'customerEmail', 'status', 'createdAt', 'erasedAt', 'totalCents', 'shippingCents', 'shipping', 'currency', 'shippingDetails', 'checkout', 'payment', 'reservation', 'shipment', 'refunds', 'pickup'],
+ orders: ['analyticsExcluded','analytics','shopper','notes', 'tags', 'channel', 'manualPayment', 'taxTreatment', 'assignments', 'id', 'revision', 'draftId', 'customerEmail', 'status', 'createdAt', 'erasedAt', 'totalCents', 'shippingCents', 'shipping', 'currency', 'shippingDetails', 'checkout', 'payment', 'reservation', 'shipment', 'refunds', 'pickup'],
  lines: ['orderId', 'lineNumber', 'sku', 'productSku', 'name', 'variant', 'personalization', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents', 'lineTotalCents', 'currency'],
  payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'currency'],
  refunds: ['source', 'label', 'orderId', 'id', 'kind', 'returnCaseId', 'taxTreatment', 'accountingCategory', 'amountCents', 'currency', 'reason', 'status', 'preparedBy', 'approval', 'startedAt', 'stripeId', 'lines'],
@@ -126,7 +127,7 @@ export async function businessExport(db: D1Database, kind: string): Promise<Resp
   ? (await db.prepare('SELECT from_path AS fromPath, product_id AS productId FROM st_shop_redirects ORDER BY from_path').all<Row>()).results
   : []
  if (kind === 'records') return new Response(JSON.stringify({ schema: 'stall-business-export-v1', exportedAt: new Date().toISOString(),
-  currency: shopCurrency, ...await businessExtensions(db), storefrontTheme: await themeRecords(db), timeZone: await businessTimeZone(db), shipping: { profiles: await shippingProfiles(db), places: await shippingPlaces(db), assignments: await shippingAssignments(db), batches: await exportedBatches(db) }, collections: (await collections(db)).map(entry => ({ id: entry.id, revision: entry.revision, value: entry.value })), merchandising: (await merchandising(db)).value, searchTerms: (await searchReport(db)).top, products: productRecords, customers: customerRecords, orders: orderRecords, reconciliation: reconciliationRecords, stripeWork: workRecords, pierWork: pierRecords, redirects }, null, 2), { headers })
+  currency: shopCurrency, ...await businessExtensions(db), storefrontTheme: await themeRecords(db), orderDrafts: await orderDraftRecords(db), timeZone: await businessTimeZone(db), shipping: { profiles: await shippingProfiles(db), places: await shippingPlaces(db), assignments: await shippingAssignments(db), batches: await exportedBatches(db) }, collections: (await collections(db)).map(entry => ({ id: entry.id, revision: entry.revision, value: entry.value })), merchandising: (await merchandising(db)).value, searchTerms: (await searchReport(db)).top, products: productRecords, customers: customerRecords, orders: orderRecords, reconciliation: reconciliationRecords, stripeWork: workRecords, pierWork: pierRecords, redirects }, null, 2), { headers })
  let rows: Row[]
  switch (kind) {
   case 'products': rows = productRecords.flatMap(product => [

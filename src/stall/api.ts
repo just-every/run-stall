@@ -62,7 +62,7 @@ import { assignCommand,assignableSkus,placeCommand,profileCommand,shippingAssign
 import { postalCodeOf,quoteShipping } from './shipping-quote'
 import { businessTimeZone,configureShop } from './preferences'
 import { orderNoteCommand } from './order-notes'
-import { createManualOrder } from './manual-orders'
+import { createManualOrder,draftOrderCommand,orderDrafts,publicInvoice } from './manual-orders'
 import { assignOrder } from './order-assignment'
 import { orderHistory,searchOrders } from './order-search'
 import { eraseCustomer } from './erasure'
@@ -128,6 +128,10 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   const workflows=await workflowResponse(request,env);if(workflows)return workflows
   const headless=await headlessResponse(request,env);if(headless)return headless
   if(path==='/api/stall/webhook'&&request.method==='POST') return json(await webhook(request,env))
+  if(path==='/api/stall/invoice'&&request.method==='GET') {
+   if(request.headers.has('origin')&&request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Open this invoice on the shop’s own site.',403)
+   return json(await publicInvoice(env,request.headers.get('x-stall-invoice-token')))
+  }
   if(path==='/api/stall/catalogue'&&request.method==='GET') return json(await catalogue(env))
   if(path.startsWith('/api/stall/media/')&&request.method==='GET') return await mediaResponse(env,request,decodeURIComponent(path.slice(17)))
   if(path==='/api/stall/personalization/upload'&&request.method==='POST') return json(await uploadPersonalization(env,request))
@@ -226,13 +230,13 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
     await live(env,actor)
     const records=permits(actor,'orders')?await orders(env.DB):[]
     const clean=records.map(record=>privateOrder(actor,record))
-    return json({actor,timeZone:await businessTimeZone(env.DB),people:{[actor.id]:actor.email},staff:{},products:permits(actor,'catalog')?await products(env.DB):permits(actor,'marketing')?(await products(env.DB)).filter(p=>p.value.active&&!p.value.archived&&(!p.value.publishAt||Date.parse(p.value.publishAt)<=Date.now())).map(({id,revision,value:{draft,approval,...value}})=>({id,revision,value})):[],orders:clean,audit:[],...((permits(actor,'marketing')||permits(actor,'catalog'))?{merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)}}:{}),...(permits(actor,'admin')?{shipping:await shippingState(env.DB)}:{}),connections:{pier:false,stripe:false,webhook:false}})
+    return json({actor,timeZone:await businessTimeZone(env.DB),people:{[actor.id]:actor.email},staff:{},products:permits(actor,'catalog')?await products(env.DB):permits(actor,'marketing')?(await products(env.DB)).filter(p=>p.value.active&&!p.value.archived&&(!p.value.publishAt||Date.parse(p.value.publishAt)<=Date.now())).map(({id,revision,value:{draft,approval,...value}})=>({id,revision,value})):[],orders:clean,audit:[],...(!actor.agent&&permits(actor,'finance')?{orderDrafts:await orderDrafts(env,actor)}:{}),...((permits(actor,'marketing')||permits(actor,'catalog'))?{merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)}}:{}),...(permits(actor,'admin')?{shipping:await shippingState(env.DB)}:{}),connections:{pier:false,stripe:false,webhook:false}})
    }
    const [selected,history,logs,people]=await Promise.all([products(env.DB),orders(env.DB),env.DB.prepare('SELECT * FROM st_audit ORDER BY rowid DESC LIMIT 200').all(),env.DB.prepare('SELECT id,display_name AS name,email,status FROM oa_operators').all<{id:string;name:string;email:string;status:string}>()])
    const shipping=await refreshShipments(env,actor,history)
    const historyChanged=shipping.orders.some((order,index)=>order.revision!==history[index].revision)
    const events=historyChanged?(await env.DB.prepare('SELECT * FROM st_audit ORDER BY rowid DESC LIMIT 200').all()).results:logs.results
-   return json({timeZone:await businessTimeZone(env.DB),staff:Object.fromEntries(people.results.filter(person=>person.status==='active').map(person=>[person.id,person.name||person.email])),people:Object.fromEntries(people.results.map(person=>[person.id,person.name||person.email])),actor,products:selected,merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)},shippingCents:await generalFlatCents(env.DB),shipping:await shippingState(env.DB),...shipping,orders:actor.agent?shipping.orders.map(agentRecord):shipping.orders,audit:events,connections:{pier:pierConfigured(env),stripe:Boolean(env.STRIPE_SECRET_KEY),webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)||(localShop(env)&&Boolean(env.STRIPE_SECRET_KEY))},connectionDetails:await connectionDetails(base,env)})
+   return json({timeZone:await businessTimeZone(env.DB),staff:Object.fromEntries(people.results.filter(person=>person.status==='active').map(person=>[person.id,person.name||person.email])),people:Object.fromEntries(people.results.map(person=>[person.id,person.name||person.email])),actor,products:selected,merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)},shippingCents:await generalFlatCents(env.DB),shipping:await shippingState(env.DB),...shipping,orders:actor.agent?shipping.orders.map(agentRecord):shipping.orders,...(!actor.agent?{orderDrafts:await orderDrafts(env,actor)}:{}),audit:events,connections:{pier:pierConfigured(env),stripe:Boolean(env.STRIPE_SECRET_KEY),webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)||(localShop(env)&&Boolean(env.STRIPE_SECRET_KEY))},connectionDetails:await connectionDetails(base,env)})
   }
   if(path==='/api/stall/orders'&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);const found=await searchOrders(env.DB,new URL(request.url).searchParams);return json({...found,orders:found.orders.map(record=>privateOrder(actor,record))}) }
   if(path==='/api/stall/orders/history'&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);return json(await orderHistory(env.DB,text(new URL(request.url).searchParams.get('orderId'),'Order'))) }
@@ -274,6 +278,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)
    else if(['order.note.add','order.note.redact','order.tag.add','order.tag.remove'].includes(type)) result=await orderNoteCommand(env,actor,type,payload)
    else if(type==='order.manual') result=await createManualOrder(env,actor,payload)
+   else if(['order.draft.save','order.draft.invoice','order.draft.record','order.draft.reserve'].includes(type)) result=await draftOrderCommand(env,actor,type,payload)
    else if(type==='order.assign') result=await assignOrder(env,actor,payload)
    else if(type==='shipping.configure') result=await configureShipping(env,actor,payload)
    else if(['shipping.profile.save','shipping.profile.delete'].includes(type)) result=await profileCommand(env,actor,type,payload)

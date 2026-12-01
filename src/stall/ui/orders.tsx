@@ -9,7 +9,7 @@ import { money } from './api'
 import { Badge, Empty, Notice } from './primitives'
 import { placeLine, shortId, useBusinessTime, When } from './presentation'
 import { agentDrafted, carrierOf, fulfilmentPill, itemCount, matches, needs, orderTabs, paymentPill, type OrderTab } from './order-status'
-import { ManualOrder } from './manual-order'
+import { DraftOrders, ManualOrder } from './manual-order'
 import { staffPaymentLabel } from '../payment-labels'
 import { OrderPanel } from './order-panel'
 import { Readiness } from './readiness'
@@ -49,7 +49,7 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
   const { timeZone } = useBusinessTime()
   const { orders, audit } = state
   const tabFor = (id?: string) => { const order = orders.find(order => order.id === id); return order ? needs(order) ? 'needs' : 'all' : orders.some(order => needs(order)) ? 'needs' : 'all' }
-  const [manual,setManual]=useState(false)
+  const [entry,setEntry]=useState<'manual'|'drafts'|null>(null)
   const [batchIds, setBatchIds] = useState<string[] | null>(null)
   const [batchLocked, setBatchLocked] = useState(false)
   const canPack = canApprove && can('shipment.batch.review')
@@ -76,10 +76,11 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
   const waiting = orders.filter(order => needs(order)).length
   return <div className={`st-orders-layout${selected || !orders.length ? '' : ' is-single'}`} id="orders">
     <HydrationUnit><section className="st-orders" aria-labelledby="orders-title">
-      <div className="st-view-head"><h1 id="orders-title">Orders</h1><div className="st-actions">{canApprove&&can('order.manual')&&<button className="st-secondary" disabled={busy} onClick={()=>setManual(true)}>Record paid sale</button>}{canPack&&orders.length>0&&<button className="st-secondary" disabled={busy} aria-expanded={batchIds !== null} onClick={() => { setBatchIds(batchIds ? null : []); setBatchLocked(false) }}>{batchIds ? 'Close batch packing' : 'Batch packing'}</button>}<button className="st-secondary" disabled={busy} onClick={refresh}>Refresh shop</button></div></div>
+      <div className="st-view-head"><h1 id="orders-title">Orders</h1><div className="st-actions">{canApprove&&can('order.manual')&&<button className="st-secondary" disabled={busy} onClick={()=>setEntry(entry==='manual'?null:'manual')}>Record paid sale</button>}{canApprove&&can('order.draft.save')&&<button className="st-secondary" disabled={busy} aria-expanded={entry==='drafts'} onClick={()=>setEntry(entry==='drafts'?null:'drafts')}>Draft orders</button>}{canPack&&orders.length>0&&<button className="st-secondary" disabled={busy} aria-expanded={batchIds !== null} onClick={() => { setBatchIds(batchIds ? null : []); setBatchLocked(false) }}>{batchIds ? 'Close batch packing' : 'Batch packing'}</button>}<button className="st-secondary" disabled={busy} onClick={refresh}>Refresh shop</button></div></div>
       <p className="st-small">Times: {timeZone}. {state.shipmentSync?.checkedAt && <>Shipping checked with Pier <When at={state.shipmentSync.checkedAt} />.</>}</p>
       {state.shipmentSync?.error && <Notice error>Shipping could not be refreshed: {state.shipmentSync.error} Showing the last recorded shipment state.</Notice>}
-      {manual&&canApprove&&can('order.manual')&&<ManualOrder state={state} busy={busy} run={run} close={()=>{setManual(false);setTab('all')}} />}
+      {entry==='manual'&&canApprove&&can('order.manual')&&<ManualOrder busy={busy} run={run} close={()=>{setEntry(null);setTab('all')}} />}
+      {entry==='drafts'&&canApprove&&can('order.draft.save')&&<DraftOrders state={state} busy={busy} run={run} />}
       {canPack && batchIds && <BatchPacking orderIds={batchIds} busy={busy} lockSelection={setBatchLocked} refresh={refresh} />}
       <OrderFilterBar filters={filters} skus={[...new Set(orders.flatMap(order => order.lines.map(line => line.sku)))].sort()} timeZone={timeZone} change={setFilters} />
       {found.error && <Notice error>{found.error}</Notice>}
