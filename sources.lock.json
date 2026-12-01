@@ -3824,7 +3824,7 @@
       "executable": false
     },
     "src/stall/ui/orders.tsx": {
-      "sha256": "a78ee443dbc8f9f2f7f55ddff5026c47be2491897638af5bac25c030c2cfb823",
+      "sha256": "651a880226d5e710587d5d578ce89f7b847eaceb3703a7798c5954ca693aa8d9",
       "executable": false
     },
     "src/stall/ui/personalization-editor.tsx": {
