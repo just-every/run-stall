@@ -25,7 +25,7 @@ export async function customerCommit(env:Bindings,a:Actor,statements:D1PreparedS
 }
 export function customerOrder(o:Order,timeZone:string) {
  return {shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,
- ...(usesLocalDelivery(o)?{localDelivery:{
+ ...(o.payment&&usesLocalDelivery(o)?{localDelivery:{
   status:o.localDelivery?.status==='dispatch_pending'?'ready':o.localDelivery?.status??'ready',
   instructions:o.shipping?.place?.instructions,timeZone,
   events:o.localDelivery?.events.map(({kind,at})=>({kind,at}))??[],

@@ -3124,7 +3124,7 @@
       "executable": false
     },
     "src/stall/customers/account.ts": {
-      "sha256": "a710dfa4ebe7650eb0024a8f73243c0d22998be3e36a2dd2d7b6b712cf3e8f42",
+      "sha256": "cbe0d8c216cd0c409ca9ed83b527fc5939c459abe8d33ab1f441b94fcdc96759",
       "executable": false
     },
     "src/stall/customers/balances.ts": {
@@ -4140,7 +4140,7 @@
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "00b96881dcb53dcf379edc9733ce48e335853225289325cf941b5131baf0f121",
+      "sha256": "e448764e9828f205fdee9d79b2bdff4e664cae6060b9e12f60597be4f368a1ac",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {

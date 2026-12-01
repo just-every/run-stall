@@ -154,6 +154,7 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   let order=await read(local.orderId);
   const payload=(revision=order.revision)=>({orderId:order.id,revision});
   assert.equal((await h.command('delivery.start',payload(),{as:staff,status:409})).error.code,'DELIVERY_STATE');
+  assert.equal((await own()).localDelivery,undefined);
   assert.equal((await deliverWebhook(h,secret,edge.pay(session.id))).value.status,'reserved');
   order=await read(local.orderId);
   const guest=await h.api('/api/stall/account/guest-order-link',{orderId:local.orderId},{as:shopper});
