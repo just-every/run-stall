@@ -64,7 +64,12 @@ async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWr
  assertOriginalPier(env,o)
  return pierWrite(env,{orderId:o.id,pierOrigin:o.pierOrigin,pierCustomerId:o.pierCustomerId,providerCorrelation},command,
   async original=>(await call(env,'/api/pier/commands',original)).result,
-  async ()=>{ assertOriginalPier(env,o);const state=await pierState(env);if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier recovery requires a readable current order and shipment state.',502);await beforeSend?.() })
+  async ()=>{
+   assertOriginalPier(env,o)
+   const state=await pierState(env)
+   if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier recovery requires a readable current order and shipment state.',502)
+   await beforeSend?.()
+  })
 }
 export async function reserveOrder(env:Bindings,o:Order) {
  assertOriginalPier(env,o)

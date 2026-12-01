@@ -130,7 +130,12 @@ test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines 
 });
 
 test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and private shopper progress',async()=>{
- const stock=volumeStock(['MUG']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const stock=volumeStock(['MUG']),secret=randomBytes(32).toString('hex');
+ let onPierRead;
+ const edge=stripeEdge({forward:async request=>{
+  if(request.method==='GET') await onPierRead?.();
+  return stock.forward(request);
+ }});
  const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
  const buyer='local-buyer@example.test',instructions='Ring the front bell',reason='Gate code did not work';
  let destination;
@@ -269,5 +274,28 @@ test('SHIP-007: fulfillment staff retry a local stop with one stock dispatch and
   assert.equal(previousView.localDelivery,undefined);
   await h.command('delivery.start',{orderId:observed.id,revision:observed.revision},{as:staff,status:409});
   assert.equal(stock.shipments.size,2);
+
+  const guarded=await buy('local-delivery',quoted.quote,'another-local-buyer@example.test');
+  const guardedSession=[...edge.sessions.values()].find(entry=>entry.client_reference_id===guarded.orderId);
+  assert.equal((await deliverWebhook(h,secret,edge.pay(guardedSession.id))).value.status,'reserved');
+  const ready=await read(guarded.orderId);
+  let pierReads=0;
+  // Revoke the approver while Pier's pre-dispatch state read is in flight.
+  onPierRead=async()=>{
+   if(++pierReads!==3) return;
+   onPierRead=undefined;
+   await h.command('staff.configure',{actorId:staffId,staffRole:'customer_support'});
+  };
+  await h.command('delivery.start',{orderId:ready.id,revision:ready.revision},{as:staff,status:409});
+  assert.equal(pierReads,3);
+  assert.equal(stock.shipments.size,2);
+  assert.equal(edge.pierCalls.filter(call=>call.type==='dispatch.create').length,1);
+  const pending=await read(ready.id);
+  assert.equal(pending.localDelivery.status,'dispatch_pending');
+  assert.equal((await h.command('order.reconcile',{orderId:ready.id},{status:409})).error.code,'APPROVAL_REVOKED');
+  const reapproved=await h.command('delivery.start',{orderId:ready.id,revision:pending.revision});
+  assert.equal(reapproved.localDelivery.status,'out_for_delivery');
+  assert.notEqual(reapproved.localDelivery.events[0].by,staffId);
+  assert.equal(stock.shipments.size,3);
  }finally{if(destination)await destination.close();await h.close()}
 });

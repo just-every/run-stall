@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "fde3eebbb3471379807e40745530c6ad85caa16b9425a3eaca3c0f3494d5f0d8",
+      "sha256": "bf26245904fc7722f9c02ff2fd4111334789162ac442b0b0309a5517ff46f332",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "eb3ae6f2d1e1f72c2cea737727bebf508290867bd091519ef9dbb5ccccd19525",
+      "sha256": "6fc90c692b47b6fe909c0fc364e9fefecbed92e7c1a2e198f73b8a7b815681da",
       "executable": false
     },
     "deploy-demo.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "382fe4abc6845fef47afcbd7a4f8d16759fcdbcedf9c238da3f32dcdc308294c",
+      "sha256": "f35351ef08e6d518c5fe26aa9a98937375f161bbb9c320d8fa61ab8d1213eb5f",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -3384,7 +3384,7 @@
       "executable": false
     },
     "src/stall/pier.ts": {
-      "sha256": "a472a8fb0e8e7c97ec78afb6e4c90a8191d0e5fc7978c5e99f334a0a39dd5eaa",
+      "sha256": "660a9647797043d274d4af5a5b83232d8fa491bff9b40b8a19c94781ee6b78c3",
       "executable": false
     },
     "src/stall/portability-policy.d.mts": {
@@ -4140,7 +4140,7 @@
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "fc35887b9f9281fc941a2cdd4421f4182c0d539afd114ba0d92b02d04cc76616",
+      "sha256": "45c40709d647c581d7e7efebe1049abefb258cbf38253a64393f1a50d17d693d",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {
