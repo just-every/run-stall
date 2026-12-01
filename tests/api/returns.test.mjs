@@ -132,13 +132,17 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   const email='synthetic-stall-1402@example.test',shopper=await h.signIn(email),other=await h.signIn('synthetic-stall-1403@example.test')
   const sku='MUG-BLUE',unitCents=2450,at=new Date().toISOString()
   // Start at the paid and dispatched boundary so this case needs no stock provider.
-  async function shippedOrder(quantity=2) {
-   const id=randomUUID(),revision=randomUUID(),session={id:'cs_test_'+randomUUID().replaceAll('-',''),amount_total:quantity*unitCents}
-   edge.sessions.set(session.id,session);edge.pay(session.id)
+  async function shippedOrder(quantity=2,source='stripe') {
+   const id=randomUUID(),revision=randomUUID()
+   let payment={source:'staff',paidAt:at}
+   if(source==='stripe') {
+    const session={id:'cs_test_'+randomUUID().replaceAll('-',''),amount_total:quantity*unitCents}
+    edge.sessions.set(session.id,session);edge.pay(session.id)
+    payment={sessionId:session.id,intentId:session.payment_intent,paidAt:at}
+   }
    const order={id,revision,customerEmail:email,createdAt:at,checkoutKey:randomUUID(),status:'shipped',currency:'usd',totalCents:quantity*unitCents,
     lines:[{sku,quantity,name:'Blue ceramic mug',unitCents,itemId:'mug'}],refunds:[],
-    shipment:{status:'shipped',dispatches:[{shippedAt:at,tracking:[]}]},
-    payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:at}}
+    shipment:{status:'shipped',dispatches:[{shippedAt:at,tracking:[]}]},payment}
    await h.db.prepare('INSERT INTO st_orders(id,value_json,revision) VALUES(?,?,?)').bind(id,JSON.stringify(order),revision).run()
    return order
   }
@@ -277,5 +281,17 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   const restoredShopper=await destination.signIn(email)
   const restoredAccount=await destination.api('/api/stall/account',undefined,{as:restoredShopper})
   assert.deepEqual(restoredAccount.returnCases.find(item=>item.id===id).refund,outcome)
+
+  const manual=await shippedOrder(1,'staff')
+  const manualCase=await request(manual.id,1)
+  await accept(await staffCase(manualCase.id))
+  await h.command('return.inspect',{caseId:manualCase.id,revision:(await staffCase(manualCase.id)).revision,groups:[resellable]})
+  const manualDraft=await h.command('refund.prepare',{...prepare,caseId:manualCase.id,orderId:manual.id,revision:manual.revision})
+  const stripeCalls=edge.calls.length
+  const manualRefund=await h.command('refund.approve',{orderId:manual.id,revision:manualDraft.revision,refundId:manualDraft.refunds[0].id})
+  assert.equal(edge.calls.length,stripeCalls)
+  assert.equal(manualRefund.refunds[0].label,'Refund recorded by staff; Stall moved no money')
+  const manualOutcome=(await h.api('/api/stall/account',undefined,{as:shopper})).returnCases.find(item=>item.id===manualCase.id)
+  assert.deepEqual(manualOutcome.refund,{...outcome,source:'staff'})
  }finally{await destination?.close();await h.close()}
 })

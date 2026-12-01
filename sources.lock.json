@@ -3916,7 +3916,7 @@
       "executable": false
     },
     "src/stall/ui/return-help.tsx": {
-      "sha256": "83f1208e00ec91ca8e40c473fe488d43a804961729da1f0daf2588f32a06bce9",
+      "sha256": "12444fa71b840458d9fa70b1a6ac87c644a377db4757d97fba880a09cfc690ce",
       "executable": false
     },
     "src/stall/ui/return-policy.tsx": {
@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/api/returns.test.mjs": {
-      "sha256": "a58c9662a972818d64021bdb4616e87ff6adbfc0258a595c071a6f8219438247",
+      "sha256": "cfd22d6624c2a5df24630464857dc93e4e37f76e8f2f35d2b6b3773029fbbeb8",
       "executable": false
     },
     "tests/api/shipping.test.mjs": {

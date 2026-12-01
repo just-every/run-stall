@@ -2,6 +2,7 @@ import { useEffect,useState,type FormEvent } from 'react'
 import { request,errorMessage,money } from './api'
 import { Notice } from './primitives'
 import type { OwnOrder,ReturnCase } from './customer-types'
+import { staffRefundLabel } from '../payment-labels'
 type Option={sku:string;name:string;availableQuantity:number}
 type LineView={sku:string;name:string;purchased:number;remaining:number;eligible:boolean;reasons:string[];exchangeOptions:Option[]}
 type Policy={configured:true;windowDays:number;condition:string;feeCents:number;returnShipping:string;finalSaleSkus:string[];exchanges:boolean;cancellation:string;decisions:string}|{configured:false;message:string}
@@ -23,7 +24,7 @@ export function ReturnProgress({cases,headers={}}:{cases:ReturnCase[];headers?:R
   {item.goodsReceivedAt&&<p>Goods received {new Date(item.goodsReceivedAt).toLocaleString()}.</p>}
   {item.inspectedAt&&<p>Inspection completed {new Date(item.inspectedAt).toLocaleString()}.</p>}
   {item.refund&&<Notice>
-   <strong>{item.refund.source==='staff'?'Refund recorded by the shop':'Refund confirmed by Stripe'} · {money(item.refund.amountCents)}</strong>
+   <strong>{item.refund.source==='staff'?staffRefundLabel:'Refund confirmed by Stripe'} · {money(item.refund.amountCents)}</strong>
    <ul>{item.refund.lines.map(line=><li key={line.sku}>{item.lines.find(requested=>requested.sku===line.sku)?.name??line.sku} × {line.quantity}</li>)}</ul>
   </Notice>}
   {item.replacementReserved&&<Notice>Your replacement is set aside. Nothing is charged or refunded by this step.</Notice>}
