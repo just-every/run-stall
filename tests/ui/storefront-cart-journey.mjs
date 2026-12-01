@@ -87,9 +87,11 @@ try {
   await mobile.waitForURL('https://checkout.stripe.com/**')
   const guestSession = [...edge.sessions.values()][0]
   assert.equal(guestSession.amount_total, 2225)
-  assert.equal((await deliverWebhook(h, secret, edge.pay(guestSession.id))).response.status, 200)
+  const deliveryAddress = { line1: '1 Main St', line2: '', city: 'Austin', state: 'TX', postal_code: '78702', country: 'US' }
+  assert.equal((await deliverWebhook(h, secret, edge.pay(guestSession.id, deliveryAddress))).response.status, 200)
   const guestOrder = (await h.api('/api/stall/state')).orders.find(order => order.id === guestSession.client_reference_id)
-  assert.equal(guestOrder.shopper.address.line1, '1 Main St')
+  assert.equal(guestOrder.shopper.address.line1, deliveryAddress.line1)
+  assert.deepEqual(guestOrder.shippingDetails.address, deliveryAddress)
   assert.equal(guestOrder.shopper.answers.source, 'Friend')
   assert.equal(guestOrder.shopper.note, 'Please ring the bell')
   assert.equal(guestOrder.shopper.giftMessage, 'Enjoy the mug')

@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "10a12fd25fe10776772610dfdd5095b44d569ccd608b77970165f87bd30dcf7e",
+      "sha256": "fe4fdaeb01b5468f6d0f84b882058a791dcbe95b6d45aada8f44b965c53c7b59",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "046f6ff6e29c14449c7a7fea93f0bce4d6c07971a2fee2cc77799c0aa0ed28f5",
+      "sha256": "f7dce73ab85e834a87c02b32e9aad11064118c6c1090641c96d3af78af7fff7c",
       "executable": false
     },
     "deploy-demo.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "84cfc7a6b2fb923a89562299215d490ee5f864ab01c06aa3268795635ed0a028",
+      "sha256": "f3e64053e6ddb2999000bc668c10023aecf5c6d5484571a8240d1b9672f10c53",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -4276,7 +4276,7 @@
       "executable": false
     },
     "tests/ui/storefront-cart-journey.mjs": {
-      "sha256": "099ce21e3211b16fb214a4e1b1c401367cde54193f7f8324d6b184e463df54d4",
+      "sha256": "54955ff742934b6eaf4f45bebb0255bb4d21cd99f652fdfe33cef15093c3d84f",
       "executable": false
     },
     "tests/ui/storefront-kit.mjs": {
