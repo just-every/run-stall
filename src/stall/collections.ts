@@ -9,6 +9,9 @@ export type StoredCollection = { id: string; value: Collection; revision: string
 export async function collections(db: D1Database): Promise<StoredCollection[]> {
  return (await db.prepare('SELECT * FROM st_collections ORDER BY id').all<any>()).results.map(row => ({ id: row.id, value: JSON.parse(row.value_json), revision: row.revision }))
 }
+export async function publishedCollections(db: D1Database) {
+ return (await collections(db)).filter(entry => entry.value.published)
+}
 export const handleName = (value: unknown, name = 'Handle') => { const handle = text(value, name, 80); if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(handle)) fail('INPUT', `${name} uses lowercase letters, digits and single hyphens.`, 400); return handle }
 function rule(input: unknown): Rule {
  const entry = strictObject(input, ['field', 'name', 'value', 'cents'], 'Collection rule')

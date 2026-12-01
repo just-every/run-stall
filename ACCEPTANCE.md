@@ -52,13 +52,15 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
 - **STORE-003 — Content, blog, contact, newsletter and search visibility.** Merchants manage content pages, blog posts, policies, menus, product and collection SEO titles and descriptions, image alt text, canonical URLs, sitemap, robots policy, social previews, structured product data and permanent redirects. Draft and scheduled content is previewable and changes retain publication history. Moving a product URL preserves discovery through redirects. Every theme includes a contact page whose form delivers each submission, with optional order number, to the store's notification email (reply-to set to the shopper) and to a desk inbox, or to a connected help desk such as sibling [HappyToHelp](https://github.com/just-every/run-happytohelp); Cloudflare Turnstile, a honeypot and per-sender rate limits hold spam for review instead of silently dropping it. A newsletter signup block (footer, page section or popup) records an explicit marketing opt-in under CUSTOMER-002 with source, form, page and timestamp, optionally confirmed by double opt-in, and propagates the subscriber to Mango, Klaviyo or Mailchimp through MARKET-001 without duplicating an existing contact.
 
+  Current search visibility: Product and collection pages render absolute canonical URLs for the installation's configured origin. A collection keeps its `collection` query parameter and both page types drop tracking and filter parameters. The public `/sitemap.xml` lists those URLs using the current publication state on each request, and `/robots.txt` points to it. Scheduled products enter automatically at publication time, and archived products and unpublished collections are omitted.
+
   **Acceptance evidence:** Create and schedule a blog post and policy page through the desk, publish a product with SEO metadata, fetch its rendered HTML and sitemap, and rename its slug. Verify old URLs redirect once and unpublished content is absent from public search and feeds. Submit the contact form and confirm it reaches the merchant email with the shopper as reply-to and appears in the desk inbox; submit scripted spam and verify it is held, not delivered or lost. Sign up through the footer, confirm the subscriber has source, page and timestamp, and verify the same consented subscriber appears once in Mango and in a Klaviyo or Mailchimp test account; repeat the signup and verify no duplicate.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/runtime.mjs` fetches rendered product and collection canonical tags, robots policy and sitemap from the built Worker, and verifies scheduled publication, archival and collection withdrawal through native HTTP commands. `src/stall/storefront-seo.server.ts` also renders approved product SEO metadata and structured product data.
 
-  **Remaining gap:** No implementation found. Target journey not implemented, including the contact form and newsletter signup.
+  **Remaining gap:** Content and publication history, collection SEO editing, social previews, slug redirects, the contact form and newsletter signup remain open.
 
 - **MOBILE-001 — Accessible mobile shopping and merchant work.** The complete catalog-to-receipt, account, return and merchant order workflows work at 390 and 1440 pixels with keyboard and screen-reader labels, visible focus, sufficient contrast and actionable errors. WCAG 2.2 AA is the target. Human-readable state and freshness distinguish unavailable data from zero stock or success; failed actions retain input and prevent duplicate submission.
 
@@ -854,4 +856,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

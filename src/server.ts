@@ -14,6 +14,7 @@ import { toolsResponse } from './stall/tools'
 import { databaseReadiness } from './stall/operations'
 import { seedDemo } from './demo'
 import { unknownProductPage } from './stall/shop-pages'
+import { storefrontCrawlResponse } from './stall/storefront-crawl'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', async (context) => {
@@ -34,6 +35,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
+    const bindings = runtimeBindings(env)
+    const crawl = await storefrontCrawlResponse(request, bindings)
+    if (crawl) return crawl
     const tools = await toolsResponse(request, env)
     if (tools) return tools
     const stall = await stallResponse(request, env)
@@ -42,13 +46,13 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     if (auth) return auth
     // The installed variant: the Lobby at / and the public claim state it reads.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
-    const state = await setupStateResponse(request, runtimeBindings(env))
+    const state = await setupStateResponse(request, bindings)
     if (state) return state
-    const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
+    const lobby = await lobbyResponse(request, bindings, identity)
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => {
       const document = noTransform(await start.fetch(request))
-      return await unknownProductPage(request, runtimeBindings(env)) ? new Response(document.body, { status: 404, headers: document.headers }) : document
+      return await unknownProductPage(request, bindings) ? new Response(document.body, { status: 404, headers: document.headers }) : document
     }))
   },
   // Every minute: confirm Checkout payments Stripe has taken but no webhook reported.
