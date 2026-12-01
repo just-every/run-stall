@@ -5,6 +5,7 @@
       "browser": false,
       "hosted": false,
       "commands": [
+        "node scripts/check-test-budget.mjs",
         "node scripts/contract-docs.mjs check",
         "pnpm run check --profile first-party",
         "pnpm run typecheck"

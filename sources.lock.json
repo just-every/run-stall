@@ -180,11 +180,11 @@
       "executable": false
     },
     ".github/workflows/verify-nightly.yml": {
-      "sha256": "d04f294627153e6995c4b01abdb7f01d04ab494e6e1a1f3fe6d47ac67a7098c1",
+      "sha256": "fad47fee8a9ec17c030bf292580b65114e8c8f34d7660ef360cc9558d9b1cf22",
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "d764095eab5aee985a16c3aef0bb9a86e461f44acac4882aa755ac24b586e899",
+      "sha256": "af25a5cf41f7b258eb47c2f3b928c2d0e3e37f365caec30e502cf15394226d0a",
       "executable": false
     },
     ".gitignore": {
@@ -853,6 +853,10 @@
     },
     "scripts/build-deployment-spec.mjs": {
       "sha256": "ee78dcc055dc0047455656e8f84007e8451159c33632d1c7124a1fed963d3b9c",
+      "executable": false
+    },
+    "scripts/check-test-budget.mjs": {
+      "sha256": "26a22aec0c0a163e63f46b21684d85c8c4cfd117233703e1ff498a2b1c41ecd5",
       "executable": false
     },
     "scripts/contract-docs.mjs": {
@@ -4059,6 +4063,10 @@
       "sha256": "626bdba8975625771b9dd3333f291592f568d4c628752105a09ae381bf4ddb5f",
       "executable": false
     },
+    "test-budget.json": {
+      "sha256": "4b9c4a64cf4190461322f339386201f47fc7593e886ef5c597d81174cbe3eef4",
+      "executable": false
+    },
     "tests/api/analytics-fixture.mjs": {
       "sha256": "1f5a45d4b3ad35188041be1fa2106967c902f136699c060f854ea049810a1fa3",
       "executable": false
@@ -4288,11 +4296,11 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9cf4564ea06bf98f533dcb86c9bf393c6ca8d605287c786fcfe3ea3833fd5425",
+      "sha256": "4d3c03522550925e8f8d21a4e042d268d901a7bcb41648888c81c8925fe09f00",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "97d25a60dabe02ab4c30efbe226c8967b8fbac25b39f61467c2ef5a26186261d",
+      "sha256": "c9fa4c63dfedbd08713ce629c7809f5d1ede550b8560df894fee39110b5ded13",
       "executable": false
     },
     "vite.config.ts": {

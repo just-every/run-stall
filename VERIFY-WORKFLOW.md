@@ -11,10 +11,10 @@ The two workflows use the same declared shards:
 
 | Workflow | Triggers | Coverage |
 | --- | --- | --- |
-| Verify | Pushes to every branch, pull requests and manual dispatch | `push` shards |
-| Nightly journeys | Nightly schedule, `v*` release-tag pushes and manual dispatch | Both `push` and `nightly` shards |
+| Verify | Pushes to every branch and manual dispatch | `push` shards |
+| Nightly journeys | Nightly schedule and manual dispatch | Both `push` and `nightly` shards |
 
-Release tags use Nightly journeys' full coverage. The nightly workflow calls Verify with the full tier. Verify plans its matrix
+Branch pushes are the only automatic Verify trigger for a new commit. The nightly workflow calls Verify with the full tier. Verify plans its matrix
 from `verification.json`, then runs the shards in parallel on Ubuntu 24.04.
 Push shards have a 12-minute timeout; the nightly workflow allows longer for the
 full installation journeys. The final `verify` aggregate remains the stable
@@ -71,6 +71,12 @@ The `verify:app` package script must invoke `node scripts/verify-app.mjs`; that
 runner reads `SEED_VERIFY_SHARD` and executes the selected entry's commands.
 Missing, unknown or duplicate shard declarations fail explicitly. There is no
 catch-all successful skip for an unrecognised selection.
+
+The source shard checks `test-budget.json` against the tests declared in both
+tiers and the separate hosted demo acceptance journey. The count includes each
+`node:test` case and nested subtest, plus one per standalone journey. Run
+`node scripts/check-test-budget.mjs --count` after editing the suite and record
+the result in `test-budget.json`. The fleet cap is 200.
 
 With no `SEED_VERIFY_SHARD`, `verify:app` executes every command in both arrays.
 The normal local `rer verify` therefore keeps full verification, including the
