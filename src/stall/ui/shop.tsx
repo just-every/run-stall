@@ -12,6 +12,8 @@ import { FooterMenu } from './menus'
 import { readBasket, writeBasket, type BasketLine } from './basket'
 import { ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
 import { PromotionCode, usePromotionCode } from './promotion-code'
+import { RecommendationList } from './recommendations'
+import type { Recommendation } from '../discover'
 export interface Media { id: string; kind: 'image' | 'video'; alt: string; url: string }
 export interface PersonalizationField { key: string; label: string; required?: boolean; addOnCents?: number; type: 'text' | 'choice' | 'file'; maxLength?: number; choices?: string[]; fileTypes?: string[]; maxBytes?: number }
 export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available: string; active?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
@@ -29,6 +31,9 @@ function ShopBrowse() {
   const [quantities, setQuantities] = useState<Record<string, string>>({}), [extras, setExtras] = useState<Extras>({}), [stored, setStored] = useState(false)
   const [email, setEmail] = useState(''), [review, setReview] = useState(false), [zip, setZip] = useState('')
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
+  const [suggestions, setSuggestions] = useState<{ basket: string; items: Recommendation[] } | null>(null)
+  const [checkingSuggestion, setCheckingSuggestion] = useState(false), [retrySuggestions, setRetrySuggestions] = useState(0)
+  const [suggestionNotice, setSuggestionNotice] = useState<{ message: string; error?: boolean }>()
   const key = useRef(''), lock = useRef(false)
   const browse = useDiscovery()
   async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
@@ -44,6 +49,17 @@ function ShopBrowse() {
   // The server's browse result decides which products show, in what order; the catalogue holds their stock and options.
   const shown = browse.result ? browse.result.order.flatMap(sku => catalogue?.products.filter(product => product.sku === sku) ?? []) : catalogue?.products ?? []
   const chosen = items.filter(item => Number(quantities[item.sku]) > 0)
+  const basket = chosen.length > 0 && chosen.length < 50 ? JSON.stringify(chosen.map(item => item.sku).sort()) : ''
+  useEffect(() => {
+    if (!basket || loading) return
+    let current = true
+    void request<{ suggestions: Recommendation[] }>('/api/stall/discover/cross-sells', { skus: JSON.parse(basket) }).then(
+      result => { if (current) setSuggestions({ basket, items: result.suggestions }) },
+      () => { if (current) setSuggestions(null) },
+    )
+    return () => { current = false }
+  }, [basket, loading, retrySuggestions])
+  const crossSells = !loading && suggestions?.basket === basket ? suggestions.items : []
   const subtotal = chosen.reduce((sum, item) => sum + (item.unitCents + (extras[item.sku]?.addOnCents ?? 0)) * Number(quantities[item.sku]), 0)
   const options = useShippingQuote(chosen.map(item => ({ sku: item.sku, quantity: Number(quantities[item.sku]), ...(extras[item.sku]?.personalization ? { personalization: extras[item.sku].personalization } : {}) })), zip)
   const service = options.chosen, shipping = chosen.length ? service?.cents ?? 0 : 0
@@ -56,6 +72,27 @@ function ShopBrowse() {
   useEffect(()=>{setReview(false);key.current=''},[tax.quote?.quoteId])
   const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > Number(item.available)))
   function changed() { setReview(false); key.current = ''; setError('') }
+  function remove(sku: string) {
+    changed(); setSuggestionNotice(undefined)
+    setQuantities(current => ({ ...current, [sku]: '0' }))
+    setExtras(current => { const { [sku]: _gone, ...rest } = current; return rest })
+  }
+  async function addSuggestion(sku: string) {
+    if (lock.current || loading || chosen.length >= 50 || Number(quantities[sku]) > 0) return
+    lock.current = true; setCheckingSuggestion(true); setSuggestionNotice(undefined)
+    try {
+      const { item } = await request<{ item: Item }>('/api/stall/catalogue/validate', { sku, quantity: 1, quickAdd: true })
+      changed()
+      setCatalogue(current => current && { ...current, items: current.items.some(entry => entry.sku === sku) ? current.items.map(entry => entry.sku === sku ? item : entry) : [...current.items, item] })
+      setQuantities(current => ({ ...current, [sku]: Number(current[sku]) > 0 ? current[sku] : '1' }))
+      setSuggestionNotice({ message: `${item.name} added to your order.` })
+    } catch (failure) {
+      setSuggestions(null); setRetrySuggestions(current => current + 1)
+      setSuggestionNotice({ message: errorMessage(failure), error: true })
+    } finally {
+      lock.current = false; setCheckingSuggestion(false)
+    }
+  }
   async function checkout(event: FormEvent) {
     event.preventDefault()
     if (lock.current || !chosen.length || invalid || !service || promotion.blocked || tax.blocked) return
@@ -71,7 +108,7 @@ function ShopBrowse() {
   }
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main">
     <HydrationUnit><header className="st-store-heading"><p className="st-eyebrow">{browse.result?.collection ? 'Collection' : 'The shop'}</p><h1>{browse.result?.collection?.title ?? 'Choose something good.'}</h1><p>{browse.result?.collection ? browse.result.collection.description : 'Available products, current stock, and a clear total in US dollars.'}</p></header></HydrationUnit>
-    <Section title="Products" className="st-store-panel"><div className="st-row"><p>Stock is checked again when you continue to payment.</p><button className="st-secondary" onClick={() => void load()} disabled={loading || busy}>Refresh availability</button></div>
+    <Section title="Products" className="st-store-panel"><div className="st-row"><p>Stock is checked again when you continue to payment.</p><button className="st-secondary" onClick={() => void load()} disabled={loading || busy || checkingSuggestion}>Refresh availability</button></div>
       {catalogue && <div className="st-browse st-stack"><SearchBox value={browse.params.get('q') ?? ''} onSubmit={value => browse.go(next => value ? next.set('q', value) : next.delete('q'))} />
         {browse.problem && <Notice error>{browse.problem}</Notice>}
         {browse.result && <><ResultsBar result={browse.result} params={browse.params} go={browse.go} /><details className="st-filters" open={typeof matchMedia === 'undefined' ? true : !matchMedia('(max-width: 900px)').matches}><summary>Filters</summary><Facets result={browse.result} params={browse.params} go={browse.go} /></details></>}</div>}
@@ -82,7 +119,7 @@ function ShopBrowse() {
       {catalogue && browse.result && browse.result.total === 0 && items.length > 0 && <NoResults result={browse.result} go={browse.go} />}
       {catalogue && !items.length && <Empty><h3>No products available yet</h3><p>The owner is preparing the catalog. Check back soon.</p></Empty>}
       {!loading && (!catalogue || !catalogue.checkoutReady || !items.length) && <ProviderLinks />}
-      {!!items.length && !(browse.result?.total === 0) && <form className="st-shop-layout" onSubmit={event => void checkout(event)}>
+      {!!items.length && (browse.result?.total !== 0 || chosen.length > 0) && <form className="st-shop-layout" onSubmit={event => void checkout(event)}>
         <div className="st-product-grid">{shown.map(product => {
           const stocked = items.filter(item => product.skus.includes(item.sku)), first = stocked[0]
           if (!first) return null
@@ -98,13 +135,17 @@ function ShopBrowse() {
         {browse.result && <Pager result={browse.result} goPage={browse.goPage} />}
         {invalid && <Notice error>Choose whole quantities within the available stock.</Notice>}
         <div className="st-checkout st-stack"><h3>{review ? 'Review your order' : 'Your order'}</h3><label>Email for your order<input required type="email" autoComplete="email" maxLength={254} value={email} disabled={busy} onChange={event => { changed(); setEmail(event.target.value) }} /></label>
-          {chosen.length ? <ul className="st-lines">{chosen.map(item => <li key={item.sku}><span>{item.name} × {quantities[item.sku]}{extras[item.sku]?.detail?.map(line => <small key={line} className="st-line-detail">{line}</small>)}{extras[item.sku] && <button type="button" className="st-link" disabled={busy} onClick={() => { changed(); setQuantities(current => ({ ...current, [item.sku]: '0' })); setExtras(current => { const { [item.sku]: _gone, ...rest } = current; return rest }) }}>Remove<span className="st-sr-only"> {item.name}</span></button>}</span><strong>{money((item.unitCents + (extras[item.sku]?.addOnCents ?? 0)) * Number(quantities[item.sku]))}</strong></li>)}</ul> : <p>Choose a quantity above to start your order.</p>}
+          {chosen.length ? <ul className="st-lines" aria-label="Order items">{chosen.map(item => <li key={item.sku}><span>{item.name} × {quantities[item.sku]}{extras[item.sku]?.detail?.map(line => <small key={line} className="st-line-detail">{line}</small>)}<small className="st-line-detail"><button type="button" className="st-link" disabled={busy || checkingSuggestion} onClick={() => remove(item.sku)}>Remove<span className="st-sr-only"> {item.name}</span></button></small></span><strong>{money((item.unitCents + (extras[item.sku]?.addOnCents ?? 0)) * Number(quantities[item.sku]))}</strong></li>)}</ul> : <p>Choose a quantity above to start your order.</p>}
           <div className="st-row"><span>Product subtotal</span><strong>{money(subtotal)}</strong></div><ShippingChoice state={options} zip={zip} setZip={value => { changed(); setZip(value) }} busy={busy} /><div className="st-row"><span>{service?.name ?? 'Shipping'}</span><strong>{service ? money(shipping) : 'Choose an option'}</strong></div>
           <PromotionCode state={promotion} busy={busy} changed={changed} />
           <TaxCheckout state={tax} disabled={busy||!service||!chosen.length||promotion.blocked} />
           <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div><p className="st-small">This total includes the products and the shipping option you chose. Payment opens on Stripe’s secure hosted checkout. Your order is confirmed after payment is verified.</p>
           {review && <Notice>Check these quantities, your email and the exact total before continuing.</Notice>}
-          <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(total)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
+          <div className="st-actions"><button disabled={busy || checkingSuggestion || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(total)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
+          {suggestionNotice && <Notice error={suggestionNotice.error}>{suggestionNotice.message}</Notice>}
+          {crossSells.length > 0 && <section className="st-stack" aria-labelledby="cross-sells-title"><h4 id="cross-sells-title">You might also like</h4>
+            <RecommendationList suggestions={crossSells} action={({ quickAddSku, name }) => quickAddSku && <button type="button" className="st-link" aria-label={`Add ${name} to basket`} disabled={busy || checkingSuggestion} onClick={() => void addSuggestion(quickAddSku)}>Add to basket</button>} />
+          </section>}
         </div>
       </form>}
     </Section>

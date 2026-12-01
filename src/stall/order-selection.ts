@@ -16,8 +16,8 @@ export function selectLines(input:any):Selected[] {
 }
 
 /** The published price, stock and personalization of each chosen line. */
-export async function priceLines(env:Bindings,selection:Selected[]) {
- const stock=await catalogue(env)
+export async function priceLines(env:Bindings,selection:Selected[],stock?:Awaited<ReturnType<typeof catalogue>>) {
+ stock??=await catalogue(env)
  const lines:Line[]=[]
  for(const line of selection) {
   const product=stock.items.find(item=>item.sku===line.sku)
@@ -43,6 +43,9 @@ export async function priceSelection(env:Bindings,selection:Selected[],expectedT
 /** The shopper's pre-basket check: the exact line and add-on price the shop will charge, or the reason it will not. */
 export async function validateLine(env:Bindings,p:any) {
  const [selected]=selectLines([{sku:p.sku,quantity:p.quantity??1,personalization:p.personalization}])
- const [line]=await priceLines(env,[selected])
- return {sku:line.sku,name:line.name,quantity:line.quantity,unitCents:line.unitCents,addOnCents:line.addOnCents??0,personalization:(line.personalization??[]).map(({label,value,addOnCents})=>({label,value,addOnCents})),lineTotalCents:line.quantity*line.unitCents}
+ const stock=p.quickAdd===true?await catalogue(env):undefined
+ const item=stock?.items.find(entry=>entry.sku===selected.sku)
+ if(item&&(item.variant||item.personalization?.length||selected.quantity!==1)) fail('PRODUCT_OPTIONS','Open the product page to choose how to add this product.')
+ const [line]=await priceLines(env,[selected],stock)
+ return {sku:line.sku,name:line.name,quantity:line.quantity,unitCents:line.unitCents,addOnCents:line.addOnCents??0,personalization:(line.personalization??[]).map(({label,value,addOnCents})=>({label,value,addOnCents})),lineTotalCents:line.quantity*line.unitCents,...(item?{item}:{})}
 }

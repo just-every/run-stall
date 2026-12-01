@@ -514,11 +514,11 @@ Current door semantics: the existing human owner or administrator generates and 
 
   **Acceptance evidence:** Fulfill an order, send a permitted review request via the native door and the Judge.me and Yotpo adapters, collect a photo review, moderate a reported review and show purchase provenance. Fetch the product page HTML and validate its review structured data. Add a recommended bundle to cart, exhaust one component and verify the offer updates without overselling. Set manual related products on one product and automatic related products (same collection and frequently bought together) on another; verify each product page shows only published, in-stock related products, sell one out and verify it drops from the recommendations, and add a cart-page cross-sell and verify it lands once in the basket at its current price.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/ui/recommendations-journey.mjs` exercises merchant selection and exact revision publication, the published same-collection fallback, removal after a sale, and a validated cart cross-sell that adds one line at the current price. Products with options or personalization link to the product page.
 
-  **Remaining gap:** No implementation found. Target journey not implemented.
+  **Remaining gap:** Frequently bought together, recommended bundles, and the full verified review collection, moderation and provider journeys remain open. Existing review display and import evidence is tracked under MIGRATE-007.
 
 ## Reporting, accounting and migration
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

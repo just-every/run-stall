@@ -139,6 +139,15 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    const product=stock.products.find(entry=>entry.handle===handle)
    return json({suggestions:product?recommendations({...stock,collections:saved},[product.sku]):[]})
   }
+  if(path==='/api/stall/discover/cross-sells'&&request.method==='POST') {
+   if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own basket.',403)
+   const {skus}=await body(request)
+   if(!Array.isArray(skus)||skus.length>50) fail('LINES','Choose up to 50 basket products.',400)
+   const selected=new Set(skus.map(sku=>text(sku,'SKU',100)))
+   const [stock,saved]=await Promise.all([catalogue(env,true),collections(env.DB)])
+   const anchors=stock.products.filter(product=>product.skus.some(sku=>selected.has(sku))).map(product=>product.sku)
+   return json({suggestions:recommendations({...stock,collections:saved},anchors)})
+  }
   if(path==='/api/stall/shipping/quote'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own checkout page.',403)
    return json(await shippingQuote(env,await body(request)))

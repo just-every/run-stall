@@ -48,7 +48,7 @@ function Editor({ editing, products, busy, run, done }: { editing: Product | nul
     <ProductDetailsEditor input={details} busy={busy} />
     <ListingEditor input={listing} sku={value.sku} busy={busy} />
     <fieldset className="st-stack" disabled={busy}><legend>Related products</legend>
-      <p className="st-small">Pick up to {relatedProductLimit} products. When none are available, the shop suggests in-stock products from the same published collections.</p>
+      <p className="st-small">Pick up to {relatedProductLimit} products. The shop shows the first four available picks, or suggests in-stock products from the same published collections.</p>
       {!!relatedSkus.length && <ol className="st-picked">{relatedSkus.map(sku => <li key={sku}><span>{relatedName(products, sku)} <small>({sku})</small></span><button type="button" className="st-secondary" onClick={() => setRelatedSkus(current => current.filter(entry => entry !== sku))}>Remove<span className="st-sr-only"> {relatedName(products, sku)}</span></button></li>)}</ol>}
       <label>Add a related product<select value="" disabled={relatedSkus.length >= relatedProductLimit} onChange={event => { const sku = event.target.value; if (sku) setRelatedSkus(current => [...current, sku]) }}><option value="">Choose a product…</option>{products.filter(product => product.id !== value.sku.trim() && !relatedSkus.includes(product.id)).map(product => <option key={product.id} value={product.id}>{product.value.name} ({product.id})</option>)}</select></label>
     </fieldset>
