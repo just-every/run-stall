@@ -14,7 +14,7 @@ import { ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
 import { PromotionCode, usePromotionCode } from './promotion-code'
 export interface Media { id: string; kind: 'image' | 'video'; alt: string; url: string }
 export interface PersonalizationField { key: string; label: string; required?: boolean; addOnCents?: number; type: 'text' | 'choice' | 'file'; maxLength?: number; choices?: string[]; fileTypes?: string[]; maxBytes?: number }
-export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available: string; active?: boolean; digital?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
+export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available?: string; quantityLimit?: number; active?: boolean; digital?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
 export interface ShopProduct { sku: string; handle: string; name: string; description?: string; customFields?: CustomField[]; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; media?: Media[]; options?: { name: string; values: string[] }[]; personalization?: PersonalizationField[]; skus: string[] }
 export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?: string; checkoutReady: boolean }
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
@@ -54,7 +54,7 @@ function ShopBrowse() {
   const tax=useTaxCheckout({lines,customerEmail:email.trim(),shipping:shippingInput,...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})},zip,value=>{setReview(false);key.current='';setZip(value)})
   const total = tax.quote?.totalCents??(subtotal + shipping - (promotion.applied?.discountCents ?? 0))
   useEffect(()=>{setReview(false);key.current=''},[tax.quote?.quoteId])
-  const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > Number(item.available)))
+  const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > (item.quantityLimit ?? Number(item.available))))
   function changed() { setReview(false); key.current = ''; setError('') }
   async function checkout(event: FormEvent) {
     event.preventDefault()
@@ -75,7 +75,7 @@ function ShopBrowse() {
       {catalogue && <div className="st-browse st-stack"><SearchBox value={browse.params.get('q') ?? ''} onSubmit={value => browse.go(next => value ? next.set('q', value) : next.delete('q'))} />
         {browse.problem && <Notice error>{browse.problem}</Notice>}
         {browse.result && <><ResultsBar result={browse.result} params={browse.params} go={browse.go} /><details className="st-filters" open={typeof matchMedia === 'undefined' ? true : !matchMedia('(max-width: 900px)').matches}><summary>Filters</summary><Facets result={browse.result} params={browse.params} go={browse.go} /></details></>}</div>}
-      <p role="status" hidden={!loading}>Checking available products with Pier…</p>
+      <p role="status" hidden={!loading}>Checking product availability…</p>
       {error && <Notice error>{error}</Notice>}
       {!loading && !catalogue && <Empty><h3>The shop is not ready for orders</h3><p>Live stock and payment connections need to be available before checkout can open. Please try again later.</p></Empty>}
       {catalogue && !catalogue.checkoutReady && <Notice>Payments are not available yet. The shop owner needs to connect Stripe checkout before orders can be accepted.</Notice>}
@@ -86,7 +86,7 @@ function ShopBrowse() {
         <div className="st-product-grid">{shown.map(product => {
           const stocked = items.filter(item => product.skus.includes(item.sku)), first = stocked[0]
           if (!first) return null
-          const image = product.media?.find(media => media.kind === 'image'), from = Math.min(...stocked.map(item => item.unitCents)), sold = stocked.every(item => Number(item.available) <= 0)
+          const image = product.media?.find(media => media.kind === 'image'), from = Math.min(...stocked.map(item => item.unitCents)), sold = stocked.every(item => !item.digital && Number(item.available) <= 0)
           const simple = plain(product) && stocked.length === 1
           return <div className={`st-product st-stack${image ? ' has-image' : ''}`} key={product.sku}>
             {image && <a className="st-product-image" href={`/shop/${product.handle}`}><img src={image.url} alt={image.alt} loading="lazy" /></a>}

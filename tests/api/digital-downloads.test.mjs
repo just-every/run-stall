@@ -50,7 +50,9 @@ const findOrder=async(h,id)=>(await h.api('/api/stall/state')).orders.find(order
 
 test('EXTEND-001: verified mixed checkout ships only the kit and protects, limits and revokes the file',async()=>{
  const stock=volumeStock([physical]),edge=stripeEdge({forward:stock.forward});
- const h=await installation({bindings:{...stripeBindings,PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:crypto.randomUUID(),PIER_CUSTOMER_ID:'shop'},outboundService:edge.handle});
+ let pierUnavailable=false;
+ const h=await installation({bindings:{...stripeBindings,PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:crypto.randomUUID(),PIER_CUSTOMER_ID:'shop'},outboundService:request=>
+  pierUnavailable&&new URL(request.url).hostname==='stock.example.test'?Response.json({}, {status:503}):edge.handle(request)});
  try {
   const ownerFile=await upload(h);
   assert.equal((await sendFile(h,'/api/stall/digital-files?name=foreign.zip',fileBytes,'application/zip',{as:''})).status,401);
@@ -58,7 +60,10 @@ test('EXTEND-001: verified mixed checkout ships only the kit and protects, limit
   await h.command('product.prepare',product({...ownerFile,id:crypto.randomUUID()},true),{status:409});
   const listing=await publish(h,product(ownerFile,true));
   const catalog=await h.api('/api/stall/catalogue',undefined,{as:''});
-  assert.equal(catalog.items.find(item=>item.sku===digital).digital,true);
+  const item=catalog.items.find(item=>item.sku===digital);
+  assert.equal(item.digital,true);
+  assert.equal(item.available,undefined);
+  assert.equal(item.quantityLimit,1000);
   assert.ok(!JSON.stringify(catalog).includes(ownerFile.id));
   assert.ok(!(await h.request('/api/stall/digital-files/'+ownerFile.id,{as:''})).ok);
   assert.equal((await h.request('/api/stall/media/'+ownerFile.id,{as:''})).status,404);
@@ -66,6 +71,11 @@ test('EXTEND-001: verified mixed checkout ships only the kit and protects, limit
   const general=(await h.api('/api/stall/state')).shipping.profiles.find(profile=>profile.id==='general');
   await h.command('shipping.profile.save',{id:'general',revision:general.revision,value:{name:'Parcel',services:[{code:'ground',name:'Ground',rate:{type:'flat',cents:300},surchargeCents:200}]}});
   const basket=[{sku:digital,quantity:2},{sku:physical,quantity:1}];
+  pierUnavailable=true;
+  await h.api('/api/stall/catalogue',undefined,{as:'',status:503});
+  const digitalQuote=await h.api('/api/stall/shipping/quote',{lines:basket.slice(0,1)},{as:''});
+  assert.equal(digitalQuote.services[0].kind,'digital');
+  pierUnavailable=false;
   const quote=await h.api('/api/stall/shipping/quote',{lines:basket},{as:''});
   assert.deepEqual(quote.services.map(({name,cents})=>[name,cents]),[['Ground',500]]);
   const order=await checkout(h,edge,basket,5450),path=downloadPath(order.id);
@@ -233,7 +243,7 @@ test('EXTEND-001: catalog CSV keeps private file references and identifies missi
 });
 
 test('EXTEND-001: taxed digital checkout uses the reviewed billing address without collecting shipping',async()=>{
- const key=crypto.randomUUID(),tax=taxEdge({key}),stripe=stripeEdge();
+ const key=crypto.randomUUID(),tax=taxEdge({key,addressSource:'billing'}),stripe=stripeEdge();
  const h=await installation({bindings:{...stripeBindings,STRIPE_SECRET_KEY:key},outboundService:request=>{
   const path=new URL(request.url).pathname;
   return path.startsWith('/v1/tax/')||path==='/v1/account'?tax.handle(request):stripe.handle(request);

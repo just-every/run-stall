@@ -9,7 +9,7 @@ export async function validateFeedInventory(env: Bindings, feed: Feed): Promise<
   const stock = await catalogue(env), missing: string[] = []
   const items = feed.items.map(item => {
    const current = stock.items.find(entry => entry.sku === item.id)
-   if (!current) { missing.push(String(item.id)); return item }
+   if (!current || current.digital) { missing.push(String(item.id)); return item }
    return { ...item, availability: decimal(current.available) > 0n ? 'in_stock' : 'out_of_stock', inventoryEvidence: { source: 'Pier', observedAt: stock.observedAt, available: current.available } }
   })
   const errors = feed.errors.filter(error => error !== 'Availability needs current connected inventory evidence before channel submission.')

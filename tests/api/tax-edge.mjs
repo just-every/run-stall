@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 // Stripe's HTTP boundary only. Calculations have no top-level metadata;
 // original-intent correlation lives on calculation line items.
-export function taxEdge({key='synthetic-stall-806'}={}) {
+export function taxEdge({key='synthetic-stall-806',addressSource='shipping'}={}) {
  const calculations=new Map(),transactions=new Map(),calls=[]
  let fault=null,ready=true,registered=true,malformed=false
  const edge={calculations,transactions,calls,transactionTime:1791000000,set fault(value){fault=value},set ready(value){ready=value},set registered(value){registered=value},set malformed(value){malformed=value},async handle(request) {
@@ -41,7 +41,7 @@ export function taxEdge({key='synthetic-stall-806'}={}) {
   }
   assert.equal(url.pathname,'/v1/tax/calculations');assert.ok(request.headers.get('idempotency-key'))
   const form=new URLSearchParams(await request.text());assert.ok(![...form.keys()].some(key=>key.startsWith('metadata[')))
-  assert.equal(form.get('currency'),'usd');const addressSource=form.get('customer_details[address_source]');assert.ok(['shipping','billing'].includes(addressSource))
+  assert.equal(form.get('currency'),'usd');assert.equal(form.get('customer_details[address_source]'),addressSource)
   const address=prefix=>Object.fromEntries(['line1','line2','city','state','postal_code','country'].flatMap(key=>form.has(prefix+`[${key}]`)?[[key,form.get(prefix+`[${key}]`)]]:[]))
   const destination=address('customer_details[address]'),shipFrom=address('ship_from_details[address]')
   assert.ok(destination.line1&&shipFrom.line1)

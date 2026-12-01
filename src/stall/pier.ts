@@ -1,6 +1,6 @@
 import { netLineCents } from './promotions/paid-values'
 import type { Bindings } from '../auth.server'
-import { fail,physicalLines,Problem,type Line,type Order } from './model'
+import { fail,physicalLines,type Line,type Order } from './model'
 import { products } from './store'
 import { listingState,sellables } from './listing'
 import { listingEntries } from './listing-view'
@@ -45,7 +45,11 @@ async function call(env:Bindings,path:string,body?:unknown):Promise<any> {
 export const pierState=(env:Bindings)=>call(env,'/api/pier/state')
 export async function catalogue(env:Bindings) {
  const found=await catalogueForPricing(env)
- return {...found,items:found.items.map(({digitalFile,...item})=>({...item,...(digitalFile?{digital:true as const}:{})}))}
+ return {...found,items:found.items.map(item=>{
+  const {digitalFile,available,itemId,...listing}=item
+  return digitalFile?{...listing,digital:true as const,quantityLimit:1000,available:undefined,itemId:undefined}
+   :{...listing,digital:undefined,available,itemId}
+ })}
 }
 export async function catalogueForPricing(env:Bindings,skus?:string[]) {
  const now=Date.now(),listings=(await products(env.DB)).filter(p=>listingState(p.value,now)==='published')
@@ -54,20 +58,14 @@ export async function catalogueForPricing(env:Bindings,skus?:string[]) {
  const entriesToPrice=listings.flatMap(({value})=>sellables(value)).filter(entry=>!skus||skus.includes(entry.sku))
  let stock:(sku:string)=>{itemId:string;available:string}|null=()=>null
  if(entriesToPrice.some(entry=>!entry.variant?.digitalFile)) {
-  try {
-   const state=await pierState(env)
-   if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
-   if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
-   const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
-   stock=(sku)=>{
-    const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
-    if(!item) return null
-    return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
-   }
-  } catch(error) {
-   // Keep the public digital shelf open during a Pier outage. Pricing a
-   // selected physical line still requires a live stock read.
-   if(skus||!(error instanceof Problem)||!entriesToPrice.some(entry=>entry.variant?.digitalFile))throw error
+  const state=await pierState(env)
+  if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
+  if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
+  const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
+  stock=(sku)=>{
+   const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
+   if(!item) return null
+   return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
   }
  }
  const entries=listings.map(p=>listingEntries(p.value,stock)).filter(entry=>entry.items.length)

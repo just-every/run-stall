@@ -4,6 +4,8 @@ import type { Order } from './types'
 import { humanLabel } from './presentation'
 
 const digitalOnly = (order: Order) => !order.lines.some(line => !line.digitalFile)
+const digitalTaxPending = (order: Order) => digitalOnly(order) && order.status === 'paid' && !!order.tax && !order.tax.transactionId
+  && !order.refunds.some(refund => refund.kind === 'address_change' && refund.status === 'succeeded')
 
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
@@ -13,6 +15,7 @@ export function needs(order: Order): string | null {
   if (order.shipment?.status === 'pending') return 'Shipping pending'
   const refund = order.refunds.find(refund => ['draft', 'pending', 'failed'].includes(refund.status))
   if (refund) return `Refund ${refund.status}`
+  if (digitalTaxPending(order)) return 'Sales tax pending'
   if (order.status === 'paid' && !digitalOnly(order)) return 'Not reserved'
   return null
 }
@@ -27,7 +30,7 @@ export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('a
 
 /** True when reconcile has work to retry: payment or stock not settled, or a provider result still pending. */
 export const pendingWork = (order: Order) => (['awaiting_payment', 'checkout_pending', 'shortfall', 'reserved'].includes(order.status) || order.status === 'paid' && !digitalOnly(order))
-  || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
+  || digitalTaxPending(order) || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
 
 export const orderTabs = [
   { id: 'needs', label: 'Needs action', counted: true, keep: (order: Order) => needs(order) !== null },
@@ -69,6 +72,7 @@ export function matches(order: Order, query: string) {
 }
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
+  if (digitalTaxPending(order)) return 'Payment received. Resolve the sales tax transaction before the buyer can download files.'
   return order.shipment?.status === 'partial' ? 'Pier shipped part of this order. Finish the remaining lines in Pier, then refresh Stall.'
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
     : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.'

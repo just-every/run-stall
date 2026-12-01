@@ -1,7 +1,7 @@
 import { terms, type Merchandising } from './merchandising'
 import type { Collection } from './collections'
 
-type Item = { sku: string; unitCents: number; available: string; variant?: { options: Record<string, string> } }
+type Item = { sku: string; unitCents: number; available?: string; digital?: true; variant?: { options: Record<string, string> } }
 type Product = { sku: string; handle: string; name: string; description?: string; listedAt?: string; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; skus: string[] }
 export type Source = { products: Product[]; items: Item[]; collections: { value: Collection }[]; config: Merchandising }
 type Entry = { product: Product; items: { sku: string; cents: number; stocked: boolean; options: Record<string, string> }[]; words: Record<'name' | 'sku' | 'facet' | 'desc', string[]>; from: number; collections: Set<string> }
@@ -73,7 +73,7 @@ const tally = (values: string[]) => [...values.reduce((map, value) => map.set(va
 export function discover(source: Source, f: Filters) {
  const published = source.collections.map(entry => entry.value).filter(entry => entry.published)
  const entries: Entry[] = source.products.flatMap(product => {
-  const items = source.items.filter(item => product.skus.includes(item.sku)).map(item => ({ sku: item.sku, cents: item.unitCents, stocked: Number(item.available) > 0, options: item.variant?.options ?? {} }))
+  const items = source.items.filter(item => product.skus.includes(item.sku)).map(item => ({ sku: item.sku, cents: item.unitCents, stocked: item.digital === true || Number(item.available) > 0, options: item.variant?.options ?? {} }))
   if (!items.length) return []
   const facets = [...(product.categories ?? []), ...(product.tags ?? []), ...(product.attributes?.flatMap(attribute => [attribute.name, attribute.value]) ?? []), ...items.flatMap(item => Object.values(item.options))]
   const entry: Entry = { product, items, words: { name: words(product.name), sku: words(product.sku, ...items.map(item => item.sku)), facet: words(...facets), desc: words(product.description) }, from: Math.min(...items.map(item => item.cents)), collections: new Set() }
