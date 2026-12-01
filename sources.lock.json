@@ -212,7 +212,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "1ab6009cbe05cc4475dee736ac34a7452d492447fb0795aaa1594a8e9060e5a2",
+      "sha256": "046dcc701638b501aaecb1fe53dd4ff794f3830af39ede90af6727a5a83fbf84",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -320,7 +320,7 @@
       "executable": false
     },
     "docs/SOURCES.md": {
-      "sha256": "7e57346a3d2720dce708f8bd87098babec9314f29c82132d536745918ef6ac43",
+      "sha256": "99ddaf813c0b62baecccd6ba385366279369d282f52ba1d18a2018bd7ced9216",
       "executable": false
     },
     "docs/STAFF-PERMISSIONS.md": {

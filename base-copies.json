@@ -2,17 +2,6 @@
   "schemaVersion": 1,
   "copies": [
     {
-      "path": ".github/workflows/verify-nightly.yml",
-      "originPath": "export/verify-nightly.yml",
-      "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
-      "files": {
-        ".github/workflows/verify-nightly.yml": "d04f294627153e6995c4b01abdb7f01d04ab494e6e1a1f3fe6d47ac67a7098c1"
-      },
-      "modes": {
-        ".github/workflows/verify-nightly.yml": "100644"
-      }
-    },
-    {
       "path": ".node-version",
       "originPath": "default-seed/.node-version",
       "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
@@ -4419,17 +4408,6 @@
       },
       "modes": {
         "src/router.tsx": "100644"
-      }
-    },
-    {
-      "path": "VERIFY-WORKFLOW.md",
-      "originPath": "export/VERIFY-WORKFLOW.md",
-      "revision": "4280971d7c0295b8a88c3e1179048efcbbe14f30",
-      "files": {
-        "VERIFY-WORKFLOW.md": "97d25a60dabe02ab4c30efbe226c8967b8fbac25b39f61467c2ef5a26186261d"
-      },
-      "modes": {
-        "VERIFY-WORKFLOW.md": "100644"
       }
     }
   ]
