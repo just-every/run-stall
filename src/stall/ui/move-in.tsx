@@ -33,14 +33,17 @@ function RedirectImport() {
   const rejectedRows = preview?.rows.filter(row => row.status === 'error').map(row => row.row) ?? []
   return <section className="st-panel st-stack" aria-labelledby="redirect-import-heading">
     <h2 id="redirect-import-heading">Import Shopify redirects</h2>
-    <p>Use a Shopify CSV with columns <code>Redirect from</code> and <code>Redirect to</code>. Enter local paths such as <code>/products/old-mug</code> and <code>/shop/studio-mug</code>. A destination of <code>/products/studio-mug</code> also works when Stall has published that handle.</p>
+    <p>Use a Shopify CSV with columns <code>Redirect from</code> and <code>Redirect to</code>. Use the published Stall product path, such as <code>/shop/studio-mug</code>, as the destination. A Shopify destination like <code>/products/studio-mug</code> works if the published Stall handle matches.</p>
     <label>Shopify redirects CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
       const file = event.target.files?.[0]
       event.target.value = ''
       if (file) void act(async () => {
-        changeSource('')
         if (file.size > 256 * 1024) throw new Error('Choose a UTF-8 CSV of at most 256 KiB.')
-        changeSource(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer()))
+        const bytes = await file.arrayBuffer()
+        let source: string
+        try { source = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes) }
+        catch { throw new Error('Choose a CSV encoded in UTF-8.') }
+        changeSource(source)
       })
     }} /></label>
     <label>Redirects CSV source<textarea rows={5} value={csv} spellCheck={false} disabled={busy} onChange={event => changeSource(event.target.value)} /></label>
@@ -55,12 +58,14 @@ function RedirectImport() {
         <caption className="st-sr-only">Shopify redirect preview</caption>
         <thead><tr><th scope="col">CSV row</th><th scope="col">Old path</th><th scope="col">Destination</th><th scope="col">Result</th></tr></thead>
         <tbody>{preview.rows.map(row => <tr key={row.row}>
-          <th scope="row">{row.row}</th><td>{row.from || '—'}</td><td>{(row.status === 'error' ? row.to : row.destination) || '—'}</td>
-          <td>{row.status === 'error' ? row.message : row.status === 'ready' && !result ? 'Ready' : 'Applied'}</td>
+          <th scope="row">{row.row}</th>
+          <td>{row.from || '—'}{row.status !== 'error' && row.from !== row.source && <div>Stored as {row.source}</div>}</td>
+          <td>{row.to || '—'}{row.status !== 'error' && row.to !== row.destination && <div>Published URL {row.destination}</div>}</td>
+          <td>{row.status === 'error' ? row.message : row.status === 'unchanged' ? 'Already applied' : result ? 'Applied' : 'Ready'}</td>
         </tr>)}</tbody>
       </table></div>
-      {rejectedRows.length > 0 && preview.counts.ready > 0 && <label className="st-checkbox"><input type="checkbox" checked={excluded} disabled={busy || !!result} onChange={event => setExcluded(event.target.checked)} />Skip the rejected rows and apply the valid redirects.</label>}
-      <div className="st-actions"><button disabled={busy || !!result || !preview.counts.ready || (rejectedRows.length > 0 && !excluded)} onClick={() => void act(async () => {
+      {rejectedRows.length > 0 && preview.counts.ready + preview.counts.unchanged > 0 && <label className="st-checkbox"><input type="checkbox" checked={excluded} disabled={busy || !!result} onChange={event => setExcluded(event.target.checked)} />Skip the rejected rows and apply the valid redirects.</label>}
+      <div className="st-actions"><button disabled={busy || !!result || !(preview.counts.ready + preview.counts.unchanged) || (rejectedRows.length > 0 && !excluded)} onClick={() => void act(async () => {
         setResult(await request(endpoint + '/apply', { csv, fingerprint: preview.fingerprint, excludedRows: rejectedRows }))
       })}>Apply reviewed redirects</button></div>
     </>}

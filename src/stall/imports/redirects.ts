@@ -12,7 +12,7 @@ type Input = { csv?: unknown; fingerprint?: unknown; excludedRows?: unknown }
 type Row = { row: number; from: string; to: string }
 type Outcome = Row & (
  { status: 'error'; code: string; message: string } |
- { status: 'ready' | 'unchanged'; destination: string; productId: string }
+ { status: 'ready' | 'unchanged'; source: string; destination: string; productId: string }
 )
 export type RedirectPreview = Awaited<ReturnType<typeof previewRedirects>>
 
@@ -42,8 +42,15 @@ async function plan(db: D1Database, input: Input) {
    .bind(JSON.stringify([...sources.keys()])).all<{ from_path: string; product_id: string }>(),
  ])
  const existing = new Map(saved.results.map(row => [row.from_path, row.product_id]))
- const published = new Map(catalog.filter(product => listingState(product.value) === 'published')
-  .map(product => [handleOf(product.value), product.id]))
+ const now = Date.now()
+ const published = new Map<string, string>()
+ const occupied = new Set<string>()
+ for (const product of catalog) {
+  const handle = handleOf(product.value)
+  const state = listingState(product.value, now)
+  if (state === 'published') published.set(handle, product.id)
+  if (state === 'published' || state === 'scheduled') occupied.add(handle)
+ }
  const outcomes = candidates.map(({ row, from, to, columns, source, target }): Outcome => {
   const value = { row, from, to }
   const error = (code: string, message: string): Outcome => ({ ...value, status: 'error', code, message })
@@ -51,13 +58,13 @@ async function plan(db: D1Database, input: Input) {
   if (!source || (to && !target)) return error('UNSAFE_PATH', 'Unsafe path. Use a single leading slash and omit query strings, fragments and dot segments.')
   if (reservedRedirectSource(source)) return error('SOURCE_CONFLICT', 'The source is reserved by Stall.')
   if (sources.get(source)! > 1) return error('SOURCE_CONFLICT', 'The source appears more than once in this CSV.')
-  if (published.has(productRedirectHandle(source) ?? '')) return error('SOURCE_CONFLICT', 'A published Stall product already uses the source.')
+  if (occupied.has(productRedirectHandle(source) ?? '')) return error('SOURCE_CONFLICT', 'A published or scheduled Stall product already uses the source.')
   const handle = target && productRedirectHandle(target.replace(/^\/products\//, '/shop/'))
   const productId = handle ? published.get(handle) : undefined
   if (!productId) return error('MISSING_DESTINATION', 'Choose a published Stall product at /shop/<handle>, or a matching Shopify /products/<handle>.')
   const savedId = existing.get(source)
   if (savedId && savedId !== productId) return error('SOURCE_CONFLICT', 'The source already redirects to a different product.')
-  return { ...value, from: source, status: savedId ? 'unchanged' : 'ready', destination: '/shop/' + handle, productId }
+  return { ...value, source, status: savedId ? 'unchanged' : 'ready', destination: '/shop/' + handle, productId }
  })
  const fingerprint = await digest(JSON.stringify([csv, outcomes.map(outcome =>
   outcome.status === 'unchanged' ? { ...outcome, status: 'ready' } : outcome)]))
@@ -82,7 +89,7 @@ export async function applyRedirects(db: D1Database, actor: Actor, input: Input)
   fail('IMPORT_REVIEW', 'Confirm exactly the rejected redirect rows before applying.', 409)
  }
  if (!preview.counts.ready && !preview.counts.unchanged) fail('IMPORT_REVIEW', 'There are no valid redirects to apply.', 409)
- const writes = preview.rows.flatMap(row => row.status === 'ready' ? [[row.from, row.productId]] : [])
+ const writes = preview.rows.flatMap(row => row.status === 'ready' ? [[row.source, row.productId]] : [])
  if (writes.length) {
   // Recheck the catalog and the source primary keys in the same batch as the write.
   await commit(db, actor, [

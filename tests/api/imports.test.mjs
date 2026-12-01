@@ -634,7 +634,7 @@ test('CATALOG-002: reviewed metadata CSV survives resume and restore, exports ex
 
 test('MIGRATE-001: Shopify redirect preview and replay preserve direct product links', async () => {
   const { volumeStock } = await import('./volume-stock.mjs');
-  const stock = volumeStock(['REDIRECT-MUG', 'REDIRECT-BOWL']);
+  const stock = volumeStock(['REDIRECT-MUG', 'REDIRECT-BOWL', 'REDIRECT-PLATE']);
   const h = await installation({
     bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-edge', PIER_CUSTOMER_ID: 'shop' },
     outboundService: stock.forward,
@@ -645,10 +645,15 @@ test('MIGRATE-001: Shopify redirect preview and replay preserve direct product l
       const draft = await h.command('product.prepare', { sku, name, description: 'Studio stoneware', unitCents: 2800, active: true });
       await h.command('product.approve', { sku, revision: draft.revision });
     }
+    const scheduled = await h.command('product.prepare', {
+      sku: 'REDIRECT-PLATE', name: 'Studio plate', description: '', unitCents: 2800, active: true,
+      publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    await h.command('product.approve', { sku: scheduled.id, revision: scheduled.revision });
     const paths = ['/products/studio-mug', '/shop/retired-mug'];
     const csv = [
       '"Redirect from","Redirect to"',
-      '/products/studio-mug,/products/redirect-mug',
+      '/products/%73tudio-mug/,/products/redirect-mug',
       '/shop/retired-mug,/shop/redirect-mug',
       '/shop/redirect-mug,/shop/redirect-bowl',
       '/app,/shop/redirect-mug',
@@ -661,6 +666,8 @@ test('MIGRATE-001: Shopify redirect preview and replay preserve direct product l
       '/encoded%2Fslash,/shop/redirect-mug',
       '/empty-destination,',
       '/missing-column',
+      '/shop/redirect-plate,/shop/redirect-mug',
+      '/plate,/shop/redirect-plate',
     ].join('\r\n');
     const endpoint = base + '/redirects';
     await h.api(endpoint + '/preview', { csv }, { as: '', status: 401 });
@@ -668,18 +675,23 @@ test('MIGRATE-001: Shopify redirect preview and replay preserve direct product l
     await h.api(endpoint + '/preview', { csv }, { as: member, status: 403 });
     await h.api(endpoint + '/apply', { csv }, { headers: { origin: 'https://different.example.test' }, status: 403 });
     const preview = await h.api(endpoint + '/preview', { csv });
-    assert.deepEqual(preview.counts, { ready: 2, unchanged: 0, errors: 11 });
+    assert.deepEqual(preview.counts, { ready: 2, unchanged: 0, errors: 13 });
+    assert.deepEqual(preview.rows[0], {
+      row: 2, status: 'ready', from: '/products/%73tudio-mug/', to: '/products/redirect-mug',
+      source: paths[0], destination: '/shop/redirect-mug', productId: 'REDIRECT-MUG',
+    });
     assert.deepEqual(preview.rows.filter(row => row.status === 'error').map(({ row, code }) => [row, code]), [
       [4, 'SOURCE_CONFLICT'], [5, 'SOURCE_CONFLICT'], [6, 'UNSAFE_PATH'], [7, 'UNSAFE_PATH'],
       [8, 'MISSING_DESTINATION'], [9, 'SOURCE_CONFLICT'], [10, 'SOURCE_CONFLICT'], [11, 'MISSING_DESTINATION'],
-      [12, 'UNSAFE_PATH'], [13, 'MISSING_DESTINATION'], [14, 'CSV_COLUMNS'],
+      [12, 'UNSAFE_PATH'], [13, 'MISSING_DESTINATION'], [14, 'CSV_COLUMNS'], [15, 'SOURCE_CONFLICT'],
+      [16, 'MISSING_DESTINATION'],
     ]);
     assert.equal((await h.request(paths[0], { as: '' })).status, 404, 'preview does not publish redirects');
     const reviewed = { csv, fingerprint: preview.fingerprint, excludedRows: preview.rows.filter(row => row.status === 'error').map(row => row.row) };
     await h.api(endpoint + '/apply', { ...reviewed, excludedRows: [] }, { status: 409 });
-    await h.api(endpoint + '/apply', { ...reviewed, csv: csv.replace('/products/studio-mug,', '/products/edited,') }, { status: 409 });
-    assert.deepEqual(await h.api(endpoint + '/apply', reviewed), { added: 2, unchanged: 0, rejected: 11 });
-    assert.deepEqual(await h.api(endpoint + '/apply', reviewed), { added: 0, unchanged: 2, rejected: 11 });
+    await h.api(endpoint + '/apply', { ...reviewed, csv: csv.replace('/products/%73tudio-mug/,', '/products/edited,') }, { status: 409 });
+    assert.deepEqual(await h.api(endpoint + '/apply', reviewed), { added: 2, unchanged: 0, rejected: 13 });
+    assert.deepEqual(await h.api(endpoint + '/apply', reviewed), { added: 0, unchanged: 2, rejected: 13 });
     for (const path of paths) {
       const response = await h.request(path, { as: '' });
       assert.equal(response.status, 301, path);
