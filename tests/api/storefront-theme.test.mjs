@@ -14,6 +14,9 @@ test('STORE-001: native theme transport protects private revisions and rejects s
     const save = { publishedId, draftId: null, theme }
     const shopper = await h.signIn('theme-shopper@example.test')
     const admin = await h.signIn('theme-admin@example.test', 'admin')
+    const staff = await h.signIn('theme-staff@example.test')
+    const { operator: staffAccount } = await h.api('/auth/session', undefined, { as: staff })
+    await h.command('staff.configure', { actorId: staffAccount.id, staffRole: 'administrator' })
     const { token } = await h.api('/api/stall/agent-token', {})
     const agent = { headers: { authorization: 'Bearer ' + token }, as: '' }
 
@@ -38,10 +41,14 @@ test('STORE-001: native theme transport protects private revisions and rejects s
     await h.command('theme.save', save, { status: 409 })
     await h.command('theme.rollback', { publishedId, draftId: first.draft.id, revisionId: first.draft.id }, { status: 409 })
 
-    const second = await h.command('theme.save', { ...save, draftId: first.draft.id, theme: { ...theme, heroTitle: 'Revised studio opening' } })
+    const second = await h.command('theme.save', { ...save, draftId: first.draft.id, theme: { ...theme, heroTitle: 'Revised studio opening' } }, { as: staff })
     await h.api(preview(first.draft.id), undefined, { status: 404 })
     await h.command('theme.publish', { publishedId, draftId: first.draft.id }, { status: 409 })
     assert.deepEqual(await h.api(editor), second)
+    assert.deepEqual(await h.api(preview(second.draft.id), undefined, { as: staff }), second.draft.theme)
+    await h.command('staff.configure', { actorId: staffAccount.id, staffRole: 'marketing' })
+    await h.api(preview(second.draft.id), undefined, { as: staff, status: 403 })
+    await h.command('theme.publish', { publishedId, draftId: second.draft.id }, { as: staff, status: 403 })
 
     const live = await h.command('theme.publish', { publishedId, draftId: second.draft.id }, { as: admin })
     assert.deepEqual(live.published, second.draft)

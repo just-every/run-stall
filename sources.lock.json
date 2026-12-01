@@ -3952,7 +3952,7 @@
       "executable": false
     },
     "src/stall/ui/settings.tsx": {
-      "sha256": "cb3cd1dedcd26c18838fbb67347668436c84abbaac27a1001ec54f71d99134e6",
+      "sha256": "c707200f06bafd9e9039f0c51e5a31ba902b603954ec7c5639cf895cf3b92cf8",
       "executable": false
     },
     "src/stall/ui/shell.tsx": {
@@ -4176,7 +4176,7 @@
       "executable": false
     },
     "tests/api/storefront-theme.test.mjs": {
-      "sha256": "d2428e8f484f02de6fd89e6475f8a97fe33faa51b9f069152836f0f8897fedc4",
+      "sha256": "4ee30a2da9d5ae2450007b56abd3765c45f9f866375674bf54b34dbf5ee5d687",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {
