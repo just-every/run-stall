@@ -25,6 +25,7 @@ import { pickupLabels, pickupSummary } from '../pickup'
 import { PickupPlace } from './pickup'
 import { deliveryEstimateLabel } from './shipping-options'
 import { ParcelClaims } from './parcel-claims'
+import { DeskSubstitution } from './substitution'
 
 type Editing = 'shipment' | 'refund' | null
 
@@ -146,7 +147,8 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {!!refunded && <p><span>Refunded</span><span>−{money(refunded)}</span></p>}
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address></section>}
-    {order.shipping?.service.kind === 'pickup' && (!order.shipment || shipmentDraft) ? <PickupPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : hasPhysical && <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' && canPrepare ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> parcel</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
+    <DeskSubstitution order={order} busy={busy} run={run} />
+    {order.substitution?.status !== 'accepted' && (order.shipping?.service.kind === 'pickup' && (!order.shipment || shipmentDraft) ? <PickupPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : hasPhysical && <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' && canPrepare ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> parcel</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
       {(order.status === 'reserved' || order.shipment) && <><h4>Remaining to ship</h4><ul className="st-small st-parcel-lines">{order.lines.filter(line => !line.digitalFile).map(line => <li key={line.sku}>{line.sku} · {remainingQuantity(order, line)} remaining</li>)}</ul></>}
       <Dispatches order={order} />
       {shipmentDraft && editing === 'shipment' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} initial={order.shipment} onCancel={() => setEditing(null)} />
@@ -154,7 +156,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
         : order.status === 'reserved' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} />
         : !order.shipment && <p className="st-small">{order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.'}</p>}
       {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
-    </section>}
+    </section>)}
     {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p>{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     {canApprove && can('order.note.add') && <OrderNotes order={order} busy={busy} run={run} owner={owner} />}

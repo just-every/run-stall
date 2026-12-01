@@ -7,9 +7,17 @@ import { observePierWork } from './pier-work'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
 import { approval,actorLabel,fail,integer,physicalLines,requirePerson,text,type Actor,type Approval,type Order } from './model'
+export function approvalAuthority(a:Approval,right='fulfillment') {
+ return {
+  sql:`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))`,
+  args:[a.by,a.version,a.scopeRevision??'',right],
+ }
+}
 export async function liveApproval(env:Bindings,actor:Actor,a?:Approval,right='fulfillment') {
  await live(env,actor)
- if(!a||!await env.DB.prepare(`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))` ).bind(a.by,a.version,a.scopeRevision??'',right).first()) fail('APPROVAL_REVOKED','The recorded approver no longer has authority. Review with a current approver.')
+ if(!a) fail('APPROVAL_REVOKED','The recorded approver no longer has authority. Review with a current approver.')
+ const {sql,args}=approvalAuthority(a,right)
+ if(!await env.DB.prepare(sql).bind(...args).first()) fail('APPROVAL_REVOKED','The recorded approver no longer has authority. Review with a current approver.')
 }
 export function exactRevision(order:Order,p:any) { if(p.revision!==order.revision) fail('CHANGED','The order changed. Review its current exact revision.') }
 function parcelLines(order:Order,selection:unknown) {
@@ -35,6 +43,7 @@ function assertParcelAvailable(order:Order) {
 export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any,preparation?:OrderWriteContext) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  if(order.shipping?.service.kind==='pickup') fail('PICKUP','Use the pickup actions for this order.')
+ if(order.substitution?.status==='accepted'&&!order.shipment) fail('SUBSTITUTION_ACCEPTED','Review the replacement shipment draft for the goods the shopper accepted.')
  await assertRiskClear(env,order.id)
  const before=order
  order=await observeShipment(env,actor,order)

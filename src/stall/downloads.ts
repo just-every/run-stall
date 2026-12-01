@@ -1,6 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { digest } from './access'
-import { customerActor, customerGuard } from './customers/account'
+import { customerActor, customerSessionGuard } from './customers/account'
 import { guestOrder, guestOrderGuard } from './customers/guest-orders'
 import { decode, fileHeaders, safeName } from './files'
 import { fail, Problem, type Line, type Order } from './model'
@@ -39,7 +39,7 @@ async function downloadAccess(request: Request, env: Bindings, id: string) {
   throw error
  })
  if (order.customerEmail?.toLowerCase() !== actor.email.toLowerCase()) unavailable()
- return { order, guard: () => customerGuard(env, actor) }
+ return { order, guard: () => customerSessionGuard(env.DB, actor) }
 }
 
 function linkState(order: Order, line: Line, expiresAt: number, used: number) {

@@ -43,7 +43,7 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  order=await ensureSaleTax(env,order)
  if(!order.payment) fail('PAYMENT','The order has no verified payment.')
  const physical=physicalLines(order.lines)
- if(!physical.length||order.shipment?.status==='shipped'||order.pickup) return order
+ if(!physical.length||order.substitution?.status==='accepted'||order.shipment?.status==='shipped'||order.pickup) return order
  requireQuotedDestination(order)
  assertOriginalPier(env,order)
  if(actor) await live(env,actor)

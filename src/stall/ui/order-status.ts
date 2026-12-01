@@ -19,6 +19,8 @@ const digitalTaxPending = (order: Order) => digitalOnly(order) && order.status =
 export function needs(order: Order): string | null {
   if (order.bankTransfer && !order.payment) return order.bankTransferArchived ? null : 'Awaiting bank transfer'
   if (order.shipment?.status === 'partial') return 'Partly shipped'
+  if (order.substitution?.status === 'accepted' && !order.shipment) return 'Replacement draft'
+  if (order.substitution?.status === 'proposed') return 'Review replacement'
   if (order.status === 'shortfall') return 'Shortfall'
   if (order.shipment?.status === 'draft' && order.shipping?.service.kind !== 'pickup') return 'Shipping draft'
   if (order.shipment?.status === 'pending') return 'Shipping pending'
@@ -36,10 +38,10 @@ export function draftOf(order: Order) {
   const refund = order.refunds.find(refund => refund.status === 'draft')
   return shipment ? { kind: 'shipment' as const, by: shipment.preparedBy } : refund ? { kind: 'refund' as const, by: refund.preparedBy, refund } : null
 }
-export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:')
+export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:') || (order.substitution?.status==='proposed'&&order.substitution.proposedBy.startsWith('agent:'))
 
 /** True when reconcile has work to retry: payment or stock not settled, or a provider result still pending. */
-export const pendingWork = (order: Order) => !(order.bankTransfer && !order.payment) && (['awaiting_payment', 'checkout_pending', 'shortfall'].includes(order.status) || (order.status === 'paid' && !digitalOnly(order)) || (order.status === 'reserved' && order.shipping?.service.kind !== 'pickup'))
+export const pendingWork = (order: Order) => order.substitution?.status !== 'accepted' && !(order.bankTransfer && !order.payment) && (['awaiting_payment', 'checkout_pending', 'shortfall'].includes(order.status) || (order.status === 'paid' && !digitalOnly(order)) || (order.status === 'reserved' && order.shipping?.service.kind !== 'pickup'))
   || digitalTaxPending(order) || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
 
 export const orderTabs = [
@@ -87,6 +89,7 @@ export function matches(order: Order, query: string) {
 export function statusLine(order: Order) {
   if (digitalTaxPending(order)) return 'Payment received. Resolve the sales tax transaction before the buyer can download files.'
   return order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'
+    : order.substitution?.status === 'accepted' && !order.shipment ? 'The shopper accepted replacement goods. Review the replacement shipment draft.'
     : order.bankTransferArchived ? 'This restored order is historical. Record any outstanding receipt on the original installation.'
     : order.bankTransfer && !order.payment ? 'Awaiting bank transfer. Record receipt of the exact total before reserving stock.'
     : order.bankTransfer && order.status === 'paid' ? 'Receipt recorded. Retry the bank transfer reservation to confirm stock with Pier.'

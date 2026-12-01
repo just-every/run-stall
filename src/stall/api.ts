@@ -42,6 +42,7 @@ import { catalogue,pierConfigured } from './pier'
 import { products,orders } from './store'
 import { productCommand } from './products'
 import { pickupCommand,shipmentCommand } from './fulfilment'
+import { substitutionCommand } from './substitutions'
 import { refreshShipments } from './shipment-sync'
 import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
@@ -278,7 +279,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/commands'&&request.method==='POST') {
    const p=await body(request),type=p.type,payload=p.payload
    if(typeof type!=='string'||!payload||typeof payload!=='object'||Array.isArray(payload)) fail('INPUT','A command has a type and payload.',400)
-   if(actor.agent&&!['product.prepare','shipment.prepare','refund.prepare','merch.prepare'].includes(type)) fail('PERSON_REQUIRED','Agents prepare drafts; a person must review and approve.',403)
+   if(actor.agent&&!['product.prepare','shipment.prepare','refund.prepare','merch.prepare','substitution.propose'].includes(type)) fail('PERSON_REQUIRED','Agents prepare drafts; a person must review and approve.',403)
    authorizeCommand(actor,type)
    await live(env,actor)
    let result:unknown
@@ -292,6 +293,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='shipment.batch.review') result=await reviewBatch(env,actor,payload.orders)
    else if(type==='shipment.batch.approve') result=await approveBatch(env,actor,text(payload.id,'Packing batch'),text(payload.revision,'Batch revision'))
    else if(type==='pickup.ready'||type==='pickup.collect') result=await pickupCommand(env,actor,type,payload)
+   else if(['substitution.propose','substitution.approve'].includes(type)) result=await substitutionCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
    else if(['theme.save','theme.publish','theme.rollback'].includes(type)) result=await themeCommand(env.DB,actor,type,payload)

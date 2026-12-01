@@ -12,7 +12,7 @@ Customers select products at `/shop`, enter their email, select **Review order**
 | --- | --- |
 | **checkout pending** or **awaiting payment** | Payment is not confirmed. Use **Reconcile** to check the existing Stripe operation. |
 | **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. |
-| **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier, then reconcile this order. |
+| **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier and reconcile, or review a replacement offer when zero units were reserved. |
 | **reserved** | The paid order's stock is reserved in Pier. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping in Stall. |
 | **shipped** | Pier has confirmed dispatch. Review shipping or prepare a partial refund. |
 
@@ -34,6 +34,13 @@ To change a prepared parcel or refund before approval, select **Edit** and prepa
 Approval dispatches the reviewed quantities through Pier. Stall prices shipping at checkout from your shipping profiles and keeps the service, ZIP code and charge on the order. Arrange physical delivery before approving each dispatch. [Shipping profiles](SHIPPING.md)
 
 Before preparing or approving, Stall checks Pier for an existing dispatch. An order already shipped there names its shipment instead of offering another shipment. A revoked or unrecognized connection key shows Pier's exact reason. After a Pier restore, create a new Stall key in **Pier → Channels**, then paste it into **Stall → Settings → Connect Pier**. If the restored Pier lacks an order or a dispatch Stall already recorded, restore its original business history before shipping again. When a refresh cannot check Pier, Orders shows the reason and clearly marks its shipment information as the last recorded state.
+
+## Offer a same-price replacement
+
+1. Select a paid order with no stock reserved. In **Stock substitution**, choose **Find same-price replacements**, or ask the shop agent to propose them.
+2. Review the original and replacement goods, quantities and price. Choose **Approve offer for shopper** to publish the offer to the shopper's private order page.
+3. The shopper signs in at `/order` with their verified order email and selects **Accept replacement**. If stock or price changed, review a new offer in the order desk.
+4. The **Replacement shipment draft** shows the goods the shopper accepted and when Pier stock was rechecked. Staff use this record to arrange reservation and fulfillment.
 
 ## Refund one line
 

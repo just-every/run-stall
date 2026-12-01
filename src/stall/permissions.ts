@@ -7,6 +7,7 @@ export const commandPermission:Record<string,string>={
  'shipment.prepare':'fulfillment','shipment.approve':'fulfillment','shipment.batch.review':'fulfillment','shipment.batch.approve':'fulfillment','order.assign':'fulfillment',
  'pickup.ready':'fulfillment','pickup.collect':'fulfillment',
  'order.claim.open':'support','order.claim.update':'support','order.claim.close':'support',
+ 'substitution.propose':'fulfillment','substitution.approve':'fulfillment',
  'order.note.add':'support','order.tag.add':'support','order.tag.remove':'support',
  'order.manual':'finance','order.draft.save':'finance','order.draft.invoice':'finance','order.draft.record':'finance','order.draft.reserve':'finance','order.bank-transfer.receive':'finance',
  'refund.prepare':'finance','refund.approve':'finance',

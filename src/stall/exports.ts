@@ -1,7 +1,7 @@
 import { analyticsLabels } from './analytics/model'
 import { businessExtensions } from './business-extensions'
 import { staffPaymentLabel,staffRefundLabel,storeCreditRefundLabel } from './payment-labels'
-import { fail, shopCurrency, type Approval, type Order, type ProductValue, type ShipmentLine } from './model'
+import { fail, shopCurrency, type Approval, type Order, type ProductValue, type ShipmentLine, type Substitution } from './model'
 import { orders, products } from './store'
 import { productDetails } from './product-details'
 import { businessTimeZone } from './preferences'
@@ -37,6 +37,18 @@ const parcelLines = (lines?: ShipmentLine[]) => lines?.map(line => fields(line, 
 function productValue(value: Omit<ProductValue, 'draft'>) {
  return { ...fields(value, ['sku', 'name', 'description', 'unitCents', 'active', 'publishAt', 'archived']), approval: approved(value.approval), ...(value.details ? { details: productDetails(value.details) } : {}) }
 }
+function commercialSubstitution(offer?:Substitution) {
+ if(!offer)return undefined
+ const line=(value:unknown)=>fields(value,['sku','itemId','name','quantity','unitCents'])
+ return {
+  ...fields(offer,['id','status','proposedBy']),observedAt:utc(offer.observedAt),
+  changes:offer.changes.map(({original,replacement})=>({original:line(original),replacement:line(replacement)})),
+  ...(offer.status==='proposed'?{}:{approval:approved(offer.approval)}),
+  ...(offer.status==='accepted'?{acceptedAt:utc(offer.acceptedAt),shipmentDraft:{
+   ...fields(offer.shipmentDraft,['id','offerId']),stockCheckedAt:utc(offer.shipmentDraft.stockCheckedAt),lines:offer.shipmentDraft.lines.map(line),
+  }}:{}),
+ }
+}
 function commercialOrder(order: Order) {
  const shipment = order.shipment, shipping = order.shippingDetails, pickup = order.pickup
  return {
@@ -64,6 +76,7 @@ function commercialOrder(order: Order) {
    dispatches: shipment.dispatches?.map(dispatch => ({ ...fields(dispatch, ['id', 'reference', 'deliveryStatus']), shippedAt: utc(dispatch.shippedAt),
     lines: parcelLines(dispatch.lines), parcel: dispatch.parcel ? { ...fields(dispatch.parcel, ['id', 'preparedBy']), approval: approved(dispatch.parcel.approval) } : undefined,
     tracking: dispatch.tracking.map(tracking => fields(tracking, ['carton', 'trackingCode', 'trackingUrl'])) })) } : undefined,
+  substitution: commercialSubstitution(order.substitution),
   refunds: order.refunds.map(refund => {
    const source=refund.source??(order.payment?.source==='store_credit'&&refund.status==='succeeded'?'store_credit':undefined)
    return { ...fields(refund, ['id', 'kind', 'returnCaseId', 'taxTreatment', 'accountingCategory', 'amountCents', 'reason', 'status', 'preparedBy', 'stripeId']), source,
@@ -101,7 +114,7 @@ function reconciliation(order: Order) {
 const columns: Record<string, string[]> = {
  products: ['id', 'revision', 'state', 'sku', 'name', 'description', 'unitCents', 'currency', 'active', 'publishAt', 'archived', 'approval', 'details'],
  customers: ['email', 'orderCount', 'firstOrderAt', 'lastOrderAt', 'orderIds', 'currency', 'paidCents', 'refundedCents'],
- orders: ['analyticsExcluded','analytics','shopper','notes', 'tags', 'channel', 'manualPayment', 'taxTreatment', 'assignments', 'id', 'revision', 'draftId', 'customerEmail', 'status', 'createdAt', 'erasedAt', 'totalCents', 'shippingCents', 'shipping', 'currency', 'shippingDetails', 'checkout', 'payment', 'reservation', 'shipment', 'refunds', 'pickup'],
+ orders: ['analyticsExcluded','analytics','shopper','notes', 'tags', 'channel', 'manualPayment', 'taxTreatment', 'assignments', 'id', 'revision', 'draftId', 'customerEmail', 'status', 'createdAt', 'erasedAt', 'totalCents', 'shippingCents', 'shipping', 'currency', 'shippingDetails', 'checkout', 'payment', 'reservation', 'shipment', 'refunds', 'pickup', 'substitution'],
  lines: ['orderId', 'lineNumber', 'sku', 'productSku', 'name', 'variant', 'personalization', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents', 'lineTotalCents', 'currency'],
  payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'currency', 'remainingCreditCents'],
  refunds: ['source', 'label', 'orderId', 'id', 'kind', 'returnCaseId', 'taxTreatment', 'accountingCategory', 'amountCents', 'currency', 'reason', 'status', 'preparedBy', 'approval', 'startedAt', 'stripeId', 'lines'],
