@@ -1,5 +1,5 @@
 import { listingState } from '../listing'
-import { handleOf } from '../listing-checks'
+import { publishedProduct } from '../shop-pages'
 import { products } from '../store'
 import { fail } from '../model'
 import { decode, fileHeaders } from '../files'
@@ -10,7 +10,7 @@ export async function productReviews(db:D1Database,productId:string):Promise<Pub
  return (await db.prepare('SELECT id,source,value_json,import_id FROM st_reviews WHERE product_id=? ORDER BY json_extract(value_json,\'$.date\') DESC,id').bind(productId).all<{id:string;source:string;value_json:string;import_id:string|null}>()).results.map(row=>({id:row.id,source:row.source,...JSON.parse(row.value_json),imported:!!row.import_id,verifiedPurchase:false}))
 }
 export async function publishedReviews(db:D1Database,handle:string) {
- const product=(await products(db)).find(row=>listingState(row.value)==='published'&&handleOf(row.value)===handle)
+ const product=await publishedProduct(db,handle)
  return product?{product,reviews:await productReviews(db,product.id)}:null
 }
 export async function reviewMedia(db:D1Database,id:string) {

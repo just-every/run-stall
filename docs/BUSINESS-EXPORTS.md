@@ -73,6 +73,15 @@ exchange or discount engines. Promotion codes/hashes, customer usage keys and
 local activation authority are excluded from this download. Archives retain
 business history with inert customer bindings and exclude local activation.
 Gift-card sale and redemption, redirect and saved-report records remain absent. Complete JSON includes native consent records, the customer directory, historical order facts and mailbox-bound gift and goodwill ledger records.
+
+`storefrontMessages` in the owner-only JSON contains the contact inbox records
+within the 30-day retention window. Each record includes the message ID,
+shopper email, optional order reference, message text, UTC receipt time, review
+reason and recorded mail status. Installation archives preserve those records
+and their original timestamps, omit the installation-specific network rate-limit
+key, and restore them without sending mail. Erasure removes the local inbox
+records for the shopper's email.
+
 Provider
 data not retained locally (including card details, fees, payouts, full provider
 customer/stock/delivery history and settlement status) is excluded. Nothing is

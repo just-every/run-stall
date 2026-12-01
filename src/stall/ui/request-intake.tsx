@@ -7,7 +7,7 @@ import { humanLabel, shortId, When } from './presentation'
 import { ReturnCases, type StaffCase } from './return-cases'
 
 type Intake = { requests: { id: string; orderId: string; kind: string; createdAt: string }[]; canManage: boolean; limit: number; tasks: { id: string; sourceId: string; eventKey: string; status: string }[] }
-type Inbox = { messages: ContactMessage[]; limit: number }
+type Inbox = { messages: ContactMessage[]; nextCursor: string | null }
 const forwarding: Record<ContactMessage['mailStatus'], string> = {
   held: 'Held for spam review',
   forwarding: 'Email forwarding unconfirmed',
@@ -37,6 +37,15 @@ export function RequestIntake({ canManageOrders }: { canManageOrders: boolean })
     setError(results.flatMap(result => result.status === 'rejected' ? [errorMessage(result.reason)] : []).join(' '))
     setBusy(false)
   }
+  async function olderMessages(cursor: string) {
+    setBusy(true)
+    setError('')
+    try {
+      const page = await request<Inbox>(`/api/stall/contact/inbox?before=${encodeURIComponent(cursor)}`)
+      setInbox(current => ({ messages: [...(current?.messages ?? []), ...page.messages], nextCursor: page.nextCursor }))
+    } catch (error) { setError(errorMessage(error)) }
+    finally { setBusy(false) }
+  }
   useEffect(() => { void load() }, [canManageOrders])
   return <HydrationUnit><section className="st-orders st-stack" aria-labelledby="requests-title">
     <div className="st-view-head"><h1 id="requests-title">Customer requests</h1></div>
@@ -45,7 +54,6 @@ export function RequestIntake({ canManageOrders }: { canManageOrders: boolean })
     {inbox && <section aria-labelledby="contact-inbox-title" className="st-stack">
       <h2 id="contact-inbox-title">Storefront messages</h2>
       {!inbox.messages.length && <p>No storefront messages yet.</p>}
-      {inbox.messages.length === inbox.limit && <p>Showing the newest {inbox.limit} storefront messages.</p>}
       {inbox.messages.map(item => <article className="st-panel st-stack" aria-label={`Message ${item.id}`} key={item.id} style={{ overflowWrap: 'anywhere' }}>
         <h3>{item.email}</h3>
         <p>Received <When at={item.receivedAt} /></p>
@@ -53,6 +61,7 @@ export function RequestIntake({ canManageOrders }: { canManageOrders: boolean })
         <p style={{ whiteSpace: 'pre-wrap' }}>{item.message}</p>
         <p><strong>{forwarding[item.mailStatus]}</strong>{item.reviewReason && <> · {spamReasons[item.reviewReason]}</>}</p>
       </article>)}
+      {inbox.nextCursor && <div><button className="st-secondary" disabled={busy} onClick={() => void olderMessages(inbox.nextCursor!)}>Load older storefront messages</button></div>}
     </section>}
     {canManageOrders && <><p>Return and cancellation requests awaiting a person’s review. This list records intake, including requests without an active workflow rule. It records no decision, refund, cancellation or physical receipt.</p>
       <p><a href="#settings">Configure assigned follow-up in Settings → Workflows</a>. Rules create tasks and staff alerts at their next scan. Without a rule there is no assigned task or alert.</p></>}

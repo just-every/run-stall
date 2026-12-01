@@ -1,6 +1,14 @@
 import { env } from 'cloudflare:workers'
 import type { Bindings } from '../auth.server'
 import { aggregateReviews,publishedReviews } from './reviews/store'
+import { publishedProduct } from './shop-pages'
+import { contactProductHandle } from './shop-paths'
+
+export async function contactProductName() {
+ const product = await publishedProduct((env as Bindings).DB, contactProductHandle)
+ return product?.value.name ?? null
+}
+
 export async function publicProductSeo(handle:string) {
  const found=await publishedReviews((env as Bindings).DB,handle)
  if(!found)return {title:'Product · Stall',description:'',reviews:[],structuredData:null}

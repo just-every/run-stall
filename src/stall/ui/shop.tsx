@@ -4,6 +4,7 @@ import type { CustomField } from '../product-details'
 import { CustomFields } from './product-details'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
+import { productPath } from '../shop-paths'
 import { request, errorMessage, money } from './api'
 import { Chrome, Empty, Notice, ProviderLinks, Section } from './primitives'
 import { useDiscovery } from './discovery'
@@ -89,10 +90,10 @@ function ShopBrowse() {
           const image = product.media?.find(media => media.kind === 'image'), from = Math.min(...stocked.map(item => item.unitCents)), sold = stocked.every(item => Number(item.available) <= 0)
           const simple = plain(product) && stocked.length === 1
           return <div className={`st-product st-stack${image ? ' has-image' : ''}`} key={product.sku}>
-            {image && <a className="st-product-image" href={`/shop/${product.handle}`}><img src={image.url} alt={image.alt} loading="lazy" /></a>}
-            <div><small>{product.sku}</small><h3><a href={`/shop/${product.handle}`}>{product.name}</a></h3></div><p>{product.description}</p><CustomFields fields={product.customFields} />
+            {image && <a className="st-product-image" href={productPath(product.handle)}><img src={image.url} alt={image.alt} loading="lazy" /></a>}
+            <div><small>{product.sku}</small><h3><a href={productPath(product.handle)}>{product.name}</a></h3></div><p>{product.description}</p><CustomFields fields={product.customFields} />
             {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{Number(first.available) > 0 ? `${first.available} available` : 'Sold out'}</span></div><label><span className="st-sr-only">Quantity for {first.name}</span><input type="number" min="0" max={Math.floor(Number(first.available))} step="1" inputMode="numeric" value={quantities[first.sku] ?? ''} placeholder="0" disabled={busy || Number(first.available) <= 0} onChange={event => { changed(); setQuantities(current => ({ ...current, [first.sku]: event.target.value })) }} /></label></>
-              : <><div className="st-row"><strong>{stocked.length > 1 && Math.max(...stocked.map(item => item.unitCents)) !== from ? `From ${money(from)}` : money(from)}</strong><span>{sold ? 'Sold out' : `${stocked.length} option${stocked.length === 1 ? '' : 's'} available`}</span></div><a className="st-button st-choose" href={`/shop/${product.handle}`}>Choose options<span className="st-sr-only"> for {product.name}</span></a></>}
+              : <><div className="st-row"><strong>{stocked.length > 1 && Math.max(...stocked.map(item => item.unitCents)) !== from ? `From ${money(from)}` : money(from)}</strong><span>{sold ? 'Sold out' : `${stocked.length} option${stocked.length === 1 ? '' : 's'} available`}</span></div><a className="st-button st-choose" href={productPath(product.handle)}>Choose options<span className="st-sr-only"> for {product.name}</span></a></>}
           </div>
         })}</div>
         {browse.result && <Pager result={browse.result} goPage={browse.goPage} />}

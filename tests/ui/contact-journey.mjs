@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:net'
 import { chromium, expect } from '@playwright/test'
 import { installation } from '../api/harness.mjs'
@@ -31,6 +32,7 @@ try {
   const document = await h.request('/shop/contact', { as: '' })
   assert.equal(document.status, 200)
   assert.match(await document.text(), /Contact the shop/)
+  assert.equal((await h.request('/shop/contact/product', { as: '' })).status, 404)
   const form = page.getByRole('form', { name: 'Contact the shop' })
   await expect(form).toBeVisible()
   await checkWidths()
@@ -38,6 +40,7 @@ try {
   await email.fill('shopper@example.test')
   await reference.fill('TEST-41')
   await message.fill('   ')
+  const invalidSubmission = page.waitForRequest(request => new URL(request.url()).pathname === apiPath)
   await form.getByRole('button', { name: 'Send message' }).click()
   await expect(form.getByRole('alert')).toContainText('Message is required')
   await expect(reference).toHaveValue('TEST-41')
@@ -51,6 +54,7 @@ try {
   assert.equal(response.status(), 202)
   const valid = response.request().postDataJSON()
   assert.ok(valid.submissionId)
+  assert.notEqual(valid.submissionId, (await invalidSubmission).postDataJSON().submissionId)
   const replay = await h.api(apiPath, valid, { as: '', status: 202 })
   assert.deepEqual(replay, { received: true })
 
@@ -102,7 +106,29 @@ try {
   await expect(overLimit.locator('img')).toHaveCount(0)
   await expect(inbox.getByRole('article')).toHaveCount(5)
   await checkWidths()
+
+  const older = randomUUID()
+  const insert = h.db.prepare("INSERT INTO st_contact_messages(id,email,message,received_at,review_reason,mail_status) VALUES (?,?,?,?,'honeypot','held')")
+  await h.db.batch(Array.from({ length: 96 }, (_, index) => insert.bind(index === 0 ? older : randomUUID(), 'script@example.test', 'Held message', Date.now() - 60000 + index)))
+  await page.getByRole('button', { name: 'Refresh requests', exact: true }).click()
+  await expect(article(older)).toHaveCount(0)
+  await inbox.getByRole('button', { name: 'Load older storefront messages' }).click()
+  await expect(article(older)).toContainText('Held for spam review')
+
+  // Model a published listing whose handle predates the storefront contact route.
+  await h.db.prepare('INSERT INTO st_products(id,value_json,revision) VALUES (?,?,?)').bind('CONTACT', JSON.stringify({
+    sku: 'CONTACT', name: 'Contact notebook', description: 'A plain notebook', unitCents: 600, active: true,
+    approval: { by: 'test-owner', at: new Date().toISOString(), revision: 'published', version: 1 },
+  }), 'published').run()
+  await page.goto(origin + '/shop/contact')
+  await expect(form).toBeVisible()
+  await page.getByRole('link', { name: 'View product: Contact notebook' }).click()
+  await page.waitForURL(url => url.pathname === '/shop/contact/product')
+  await expect(page).toHaveTitle('Contact notebook')
+  const product = await h.request('/shop/contact/product', { as: '' })
+  assert.equal(product.status, 200)
+  assert.match(await product.text(), /"sku":"CONTACT"/)
   assert.deepEqual(errors, [])
-  console.log('PASS STORE-003 storefront contact, one simulated email with Reply-To, and scripted submissions held in Customer requests')
+  console.log('PASS STORE-003 storefront contact, one simulated email with Reply-To, paged spam review, and access to a published contact-handle product')
 } catch (error) { journeyError = error; throw error }
 finally { await finishCleanup(async () => { try { await browser?.close() } finally { await h?.close() } }, journeyError) }

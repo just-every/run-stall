@@ -7,7 +7,6 @@ const claims = (value: Omit<ProductValue, 'draft'>) => ({ skus: [value.sku, ...(
 /** A draft may not take another product's SKU or handle, or promote a compare-at price at or below the price. */
 export async function checkListing(db: D1Database, draft: Omit<ProductValue, 'draft'>, all: Product[]) {
  const own = claims(draft)
- if (own.handle === 'contact') fail('LISTING_HANDLE', 'Choose a different handle. The shop uses contact for its contact page.', 409)
  for (const other of all.filter(product => product.id !== draft.sku)) {
   for (const value of [other.value, ...(other.value.draft ? [other.value.draft] : [])]) {
    const theirs = claims(value)
