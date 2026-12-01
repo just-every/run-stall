@@ -3,17 +3,18 @@ import { chromium,expect } from '@playwright/test'
 import { resolve } from 'node:path'
 import { createServer } from 'node:net'
 import { installation } from '../api/harness.mjs'
+import { stripeEdge } from '../api/network.mjs'
 import { volumeStock } from '../api/volume-stock.mjs'
 import { finishCleanup } from '../owned-dev.mjs'
 
 let browser,shop,problem
 try {
- const stock=volumeStock(['MUG-BLUE'])
+ const stock=volumeStock(['MUG-BLUE']),edge=stripeEdge({forward:stock.forward})
  const socket=createServer()
  await new Promise(resolve=>socket.listen(0,'127.0.0.1',resolve))
  const port=socket.address().port
  await new Promise(resolve=>socket.close(resolve))
- shop=await installation({port,origin:'http://127.0.0.1:'+port,entry:resolve('dist/server/index.js'),assets:resolve('dist/client'),bindings:{AUTH_LOCAL:'true',PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'synthetic-draft-network-edge',PIER_CUSTOMER_ID:'shop'},outboundService:stock.forward})
+ shop=await installation({port,origin:'http://127.0.0.1:'+port,entry:resolve('dist/server/index.js'),assets:resolve('dist/client'),bindings:{AUTH_LOCAL:'true',PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'synthetic-draft-network-edge',PIER_CUSTOMER_ID:'shop'},outboundService:edge.handle})
  const product=await shop.command('product.prepare',{sku:'MUG',name:'Ceramic mug',description:'A handmade mug',unitCents:2450,active:true,details:{
   options:[{name:'Colour',values:['Blue']}],variants:[{sku:'MUG-BLUE',options:{Colour:'Blue'},unitCents:2450}],
  }})
@@ -80,7 +81,13 @@ try {
  await panel.getByRole('button',{name:'Record payment',exact:true}).click()
  await panel.getByLabel('Payment reference (optional)',{exact:true}).fill('SYNTHETIC-DRAFT-RECEIPT')
  await panel.getByRole('button',{name:'Review payment',exact:true}).click()
+ edge.loseNextPierResponse('order.create')
  await panel.getByRole('button',{name:'Confirm payment received',exact:true}).click()
+ await expect(panel.getByText('Payment is recorded. The stock reservation is still pending.',{exact:true})).toBeVisible()
+ await desk.reload()
+ await desk.getByRole('button',{name:'Draft orders',exact:true}).click()
+ await panel.getByRole('button',{name:'Retry stock reservation',exact:true}).click()
+ await expect(panel.getByRole('button',{name:'Retry stock reservation',exact:true})).toHaveCount(0)
  await panel.getByRole('link',{name:'Open paid order',exact:true}).click()
  await expect(desk.getByRole('heading',{name:'Items (2)',exact:true})).toBeVisible()
  await customer.reload()

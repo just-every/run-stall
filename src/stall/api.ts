@@ -249,7 +249,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)
    else if(['order.note.add','order.note.redact','order.tag.add','order.tag.remove'].includes(type)) result=await orderNoteCommand(env,actor,type,payload)
    else if(type==='order.manual') result=await createManualOrder(env,actor,payload)
-   else if(['order.draft.save','order.draft.invoice','order.draft.record'].includes(type)) result=await draftOrderCommand(env,actor,type,payload)
+   else if(['order.draft.save','order.draft.invoice','order.draft.record','order.draft.reserve'].includes(type)) result=await draftOrderCommand(env,actor,type,payload)
    else if(type==='order.assign') result=await assignOrder(env,actor,payload)
    else if(type==='shipping.configure') result=await configureShipping(env,actor,payload)
    else if(['shipping.profile.save','shipping.profile.delete'].includes(type)) result=await profileCommand(env,actor,type,payload)

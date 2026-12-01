@@ -110,6 +110,8 @@ export function DraftOrders({state,busy,run}:{state:State;busy:boolean;run:Run})
  const [editing,setEditing]=useState<OrderDraft|null|undefined>(),[selectedId,setSelectedId]=useState('')
  const [recording,setRecording]=useState<OrderDraft>(),[link,setLink]=useState<InvoiceLink>(),[copyStatus,setCopyStatus]=useState('')
  const selected=drafts.find(draft=>draft.id===selectedId)??drafts[0]
+ const paidOrder=selected?.orderId?state.orders.find(order=>order.id===selected.orderId):undefined
+ const needsReservation=paidOrder?.status==='paid'&&!paidOrder.reservation
  function show(id:string) {setSelectedId(id);setEditing(undefined);setRecording(undefined);setLink(undefined);setCopyStatus('')}
  async function copyLink(url:string) {
   try {await navigator.clipboard.writeText(url);setCopyStatus('Invoice link copied.')}
@@ -126,8 +128,12 @@ export function DraftOrders({state,busy,run}:{state:State;busy:boolean;run:Run})
     <p>Invoice status: <strong>{stateLabels[selected.invoiceState]}</strong>{selected.invoiceExpiresAt&&selected.invoiceState!=='paid'&&<> · <When at={selected.invoiceExpiresAt} /></>}</p>
     <ul className="st-lines">{selected.lines.map(line=><li key={line.sku}><span>{line.name} × {line.quantity}</span><strong>{money(line.unitCents*line.quantity)}</strong></li>)}</ul>
     <p>Shipping {money(selected.shippingCents)} · <strong>Total {money(selected.totalCents)}</strong></p>
-    {recording?<DraftPayment key={recording.id} draft={recording} busy={busy} run={run} close={()=>setRecording(undefined)} />
-     :selected.orderId?<a href={`#orders/${selected.orderId}`}>Open paid order</a>:<>
+    {selected.orderId?<div className="st-stack">
+      {needsReservation&&<><p>Payment is recorded. The stock reservation is still pending.</p>
+       <button className="st-secondary" disabled={busy} onClick={()=>void run('order.draft.reserve',{draftId:selected.id,revision:selected.revision})}>Retry stock reservation</button></>}
+      <a href={`#orders/${selected.orderId}`}>Open paid order</a>
+     </div>:recording?.id===selected.id&&recording.revision===selected.revision?
+      <DraftPayment key={recording.id} draft={recording} busy={busy} run={run} close={()=>setRecording(undefined)} />:<>
       {!selected.paymentInstructions&&<p>Add payment instructions before sharing an invoice link.</p>}
       <div className="st-actions">
        <button className="st-secondary" disabled={busy} onClick={()=>{setLink(undefined);setEditing(selected)}}>Edit draft</button>

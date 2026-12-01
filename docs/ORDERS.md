@@ -71,7 +71,13 @@ An owner or administrator selects **Record paid sale**, chooses published items 
 
 **Payment recorded by staff, not confirmed by a payment provider.** The recorded amount must equal the order total, and its received date cannot be in the future. Stall sends no confirmation or receipt and records `no_tax_recorded`. It reserves stock in Pier with the same recovery and shortfall handling as a storefront order. Pier receives the merchandise order and reservation, without Stripe payment evidence or your payment reference. The current Pier connector's Stripe feed excludes these staff records; the reservation and dispatch remain in Pier Orders.
 
-Shipment approval is unchanged. On a shipped manual order, prepare and approve item, shipping or goodwill refunds under the same purchased-quantity and remaining-value limits. **Refund recorded by staff; Stall moved no money.** No processor is contacted. Orders awaiting payment, custom lines, discounts and payable invoices remain unimplemented.
+Shipment approval is unchanged. On a shipped manual order, prepare and approve item, shipping or goodwill refunds under the same purchased-quantity and remaining-value limits. **Refund recorded by staff; Stall moved no money.** No processor is contacted.
+
+## Save a draft and share an invoice
+
+An owner, administrator or finance staff member opens **Orders → Draft orders → New draft order**, selects published catalog items, and enters the customer, US delivery address and shipping service. Review the USD total and save. To share the invoice, save payment instructions, choose **Get invoice link**, and send the link to the customer. Anyone with the link can read the items, amount and payment instructions for seven days. Saving an edit retires the previous link. The invoice gives the customer instructions for paying outside Stall.
+
+Once the shop receives the full amount, choose **Record payment** on the draft, enter the received date, method and optional reference, then confirm. Stall closes the invoice and creates one paid order with the saved prices and shipping charge. The order records no tax. If the Pier reservation result is unavailable after the receipt is saved, use **Retry stock reservation** on the paid draft to recover the original reservation.
 
 ## Internal notes and tags
 

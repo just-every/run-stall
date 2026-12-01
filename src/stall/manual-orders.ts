@@ -89,16 +89,20 @@ function staffDrafts(actor:Actor) {
 }
 
 function draftRecord(row:DraftRow):OrderDraft {
- const {pierOrigin,pierCustomerId,...value}=JSON.parse(row.value_json) as DraftValue
+ const {customerEmail,shippingDetails,lines,shippingCents,shipping,totalCents,paymentInstructions}=JSON.parse(row.value_json) as DraftValue
  const expires=row.invoice_expires_at
- return {...value,id:row.id,revision:row.revision,orderId:row.order_id,invoiceExpiresAt:expires===null?null:new Date(expires).toISOString(),
+ return {customerEmail,shippingDetails,lines,shippingCents,shipping,totalCents,paymentInstructions,id:row.id,revision:row.revision,orderId:row.order_id,invoiceExpiresAt:expires===null?null:new Date(expires).toISOString(),
   invoiceState:row.order_id?'paid':expires===null?'unshared':expires<=Date.now()?'expired':row.invoice_opened_at?'opened':'shared'}
+}
+
+export async function orderDraftRecords(db:D1Database) {
+ const drafts=await db.prepare(`SELECT ${draftColumns} FROM st_order_drafts ORDER BY rowid DESC`).all<DraftRow>()
+ return drafts.results.map(draftRecord)
 }
 
 export async function orderDrafts(env:Bindings,actor:Actor) {
  staffDrafts(actor)
- const drafts=await env.DB.prepare(`SELECT ${draftColumns} FROM st_order_drafts ORDER BY rowid DESC`).all<DraftRow>()
- return drafts.results.map(draftRecord)
+ return orderDraftRecords(env.DB)
 }
 
 async function saveDraft(env:Bindings,actor:Actor,p:any) {
@@ -147,13 +151,15 @@ export async function publicInvoice(env:Bindings,token:string|null):Promise<Invo
  const [,id,revision,deadline,signature]=match
  const bytes=Uint8Array.from(signature.match(/../g)!,hex=>Number.parseInt(hex,16))
  if(!await crypto.subtle.verify('HMAC',await invoiceKey(env),bytes,invoiceIntent(env,`${id}.${revision}.${deadline}`))) fail('NOT_FOUND','This invoice link is unavailable.',404)
- const row=await env.DB.prepare(`SELECT ${draftColumns} FROM st_order_drafts WHERE id=?`).bind(id).first<DraftRow>()
+ const expires=Number(deadline),now=Date.now()
+ // Mark a first open only while the signed revision is still payable.
+ const opened=await env.DB.prepare(`UPDATE st_order_drafts SET invoice_opened_at=? WHERE id=? AND revision=? AND order_id IS NULL
+  AND invoice_expires_at=? AND invoice_expires_at>? AND invoice_opened_at IS NULL RETURNING ${draftColumns}`).bind(now,id,revision,expires,now).first<DraftRow>()
+ const row=opened??await env.DB.prepare(`SELECT ${draftColumns} FROM st_order_drafts WHERE id=?`).bind(id).first<DraftRow>()
  if(!row) fail('NOT_FOUND','This invoice link is unavailable.',404)
  if(row.revision!==revision) fail('INVOICE_UPDATED','This invoice was updated. Ask the shop for a new link before paying.')
  if(row.order_id) fail('INVOICE_PAID','Payment was recorded for this invoice. No further payment is due.')
- const expires=Number(deadline),now=Date.now()
- if(expires<=now||row.invoice_expires_at!==expires) fail('INVOICE_EXPIRED','This invoice link expired. Ask the shop for a new link before paying.',410)
- if(row.invoice_opened_at===null) await env.DB.prepare('UPDATE st_order_drafts SET invoice_opened_at=? WHERE id=? AND revision=? AND order_id IS NULL AND invoice_expires_at=? AND invoice_opened_at IS NULL').bind(now,id,revision,expires).run()
+ if(expires<=Date.now()||row.invoice_expires_at!==expires) fail('INVOICE_EXPIRED','This invoice link expired. Ask the shop for a new link before paying.',410)
  const value:DraftValue=JSON.parse(row.value_json)
  return {lines:value.lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),
   shippingCents:value.shippingCents,totalCents:value.totalCents,paymentInstructions:value.paymentInstructions,expiresAt:new Date(expires).toISOString()}
@@ -176,11 +182,15 @@ async function recordDraftPayment(env:Bindings,actor:Actor,row:DraftRow,p:any) {
    order=await resumePaid(env.DB,winner.order_id,requestDigest)
   }
  }
+ return reserveDraftOrder(env,actor,order)
+}
+
+async function reserveDraftOrder(env:Bindings,actor:Actor,order:Order) {
  try {return await reservePaid(env,order,actor)}
  catch(error) {
   if(error instanceof Problem) throw error
   // Concurrent successful Pier replays can race on the local order revision.
-  const latest=await resumePaid(env.DB,order.id,requestDigest)
+  const latest=await resumePaid(env.DB,order.id,order.requestDigest)
   if(!latest.reservation||latest.revision===order.revision) throw error
   await live(env,actor)
   return latest
@@ -194,5 +204,14 @@ export async function draftOrderCommand(env:Bindings,actor:Actor,type:string,p:a
  const draft=await env.DB.prepare(`SELECT ${draftColumns} FROM st_order_drafts WHERE id=?`).bind(id).first<DraftRow>()
  if(!draft) fail('NOT_FOUND','Draft order not found.',404)
  if(draft.revision!==revision) fail('CHANGED','The draft was edited. Open the current revision before continuing.')
- return type==='order.draft.invoice'?issueInvoice(env,actor,draft,p):recordDraftPayment(env,actor,draft,p)
+ if(type==='order.draft.invoice') return issueInvoice(env,actor,draft,p)
+ if(type==='order.draft.reserve') {
+  if(!draft.order_id) fail('PAYMENT','Record the draft payment before retrying the stock reservation.')
+  const order=await readOrder(env.DB,draft.order_id)
+  if(order.draftId!==draft.id||order.payment?.source!=='staff'||order.erasedAt) fail('PAYMENT','The draft is missing its recorded payment.')
+  if(order.status==='paid'&&!order.reservation) return reserveDraftOrder(env,actor,order)
+  await live(env,actor)
+  return order
+ }
+ return recordDraftPayment(env,actor,draft,p)
 }

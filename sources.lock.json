@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b620aa3b5fc7a88f4697a03e83231653a854527eb84556443df1028edfdab62b",
+      "sha256": "a1126fa2f048ca537f76e0cf9d3bf9a197d7428d2f4f17bf086d6a91ede6d717",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "506a11470b98c27d920504d8027465b59d31da8a296a72f25041badda243a37f",
+      "sha256": "fb384c414eb70ed362da307c1f8f6336a76e128895071248fba5201c32d1e5ad",
       "executable": false
     },
     "deploy-demo.json": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/BUSINESS-EXPORTS.md": {
-      "sha256": "918897229f499d093be0c61bcb562d256adf34c48a16486f27353962bbad379a",
+      "sha256": "08692e7cdb2bf3fda3e615e276a55ebd078d4a37788d54512f276d0cf7bef2d3",
       "executable": false
     },
     "docs/BUY-LINKS.md": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "45f82246fec07ae6a08348bcad032fa6606c3439164ef64b7b45ff238152ef70",
+      "sha256": "aa99a5cec8a2cff9ecaed68adf3ac0adc9c28c9069a57403375011bcf7cb1b39",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -288,7 +288,7 @@
       "executable": false
     },
     "docs/ORDERS.md": {
-      "sha256": "2cfb74b348054914507e0f2e764a401a0f62cbe1eed3f3ecd62b0c6187e7321f",
+      "sha256": "f23ec295258ece23b24672c5e8f5bc9f0175709fc19ced69259951908a23734d",
       "executable": false
     },
     "docs/PRODUCTS.md": {
@@ -3096,7 +3096,7 @@
       "executable": false
     },
     "src/stall/api.ts": {
-      "sha256": "600612450ebebef1511eb8ead946930a09d1ff48e72b278bb9aa4eecdc045877",
+      "sha256": "ccde92a3409832c2b9c2b65e72eb9874611a901749687a545a5319da4545555a",
       "executable": false
     },
     "src/stall/base-exports.d.ts": {
@@ -3204,7 +3204,7 @@
       "executable": false
     },
     "src/stall/exports.ts": {
-      "sha256": "867343ea6838e63f23f25c0e0d318038746645d588907d6d89f7f41bec37f587",
+      "sha256": "6cb63b29d9b566aadfdf01b7e191081323db40831bd4659f9441b38ee0263c5c",
       "executable": false
     },
     "src/stall/facts.ts": {
@@ -3316,7 +3316,7 @@
       "executable": false
     },
     "src/stall/manual-orders.ts": {
-      "sha256": "dd5d4c437a8ad2c71091ad4bec2408e623f086d9be9aa286ca204c6ee8c20cf3",
+      "sha256": "0de1a6c76b5a5827c29e2dccb24fea08ec82d7b475cc54ae8005495e553c9ad9",
       "executable": false
     },
     "src/stall/media.ts": {
@@ -3384,7 +3384,7 @@
       "executable": false
     },
     "src/stall/permissions.ts": {
-      "sha256": "e8f0cc898121c1dce655e9532fe07ed5b129825fbf6e8e972ea42f7102c18185",
+      "sha256": "8dd7a409c89c915281adac21dbc12302d569d54deb0b8ec61be8d336a1bab062",
       "executable": false
     },
     "src/stall/personalization.ts": {
@@ -3764,7 +3764,7 @@
       "executable": false
     },
     "src/stall/ui/invoice.tsx": {
-      "sha256": "0146f9ab1a8ad39be155c02900daf8fa337c7542a21c6b2de7db9f9dc9cbdb9c",
+      "sha256": "8dde03ec829e2e4436f72ca78cc7145286505eb64201458a3215c02b43c61ef1",
       "executable": false
     },
     "src/stall/ui/listing-editor.tsx": {
@@ -3772,7 +3772,7 @@
       "executable": false
     },
     "src/stall/ui/manual-order.tsx": {
-      "sha256": "caf6432f39b28a9a60b24de5e5f3a05dbb801d021a04b7371f7369a890779dbe",
+      "sha256": "0e9c5584b11cddaba1abfdc796ffa81d2c9753e621681751258e8f478472fb0e",
       "executable": false
     },
     "src/stall/ui/media-editor.tsx": {
@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/api/order-drafts.test.mjs": {
-      "sha256": "d7198238a617a6604e1b086fdfbcacef0d1835d6b731dbebc0ca76efde8bc1e5",
+      "sha256": "808b43be0bb5a49eaa862ad6423c5c9e7556725ce84080331afb851a3059b1d3",
       "executable": false
     },
     "tests/api/pier-work.test.mjs": {
@@ -4264,7 +4264,7 @@
       "executable": false
     },
     "tests/ui/order-drafts-journey.mjs": {
-      "sha256": "b26761acf5103263ed0efb101fdf6801ca54a7697d663c0e8c196f52f1939521",
+      "sha256": "1ba66c256ff7f5b5fa6ae4a6f7f3c5bad4734335606c6153711a011dbb9ca3c6",
       "executable": false
     },
     "tests/ui/promotion-journey.mjs": {

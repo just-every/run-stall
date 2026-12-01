@@ -33,9 +33,11 @@ test('ORDER-005: a shareable invoice follows the catalog draft revision and staf
   await h.command('order.draft.save',{...payload,expectedTotalCents:3000},{as:finance,status:409});
 
   const draft=await h.command('order.draft.save',payload,{as:finance});
+  await h.command('order.draft.reserve',draftRef(draft),{as:finance,status:409});
   assert.equal((await draftState(h,{as:finance}))[0].invoiceState,'unshared');
   assert.equal(draft.totalCents,3075);
   const first=await h.command('order.draft.invoice',draftRef(draft),{as:finance});
+  assert.ok(Math.abs(Date.parse(first.expiresAt)-Date.now()-7*86400000)<5000);
   const url=new URL(first.url);
   assert.equal(url.origin,h.origin);assert.equal(url.pathname,'/invoice');assert.equal(url.search,'');
   assert.equal((await draftState(h))[0].invoiceState,'shared');
@@ -44,6 +46,8 @@ test('ORDER-005: a shareable invoice follows the catalog draft revision and staf
   assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
   assert.equal(response.headers.get('referrer-policy'),'no-referrer');
   assert.deepEqual(await response.json(),{lines:[{sku:'MUG-BLUE',name:'Blue ceramic mug',quantity:1,unitCents:2450}],shippingCents:625,totalCents:3075,paymentInstructions:payload.paymentInstructions,expiresAt:first.expiresAt});
+  const foreign=invoiceOptions(first);
+  await h.api('/api/stall/invoice',undefined,{...foreign,headers:{...foreign.headers,origin:'https://other-shop.example.test'},status:403});
   assert.equal((await draftState(h))[0].invoiceState,'opened');
   const forged={as:'',headers:{'x-stall-invoice-token':url.hash.slice(1,-1)+(url.hash.endsWith('0')?'1':'0')}};
   await h.api('/api/stall/invoice',undefined,{...forged,status:404});
@@ -73,9 +77,16 @@ test('ORDER-005: a shareable invoice follows the catalog draft revision and staf
   assert.equal((await orders(h)).length,1);assert.equal(stock.orders.size,1);
   assert.equal((await h.api('/api/stall/invoice',undefined,{...invoiceOptions(current),status:409})).error.code,'INVOICE_PAID');
 
-  const results=await Promise.all([h.command('order.draft.record',receipt,{as:finance}),h.command('order.draft.record',receipt)]);
-  const [paid,replayed]=results;
-  assert.equal(replayed.id,paid.id);assert.equal(replayed.reservation.id,paid.reservation.id);
+  await h.command('order.draft.reserve',draftRef(edited),{as:member,status:403});
+  await h.command('order.draft.reserve',draftRef(edited),{...agent,status:403});
+  const [paid,...replays]=await Promise.all([
+   h.command('order.draft.reserve',draftRef(edited),{as:finance}),
+   h.command('order.draft.record',receipt),
+   h.command('order.draft.record',receipt,{as:finance}),
+  ]);
+  for(const replayed of replays){
+   assert.equal(replayed.id,paid.id);assert.equal(replayed.reservation.id,paid.reservation.id);
+  }
   assert.equal(paid.draftId,draft.id);assert.equal(paid.lines[0].unitCents,2450);assert.equal(paid.totalCents,5525);
   assert.equal(paid.status,'reserved');assert.equal(paid.payment.source,'staff');
   await h.command('order.draft.record',{...receipt,reference:'DIFFERENT-RECEIPT'},{status:409});
@@ -89,6 +100,16 @@ test('ORDER-005: a shareable invoice follows the catalog draft revision and staf
   const history=await h.api('/api/stall/orders/history?orderId='+paid.id);
   assert.equal(history.references.draft,draft.id);
   assert.equal(history.events.filter(event=>event.action==='payment.staff-recorded').length,1);
+  const exported=await h.api('/api/stall/exports/records');
+  assert.deepEqual(exported.orderDrafts,[closed]);
+  assert.equal(exported.orders[0].draftId,closed.id);
+  const destination=await installation({bindings,outboundService:stock.forward});
+  try {
+   await restore(destination,await archive(h));
+   assert.deepEqual(await draftState(destination),[{...closed,invoiceExpiresAt:null}]);
+   assert.equal((await orders(destination))[0].draftId,closed.id);
+   await destination.api('/api/stall/invoice',undefined,{...invoiceOptions(current),status:404});
+  }finally{await destination.close()}
  }finally{await h.close()}
 });
 
@@ -106,14 +127,17 @@ test('ORDER-005: invoice links expire and are unavailable after restore or custo
   const renewed=await h.command('order.draft.invoice',draftRef(draft));
   assert.notEqual(renewed.url,first.url);
   assert.equal((await h.api('/api/stall/invoice',undefined,invoiceOptions(renewed))).totalCents,3075);
+  const [opened]=await draftState(h);
+  assert.deepEqual((await h.api('/api/stall/exports/records')).orderDrafts,[opened]);
 
   destination=await installation({bindings,outboundService:stock.forward});
   await restore(destination,await archive(h));
-  assert.equal((await draftState(destination))[0].invoiceState,'unshared');
+  assert.deepEqual(await draftState(destination),[{...opened,invoiceState:'unshared',invoiceExpiresAt:null}]);
   await destination.api('/api/stall/invoice',undefined,{...invoiceOptions(renewed),status:404});
 
   await h.command('customer.erase',{email:payload.customerEmail,confirm:'ERASE'});
   assert.deepEqual(await draftState(h),[]);
+  assert.deepEqual((await h.api('/api/stall/exports/records')).orderDrafts,[]);
   await h.api('/api/stall/invoice',undefined,{...invoiceOptions(renewed),status:404});
  }finally{await destination?.close();await h.close()}
 });
