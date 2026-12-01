@@ -123,6 +123,27 @@ test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment 
   assert.equal(restored.timeZone,exported.timeZone);
   for(const {orderId,estimate} of orders) assert.deepEqual(restored.orders.find(order=>order.id===orderId).shipping.estimate,estimate);
   assert.deepEqual(await quote(destination,[['TEE']],'10001',before),updatedQuote);
+
+  await save({...value,services:[standard,{...standard,code:'express',transit:{minDays:0,maxDays:1}}]},updated.revision);
+  const customer=await h.signIn('headless-shopper@example.test'),origin='https://store.example.test';
+  const {token}=await h.api('/api/stall/v1/admin/apps',{label:'Storefront',origin,scopes:['cart:write','checkout:write']});
+  const headless=(path,body,at,opts={})=>h.api('/api/stall/v1'+path,body,{as:customer,...opts,headers:{...at.headers,origin,authorization:`Bearer ${token}`,...opts.headers}});
+  const headlessCart=await headless('/carts',{lines:draft.lines},before,{headers:{'idempotency-key':randomUUID()}});
+  const firstQuote=await headless(`/carts/${headlessCart.id}/quote`,{postalCode:'10001'},before);
+  assert.deepEqual(firstQuote.services.map(service=>service.code),['standard','express']);
+  assert.deepEqual(firstQuote.services[0].estimate,beforeService.estimate);
+  const checkoutInput=service=>({cartId:headlessCart.id,expectedTotalCents:3100,shipping:purchase(service).shipping});
+  const expiredKey={'idempotency-key':randomUUID()};
+  assert.equal((await headless('/checkout',checkoutInput(firstQuote.services[0]),after,{headers:expiredKey,status:409})).error.code,'QUOTE_CHANGED');
+  assert.equal((await headless(`/carts/${headlessCart.id}`,undefined,after)).locked,false);
+  assert.equal(edge.sessions.size,2);
+  const nextQuote=await headless(`/carts/${headlessCart.id}/quote`,{postalCode:'10001'},after);
+  assert.equal((await headless('/checkout',checkoutInput(nextQuote.services[0]),after,{headers:expiredKey,status:409})).error.code,'IDEMPOTENCY');
+  const freshKey={'idempotency-key':randomUUID()};
+  const purchased=await headless('/checkout',checkoutInput(nextQuote.services[0]),after,{headers:freshKey});
+  assert.equal((await headless('/checkout',checkoutInput(nextQuote.services[0]),after,{headers:freshKey})).orderId,purchased.orderId);
+  assert.deepEqual((await state(h)).orders.find(order=>order.id===purchased.orderId).shipping.estimate,afterService.estimate);
+  assert.equal(edge.sessions.size,3);
  } finally { if(destination)await destination.close(); await h.close(); }
 });
 
