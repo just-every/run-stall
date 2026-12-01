@@ -44,6 +44,20 @@ test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment 
   const stale=await h.api('/api/stall/checkout',purchase(beforeService),{...after,status:409});
   assert.equal(stale.error.code,'QUOTE_CHANGED');
   assert.equal(edge.sessions.size,0);
+
+  const opened=await h.request('/api/stall/cart',{as:''}),cookie=opened.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+  const cartBefore={...before,as:cookie},cartAfter={...after,as:cookie};
+  const shopper={address:{name:'Buyer',line1:'1 Main St',city:'New York',state:'NY',postal_code:'10001',country:'US'}};
+  const draft=purchase(beforeService);
+  const {cart}=await h.api('/api/stall/cart',{customerEmail:draft.customerEmail,lines:draft.lines,shopper,shipping:draft.shipping},cartBefore);
+  const cartRef={cartId:cart.id,revision:cart.revision};
+  const reviewed=await h.api('/api/stall/cart/review',cartRef,cartBefore);
+  assert.deepEqual(reviewed.review.shipping.estimate,beforeService.estimate);
+  const staleCart=await h.api('/api/stall/cart/checkout',{...cartRef,reviewToken:reviewed.reviewToken},{...cartAfter,status:409});
+  assert.equal(staleCart.error.code,'QUOTE_CHANGED');
+  assert.deepEqual((await h.api('/api/stall/cart?cartId='+cart.id,undefined,cartAfter)).cart,cart);
+  assert.equal(edge.sessions.size,0);
+
   const orders=[];
   const address={line1:'1 Main St',line2:null,city:'New York',state:'NY',postal_code:'10001',country:'US'};
   for(const [service,at] of [[beforeService,before],[afterService,after]]) {

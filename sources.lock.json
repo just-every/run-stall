@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "019e722934b83249e969cf2c6f8bf117334babd2984decd747e01552310992b3",
+      "sha256": "670240dfac680f7f2047d841842dd00d2b75b6b6e341055498011a13518abf6b",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {
@@ -4268,7 +4268,7 @@
       "executable": false
     },
     "tests/ui/shipping-journey.mjs": {
-      "sha256": "b8985c4a9f017978d820c4359e633c769238b53731acac82573d7c1351d9a712",
+      "sha256": "12e41dfb19588735882b940d11981f28958c02d3b3a591327c554ff8afe13603",
       "executable": false
     },
     "tests/ui/staff-journey.mjs": {

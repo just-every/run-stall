@@ -35,13 +35,14 @@ try {
  h = await installation({ entry: fileURLToPath(new URL('../api/shipping-clock-worker.ts', import.meta.url)), bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret }, outboundService: edge.handle })
  browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' }), page = await context.newPage(), errors = []
+ let quoteTime = '2026-05-22T17:59:59Z'
  page.on('pageerror', error => errors.push(error.message))
  // Test transport to the real migrated commerce Worker; no application fixtures. File bodies pass through as bytes.
  await context.route('**/api/stall/**', async route => {
   const req = route.request(), url = new URL(req.url()), type = req.headers()['content-type'] ?? '', raw = req.postDataBuffer()
   const response = raw && !type.startsWith('application/json')
    ? await sendFile(h, url.pathname + url.search, raw, type, { as: url.pathname === '/api/stall/personalization/upload' ? '' : h.cookie })
-   : await h.request(url.pathname + url.search, { method: req.method(), ...(req.postData() ? { body: JSON.parse(req.postData()) } : {}), ...(url.pathname === '/api/stall/shipping/quote' ? { headers: { 'x-test-shipping-time': '2026-05-22T17:59:59Z' } } : {}) })
+   : await h.request(url.pathname + url.search, { method: req.method(), ...(req.postData() ? { body: JSON.parse(req.postData()) } : {}), ...(['/api/stall/shipping/quote', '/api/stall/checkout'].includes(url.pathname) ? { headers: { 'x-test-shipping-time': quoteTime } } : {}) })
   await route.fulfill({ status: response.status, headers: { 'content-type': response.headers.get('content-type') ?? 'application/json', ...(response.headers.get('content-disposition') ? { 'content-disposition': response.headers.get('content-disposition') } : {}) }, body: Buffer.from(await response.arrayBuffer()) })
  })
  await page.goto(ready.openUrl)
@@ -124,6 +125,7 @@ try {
  await page.getByLabel('ZIP code for delivery estimates', { exact: true }).fill('10001')
  const mixedEstimate = /Estimated delivery May 28\s*–\s*29, 2026/
  await page.getByText(mixedEstimate).waitFor()
+ await capture('product-estimate', page.locator('.st-pdp-info'))
  await page.getByLabel('ZIP code for delivery estimates', { exact: true }).fill('99501')
  await page.getByText('Oak desk does not ship to ZIP 99501.').waitFor()
  assert.equal(await page.getByText(mixedEstimate).count(), 0)
@@ -137,6 +139,12 @@ try {
  await page.getByRole('button', { name: 'Review order', exact: true }).click()
  await page.getByRole('heading', { name: 'Review your order', exact: true }).waitFor()
  await page.getByText(mixedEstimate).waitFor()
+ quoteTime = '2026-05-22T18:01:00Z'
+ await page.getByRole('button', { name: 'Pay $356.00 with Stripe', exact: true }).click()
+ await page.getByText(/Shipping changed since this quote/).waitFor()
+ await page.getByText(/Estimated delivery May 29\s*–\s*30, 2026/).waitFor()
+ await page.getByRole('button', { name: 'Review order', exact: true }).waitFor()
+ assert.equal(edge.sessions.size, 0, 'a changed estimate requires review before payment')
  await page.getByRole('radio', { name: /^Local pickup/ }).waitFor()
  await page.getByRole('radio', { name: /^Local delivery · \$15\.00/ }).waitFor()
  assert.equal(await page.getByRole('radio', { name: /USPS Priority/ }).count(), 0, 'the oversized profile does not allow USPS Priority')
