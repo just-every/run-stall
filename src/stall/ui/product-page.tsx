@@ -12,6 +12,8 @@ import { CustomFields } from './product-details'
 import { Personalization, type Answers } from './personalization-form'
 import type { Catalogue, Item } from './shop'
 import { Tooltip } from './tooltip'
+import { RecommendationList } from './recommendations'
+import type { Recommendation } from '../discover'
 
 const same = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => b[key] === value)
 export function ProductPage() {
@@ -20,7 +22,16 @@ export function ProductPage() {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
   const [picked, setPicked] = useState<Record<string, string>>({}), [shown, setShown] = useState(0), [answers, setAnswers] = useState<Answers>({}), [quantity, setQuantity] = useState('1')
   const [busy, setBusy] = useState(false), [added, setAdded] = useState('')
+  const [related, setRelated] = useState<{ handle: string; suggestions: Recommendation[] }>()
   useEffect(() => { request<Catalogue>('/api/stall/catalogue').then(setCatalogue, failure => setError(errorMessage(failure))).finally(() => setLoading(false)) }, [])
+  useEffect(() => {
+    let current = true
+    void request<{ suggestions: Recommendation[] }>(`/api/stall/discover/related?handle=${encodeURIComponent(handle)}`).then(
+      ({ suggestions }) => { if (current) setRelated({ handle, suggestions }) },
+      () => { if (current) setRelated(undefined) },
+    )
+    return () => { current = false }
+  }, [handle])
   const product = catalogue?.products.find(entry => entry.handle === handle)
   const stocked = product ? catalogue!.items.filter(item => product.skus.includes(item.sku)) : []
   const options = product?.options ?? []
@@ -67,6 +78,7 @@ export function ProductPage() {
     </div></section></HydrationUnit>}
     {!product && error && !loading && <Notice error>{error}</Notice>}
     <ProductReviews reviews={seo.reviews} />
+    {product && related?.handle === handle && related.suggestions.length > 0 && <Section title="Related products" className="st-store-panel"><RecommendationList suggestions={related.suggestions} /></Section>}
     <HydrationUnit><Section title="Need something else?" className="st-store-panel"><p><a href="/shop">All products</a></p></Section></HydrationUnit>
   <FooterMenu /></main></div>
 }

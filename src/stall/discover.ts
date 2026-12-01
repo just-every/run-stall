@@ -2,8 +2,9 @@ import { terms, type Merchandising } from './merchandising'
 import type { Collection } from './collections'
 
 type Item = { sku: string; unitCents: number; available: string; variant?: { options: Record<string, string> } }
-type Product = { sku: string; handle: string; name: string; description?: string; listedAt?: string; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; skus: string[] }
+type Product = { sku: string; handle: string; name: string; description?: string; listedAt?: string; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; skus: string[]; relatedSkus?: string[]; options?: unknown[]; personalization?: unknown[] }
 export type Source = { products: Product[]; items: Item[]; collections: { value: Collection }[]; config: Merchandising }
+export type Recommendation = { sku: string; handle: string; name: string; unitCents: number; from: boolean; quickAddSku?: string }
 type Entry = { product: Product; items: { sku: string; cents: number; stocked: boolean; options: Record<string, string> }[]; words: Record<'name' | 'sku' | 'facet' | 'desc', string[]>; from: number; collections: Set<string> }
 export type Filters = { q: string; collection?: string; category: string[]; tag: string[]; attr: Record<string, string[]>; option: Record<string, string[]>; min?: number; max?: number; available: boolean; sort: string; page: number }
 export const pageSize = 24
@@ -57,6 +58,44 @@ export function collectionMembers(source:Source,handle:string) {
   const items=source.items.filter(item=>product.skus.includes(item.sku)).map(item=>({cents:item.unitCents}))
   return items.length>0&&inCollection({product,items},collection)
  })
+}
+/** Recommendations use the same published collections and live variants as browsing. */
+export function recommendations(source: Pick<Source, 'products' | 'items' | 'collections'>, anchors: string[]): Recommendation[] {
+ const products = new Map(source.products.map(product => [product.sku, product]))
+ const items = new Map(source.items.map(item => [item.sku, item]))
+ const published = source.collections.map(entry => entry.value).filter(collection => collection.published)
+ const excluded = new Set(anchors), found = new Map<string, Recommendation>()
+ const productItems = (product: Product) => product.skus.flatMap(sku => items.get(sku) ?? [])
+ const belongs = (product: Product, collection: Collection) => inCollection({ product, items: productItems(product).map(item => ({ cents: item.unitCents })) }, collection)
+ function offer(sku: string): Recommendation[] {
+  const product = products.get(sku)
+  if (!product || excluded.has(sku)) return []
+  const all = productItems(product), stocked = all.filter(item => Number(item.available) >= 1)
+  if (!stocked.length) return []
+  const prices = stocked.map(item => item.unitCents)
+  const unitCents = Math.min(...prices)
+  const quickAddSku = all.length === 1 && !product.options?.length && !product.personalization?.length ? stocked[0].sku : undefined
+  return [{ sku, name: product.name, handle: product.handle, unitCents, from: prices.some(price => price !== unitCents), quickAddSku }]
+ }
+ for (const sku of excluded) {
+  const product = products.get(sku)
+  if (!product) continue
+  const picked = (product.relatedSkus ?? []).flatMap(offer)
+  if (picked.length) {
+   for (const candidate of picked) found.set(candidate.sku, candidate)
+  } else {
+   const shared = published.filter(collection => belongs(product, collection))
+   if (!shared.length) continue
+   for (const candidate of products.values()) {
+    if (!found.has(candidate.sku) && shared.some(collection => belongs(candidate, collection))) {
+     for (const suggestion of offer(candidate.sku)) found.set(suggestion.sku, suggestion)
+    }
+    if (found.size >= 4) break
+   }
+  }
+  if (found.size >= 4) break
+ }
+ return [...found.values()].slice(0, 4)
 }
 const same = (a: string, b: string) => terms(a) === terms(b)
 /** Which groups of a filter set a product satisfies; `skip` leaves one group out (for facet counts). */

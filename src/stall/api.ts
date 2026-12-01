@@ -48,7 +48,7 @@ import { priceLines,selectLines,validateLine } from './order-selection'
 import { packingSlip } from './packing-slip'
 import { collectionCommand,collections } from './collections'
 import { merchandising,merchandisingCommand } from './merchandising'
-import { discover,readFilters,suggest,type Source } from './discover'
+import { discover,readFilters,recommendations,suggest,type Source } from './discover'
 import { recordSearch,searchReport } from './search-report'
 import { menuLinks } from './menu-links'
 import { checkAwaitingPayments,confirmReturn,webhook } from './payments'
@@ -133,6 +133,12 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    return json(result)
   }
   if(path==='/api/stall/discover/suggest'&&request.method==='GET') return json({suggestions:suggest(await discoverySource(env),(new URL(request.url).searchParams.get('q')??'').slice(0,100))})
+  if(path==='/api/stall/discover/related'&&request.method==='GET') {
+   const handle=(new URL(request.url).searchParams.get('handle')??'').slice(0,80)
+   const [stock,saved]=await Promise.all([catalogue(env,true),collections(env.DB)])
+   const product=stock.products.find(entry=>entry.handle===handle)
+   return json({suggestions:product?recommendations({...stock,collections:saved},[product.sku]):[]})
+  }
   if(path==='/api/stall/shipping/quote'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own checkout page.',403)
    return json(await shippingQuote(env,await body(request)))

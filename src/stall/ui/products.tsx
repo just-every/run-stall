@@ -15,22 +15,29 @@ import { Icon } from './icons'
 import { BulkProducts } from './bulk-products'
 import { MerchProposals } from './merch-proposals'
 import { Authority } from './authority'
+import { relatedProductLimit } from '../product-details'
 
 const blank: ProductValue = { sku: '', name: '', description: '', unitCents: 0, active: true }
 const statusOf = (product: Product) => { const state = listingState(product.value); return state === 'archived' ? 'Archived' : state === 'scheduled' ? 'Scheduled' : !product.value.approval ? 'Staged' : state === 'published' ? 'Published' : 'Inactive' }
 const productTabs = [['all', 'All'], ['Published', 'Published'], ['Scheduled', 'Scheduled'], ['Staged', 'Staged'], ['Inactive', 'Inactive'], ['Archived', 'Archived'], ['draft', 'Awaiting approval']] as const
 
-function Editor({ editing, busy, run, done }: { editing: Product | null; busy: boolean; run: Run; done: () => void }) {
+const relatedName = (products: Product[], sku: string) => products.find(product => product.id === sku)?.value.name ?? sku
+function RelatedProductsView({ skus, products }: { skus?: string[]; products: Product[] }) {
+  return skus?.length ? <ul>{skus.map(sku => <li key={sku}>{relatedName(products, sku)} <small>({sku})</small></li>)}</ul> : <p className="st-small">Use products from the same published collections.</p>
+}
+
+function Editor({ editing, products, busy, run, done }: { editing: Product | null; products: Product[]; busy: boolean; run: Run; done: () => void }) {
   const start = editing ? editing.value.draft ?? editing.value : blank
   const [value, setValue] = useState<ProductValue>({ sku: start.sku, name: start.name, description: start.description, unitCents: start.unitCents, active: start.active })
   const [publishAt, setPublishAt] = useState(start.publishAt ? start.publishAt.slice(0, 16) : ''), [archived, setArchived] = useState(!!start.archived), listing = useListing(start.details), [price, setPrice] = useState(editing ? (start.unitCents / 100).toFixed(2) : '')
   const details = useProductDetails(start.details), [detailsError, setDetailsError] = useState('')
+  const [relatedSkus, setRelatedSkus] = useState(start.details?.relatedSkus ?? [])
   const cents = Math.round(Number(price) * 100), validPrice = /^\d+(\.\d{1,2})?$/.test(price) && Number.isSafeInteger(cents) && cents > 0
   async function prepare(event: FormEvent) {
     event.preventDefault()
     setDetailsError('')
     try {
-      if (validPrice && await run('product.prepare', { ...value, active: archived ? false : value.active, archived, publishAt: publishAt ? new Date(publishAt).toISOString() : null, details: { ...details.read(), ...listing.read() }, unitCents: cents, ...(editing ? { revision: editing.revision } : {}) })) done()
+      if (validPrice && await run('product.prepare', { ...value, active: archived ? false : value.active, archived, publishAt: publishAt ? new Date(publishAt).toISOString() : null, details: { ...details.read(), ...listing.read(), relatedSkus }, unitCents: cents, ...(editing ? { revision: editing.revision } : {}) })) done()
     } catch (error) { setDetailsError(error instanceof Error ? error.message : 'Review the product details.') }
   }
   return <form id="product-editor" className="st-stack st-editor" onSubmit={event => void prepare(event)}>
@@ -40,6 +47,11 @@ function Editor({ editing, busy, run, done }: { editing: Product | null; busy: b
     <label>Description<textarea rows={4} value={value.description} disabled={busy} maxLength={4000} onChange={event => setValue({ ...value, description: event.target.value })} /></label>
     <ProductDetailsEditor input={details} busy={busy} />
     <ListingEditor input={listing} sku={value.sku} busy={busy} />
+    <fieldset className="st-stack" disabled={busy}><legend>Related products</legend>
+      <p className="st-small">Pick up to {relatedProductLimit} products. When none are available, the shop suggests in-stock products from the same published collections.</p>
+      {!!relatedSkus.length && <ol className="st-picked">{relatedSkus.map(sku => <li key={sku}><span>{relatedName(products, sku)} <small>({sku})</small></span><button type="button" className="st-secondary" onClick={() => setRelatedSkus(current => current.filter(entry => entry !== sku))}>Remove<span className="st-sr-only"> {relatedName(products, sku)}</span></button></li>)}</ol>}
+      <label>Add a related product<select value="" disabled={relatedSkus.length >= relatedProductLimit} onChange={event => { const sku = event.target.value; if (sku) setRelatedSkus(current => [...current, sku]) }}><option value="">Choose a product…</option>{products.filter(product => product.id !== value.sku.trim() && !relatedSkus.includes(product.id)).map(product => <option key={product.id} value={product.id}>{product.value.name} ({product.id})</option>)}</select></label>
+    </fieldset>
     {detailsError && <Notice error>{detailsError}</Notice>}
     <label className="st-checkbox"><input type="checkbox" checked={value.active && !archived} disabled={busy || archived} onChange={event => setValue({ ...value, active: event.target.checked })} />Available for publication</label>
     <label>Publish at (optional, your browser’s time)<input type="datetime-local" value={publishAt} disabled={busy || archived || !value.active} onChange={event => setPublishAt(event.target.value)} /><small>Leave blank to go live when you approve. A scheduled product appears by itself at that time.</small></label>
@@ -48,7 +60,7 @@ function Editor({ editing, busy, run, done }: { editing: Product | null; busy: b
   </form>
 }
 
-function ProductPanel({ product, preparedBy, busy, run, canApprove, onEdit, shipping, reload }: { shipping?: ShippingState; reload: () => Promise<void>; product: Product; preparedBy?: { actor: string; at: string }; busy: boolean; run: Run; canApprove: boolean; onEdit: () => void }) {
+function ProductPanel({ product, products, preparedBy, busy, run, canApprove, onEdit, shipping, reload }: { shipping?: ShippingState; reload: () => Promise<void>; product: Product; products: Product[]; preparedBy?: { actor: string; at: string }; busy: boolean; run: Run; canApprove: boolean; onEdit: () => void }) {
   const { shortTime } = useBusinessTime()
   const authority = useContext(Authority), canReviewMerch = ['owner', 'admin'].includes(authority.role) && !authority.staffRole
   const person = usePerson(), draft = product.value.draft, agent = !!preparedBy?.actor.startsWith('agent:')
@@ -58,6 +70,7 @@ function ProductPanel({ product, preparedBy, busy, run, canApprove, onEdit, ship
     <section className="st-panel-block st-sums"><p><span>Unit price · USD</span><strong>{money(product.value.unitCents)}</strong></p></section>
     {product.value.description && <section className="st-panel-block"><div className="st-row"><h3>Description</h3><button className="st-link st-edit-link" disabled={busy} onClick={onEdit}>Edit<span className="st-sr-only"> description</span></button></div><p>{product.value.description}</p></section>}
     <section className="st-panel-block"><h3>Current product details</h3><ProductDetailsView details={product.value.details} /><h4>Shop listing</h4><ListingView details={product.value.details} />{product.value.publishAt && <p className="st-small">Scheduled to go live {shortTime(product.value.publishAt)}</p>}</section>
+    <section className="st-panel-block"><h3>Related products</h3><RelatedProductsView skus={product.value.details?.relatedSkus} products={products} /></section>
     {shipping && canApprove && <ProductShipping sku={product.id} variants={(product.value.details?.variants ?? []).map(variant => variant.sku)} data={shipping} reload={reload} />}
     {product.value.approval && <section className="st-panel-block"><h3>Published</h3><p className="st-small">Published by {person(product.value.approval.by)} · <When at={product.value.approval.at} /> · revision {shortId(product.value.approval.revision)}</p></section>}
     {draft && <div className="st-note"><Icon name="spark" /><div>
@@ -66,6 +79,7 @@ function ProductPanel({ product, preparedBy, busy, run, canApprove, onEdit, ship
       <p><strong>{draft.name}</strong> · {money(draft.unitCents)} · {draft.active ? 'Active' : 'Inactive'}</p>
       {draft.description && <p>{draft.description}</p>}
       <h4>Prepared product details</h4><ProductDetailsView details={draft.details} /><h4>Prepared shop listing</h4><ListingView details={draft.details} />{draft.publishAt && <p className="st-small">Will go live {shortTime(draft.publishAt)}</p>}{draft.archived && <p className="st-small">Approving archives this product.</p>}
+      <h4>Prepared related products</h4><RelatedProductsView skus={draft.details?.relatedSkus} products={products} />
       <p className="st-small">Approving publishes these exact details.</p>
     </div></div>}
     <div className="st-actions st-panel-actions">{draft && canApprove && <button disabled={busy} onClick={() => void run('product.approve', { sku: product.id, revision: product.revision })}>Approve & publish revision {shortId(product.revision)}</button>}<button className="st-secondary" disabled={busy} onClick={onEdit}>Edit<span className="st-sr-only"> product</span></button></div>
@@ -106,8 +120,8 @@ export function ProductsView({ products, audit, focus, query, busy, run, canAppr
         </table></div>}
     </section></HydrationUnit>
     {(editing || selected) && <HydrationUnit><aside className="st-order-panel" ref={panel} aria-label={editing === 'new' ? 'Prepare a product' : `Product ${selected?.id}`}>
-      {editing ? <Editor key={editing === 'new' ? 'new' : editing.id} editing={editing === 'new' ? null : editing} busy={busy} run={run} done={() => setEditing(null)} />
-        : selected && <ProductPanel product={selected} preparedBy={selected.value.draft ? preparedBy(selected.id) : undefined} busy={busy} run={run} canApprove={canApprove} onEdit={() => setEditing(selected)} shipping={shipping} reload={reload} />}
+      {editing ? <Editor key={editing === 'new' ? 'new' : editing.id} editing={editing === 'new' ? null : editing} products={products} busy={busy} run={run} done={() => setEditing(null)} />
+        : selected && <ProductPanel product={selected} products={products} preparedBy={selected.value.draft ? preparedBy(selected.id) : undefined} busy={busy} run={run} canApprove={canApprove} onEdit={() => setEditing(selected)} shipping={shipping} reload={reload} />}
     </aside></HydrationUnit>}
   </div>
 }

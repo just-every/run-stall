@@ -23,7 +23,7 @@ function source(rows: Row[]) {
 function RichFields({ product, busy, read }: { product: Product; busy: boolean; read: (getter: () => ProductDetails) => void }) {
   const initial = (product.value.draft ?? product.value).details
   const details = useProductDetails(initial), listing = useListing(initial)
-  read(() => ({ ...details.read(), ...listing.read() }))
+  read(() => ({ ...details.read(), ...listing.read(), ...(initial?.relatedSkus?.length ? { relatedSkus: initial.relatedSkus } : {}) }))
   return <><ProductDetailsEditor input={details} busy={busy} /><ListingEditor input={listing} sku={product.id} busy={busy} /></>
 }
 

@@ -5,7 +5,9 @@ import { listingFields, listingKeys, type Listing } from './listing'
 export type CustomField = { key: string; label: string } & (
  { type: 'text'; value: string } | { type: 'number'; value: number } | { type: 'boolean'; value: boolean }
 )
+export const relatedProductLimit = 12
 export type ProductDetails = Listing & {
+ relatedSkus?: string[]
  costCents?: number
  weightGrams?: number
  dimensionsMm?: { length: number; width: number; height: number }
@@ -16,8 +18,14 @@ export type ProductDetails = Listing & {
 }
 /** Merchant facts only: syntax checks do not establish a tax or customs ruling. */
 export function productDetails(input: unknown): ProductDetails {
- const value = strictObject(input, ['costCents', 'weightGrams', 'dimensionsMm', 'taxCategory', 'hsCode', 'countryOfOrigin', 'customFields', ...listingKeys], 'Product details')
+ const value = strictObject(input, ['relatedSkus', 'costCents', 'weightGrams', 'dimensionsMm', 'taxCategory', 'hsCode', 'countryOfOrigin', 'customFields', ...listingKeys], 'Product details')
  const result: ProductDetails = listingFields(value)
+ if (value.relatedSkus !== undefined) {
+  if (!Array.isArray(value.relatedSkus) || value.relatedSkus.length > relatedProductLimit) fail('PRODUCT_DETAILS', `Select up to ${relatedProductLimit} related products.`, 400)
+  const skus = value.relatedSkus.map(sku => text(sku, 'Related product SKU', 100))
+  if (new Set(skus).size !== skus.length) fail('PRODUCT_DETAILS', 'Select each related product once.', 400)
+  if (skus.length) result.relatedSkus = skus
+ }
  if (value.costCents !== undefined) result.costCents = costCents(value.costCents)
  if (value.weightGrams !== undefined) result.weightGrams = weightGrams(value.weightGrams)
  if (value.dimensionsMm !== undefined) result.dimensionsMm = dimensionsMm(value.dimensionsMm)
