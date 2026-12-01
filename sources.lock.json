@@ -4240,7 +4240,7 @@
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {
-      "sha256": "e0af9bd64281253ebc615751c755834c90a6ba4f29efca5481960c02e9eb6a47",
+      "sha256": "68021b525d33350ad76c9c185af04b288b5eed04c1a1964baed11fbb24c91717",
       "executable": false
     },
     "tests/ui/merch-seo-journey.mjs": {

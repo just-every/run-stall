@@ -41,7 +41,8 @@ try {
     assert.equal(response.status, 400)
     assert.equal((await response.json()).error.code, 'UNSUPPORTED_CLAIM')
   }
-  await page.goto(journey.ready.url + `/app#products/${sku}`)
+  // Load a fresh desk document so it reads the fixtures created after setup.
+  await page.goto(journey.ready.url + `/app?journey=merch-proposals#products/${sku}`)
   const panel = page.getByRole('region', { name: 'Merchandising proposals', exact: true }), draft = panel.locator(`[data-proposal-id="${proposal.id}"]`)
   await draft.getByText('Unsupported requests refused', { exact: true }).waitFor()
   await panel.getByText('What are the product measurements and size guidance?', { exact: true }).first().waitFor()
