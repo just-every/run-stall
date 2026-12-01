@@ -822,17 +822,17 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Current evidence:** `src/stall/pier.ts`; `src/stall/api.ts`
 
-  **Remaining gap:** Pier is a separate product adapter today, but mandatory; Mango and alternative-provider handoffs are absent.
+  **Remaining gap:** Pier remains required for physical stock and fulfillment. Mango and alternative-provider handoffs are absent.
 
 - **EXTEND-001 — Subscriptions, POS, digital downloads and creator fulfillment partners.** Optional specialist adapters cover recurring product subscriptions via Stripe Billing or a subscription provider, physical POS via Square and Stripe Terminal, and creator production and print-on-demand via Fourthwall or Printful and Printify where their supported interfaces permit. Digital download products sold alongside physical goods deliver files from owner storage through expiring, download-limited links after verified payment, with no shipping or stock, and a refund revokes the link. The shopper sees renewal and fulfillment and cancellation terms and the merchant sees linked orders, refunds and stock and accounting effects. Required partner apps, agreements, payment-device and native work and unsupported source objects are explicit delivery work; partner ownership never excuses a broken commerce handoff.
 
   **Acceptance evidence:** Connect the selected subscription, POS and production provider test accounts; renew and cancel a subscription, complete and refund a POS sale and track a made-to-order product. Buy a digital download with a physical item, download it within its limit, exceed the limit and refund to verify the link stops. Reconcile linked retail orders, tax, stock and payouts, and surface provider rejection without claiming fulfillment.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/api/digital-downloads.test.mjs` proves merchant-only private variant files, verified mixed checkout, physical-only shipping and stock, digital-only checkout without a delivery address, billing address verification on taxed downloads, order-scoped access, expiry, concurrent download limits, refund revocation, and preservation of download limits across restore.
 
-  **Remaining gap:** No implementation found. Target journey not implemented.
+  **Remaining gap:** Subscriptions, physical POS and creator production adapters and their acceptance journeys remain required.
 
 - **EXPAND-001 — Multiple stores, regions and currencies.** A merchant can operate separate branded storefronts and channels with regional price lists, languages, currencies, domains, tax and delivery settings and staff access while retaining an explicit source for each order. USD and US is the first supported buying journey, and selling to Canada and other countries in USD from the same store is already SHIP-001/002; this clause adds local currencies, languages and regional storefronts, which use configured providers and jurisdiction rules rather than silently reusing US defaults. Exchange and refund amounts retain original currency and reported conversion basis.
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.

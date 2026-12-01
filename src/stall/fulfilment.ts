@@ -4,7 +4,7 @@ import { live } from './access'
 import { decimal,dispatchOrder } from './pier'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
-import { approval,actorLabel,fail,requirePerson,text,type Actor,type Approval,type Order } from './model'
+import { approval,actorLabel,fail,physicalLines,requirePerson,text,type Actor,type Approval,type Order } from './model'
 export async function liveApproval(env:Bindings,actor:Actor,a?:Approval,right='fulfillment') {
  await live(env,actor)
  if(!a||!await env.DB.prepare(`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))` ).bind(a.by,a.version,a.scopeRevision??'',right).first()) fail('APPROVAL_REVOKED','The recorded approver no longer has authority. Review with a current approver.')
@@ -47,12 +47,13 @@ export async function finishShipment(env:Bindings,actor:Actor,order:Order) {
  return saveOrder(env,{...order,status:'shipped',shipment:{...order.shipment,status:'shipped',pierShipmentId:result.id}},'shipment.shipped',actor)
 }
 export function validateShipment(order:Order,result:any) {
+ const physical=physicalLines(order.lines)
  if(order.promotion?.lineDiscounts?.some(l=>l.discountCents>0)) {
   const reserved=order.reservation?.lines??[]
   if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==order.shipment?.reference||!Array.isArray(result.lines)||result.lines.length!==reserved.length||!reserved.every(original=>{const matches=result.lines.filter((x:any)=>x.orderLineId===original.id&&x.itemId===original.itemId);return matches.length===1&&decimal(matches[0].quantity)===decimal(original.quantity)}))fail('PIER_RESPONSE','Pier shipment does not match the approved discounted order. Reconcile this shipment.',502)
   return
  }
- if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==order.shipment?.reference||!Array.isArray(result.lines)||result.lines.length!==order.lines.length||!order.lines.every(l=>{
+ if(typeof result?.id!=='string'||result.orderId!==order.reservation?.id||result.reference!==order.shipment?.reference||!Array.isArray(result.lines)||result.lines.length!==physical.length||!physical.every(l=>{
   const matches=result.lines.filter((x:any)=>x.itemId===l.itemId)
   return matches.length===1&&decimal(matches[0].quantity)===BigInt(l.quantity)*1000000n
  })) fail('PIER_RESPONSE','Pier shipment does not match the approved order. Reconcile this shipment.',502)

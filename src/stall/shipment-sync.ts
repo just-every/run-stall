@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { fail, Problem, type Actor, type Order, type PierDispatch } from './model'
+import { fail, physicalLines, Problem, type Actor, type Order, type PierDispatch } from './model'
 import { assertOriginalPier, decimal, pierState } from './pier'
 import { saveOrder } from './store'
 import { observePierWork } from './pier-work'
@@ -34,20 +34,21 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   if(order.shipment?.dispatches?.length||order.shipment?.status==='shipped') fail('PIER_SHIPMENT_MISSING','Pier no longer has this order’s recorded shipment, possibly after a restore. Restore its dispatch history before shipping again.')
   return order
  }
+ const physical=physicalLines(order.lines)
  const totals=new Map<string,bigint>(),ids=new Set<string>()
  for(const shipment of dispatched) {
   if(typeof shipment.id!=='string'||ids.has(shipment.id)||typeof shipment.reference!=='string'||!Array.isArray(shipment.lines)||!shipment.lines.length) fail('PIER_RESPONSE','Pier returned an incomplete or duplicate shipment. Review this order in Pier.',502)
   ids.add(shipment.id)
   for(const line of shipment.lines) {
    const original=order.reservation.lines.find((l:any)=>l.id===line.orderLineId&&l.itemId===line.itemId)
-   if(!original||!order.lines.some(l=>l.itemId===line.itemId)) fail('PIER_RESPONSE','Pier shipment lines do not match this order. Review its dispatch history.',502)
+   if(!original||!physical.some(l=>l.itemId===line.itemId)) fail('PIER_RESPONSE','Pier shipment lines do not match this order. Review its dispatch history.',502)
    const quantity=decimal(line.quantity)
    if(quantity<=0n) fail('PIER_RESPONSE','Pier returned an empty shipment line.',502)
    totals.set(original.id,(totals.get(original.id)??0n)+quantity)
   }
  }
  if((order.shipment?.pierShipmentId&&!ids.has(order.shipment.pierShipmentId))||order.shipment?.dispatches?.some(s=>!ids.has(s.id))) fail('PIER_SHIPMENT_MISSING','Pier is missing a previously recorded dispatch, possibly after a restore. Restore its dispatch history before shipping again.')
- const complete=order.lines.map(line=>{
+ const complete=physical.map(line=>{
   const matches=order.reservation!.lines.filter((l:any)=>l.itemId===line.itemId)
   if((order.promotion?.lineDiscounts?.some(l=>l.discountCents>0)?matches.length<1||matches.length>2:matches.length!==1)) fail('PIER_RESPONSE','Pier order lines do not match this order.',502)
   const quantity=matches.reduce((n:bigint,l:any)=>n+(totals.get(l.id)??0n),0n),wanted=BigInt(line.quantity)*1000000n

@@ -5,7 +5,8 @@ import { canonicalJson, sha256, planD1Import,
 import type { Actor, ProductValue } from '../model'
 import { strictObject } from '../facts'
 import { collectionValue } from '../collections'
-import { checkListing, liveSkus } from '../listing-checks'
+import { checkListing } from '../listing-checks'
+import { sellables } from '../listing'
 import { pierState } from '../pier'
 import { parseCSV, productImportDestination } from './csv'
 import { authorizeProductImport, importAuthority, productImportPrincipal } from './context'
@@ -53,7 +54,7 @@ function source(input: CatalogInput): SourceBundle {
   catch { payload = { rejection: 'Value must be a JSON object.', kind, id } }
   return { namespace, kind: catalogMapping, sourceId, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact, row } }
  })
- return { records, diagnostics: [{ severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Native catalog rows replace complete records, including prepared revisions. Publication is approved by this exact apply after current Pier validation. Tax and customs fields are merchant facts, not provider verification. Only Pier-tracked stock is supported; no quantities change.' }],
+ return { records, diagnostics: [{ severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Native catalog rows replace complete records, including prepared revisions. Publication is approved by this exact apply after current Pier validation. Tax and customs fields are merchant facts, not provider verification. Physical stock is tracked in Pier; no quantities change.' }],
   artifacts: [{ name: artifact, sha256: hash, size: Buffer.byteLength(csv), original: { status: 'available', base64: Buffer.from(csv).toString('base64') } }] }
 }
 async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {
@@ -68,9 +69,10 @@ async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {
    const product = effect.value as unknown as ProductValue
    await checkListing(env.DB, product, combined)
    if (product.active) {
-    stock ??= await pierState(env)
-    const needed = liveSkus(product)
-    if (!needed.length || needed.some(sku => !stock.items?.some((item: any) => item.sku === sku && !item.archived))) importError('CATALOG_STOCK', `${effect.targetId}: every live variant must be active in Pier before publication.`)
+    const live = sellables(product)
+    const physical = live.filter(entry => !entry.variant?.digitalFile)
+    if (physical.length) stock ??= await pierState(env)
+    if (!live.length || physical.some(({sku}) => !stock.items?.some((item: any) => item.sku === sku && !item.archived))) importError('CATALOG_STOCK', `${effect.targetId}: every physical variant must be active in Pier before publication.`)
    }
   } else collectionValue(effect.value, new Set(combined.map(p => p.id)))
  }

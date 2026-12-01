@@ -9,6 +9,7 @@ import { selectLines,priceSelection,type Selected } from '../order-selection'
 import { taxDestinationHash } from '../tax/commerce-provider'
 import { checkoutTax } from '../tax/commerce-quote'
 import { checkout } from '../checkout'
+import { checkoutDownloadCookie } from '../downloads'
 import { purchasePromotion } from '../promotions/eligibility'
 import { promotionCode } from '../promotions/model'
 import { customerCommit,requireProvenEmail } from './account'
@@ -67,21 +68,25 @@ export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
  const value=JSON.parse(row.value_json)
  if(['checkout_link','buy_button'].includes(value.source?.channel))await activeBuyLink(env,value.source.id)
  const selected=selectLines(value.lines),customerEmail=ctx.actor?.email.toLowerCase()??email(value.customerEmail),details=await shopperDetails(env.DB,value.shopper)
- if(!details?.address)fail('ADDRESS_REQUIRED','Choose a native delivery address before checkout review.',400)
- if(details.address.country!=='US')fail('DESTINATION_UNAVAILABLE','This shop’s current checkout serves US delivery only. Your Canadian address and basket are preserved.',400)
- const shipping={...(value.shipping??{}),postalCode:details.address.postal_code},priced=await priceSelection(env,selected,undefined,shipping)
+ const address=details?.address,shipping={...(value.shipping??{}),...(address?{postalCode:address.postal_code}:{})}
+ const priced=await priceSelection(env,selected,undefined,shipping)
+ if(priced.shipping.service.kind!=='digital') {
+  if(!address)fail('ADDRESS_REQUIRED','Choose a native delivery address before checkout review.',400)
+  if(address.country!=='US')fail('DESTINATION_UNAVAILABLE','This shop’s current checkout serves US delivery only. Your Canadian address and basket are preserved.',400)
+ }
  const promotion=await purchasePromotion(env,{...value,customerEmail},priced,ctx.actor?.email.toLowerCase())
  const tax=await checkoutTax(env,{taxQuoteId:value.taxQuoteId,expectedTotalCents:value.taxTotalCents},priced.lines,priced.shippingCents-(promotion?.snapshot.shippingDiscountCents??0),customerEmail,priced.shipping,promotion?.snapshot,ctx.actor?.email.toLowerCase())
- if(tax&&tax.destinationHash!==await taxDestinationHash(env,details.address))fail('TAX_ADDRESS','Calculate tax for this exact delivery address before reviewing checkout.')
- const totalCents=tax?.totalCents??(priced.totalCents-(promotion?.discountCents??0)),shopper={...value.shopper,fieldsRevision:details.fieldsRevision},review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,totalCents,payableCents:totalCents,shopper:details,promotion:promotion?.snapshot??null}
- return {review,digest:await digest(JSON.stringify(review)),intent:{...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,postalCode:details.address.postal_code,quote:priced.shipping.quote},shopper,...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
+ if(tax&&priced.shipping.service.kind!=='digital'&&tax.destinationHash!==await taxDestinationHash(env,address))fail('TAX_ADDRESS','Calculate tax for this exact delivery address before reviewing checkout.')
+ const totalCents=tax?.totalCents??(priced.totalCents-(promotion?.discountCents??0)),shopper={...value.shopper,fieldsRevision:details?.fieldsRevision},review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,totalCents,payableCents:totalCents,shopper:details,promotion:promotion?.snapshot??null}
+ return {review,digest:await digest(JSON.stringify(review)),intent:{...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,...(priced.shipping.postalCode?{postalCode:priced.shipping.postalCode}:{}),quote:priced.shipping.quote},shopper,...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
 }
 async function review(env:Bindings,ctx:CartContext,p:any) {
  const row=(await cartRead(env,ctx,text(p.cartId,'Cart ID',100)))!
  if(row.revision!==p.revision||row.checkout_key)fail('CART_LOCKED','Review the current cart before payment.')
  const quoted=await cartQuote(env,ctx,row),own=ownership(ctx)
  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET review_digest=? WHERE id=? AND revision=? AND checkout_key IS NULL AND ${own.sql}`).bind(quoted.digest,row.id,row.revision,own.value),changed(env.DB)])
- return {...cartPublic(row),review:quoted.review,reviewToken:quoted.digest}
+ const lines=quoted.review.lines.map(({digitalFile,...line})=>({...line,...(digitalFile?{digital:true}:{})}))
+ return {...cartPublic(row),review:{...quoted.review,lines},reviewToken:quoted.digest}
 }
 async function buy(env:Bindings,ctx:CartContext,p:any) {
  const row=(await cartRead(env,ctx,text(p.cartId,'Cart ID',100)))!,own=ownership(ctx)
@@ -126,7 +131,11 @@ export async function cartResponse(request:Request,env:Bindings):Promise<Respons
  if(path==='/api/stall/cart/reorder'&&request.method==='POST')return json(await reorder(env,ctx,p),ctx)
  if(path==='/api/stall/cart'&&request.method==='POST')return json({cart:await save(env,ctx,p)},ctx)
  if(path==='/api/stall/cart/review'&&request.method==='POST')return json(await review(env,ctx,p),ctx)
- if(path==='/api/stall/cart/checkout'&&request.method==='POST')return json(await buy(env,ctx,p),ctx)
+ if(path==='/api/stall/cart/checkout'&&request.method==='POST') {
+  const result=await buy(env,ctx,p),response=json(result,ctx),cookie=await checkoutDownloadCookie(env,result.orderId)
+  if(cookie)response.headers.append('set-cookie',cookie)
+  return response
+ }
  if(path==='/api/stall/cart/claim'&&request.method==='POST')return json({cart:await claim(env,ctx,p)},ctx)
  if(path==='/api/stall/cart/copy'&&request.method==='POST') {const row=(await cartRead(env,ctx,text(p.cartId,'Cart ID',100)))!;return json({cart:cartPublic(await cartCreate(env,ctx,JSON.parse(row.value_json)))},ctx)}
  return fail('NOT_FOUND','Unknown cart operation.',404)

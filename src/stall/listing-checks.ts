@@ -1,5 +1,4 @@
 import { fail, type Product, type ProductValue } from './model'
-import { sellables } from './listing'
 
 export const handleOf = (value: { sku: string; details?: { handle?: string } }) => value.details?.handle ?? (value.sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'product')
 const claims = (value: Omit<ProductValue, 'draft'>) => ({ skus: [value.sku, ...(value.details?.variants?.map(variant => variant.sku) ?? [])], handle: handleOf(value) })
@@ -34,4 +33,3 @@ export async function checkListing(db: D1Database, draft: Omit<ProductValue, 'dr
   if (media.some(id => !found.includes(id))) fail('LISTING_MEDIA', 'Upload each image or video again: one of this product’s media files is missing.', 409)
  }
 }
-export const liveSkus = (value: Omit<ProductValue, 'draft'>) => sellables(value).map(entry => entry.sku)

@@ -44,6 +44,7 @@ import { reconcileOrder } from './orders'
 import { checkout } from './checkout'
 import { uploadMedia,mediaResponse } from './media'
 import { uploadDigitalFile } from './digital-files'
+import { checkoutDownloadCookie,downloadResponse } from './downloads'
 import { uploadPersonalization,uploadResponse } from './personalization'
 import { priceLines,selectLines,validateLine } from './order-selection'
 import { packingSlip } from './packing-slip'
@@ -109,6 +110,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   const reviews=await reviewResponse(request,env);if(reviews)return reviews
   const registration=await registrationResponse(request,env);if(registration)return registration
   const balances=await balanceResponse(request,env);if(balances)return balances
+  const download=await downloadResponse(request,env,path);if(download)return download
   const guest=await guestOrderResponse(request,env);if(guest)return guest
   const cart=await cartResponse(request,env);if(cart)return cart
   const privacy=await privacyResponse(request,env);if(privacy)return privacy
@@ -146,7 +148,10 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/checkout'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own checkout page.',403)
    const input=await body(request)
-   return json(await checkout(env,input,undefined,await clientKey(env,request),input.taxQuoteId?await verifiedTaxCustomer(request,env):undefined,await checkoutAnalytics(request,env)))
+   const result=await checkout(env,input,undefined,await clientKey(env,request),input.taxQuoteId?await verifiedTaxCustomer(request,env):undefined,await checkoutAnalytics(request,env))
+   const response=json(result),cookie=await checkoutDownloadCookie(env,result.orderId)
+   if(cookie)response.headers.append('set-cookie',cookie)
+   return response
   }
   if(path==='/api/stall/checkout/confirm'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own order page.',403)

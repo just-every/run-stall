@@ -1,10 +1,10 @@
 import { digest } from './access'
-import { fail, type Line, type OrderShipping } from './model'
+import { fail, physicalLines, type Line, type OrderShipping } from './model'
 import { products } from './store'
 import { sellables } from './listing'
 import { profileFor, shippingAssignments, shippingPlaces, shippingProfiles, type Delivery, type Pickup, type Profile, type Service } from './shipping-profiles'
 
-export type QuoteService = { code: string; name: string; kind: 'ship' | 'pickup' | 'delivery'; cents: number; quote: string; detail?: string; place?: Pickup | Delivery }
+export type QuoteService = { code: string; name: string; kind: OrderShipping['service']['kind']; cents: number; quote: string; detail?: string; place?: Pickup | Delivery }
 export type Quote = { postalCode?: string; services: QuoteService[]; notes: string[]; unserved: { sku: string; name: string; profile: string }[]; needsPostalCode: boolean }
 type Group = { id: string; revision: string; profile: Profile; lines: Line[]; quantity: number; subtotalCents: number; grams: number | null }
 const usd = (cents: number) => '$' + (cents / 100).toFixed(2)
@@ -37,6 +37,8 @@ function charge(service: Service, group: Group): number | string {
 
 /** The offered services for a basket: each shipped service must be allowed by every profile in it, priced as the sum of each profile's own charge. */
 export async function quoteShipping(db: D1Database, lines: Line[], postalCode?: string): Promise<Quote> {
+ lines = physicalLines(lines)
+ if (!lines.length) return { services: [{ code: 'digital', name: 'Digital download', kind: 'digital', cents: 0, quote: await digest('digital') }], notes: [], unserved: [], needsPostalCode: false }
  const [profiles, assigned, places, catalog] = await Promise.all([shippingProfiles(db), shippingAssignments(db), shippingPlaces(db), products(db)])
  const grams = new Map<string, number | undefined>()
  for (const product of catalog) for (const entry of sellables(product.value)) grams.set(entry.sku, entry.variant?.weightGrams ?? product.value.details?.weightGrams)
@@ -101,7 +103,10 @@ export async function chooseShipping(db: D1Database, lines: Line[], input: unkno
  else if (!quote.services.length) unavailable()
  else fail('SHIPPING_CHOICE', `Choose a delivery option: ${quote.services.map(entry => entry.name).join(', ')}.`, 409)
  if (choice.quote !== undefined && choice.quote !== service!.quote) fail('QUOTE_CHANGED', 'The shipping rates, profiles or basket changed since this quote. Review the new shipping option and total before paying.', 409)
+ if (service!.kind === 'digital') {
+  return { service: service!, shipping: { service: { code: service!.code, name: service!.name, kind: 'digital' }, quote: service!.quote, profiles: [] } }
+ }
  const profiles = await shippingProfiles(db), assigned = await shippingAssignments(db)
- const used = [...new Set(lines.map(line => profileFor(assigned, line.sku, line.productSku ?? line.sku)))].map(id => profiles.find(entry => entry.id === id) ?? profiles[0])
+ const used = [...new Set(physicalLines(lines).map(line => profileFor(assigned, line.sku, line.productSku ?? line.sku)))].map(id => profiles.find(entry => entry.id === id) ?? profiles[0])
  return { service: service!, shipping: { service: { code: service!.code, name: service!.name, kind: service!.kind }, ...(postalCode ? { postalCode } : {}), quote: service!.quote, profiles: used.map(entry => ({ id: entry.id, name: entry.value.name, revision: entry.revision })), ...(service!.place ? { place: service!.place } : {}) } }
 }

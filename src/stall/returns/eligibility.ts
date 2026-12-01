@@ -22,13 +22,14 @@ export async function eligibility(env:Bindings,order:Order,policy:Policy|null,ca
   const taken=active.filter(c=>c.kind!=='cancellation').flatMap(c=>JSON.parse(c.lines_json) as CaseLine[]).filter(l=>l.sku===line.sku).reduce((n,l)=>n+l.quantity,0)
   const refunded=order.refunds.filter(r=>['pending','succeeded'].includes(r.status)).flatMap(r=>r.lines??[]).filter(l=>l.sku===line.sku).reduce((n,l)=>n+l.quantity,0)
   const remaining=Math.max(0,line.quantity-taken-refunded),reasons:string[]=[]
-  if(!policy) reasons.push('The shop has not published a return policy yet.')
+  if(line.digitalFile) reasons.push('Contact the shop about a digital download refund.')
+  else if(!policy) reasons.push('The shop has not published a return policy yet.')
   else if(policy.finalSaleSkus.includes(line.sku)||(line.productSku&&policy.finalSaleSkus.includes(line.productSku))) reasons.push('Final sale: this item cannot be returned or exchanged.')
   else if(!Number.isFinite(sent)) reasons.push('Returns open once the order has shipped. You can request cancellation until then.')
   else if(now>endsAt) reasons.push(`The ${policy.windowDays}-day return window ended on ${new Date(endsAt).toISOString().slice(0,10)}.`)
   if(!reasons.length&&!remaining) reasons.push('Every unit is already requested or refunded.')
   const product=line.productSku??stock?.items.find(item=>item.sku===line.sku)?.productSku
-  const exchangeOptions=!reasons.length&&stock&&product?stock.items.filter(item=>item.productSku===product&&item.sku!==line.sku).map(item=>({sku:item.sku as string,name:item.name as string,availableQuantity:Math.min(wholeUnits(item.available),remaining)})).filter(option=>option.availableQuantity>0):[]
+  const exchangeOptions=!reasons.length&&stock&&product?stock.items.filter(item=>!item.digital&&item.productSku===product&&item.sku!==line.sku).map(item=>({sku:item.sku as string,name:item.name as string,availableQuantity:Math.min(wholeUnits(item.available),remaining)})).filter(option=>option.availableQuantity>0):[]
   return {sku:line.sku,name:line.name,purchased:line.quantity,remaining,eligible:!reasons.length,reasons,exchangeOptions}
  })
  return {orderId:order.id,cancellation,returnsOpen:Number.isFinite(sent)?{endsAt:Number.isFinite(endsAt)?new Date(endsAt).toISOString():null}:null,exchangeStock:policy?.exchanges?stockStatus:'not_offered' as const,lines}

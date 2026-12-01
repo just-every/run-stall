@@ -472,8 +472,8 @@ The per-clause rows below record the current implementation, named public-door p
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 1 | 0 | 0 | 1 |
-| Target and push further | 23 | 28 | 27 | 78 |
-| All | 24 | 28 | 27 | 79 |
+| Target and push further | 23 | 29 | 26 | 78 |
+| All | 24 | 29 | 26 | 79 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -552,7 +552,7 @@ The per-clause rows below record the current implementation, named public-door p
 | `AI-003` | Improve profitable conversion with measured experiments | push-further | missing |  | No implementation found. Target journey not implemented. |
 | `AI-004` | Recover failed integration work without invented success | push-further | partial | `src/stall/orders.ts`; `src/stall/stripe.ts`; `src/stall/pier.ts`; `tests/api/commerce.test.mjs` | Manual Stripe/Pier reconciliation preserves original identities; agent diagnosis, label/mail/channel/ledger recovery and policy execution are absent. |
 | `AI-005` | Grounded merchandising and channel preparation | push-further | done | `tests/api/commerce.test.mjs` — “AI-005: an agent proposes cited merchandising and a human publishes only selected exact changes” proves incomplete product and image facts, copy, alt text, structured attributes, SEO, grouping, source citations, unanswered questions, selective exact approval and channel validation; “AI-005: unsupported claims, stale sources and revoked authority cannot publish merchandising” proves stale product and collection refusal, fabricated inventory, certification and review refusal, and human authority. `tests/api/data.test.mjs` — “AI-005: product-only proposal provenance travels without agent or approval authority” proves export, archive, restore, credential exclusion and customer-source refusal.  `tests/ui/merch-proposals-journey.mjs` — source and refusal, selective review, approved selection and stale refusal journeys prove the native screens at 1440 and 390. `tests/ui/merch-seo-journey.mjs` — native SEO journey proves emitted HTML metadata, unpublished exclusion and image tooltips at both widths. | |
-| `BOUNDARY-001` | Separate products with usable commerce connections | target | partial | `src/stall/pier.ts`; `src/stall/api.ts` | Pier is a separate product adapter today, but mandatory; Mango and alternative-provider handoffs are absent. |
-| `EXTEND-001` | Subscriptions, POS, digital downloads and creator fulfillment partners | target | missing |  | No implementation found. Target journey not implemented. |
+| `BOUNDARY-001` | Separate products with usable commerce connections | target | partial | `src/stall/pier.ts`; `src/stall/api.ts` | Pier remains required for physical stock and fulfillment. Mango and alternative-provider handoffs are absent. |
+| `EXTEND-001` | Subscriptions, POS, digital downloads and creator fulfillment partners | target | partial | `tests/api/digital-downloads.test.mjs` proves merchant-only private variant files, verified mixed checkout, physical-only shipping and stock, digital-only checkout without a delivery address, billing address verification on taxed downloads, order-scoped access, expiry, concurrent download limits, refund revocation, and preservation of download limits across restore. | Subscriptions, physical POS and creator production adapters and their acceptance journeys remain required. |
 | `EXPAND-001` | Multiple stores, regions and currencies | target | missing |  | No implementation found. Target journey not implemented. |
 | `B2B-001` | Business buying without absorbing wholesale operations | target | missing |  | No implementation found. Target journey not implemented. |

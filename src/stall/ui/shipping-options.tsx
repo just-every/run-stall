@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { errorMessage, money, request } from './api'
 
-export interface QuoteService { code: string; name: string; kind: 'ship' | 'pickup' | 'delivery'; cents: number; quote: string; detail?: string }
+export interface QuoteService { code: string; name: string; kind: 'ship' | 'pickup' | 'delivery' | 'digital'; cents: number; quote: string; detail?: string }
 export interface ShippingQuote { postalCode?: string; services: QuoteService[]; notes: string[]; unserved: { sku: string; name: string; profile: string }[]; needsPostalCode: boolean }
 type QuoteLine = { sku: string; quantity: number; personalization?: Record<string, string> }
 export const zipOf = (value: string) => /^\d{5}(-\d{4})?$/.test(value.trim()) ? value.trim().slice(0, 5) : undefined
@@ -19,12 +19,13 @@ export function useShippingQuote(lines: QuoteLine[], zip: string) {
     return () => { current = false }
   }, [key])
   // One shipped service with nothing to ask needs no choice; pickup and delivery are always chosen by the shopper.
-  const unasked = !!quote && quote.services.length === 1 && quote.services[0].kind === 'ship' && !quote.needsPostalCode
+  const unasked = !!quote && quote.services.length === 1 && ['ship', 'digital'].includes(quote.services[0].kind) && !quote.needsPostalCode
   const chosen = quote?.services.find(service => service.code === picked) ?? (unasked ? quote!.services[0] : undefined)
   return { quote, chosen, picked, setPicked, problem, loading, unasked }
 }
 export function ShippingChoice({ state, zip, setZip, busy }: { state: ReturnType<typeof useShippingQuote>; zip: string; setZip: (value: string) => void; busy: boolean }) {
   const { quote, chosen, setPicked, problem, loading, unasked } = state
+  if (chosen?.kind === 'digital') return null
   return <div className="st-stack" aria-label="Shipping options">
     {(quote?.needsPostalCode || zip) && <label>ZIP code for shipping options<input inputMode="numeric" autoComplete="postal-code" maxLength={10} value={zip} disabled={busy} onChange={event => setZip(event.target.value)} /></label>}
     {zip && !zipOf(zip) && <p className="st-small" role="status">Enter a five-digit US ZIP code.</p>}

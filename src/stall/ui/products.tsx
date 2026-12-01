@@ -44,7 +44,7 @@ function Editor({ editing, busy, run, done }: { editing: Product | null; busy: b
     <label className="st-checkbox"><input type="checkbox" checked={value.active && !archived} disabled={busy || archived} onChange={event => setValue({ ...value, active: event.target.checked })} />Available for publication</label>
     <label>Publish at (optional, your browser’s time)<input type="datetime-local" value={publishAt} disabled={busy || archived || !value.active} onChange={event => setPublishAt(event.target.value)} /><small>Leave blank to go live when you approve. A scheduled product appears by itself at that time.</small></label>
     <label className="st-checkbox"><input type="checkbox" checked={archived} disabled={busy} onChange={event => { setArchived(event.target.checked); if (event.target.checked) setPublishAt('') }} />Archive this product (it leaves the shop and keeps its order history)</label>
-    <div className="st-actions"><button disabled={busy || !validPrice}>Prepare revision</button><button className="st-secondary" type="button" disabled={busy} onClick={done}>Cancel edit</button></div>
+    <div className="st-actions"><button disabled={busy || listing.uploading || !validPrice}>Prepare revision</button><button className="st-secondary" type="button" disabled={busy} onClick={done}>Cancel edit</button></div>
   </form>
 }
 

@@ -1,4 +1,4 @@
-import { requireTaxDestination,taxTestMode } from './tax/commerce-provider'
+import { paidTaxAddress,requireTaxDestination,taxTestMode } from './tax/commerce-provider'
 import { ensureRefundTax } from './tax/transactions'
 import { refundAuthority } from './permissions'
 import type { Bindings } from '../auth.server'
@@ -14,17 +14,27 @@ function refundResult(order:Order,r:Refund,result:any):Refund {
  return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status}
 }
 async function paidAtReviewedAddress(env:Bindings,order:Order) {
- try {await requireTaxDestination(env,order.tax!,order.shippingDetails?.address);return true}
+ try {await requireTaxDestination(env,order.tax!,paidTaxAddress(order));return true}
  catch(error:any) {if(error?.code==='TAX_DESTINATION_CHANGED')return false;throw error}
 }
+export const downloadRefunded=(order:Order,sku:string)=>order.refunds.some(refund=>
+ refund.status==='succeeded'&&(refund.kind==='address_change'||refund.lines.some(line=>line.sku===sku)))
+
+function digitalRefund(order:Order,refund:Pick<Refund,'kind'|'lines'>|undefined) {
+ return !!refund&&(!refund.kind||refund.kind==='lines')&&refund.lines.length>0&&refund.lines.every(line=>order.lines.some(item=>item.sku===line.sku&&item.digitalFile))
+}
+
 export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  const target=p.refundId?order.refunds.find(r=>r.id===p.refundId):order.refunds.at(-1),remedy=type==='refund.prepare'?p.kind==='address_change':target?.kind==='address_change'
- if(!order.payment||(remedy?order.shipment?.status==='shipped':order.shipment?.status!=='shipped')) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Ship the paid order before preparing a refund. Refunds do not restock items.')
+ if(!order.payment||(remedy&&order.shipment?.status==='shipped')) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Confirm payment before preparing a refund.')
+ const requiresShipment=()=>fail('REFUND','Ship the paid order before refunding physical items or shipping. Digital items can be refunded after payment.')
+ if(type!=='refund.prepare'&&!remedy&&order.shipment?.status!=='shipped'&&!digitalRefund(order,target))requiresShipment()
  if(type==='refund.prepare') {
   exactRevision(order,p)
   if(order.refunds.some(r=>r.status==='pending')) fail('REFUND_PENDING','Reconcile the pending refund before preparing another.')
   const components=refundValue(order,p)
+  if(!remedy&&order.shipment?.status!=='shipped'&&!digitalRefund(order,components))requiresShipment()
   if(components.kind==='address_change'&&await paidAtReviewedAddress(env,order))fail('REFUND_KIND','The address paid in Stripe matches the reviewed tax address. Fulfil the order instead.',409)
   const draft:Refund={id:crypto.randomUUID(),...components,reason:text(p.reason,'Refund reason',500),status:'draft',preparedBy:actorLabel(actor)}
   return saveOrder(env,{...order,refunds:[...order.refunds.filter(r=>r.status!=='draft'),draft]},'refund.prepared',actor)

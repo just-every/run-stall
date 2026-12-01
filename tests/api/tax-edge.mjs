@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 // Stripe's HTTP boundary only. Calculations have no top-level metadata;
 // original-intent correlation lives on calculation line items.
-export function taxEdge() {
+export function taxEdge({key='synthetic-stall-806'}={}) {
  const calculations=new Map(),transactions=new Map(),calls=[]
  let fault=null,ready=true,registered=true,malformed=false
  const edge={calculations,transactions,calls,transactionTime:1791000000,set fault(value){fault=value},set ready(value){ready=value},set registered(value){registered=value},set malformed(value){malformed=value},async handle(request) {
   const url=new URL(request.url);assert.equal(url.origin,'https://api.stripe.com')
   calls.push({path:url.pathname,method:request.method})
-  assert.equal(request.headers.get('authorization'),'Bearer synthetic-stall-806')
+  assert.equal(request.headers.get('authorization'),'Bearer '+key)
   if(fault==='credential')return Response.json({error:'synthetic-stall-key-refused'},{status:403})
   if(fault==='offline')return Response.json({error:'synthetic-stall-provider-failure'},{status:503})
   if(url.pathname==='/v1/account')return Response.json({id:'acct_syntheticstall806',country:'US'})
@@ -41,7 +41,7 @@ export function taxEdge() {
   }
   assert.equal(url.pathname,'/v1/tax/calculations');assert.ok(request.headers.get('idempotency-key'))
   const form=new URLSearchParams(await request.text());assert.ok(![...form.keys()].some(key=>key.startsWith('metadata[')))
-  assert.equal(form.get('currency'),'usd');assert.equal(form.get('customer_details[address_source]'),'shipping')
+  assert.equal(form.get('currency'),'usd');const addressSource=form.get('customer_details[address_source]');assert.ok(['shipping','billing'].includes(addressSource))
   const address=prefix=>Object.fromEntries(['line1','line2','city','state','postal_code','country'].flatMap(key=>form.has(prefix+`[${key}]`)?[[key,form.get(prefix+`[${key}]`)]]:[]))
   const destination=address('customer_details[address]'),shipFrom=address('ship_from_details[address]')
   assert.ok(destination.line1&&shipFrom.line1)
@@ -56,7 +56,7 @@ export function taxEdge() {
   // The authentic Stripe label for a nontaxable-coded line inside a registered state is not_collecting with no taxable amount.
   // Test-only address-dependent rates distinguish the same ZIP's streets.
   const rate=destination.state==='CA'?8.25:destination.line1==='2 synthetic-stall-street'?7.5:6.25,tax=Math.round(taxable*rate/100)
-  const calculation={id,object:'tax.calculation',livemode:false,currency:'usd',customer_details:{address:destination,address_source:'shipping'},ship_from_details:{address:shipFrom},shipping_cost:{amount:Number(form.get('shipping_cost[amount]')),tax_behavior:'exclusive'},expires_at:1900000000,amount_total:subtotal+tax,tax_amount_exclusive:malformed?tax+1:tax,tax_amount_inclusive:0,tax_breakdown:[{amount:tax,inclusive:false,taxable_amount:taxable,tax_rate_details:{country:'US',state:destination.state,percentage_decimal:String(rate),tax_type:'sales_tax'},taxability_reason:'standard_rated'},...(items.some(item=>item.tax_code==='txcd_00000000')?[{amount:0,inclusive:false,taxable_amount:0,tax_rate_details:{country:'US',state:destination.state,percentage_decimal:'0.0',tax_type:'sales_tax'},taxability_reason:'not_collecting'}]:[])]}
+  const calculation={id,object:'tax.calculation',livemode:false,currency:'usd',customer_details:{address:destination,address_source:addressSource},ship_from_details:{address:shipFrom},shipping_cost:{amount:Number(form.get('shipping_cost[amount]')),tax_behavior:'exclusive'},expires_at:1900000000,amount_total:subtotal+tax,tax_amount_exclusive:malformed?tax+1:tax,tax_amount_inclusive:0,tax_breakdown:[{amount:tax,inclusive:false,taxable_amount:taxable,tax_rate_details:{country:'US',state:destination.state,percentage_decimal:String(rate),tax_type:'sales_tax'},taxability_reason:'standard_rated'},...(items.some(item=>item.tax_code==='txcd_00000000')?[{amount:0,inclusive:false,taxable_amount:0,tax_rate_details:{country:'US',state:destination.state,percentage_decimal:'0.0',tax_type:'sales_tax'},taxability_reason:'not_collecting'}]:[])]}
   if(form.has('expand[]')) {
    const exempt=form.get('customer_details[taxability_override]')==='customer_exempt'
    if(exempt)calculation.customer_details.taxability_override='customer_exempt'

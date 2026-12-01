@@ -31,7 +31,7 @@ export function readVariants(rows: VariantRow[]): Variant[] {
 function combinations(options: Option[]): Record<string, string>[] { return options.reduce<Record<string, string>[]>((rows, option) => rows.flatMap(row => option.values.map(value => ({ ...row, [option.name]: value }))), [{}]) }
 const slug = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]+/g, '')
 
-export function VariantsEditor({ sku, options, setOptions, variants, setVariants, media, busy }: { sku: string; options: OptionRow[]; setOptions: (next: OptionRow[]) => void; variants: VariantRow[]; setVariants: (next: VariantRow[] | ((current: VariantRow[]) => VariantRow[])) => void; media: Media[]; busy: boolean }) {
+export function VariantsEditor({ sku, options, setOptions, variants, setVariants, media, busy, setUploading }: { sku: string; options: OptionRow[]; setOptions: (next: OptionRow[]) => void; variants: VariantRow[]; setVariants: (next: VariantRow[] | ((current: VariantRow[]) => VariantRow[])) => void; media: Media[]; busy: boolean; setUploading: (value: boolean) => void }) {
   const change = (index: number, patch: Partial<VariantRow>) => setVariants(current => current.map((row, at) => at === index ? { ...row, ...patch } : row))
   function generate() {
     const declared = readOptions(options)
@@ -42,14 +42,14 @@ export function VariantsEditor({ sku, options, setOptions, variants, setVariants
     setVariants(made)
   }
   return <fieldset className="st-stack" disabled={busy}><legend>Options and variants</legend>
-    <p className="st-small">Each variant is its own SKU and must exist in Pier before publication. Leave a price blank to use the product price.</p>
+    <p className="st-small">Each physical variant needs an active SKU in Pier. Attach a private file to sell a variant as a download. Leave a price blank to use the product price.</p>
     {options.map((option, index) => <div className="st-editor-grid" key={index}>
       <label>Option {index + 1} name<input maxLength={40} value={option.name} placeholder="Size" onChange={event => setOptions(options.map((row, at) => at === index ? { ...row, name: event.target.value } : row))} /></label>
       <label>Option {index + 1} values (comma separated)<input value={option.values} placeholder="S, M, L" onChange={event => setOptions(options.map((row, at) => at === index ? { ...row, values: event.target.value } : row))} /></label>
       <button type="button" className="st-secondary" onClick={() => { setOptions(options.filter((_, at) => at !== index)); setVariants([]) }}>Remove option {index + 1}</button>
     </div>)}
     <div className="st-actions"><button type="button" className="st-secondary" disabled={options.length >= 3} onClick={() => setOptions([...options, { name: '', values: '' }])}>Add an option</button><button type="button" className="st-secondary" disabled={!readOptions(options).length} onClick={generate}>Generate variants from options</button></div>
-    {variants.map((row, index) => <fieldset className="st-variant st-stack" key={row.sku + index}><legend>Variant {index + 1}: {Object.values(row.options).join(' / ')}</legend>
+    {variants.map((row, index) => <fieldset className="st-variant st-stack" key={index}><legend>Variant {index + 1}: {Object.values(row.options).join(' / ')}</legend>
       <div className="st-editor-grid">
         <label>Variant {index + 1} SKU<input required maxLength={100} value={row.sku} onChange={event => change(index, { sku: event.target.value })} /></label>
         <label>Variant {index + 1} price · USD<input inputMode="decimal" value={row.price} placeholder="Product price" onChange={event => change(index, { price: event.target.value })} /></label>
@@ -62,19 +62,20 @@ export function VariantsEditor({ sku, options, setOptions, variants, setVariants
       </div>
       <label>Variant {index + 1} customs description<input maxLength={200} value={row.customs} onChange={event => change(index, { customs: event.target.value })} /></label>
       <label>Variant {index + 1} image<select value={row.mediaId} onChange={event => change(index, { mediaId: event.target.value })}><option value="">Product gallery</option>{media.filter(item => item.kind === 'image').map((item, at) => <option key={item.id} value={item.id}>Image {at + 1}{item.alt ? `: ${item.alt}` : ''}</option>)}</select></label>
-      <DigitalFileEditor file={row.digitalFile} change={digitalFile => change(index, { digitalFile })} />
+      <DigitalFileEditor file={row.digitalFile} setUploading={setUploading} change={digitalFile => change(index, { digitalFile })} />
       <label className="st-checkbox"><input type="checkbox" checked={row.archived} onChange={event => change(index, { archived: event.target.checked })} />Archive variant {index + 1} (it keeps its order history and leaves the shop)</label>
     </fieldset>)}
     {variants.length > 0 && <p className="st-small">{variants.filter(row => !row.archived).length} of {variants.length} variants on sale{variants.some(row => row.price) ? ` · from ${money(Math.min(...variants.filter(row => row.price && !row.archived).map(row => cents(row.price, 'Price'))))}` : ''}.</p>}
   </fieldset>
 }
 
-function DigitalFileEditor({ file, change }: { file?: DigitalFile; change: (file?: DigitalFile) => void }) {
+function DigitalFileEditor({ file, change, setUploading }: { file?: DigitalFile; change: (file?: DigitalFile) => void; setUploading: (value: boolean) => void }) {
   const [sending, setSending] = useState(false), [problem, setProblem] = useState('')
   async function upload(chosen?: File) {
     if (!chosen) return
     setProblem('')
     setSending(true)
+    setUploading(true)
     try {
       const response = await fetch('/api/stall/digital-files?' + new URLSearchParams({ name: chosen.name }), { method: 'POST', credentials: 'same-origin', body: chosen })
       const data = await response.json() as DigitalFile & { error?: { message: string } }
@@ -84,6 +85,7 @@ function DigitalFileEditor({ file, change }: { file?: DigitalFile; change: (file
       setProblem(errorMessage(error))
     } finally {
       setSending(false)
+      setUploading(false)
     }
   }
   return <div className="st-stack">

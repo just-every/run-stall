@@ -7,7 +7,7 @@ import { requirePerson, type Actor } from './model'
 export async function uploadDigitalFile(env: Bindings, actor: Actor, request: Request) {
  requirePerson(actor)
  const url = new URL(request.url)
- const name = safeName(url.searchParams.get('name'))
+ const name = safeName(url.searchParams.get('name')).trim() || 'file'
  const bytes = await rawBytes(request, maxUploadBytes)
  const id = crypto.randomUUID()
  await commit(env.DB, actor, [
