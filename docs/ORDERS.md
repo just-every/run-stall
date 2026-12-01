@@ -73,6 +73,14 @@ An owner or administrator selects **Record paid sale**, chooses published items 
 
 Shipment approval is unchanged. On a shipped manual order, prepare and approve item, shipping or goodwill refunds under the same purchased-quantity and remaining-value limits. **Refund recorded by staff; Stall moved no money.** No processor is contacted. Orders awaiting payment, custom lines, discounts and payable invoices remain unimplemented.
 
+## Bank transfer checkout
+
+The owner can open **Settings → Bank transfer**, enable the payment method and save the instructions shoppers should use. The shop’s own storefront displays the exact USD amount, instructions and order reference after checkout. Save the order page URL to see the instructions again or check whether the shop recorded receipt. The method is available without Stripe Checkout and is withheld while Stripe Tax sales are enabled.
+
+In **Orders → Awaiting payment**, an owner, administrator or finance staff member can enter the actual USD amount, received date in the shop time zone and an optional statement reference. Stall accepts only the exact order total. Pier stock is reserved after receipt, and shipment preparation still requires a full reservation. If Pier does not respond, repeat the same receipt action with the same details to recover the original reservation. A reserved promotion use on an unpaid bank transfer stays attached to that order until payment is recorded.
+
+Changes to settings apply to new orders. Pending orders keep their original instructions on this installation. Archives carry order and receipt history, while transfer settings and instructions stay on the original installation.
+
 ## Internal notes and tags
 
 Only signed-in owners and administrators can read or write **Internal notes and tags**. Notes are append-only, with author and time; add a correction as another note. The owner can redact a note with a reason. Each note holds up to 2,000 characters; each order has up to 50 tags of up to 40 characters. These actions appear in **Full order history** and owner business exports and archives. Members, agents, shoppers and providers never receive these annotations. Customer erasure replaces note text with an attributable placeholder and removes tags and the manual payment reference, including from subsequent restored archives. It does not find text on another customer's order.

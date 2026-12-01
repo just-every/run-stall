@@ -6,7 +6,7 @@ export const commandPermission:Record<string,string>={
  'menu.save':'marketing','search.synonyms':'marketing','search.pin':'marketing',
  'shipment.prepare':'fulfillment','shipment.approve':'fulfillment','order.assign':'fulfillment',
  'order.note.add':'support','order.tag.add':'support','order.tag.remove':'support',
- 'order.manual':'finance','refund.prepare':'finance','refund.approve':'finance',
+ 'order.manual':'finance','order.bank-transfer.receive':'finance','refund.prepare':'finance','refund.approve':'finance',
 }
 const rights:Record<StaffRole,string[]>={catalog:['catalog','bulk'],fulfillment:['fulfillment','orders','support'],customer_support:['orders','support'],marketing:['marketing'],finance:['finance','orders'],administrator:['catalog','bulk','fulfillment','orders','support','marketing','finance','admin']}
 export function permits(actor:Pick<Actor,'role'|'agent'|'staffRole'>,right:string) {

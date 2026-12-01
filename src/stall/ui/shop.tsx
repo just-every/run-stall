@@ -1,3 +1,5 @@
+import { BankTransferAddress,emptyBankTransferAddress } from './bank-transfer'
+import { CheckoutAnswers,useCheckoutAnswers } from './checkout-answers'
 import { BuyLink } from './buy-link'
 import { TaxCheckout,useTaxCheckout } from './tax-checkout'
 import type { CustomField } from '../product-details'
@@ -16,7 +18,7 @@ export interface Media { id: string; kind: 'image' | 'video'; alt: string; url: 
 export interface PersonalizationField { key: string; label: string; required?: boolean; addOnCents?: number; type: 'text' | 'choice' | 'file'; maxLength?: number; choices?: string[]; fileTypes?: string[]; maxBytes?: number }
 export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available: string; active?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
 export interface ShopProduct { sku: string; handle: string; name: string; description?: string; customFields?: CustomField[]; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; media?: Media[]; options?: { name: string; values: string[] }[]; personalization?: PersonalizationField[]; skus: string[] }
-export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?: string; checkoutReady: boolean }
+export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?: string; checkoutReady: boolean; bankTransferAvailable?: boolean }
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
 type Extras = Record<string, Pick<BasketLine, 'personalization' | 'addOnCents' | 'detail'>>
 export function Shop() {
@@ -29,6 +31,7 @@ function ShopBrowse() {
   const [quantities, setQuantities] = useState<Record<string, string>>({}), [extras, setExtras] = useState<Extras>({}), [stored, setStored] = useState(false)
   const [email, setEmail] = useState(''), [review, setReview] = useState(false), [zip, setZip] = useState('')
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
+  const [useTransfer,setUseTransfer]=useState(false),[address,setAddress]=useState(emptyBankTransferAddress)
   const key = useRef(''), lock = useRef(false)
   const browse = useDiscovery()
   async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
@@ -52,18 +55,27 @@ function ShopBrowse() {
   const promotion = usePromotionCode({ lines, customerEmail: email.trim(), shipping: shippingInput, subtotal, shippingCents: shipping })
   useEffect(() => { setReview(false); key.current = '' }, [service?.code, service?.quote])
   const tax=useTaxCheckout({lines,customerEmail:email.trim(),shipping:shippingInput,...(promotion.applied&&promotion.code.trim()?{promotionCode:promotion.code.trim()}:{})},zip,value=>{setReview(false);key.current='';setZip(value)})
+  const offerBankTransfer=!!catalogue?.bankTransferAvailable&&!tax.enabled&&!tax.requiresReview
+  const bankTransfer=offerBankTransfer&&(useTransfer||!catalogue?.checkoutReady)
+  const needsAddress=bankTransfer&&service?.kind!=='pickup'
+  const questions=useCheckoutAnswers(offerBankTransfer)
+  const paymentReady=bankTransfer?!!questions.definition&&(!needsAddress||!!zipOf(zip)):!!catalogue?.checkoutReady
   const total = tax.quote?.totalCents??(subtotal + shipping - (promotion.applied?.discountCents ?? 0))
   useEffect(()=>{setReview(false);key.current=''},[tax.quote?.quoteId])
   const invalid = items.some(item => quantities[item.sku] && (!Number.isSafeInteger(Number(quantities[item.sku])) || Number(quantities[item.sku]) < 0 || Number(quantities[item.sku]) > Number(item.available)))
   function changed() { setReview(false); key.current = ''; setError('') }
   async function checkout(event: FormEvent) {
     event.preventDefault()
-    if (lock.current || !chosen.length || invalid || !service || promotion.blocked || tax.blocked) return
+    if (lock.current || !paymentReady || !chosen.length || invalid || !service || promotion.blocked || tax.blocked) return
     if (!review) { setReview(true); return }
     lock.current = true; setBusy(true); setError('')
     key.current ||= crypto.randomUUID()
     try {
-      const result = await request<{ url: string }>('/api/stall/checkout', { ...(tax.quote?{taxQuoteId:tax.quote.quoteId}:{}),...(promotion.applied&&promotion.code.trim() ? { promotionCode: promotion.code.trim() } : {}), customerEmail: email.trim(), lines: chosen.map(item => ({ sku: item.sku, quantity: Number(quantities[item.sku]), ...(extras[item.sku]?.personalization ? { personalization: extras[item.sku].personalization } : {}) })), expectedTotalCents: total, shipping: { service: service!.code, ...(zipOf(zip) ? { postalCode: zipOf(zip) } : {}), quote: service!.quote }, idempotencyKey: key.current })
+      const manual=bankTransfer?{paymentMethod:'bank_transfer',shopper:{
+        fieldsRevision:questions.definition!.revision,answers:questions.answers,note:questions.note,giftMessage:questions.giftMessage,giftReceipt:questions.giftReceipt,
+        ...(needsAddress?{address:{...address,postal_code:zip.trim()}}:{})
+      }}:{}
+      const result = await request<{ url: string }>('/api/stall/checkout', { ...manual,...(tax.quote?{taxQuoteId:tax.quote.quoteId}:{}),...(promotion.applied&&promotion.code.trim() ? { promotionCode: promotion.code.trim() } : {}), customerEmail: email.trim(), lines: chosen.map(item => ({ sku: item.sku, quantity: Number(quantities[item.sku]), ...(extras[item.sku]?.personalization ? { personalization: extras[item.sku].personalization } : {}) })), expectedTotalCents: total, shipping: { service: service!.code, ...(zipOf(zip) ? { postalCode: zipOf(zip) } : {}), quote: service!.quote }, idempotencyKey: key.current })
       const url = new URL(result.url, window.location.origin)
       if (!(url.protocol === 'https:' && url.hostname === 'checkout.stripe.com') && !(url.origin === window.location.origin && url.pathname === '/order')) throw new Error('The payment provider did not return a valid hosted Stripe checkout. Contact the shop.')
       window.location.assign(url.href)
@@ -78,10 +90,10 @@ function ShopBrowse() {
       <p role="status" hidden={!loading}>Checking available products with Pier…</p>
       {error && <Notice error>{error}</Notice>}
       {!loading && !catalogue && <Empty><h3>The shop is not ready for orders</h3><p>Live stock and payment connections need to be available before checkout can open. Please try again later.</p></Empty>}
-      {catalogue && !catalogue.checkoutReady && <Notice>Payments are not available yet. The shop owner needs to connect Stripe checkout before orders can be accepted.</Notice>}
+      {catalogue && !catalogue.checkoutReady && !offerBankTransfer && <Notice>Payments are unavailable. Please check back later.</Notice>}
       {catalogue && browse.result && browse.result.total === 0 && items.length > 0 && <NoResults result={browse.result} go={browse.go} />}
       {catalogue && !items.length && <Empty><h3>No products available yet</h3><p>The owner is preparing the catalog. Check back soon.</p></Empty>}
-      {!loading && (!catalogue || !catalogue.checkoutReady || !items.length) && <ProviderLinks />}
+      {!loading && (!catalogue || (!catalogue.checkoutReady && !offerBankTransfer) || !items.length) && <ProviderLinks />}
       {!!items.length && !(browse.result?.total === 0) && <form className="st-shop-layout" onSubmit={event => void checkout(event)}>
         <div className="st-product-grid">{shown.map(product => {
           const stocked = items.filter(item => product.skus.includes(item.sku)), first = stocked[0]
@@ -99,12 +111,17 @@ function ShopBrowse() {
         {invalid && <Notice error>Choose whole quantities within the available stock.</Notice>}
         <div className="st-checkout st-stack"><h3>{review ? 'Review your order' : 'Your order'}</h3><label>Email for your order<input required type="email" autoComplete="email" maxLength={254} value={email} disabled={busy} onChange={event => { changed(); setEmail(event.target.value) }} /></label>
           {chosen.length ? <ul className="st-lines">{chosen.map(item => <li key={item.sku}><span>{item.name} × {quantities[item.sku]}{extras[item.sku]?.detail?.map(line => <small key={line} className="st-line-detail">{line}</small>)}{extras[item.sku] && <button type="button" className="st-link" disabled={busy} onClick={() => { changed(); setQuantities(current => ({ ...current, [item.sku]: '0' })); setExtras(current => { const { [item.sku]: _gone, ...rest } = current; return rest }) }}>Remove<span className="st-sr-only"> {item.name}</span></button>}</span><strong>{money((item.unitCents + (extras[item.sku]?.addOnCents ?? 0)) * Number(quantities[item.sku]))}</strong></li>)}</ul> : <p>Choose a quantity above to start your order.</p>}
-          <div className="st-row"><span>Product subtotal</span><strong>{money(subtotal)}</strong></div><ShippingChoice state={options} zip={zip} setZip={value => { changed(); setZip(value) }} busy={busy} /><div className="st-row"><span>{service?.name ?? 'Shipping'}</span><strong>{service ? money(shipping) : 'Choose an option'}</strong></div>
+          {offerBankTransfer && (catalogue?.checkoutReady
+            ? <label>Payment method<select value={bankTransfer?'bank_transfer':'stripe'} disabled={busy} onChange={event=>{changed();setUseTransfer(event.target.value==='bank_transfer')}}><option value="stripe">Stripe</option><option value="bank_transfer">Bank transfer</option></select></label>
+            : <p>Payment method · Bank transfer</p>)}
+          {needsAddress && <BankTransferAddress address={address} busy={busy} change={value=>{changed();setAddress(value)}} />}
+          <div className="st-row"><span>Product subtotal</span><strong>{money(subtotal)}</strong></div><ShippingChoice state={options} zip={zip} setZip={value => { changed(); setZip(value) }} busy={busy} requireZip={needsAddress} /><div className="st-row"><span>{service?.name ?? 'Shipping'}</span><strong>{service ? money(shipping) : 'Choose an option'}</strong></div>
           <PromotionCode state={promotion} busy={busy} changed={changed} />
+          {bankTransfer && <CheckoutAnswers state={questions} disabled={busy} changed={changed} />}
           <TaxCheckout state={tax} disabled={busy||!service||!chosen.length||promotion.blocked} />
-          <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div><p className="st-small">This total includes the products and the shipping option you chose. Payment opens on Stripe’s secure hosted checkout. Your order is confirmed after payment is verified.</p>
+          <div className="st-total"><span>Total · USD</span><strong>{money(total)}</strong></div><p className="st-small">{bankTransfer?'Transfer instructions appear after you place your order. The shop records receipt before preparing your order.':'This total includes the products and the shipping option you chose. Payment opens on Stripe’s secure hosted checkout. Your order is confirmed after payment is verified.'}</p>
           {review && <Notice>Check these quantities, your email and the exact total before continuing.</Notice>}
-          <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !catalogue?.checkoutReady || !chosen.length || invalid}>{busy ? 'Opening Stripe…' : review ? `Pay ${money(total)} with Stripe` : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
+          <div className="st-actions"><button disabled={busy || loading || options.loading || promotion.blocked || tax.blocked || !service || !paymentReady || !chosen.length || invalid}>{busy ? (bankTransfer?'Placing order…':'Opening Stripe…') : review ? (bankTransfer?`Place ${money(total)} bank transfer order`:`Pay ${money(total)} with Stripe`) : 'Review order'}</button>{review && <button type="button" className="st-secondary" disabled={busy} onClick={() => setReview(false)}>Edit order</button>}</div>
         </div>
       </form>}
     </Section>

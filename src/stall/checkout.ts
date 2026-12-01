@@ -1,3 +1,4 @@
+import { bankTransferSettings,snapshotTransferInstructions,transferInstructions } from './bank-transfer'
 import { analyticsTestMode,analyticsTestSession } from './analytics/test-mode'
 import { checkoutTax,claimTaxQuote } from './tax/commerce-quote'
 import { publicTaxCommerce } from './tax/commerce'
@@ -19,14 +20,19 @@ import type { AnalyticsSnapshot } from './analytics/model'
 /** `client` keys an unverified caller: one whose checkout email no session proves. */
 export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,client?:string,verifiedCustomerEmail?:string,analytics?:AnalyticsSnapshot) {
  await authority?.check()
- if((await publicTaxCommerce(env)).requiresReview)fail('TAX_CONFIGURATION','The owner must explicitly review restored tax sale authority before accepting payments.',503)
+ const taxMode=await publicTaxCommerce(env)
+ if(taxMode.requiresReview)fail('TAX_CONFIGURATION','The owner must explicitly review restored tax sale authority before accepting payments.',503)
  const key=text(p.idempotencyKey,'Checkout idempotency key',100)
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)) fail('INPUT','Use a fresh random UUID for each checkout and retain it when retrying.',400)
+ const bankTransfer=p.paymentMethod==='bank_transfer'
+ if(p.paymentMethod!==undefined&&p.paymentMethod!=='stripe'&&!bankTransfer) fail('INPUT','Choose Stripe or bank transfer.',400)
+ if(bankTransfer&&authority) fail('INPUT','Bank transfer is available through this shop’s checkout.',400)
+ if(bankTransfer&&p.expectedTotalCents===undefined) fail('REVIEW_REQUIRED','Review the exact total before placing a bank transfer order.',400)
  const customerEmail=email(p.customerEmail)
  const selection=selectLines(p.lines)
  const code=p.promotionCode===undefined?undefined:promotionCode(p.promotionCode)
  if(code!==undefined&&p.expectedTotalCents===undefined) fail('REVIEW_REQUIRED','Review the promotion and exact total before creating checkout.',400)
- const checkoutKey=await digest(key),requestDigest=await digest(JSON.stringify({...(authority?.channel?{channel:authority.channel}:{}),customerEmail,lines:selection,expectedTotalCents:p.expectedTotalCents??null,taxQuoteId:p.taxQuoteId??null,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(code!==undefined?{promotionCode:code}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{})}))
+ const checkoutKey=await digest(key),requestDigest=await digest(JSON.stringify({...(bankTransfer?{paymentMethod:'bank_transfer'}:{}),...(authority?.channel?{channel:authority.channel}:{}),customerEmail,lines:selection,expectedTotalCents:p.expectedTotalCents??null,taxQuoteId:p.taxQuoteId??null,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(code!==undefined?{promotionCode:code}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{})}))
  let row=await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<any>()
  let order:Order,allowCreate=false
  if(row) {
@@ -35,21 +41,32 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
  } else {
   const shopper=await shopperDetails(env.DB,p.shopper)
   if(shopper?.address&&shopper.address.country!=='US')fail('DESTINATION_UNAVAILABLE','This checkout currently serves US delivery only.',400)
-  if(!paymentsReady(env)) fail('STRIPE_UNAVAILABLE','Connect Stripe on Settings before accepting payments.',503)
-  const taxEnabled=(await publicTaxCommerce(env)).enabled
+  const transfer=bankTransfer?await bankTransferSettings(env.DB):undefined
+  if(transfer) {
+   if(!transfer.revision||!transfer.enabled||taxMode.enabled) fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for this checkout.',409)
+  } else if(!paymentsReady(env)) fail('STRIPE_UNAVAILABLE','Connect Stripe on Settings before accepting payments.',503)
   const priced=await priceSelection(env,selection,undefined,p.shipping)
   const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail)
   // Automatic offers reserve the same shared budget as explicit codes.
   if(qualified&&client!==undefined)await rate(env,'promotion-checkout:'+client,5)
   if(qualified&&p.expectedTotalCents===undefined)fail('REVIEW_REQUIRED','Review the promotion and exact total before creating checkout.',400)
   const {lines,shipping}=priced,shippingCents=priced.shippingCents-(qualified?.snapshot.shippingDiscountCents??0),netTotalCents=priced.totalCents-(qualified?.discountCents??0)
+  let shippingDetails:Order['shippingDetails']
+  if(bankTransfer&&shipping.service.kind!=='pickup') {
+   if(!shopper?.address) fail('ADDRESS_REQUIRED','Enter a US delivery address for this bank transfer order.',400)
+   const {name,...address}=shopper.address
+   if(shipping.postalCode&&address.postal_code.slice(0,5)!==shipping.postalCode)
+    fail('DESTINATION_CHANGED','Review shipping for the delivery address ZIP code.')
+   shippingDetails={name,address}
+  }
   const tax=await checkoutTax(env,p,lines,shippingCents,customerEmail,shipping,qualified?.snapshot,verifiedCustomerEmail),totalCents=tax?.totalCents??netTotalCents
+  if(bankTransfer&&tax) fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for taxed checkout.')
   if(!tax&&p.expectedTotalCents!==undefined&&integer(p.expectedTotalCents,'Reviewed total cents',50,99999999)!==totalCents) fail('PRICE_CHANGED','The promotion or total changed. Review the current quote before paying.')
   const id=crypto.randomUUID(),revision=crypto.randomUUID()
-  order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...(shopper?{shopper}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:'checkout_pending',createdAt:new Date().toISOString(),requestDigest,checkoutKey,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,refunds:[]}
+  order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...(shopper?{shopper}:{}),...(bankTransfer?{bankTransfer:true as const,taxTreatment:'no_tax_recorded' as const}:{}),...(shippingDetails?{shippingDetails}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:bankTransfer?'awaiting_payment':'checkout_pending',createdAt:new Date().toISOString(),requestDigest,checkoutKey,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,refunds:[]}
   // Unique checkout key prevents two orders even if concurrent requests observed no row.
   const files=lines.flatMap(line=>line.personalization?.flatMap(answer=>answer.fileId?[answer.fileId]:[])??[])
-  try { await env.DB.batch([...(authority?.statements()??[]),...claimTaxQuote(env,order),env.DB.prepare('INSERT INTO st_orders VALUES(?,?,?)').bind(id,JSON.stringify(order),revision),...checkoutAnalyticsStatements(env,id,analytics),...(qualified?reservePromotion(env.DB,order,qualified.snapshot,qualified.customerKey):[]),systemAudit(env.DB,id,'checkout.prepared','customer'),...files.map(file=>env.DB.prepare('UPDATE st_uploads SET order_id=? WHERE id=? AND order_id IS NULL').bind(id,file)),env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN (SELECT COUNT(*) FROM st_uploads WHERE order_id=?)=? THEN 1 ELSE 0 END').bind(id,files.length),env.DB.prepare('DELETE FROM st_guard')]);allowCreate=true;order=await readOrder(env.DB,id) }
+  try { await env.DB.batch([...(authority?.statements()??[]),...claimTaxQuote(env,order),env.DB.prepare('INSERT INTO st_orders VALUES(?,?,?)').bind(id,JSON.stringify(order),revision),...(transfer?.revision?snapshotTransferInstructions(env.DB,id,transfer.revision):[]),...checkoutAnalyticsStatements(env,id,analytics),...(qualified?reservePromotion(env.DB,order,qualified.snapshot,qualified.customerKey):[]),systemAudit(env.DB,id,bankTransfer?'checkout.bank-transfer-placed':'checkout.prepared','customer'),...files.map(file=>env.DB.prepare('UPDATE st_uploads SET order_id=? WHERE id=? AND order_id IS NULL').bind(id,file)),env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN (SELECT COUNT(*) FROM st_uploads WHERE order_id=?)=? THEN 1 ELSE 0 END').bind(id,files.length),env.DB.prepare('DELETE FROM st_guard')]);allowCreate=true;order=await readOrder(env.DB,id) }
   catch(error) {
    const winner=await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<any>()
    if(!winner) {
@@ -59,6 +76,10 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
    order=await readOrder(env.DB,winner.id)
    if(order.requestDigest!==requestDigest||order.erasedAt) fail('IDEMPOTENCY','This checkout key belongs to a different or erased purchase.')
   }
+ }
+ if(order.bankTransfer) {
+  if(!await transferInstructions(env.DB,order.id)) fail('NOT_FOUND','This bank transfer checkout is unavailable on this installation.',404)
+  return {orderId:order.id,url:'/order?checkout=bank-transfer&orderId='+encodeURIComponent(order.id)+'#transferKey='+encodeURIComponent(key),status:order.status}
  }
  if(!order.payment&&(await publicTaxCommerce(env)).enabled&&!order.tax)fail('TAX_QUOTE_REQUIRED','Taxed sales were enabled after this order was prepared. Review a fresh address-level quote and checkout.')
  if(order.tax?.exemption&&verifiedCustomerEmail!==order.customerEmail)fail('TAX_IDENTITY','Sign in with the proven customer email to use this exemption.',403)

@@ -1,3 +1,4 @@
+import { BankTransferReceipt } from './bank-transfer'
 import { Tooltip } from './tooltip'
 import { useCan } from './authority'
 // The selected order's panel (the owner's pick): customer, lines with any
@@ -51,6 +52,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
       {order.refunds.some(refund => refund.status === 'pending') && <p>Reconcile this order to retrieve Stripe’s latest refund result.</p>}
       {failed && <p>Stripe did not complete a refund. Prepare a new refund if one is still owed.</p>}
     </div></div>}
+    {order.bankTransfer && !order.erasedAt && (!order.payment || order.status === 'paid') && canApprove && can('order.bank-transfer.receive') && <BankTransferReceipt order={order} busy={busy} run={run} />}
     {!need && <p className="st-next">{statusLine(order)}</p>}
     {editing === 'refund' && refund && <div className="st-panel-edit"><RefundForm order={order} busy={busy} run={run} initial={refund} onCancel={() => edit(null)} /></div>}
     {(approve || draft || pendingWork(order)) && <div className="st-actions st-panel-actions">
@@ -80,7 +82,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ZIP ${order.shipping.postalCode}`, `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
       {order.tax&&<><p><span>Sales tax</span><span className="st-money">{money(order.tax.taxCents)}</span></p><details><summary>Tax calculation and transaction</summary><dl className="st-definition"><div><dt>Calculation</dt><dd>{order.tax.calculationId}</dd></div><div><dt>Tax transaction</dt><dd>{order.tax.transactionId??'Awaiting original transaction evidence'}</dd></div></dl></details></>}
       <p><span>Order total · USD</span><strong>{money(order.totalCents)}</strong></p>
-      <p><span>Payment</span><span>{order.payment?.source==='staff' ? `Recorded ${shortTime(order.payment.paidAt)}` : order.payment ? `Paid ${shortTime(order.payment.paidAt)} · Stripe` : humanLabel(order.status)}</span></p>
+      <p><span>Payment</span><span>{order.payment?.source==='staff' ? `Recorded ${shortTime(order.payment.paidAt)}` : order.payment ? `Paid ${shortTime(order.payment.paidAt)} · Stripe` : order.bankTransfer ? 'Awaiting bank transfer' : humanLabel(order.status)}</span></p>
       {order.payment?.source==='staff'&&<p className="st-small">{staffPaymentLabel}</p>}
       {order.manualPayment&&<p><span>{order.manualPayment.method.replace('_',' ')} · received {order.manualPayment.receivedOn}</span><span>{order.manualPayment.reference}</span></p>}
       {order.taxTreatment&&<p>No tax recorded</p>}
@@ -102,7 +104,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
     {footer}
     <details className="st-more"><summary>More actions</summary>
       {!!order.payment && can('refund.prepare') && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
-      {can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
+      {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />
     </details>
   </div>

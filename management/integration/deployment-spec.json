@@ -336,6 +336,12 @@
       "name": "0054_native_catalog.sql",
       "sha256": "43a6a68d9931124a1407e473001238c05577054128df624352a3b51e7d4c7b75",
       "sql": "-- Native catalog custody is independent of the legacy Shopify import's ownership.\nCREATE TABLE st_catalog_jobs (\n id TEXT PRIMARY KEY NOT NULL,\n fingerprint TEXT UNIQUE NOT NULL,\n namespace TEXT NOT NULL,\n plan_json TEXT NOT NULL CHECK(json_valid(plan_json)),\n plan_sha TEXT NOT NULL,\n job_json TEXT NOT NULL CHECK(json_valid(job_json)),\n report_json TEXT NOT NULL CHECK(json_valid(report_json)),\n created_at TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_bank_transfer.sql",
+      "sha256": "744b89abf80a3901f7e3d7c48fd0da867a7510972fb2821a097f24cd205e67ef",
+      "sql": "CREATE TABLE st_bank_transfer_settings (\n id INTEGER PRIMARY KEY CHECK(id=1),\n revision TEXT NOT NULL,\n enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),\n instructions TEXT NOT NULL\n);\n\nCREATE TABLE st_bank_transfer_instructions (\n order_id TEXT PRIMARY KEY NOT NULL REFERENCES st_orders(id) ON DELETE CASCADE,\n instructions TEXT NOT NULL\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

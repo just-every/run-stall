@@ -4,9 +4,11 @@ import { actorLabel,email,fail,integer,requirePerson,requireSupplier,shopCurrenc
 import { businessTimeZone } from './preferences'
 import { pierOrigin } from './pier'
 import { priceSelection,selectLines } from './order-selection'
-import { readOrder } from './store'
+import { readOrder,saveOrder } from './store'
 import { staffPaymentLabel } from './payment-labels'
 import { reservePaid } from './payments'
+import { authorize } from './permissions'
+import { transferInstructions } from './bank-transfer'
 
 function receivedDate(value:unknown,timeZone:string) {
  const date=text(value,'Received date',10)
@@ -14,6 +16,35 @@ function receivedDate(value:unknown,timeZone:string) {
  const today=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
  if(date>today) fail('INPUT','Payment received date cannot be after today in the shop time zone.',400)
  return date
+}
+
+/** Match the original receipt on replay and leave stock recovery to the original Pier command. */
+export async function recordBankTransfer(env:Bindings,actor:import('./model').Actor,p:any):Promise<Order> {
+ requirePerson(actor);authorize(actor,'finance')
+ const id=text(p.orderId,'Order'),revision=text(p.revision,'Order revision')
+ let order=await readOrder(env.DB,id)
+ if(!order.bankTransfer||order.erasedAt||!await transferInstructions(env.DB,id))
+  fail('NOT_FOUND','Bank transfer order not found on this installation.',404)
+ const amountCents=integer(p.amountCents,'Payment amount cents',50,99999999)
+ if(amountCents!==order.totalCents) fail('PAYMENT_AMOUNT','Record exactly the reviewed order total.',400)
+ const receivedOn=receivedDate(p.receivedOn,await businessTimeZone(env.DB))
+ const reference=p.reference?text(p.reference,'Payment reference',500):undefined
+ const matches=(original:Order)=>original.payment?.source==='staff'&&original.manualPayment?.method==='bank_transfer'&&
+  original.manualPayment.amountCents===amountCents&&original.manualPayment.receivedOn===receivedOn&&original.manualPayment.reference===reference
+ if(order.payment) {
+  if(!matches(order)) fail('PAYMENT_RECORDED','This order already has different payment evidence.')
+ } else {
+  if(order.revision!==revision) fail('CHANGED','Review the current order before recording payment.')
+  const at=new Date().toISOString()
+  const manualPayment:ManualPayment={label:staffPaymentLabel,method:'bank_transfer',amountCents,receivedOn,...(reference?{reference}:{}),by:actorLabel(actor),at}
+  try {
+   order=await saveOrder(env,{...order,status:'paid',payment:{source:'staff',label:staffPaymentLabel,paidAt:at},manualPayment},'payment.staff-recorded',actor)
+  } catch(error) {
+   order=await readOrder(env.DB,id)
+   if(order.erasedAt||!matches(order)) throw error
+  }
+ }
+ return reservePaid(env,order,actor)
 }
 
 /** Already-paid sales only. A retry always recovers the original order and Pier command. */

@@ -9,6 +9,109 @@ import { volumeStock } from './volume-stock.mjs';
 import { readCsv } from './csv-reader.mjs';
 const state=h=>h.api('/api/stall/state');
 const order=async(h,id)=>(await state(h)).orders.find(o=>o.id===id);
+test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers one stock reservation',async()=>{
+ const sku='MUG-BLUE',stock=volumeStock([sku]);
+ const stripeRequests=[],pierCommands=[];
+ let loseReservationResponse=true;
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-boundary',PIER_CUSTOMER_ID:'shop'},outboundService:async request=>{
+  if(new URL(request.url).hostname==='api.stripe.com') {
+   stripeRequests.push(request.method);return Response.json({}, {status:503});
+  }
+  const command=request.method==='POST'?await request.clone().json():undefined;
+  if(command)pierCommands.push(command);
+  const result=await stock.forward(request);
+  if(command?.type==='order.create'&&loseReservationResponse) {
+   loseReservationResponse=false;return Response.json({}, {status:503});
+  }
+  return result;
+ }});
+ try {
+  await publish(h,sku,'Blue ceramic mug',2450);
+  await h.command('shipping.configure',{shippingCents:625});
+  const address={name:'Ana Ruiz',line1:'12 Cedar Lane',city:'Austin',state:'TX',postal_code:'78702',country:'US'};
+  const lines=[{sku,quantity:1}],input={idempotencyKey:randomUUID(),paymentMethod:'bank_transfer',lines,customerEmail:'bank-shopper@example.test',expectedTotalCents:3075,shopper:{address}};
+  const checkout=(value,status=200)=>h.api('/api/stall/checkout',value,{as:'',status});
+  const catalogue=()=>h.api('/api/stall/catalogue',undefined,{as:''});
+  assert.equal((await catalogue()).bankTransferAvailable,false);
+  assert.equal((await checkout(input,409)).error.code,'BANK_TRANSFER_UNAVAILABLE');
+  const configure=(value,options)=>h.command('payment.bank-transfer.configure',value,options);
+  const instructions='Synthetic test beneficiary\nUse the order reference as the memo.';
+  const enable={revision:null,enabled:true,instructions};
+  const member=await h.signIn('bank-member@example.test'),admin=await h.signIn('bank-admin@example.test','admin');
+  const grant=await h.api('/api/stall/agent-token',{}),agent={as:'',headers:{authorization:'Bearer '+grant.token},status:403};
+  for(const options of [{as:'',status:401},{as:member,status:403},{as:admin,status:403},agent]) await configure(enable,options);
+  await configure({...enable,instructions:' '},{status:400});
+  const settings=await configure(enable);
+  assert.equal((await catalogue()).bankTransferAvailable,true);
+  assert.equal((await catalogue()).checkoutReady,false);
+  assert.ok(!JSON.stringify(await catalogue()).includes('Synthetic test beneficiary'));
+  assert.equal((await checkout({...input,expectedTotalCents:3074},409)).error.code,'PRICE_CHANGED');
+  assert.equal((await checkout({...input,shopper:undefined},400)).error.code,'ADDRESS_REQUIRED');
+  assert.equal((await checkout({...input,shipping:{postalCode:'78701'}},409)).error.code,'DESTINATION_CHANGED');
+  const [first,second]=await Promise.all([checkout(input),checkout(input)]);
+  assert.equal(first.orderId,second.orderId);
+  assert.equal(first.status,'awaiting_payment');
+  assert.equal((await state(h)).orders.length,1);
+  assert.equal((await checkout({...input,paymentMethod:'stripe'},409)).error.code,'IDEMPOTENCY');
+  const url=new URL(first.url,h.origin),orderId=url.searchParams.get('orderId');
+  assert.equal(url.pathname,'/order');
+  assert.equal(url.searchParams.get('checkout'),'bank-transfer');
+  assert.equal(orderId,first.orderId);
+  const transferKey=new URLSearchParams(url.hash.slice(1)).get('transferKey');
+  const confirm=(value,status=200)=>h.api('/api/stall/checkout/confirm',{orderId,...value},{as:'',status});
+  await confirm({},404);
+  await confirm({transferKey:randomUUID()},404);
+  const waiting=await confirm({transferKey});
+  assert.equal(waiting.status,'awaiting_payment');
+  assert.equal(waiting.summary.totalCents,3075);
+  assert.deepEqual(waiting.bankTransfer,{instructions,reference:orderId});
+  assert.equal(waiting.summary.shippingCents,625);
+  assert.ok(!JSON.stringify(waiting).includes(address.line1));
+  const pending=await order(h,orderId);
+  assert.equal(pending.shippingDetails.address.postal_code,address.postal_code);
+  assert.equal(pending.payment,undefined);
+  assert.equal(pending.checkout,undefined);
+  await h.command('shipment.prepare',{orderId,revision:pending.revision,reference:'Test delivery'},{status:409});
+  assert.equal((await h.command('order.reconcile',{orderId})).status,'awaiting_payment');
+  await configure({revision:settings.revision,enabled:false});
+  assert.equal((await catalogue()).bankTransferAvailable,false);
+  assert.equal((await checkout(input)).orderId,orderId);
+  assert.equal((await confirm({transferKey})).bankTransfer.instructions,instructions);
+
+  const finance=await h.signIn('bank-finance@example.test'),operator=(await h.api('/auth/session',undefined,{as:finance})).operator;
+  await h.command('staff.configure',{actorId:operator.id,staffRole:'finance',refundLimitCents:0});
+  const receivedOn=new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const receipt={orderId,revision:pending.revision,receivedOn,amountCents:3075,reference:'Synthetic statement reference'};
+  const receive=(value,options)=>h.command('order.bank-transfer.receive',value,options);
+  for(const options of [{as:'',status:401},{as:member,status:403},agent]) await receive(receipt,options);
+  assert.equal((await receive({...receipt,amountCents:3074},{as:finance,status:400})).error.code,'PAYMENT_AMOUNT');
+  await receive({...receipt,revision:randomUUID()},{as:finance,status:409});
+  assert.equal(stock.orders.size,0);
+  assert.equal(pierCommands.length,0);
+  await receive(receipt,{as:finance,status:503});
+  const recorded=await order(h,orderId);
+  assert.equal(recorded.status,'paid');
+  assert.equal(recorded.manualPayment.by,operator.id);
+  assert.equal(recorded.manualPayment.amountCents,3075);
+  assert.equal((await confirm({transferKey})).status,'paid');
+  assert.equal((await confirm({transferKey})).bankTransfer,undefined);
+  const reserved=await receive(receipt,{as:finance});
+  assert.equal(reserved.status,'reserved');
+  assert.equal(reserved.payment.source,'staff');
+  assert.equal(reserved.manualPayment.method,'bank_transfer');
+  assert.equal(reserved.manualPayment.reference,undefined,'finance responses redact bank references');
+  assert.equal((await receive(receipt)).revision,reserved.revision);
+  await receive({...receipt,reference:'Different evidence'},{status:409});
+  assert.deepEqual(pierCommands.map(command=>command.type),['order.create','order.create']);
+  assert.equal(pierCommands[0].commandId,pierCommands[1].commandId);
+  assert.equal(stock.orders.size,1);
+  assert.equal(stock.orders.get(reserved.reservation.id).lines[0].reserved,'1');
+  assert.equal((await state(h)).audit.filter(event=>event.subject===orderId&&event.action==='payment.staff-recorded').length,1);
+  assert.ok(!JSON.stringify(await archive(h)).includes('Synthetic test beneficiary'));
+  assert.equal((await h.command('shipment.prepare',{orderId,revision:reserved.revision,reference:'Test delivery'})).shipment.status,'draft');
+  assert.deepEqual(stripeRequests,[]);
+ } finally {await h.close()}
+});
 test('free shipping promotions reserve real checkout budgets atomically and redeem only verified paid orders',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex'),received=[];
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-801',STRIPE_WEBHOOK_SECRET:secret},outboundService:async request=>{

@@ -2,10 +2,10 @@ import { useEffect,useState } from 'react'
 import { request,errorMessage } from './api'
 import { Notice } from './primitives'
 type Field={key:string;label:string;type:'text'|'choice'|'date';required:boolean;choices?:string[]}
-export function useCheckoutAnswers() {
+export function useCheckoutAnswers(enabled=true) {
  const [definition,setDefinition]=useState<{revision:string;fields:Field[]}>(),[problem,setProblem]=useState(''),[answers,setAnswers]=useState<Record<string,string>>({})
  const [note,setNote]=useState(''),[giftMessage,setGiftMessage]=useState(''),[giftReceipt,setGiftReceipt]=useState(false)
- useEffect(()=>{void request<{revision:string;fields:Field[]}>('/api/stall/checkout-fields').then(setDefinition).catch(error=>setProblem(errorMessage(error)))},[])
+ useEffect(()=>{if(enabled)void request<{revision:string;fields:Field[]}>('/api/stall/checkout-fields').then(setDefinition).catch(error=>setProblem(errorMessage(error)))},[enabled])
  return {definition,problem,answers,setAnswers,note,setNote,giftMessage,setGiftMessage,giftReceipt,setGiftReceipt}
 }
 export function CheckoutAnswers({state,disabled,changed}:{state:ReturnType<typeof useCheckoutAnswers>;disabled:boolean;changed:()=>void}) {

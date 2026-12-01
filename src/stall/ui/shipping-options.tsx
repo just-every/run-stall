@@ -23,10 +23,10 @@ export function useShippingQuote(lines: QuoteLine[], zip: string) {
   const chosen = quote?.services.find(service => service.code === picked) ?? (unasked ? quote!.services[0] : undefined)
   return { quote, chosen, picked, setPicked, problem, loading, unasked }
 }
-export function ShippingChoice({ state, zip, setZip, busy }: { state: ReturnType<typeof useShippingQuote>; zip: string; setZip: (value: string) => void; busy: boolean }) {
+export function ShippingChoice({ state, zip, setZip, busy, requireZip = false }: { state: ReturnType<typeof useShippingQuote>; zip: string; setZip: (value: string) => void; busy: boolean; requireZip?: boolean }) {
   const { quote, chosen, setPicked, problem, loading, unasked } = state
   return <div className="st-stack" aria-label="Shipping options">
-    {(quote?.needsPostalCode || zip) && <label>ZIP code for shipping options<input inputMode="numeric" autoComplete="postal-code" maxLength={10} value={zip} disabled={busy} onChange={event => setZip(event.target.value)} /></label>}
+    {(quote?.needsPostalCode || zip || requireZip) && <label>ZIP code for shipping options<input required={requireZip} inputMode="numeric" autoComplete="postal-code" maxLength={10} value={zip} disabled={busy} onChange={event => setZip(event.target.value)} /></label>}
     {zip && !zipOf(zip) && <p className="st-small" role="status">Enter a five-digit US ZIP code.</p>}
     {loading && <p role="status" className="st-small">Checking shipping options…</p>}
     {problem && <div className="st-notice st-error" role="alert">{problem}</div>}
