@@ -340,11 +340,11 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Create an order paid from a draft invoice (ORDER-005), filter orders by risk, and open its full history.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `tests/api/order-drafts.test.mjs`; `tests/api/operations.test.mjs` (RISK-001)
 
-  **Remaining gap:** Risk records and filter (RISK-001) and draft orders and payable invoices (ORDER-005) remain absent. Current paid manual and storefront orders are ORDER-001.
+  **Remaining gap:** Risk records and filtering are covered by RISK-001. ORDER-005 now covers catalog drafts, shareable invoice links and staff-recorded payments. The combined journey with payment through Stall checkout remains unproved.
 
 - **ORDER-002 — Exact shipment approval and one dispatch.** A human owner and admin reviews an exact shipment draft against a paid, reserved order. Approval is durable before the dispatch effect of each line's stock authority: the Pier dispatch, the alternate stock connector's fulfillment call, or, for untracked and store-managed variants (STOCK-003), a manual fulfillment record with merchant-entered carrier, service and tracking number that drives tracking (SHIP-003) and the shipment notice (MAIL-001). Stale drafts fail and lost responses reconcile to one dispatch with the original reservation, reference and quantities. Repeating a completed approval observes the same shipment. In a label batch (SHIP-005) one reviewed approval binds every order's exact draft in the batch, and each order still dispatches once; an order routed to an external fulfillment connection (SHIP-006) dispatches once from that connection's tracking write-back under the same reconciliation. Pickup and local-delivery orders complete through SHIP-007's attributable staff steps with no carrier or tracking number and dispatch once at their location. A stock-provider connection cannot silently redirect an existing order to another inventory account.
 
@@ -380,11 +380,11 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Create a draft with a catalog variant, a custom engraved line at a custom USD price, a 10% order discount and a rated shipping charge, and verify provider-backed tax. Send the invoice, open the delivered email's link as the customer, change to a different-state address and verify recalculated tax before paying with a test card. Verify exactly one paid order carrying the draft reference and the custom line. On a second draft send the invoice, edit a line, and verify the old link refuses payment until the new invoice is paid; open the paid first link again and verify a second payment is refused, and replay the payment webhook to verify no second order.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** `src/stall/checkout.ts`
+  **Current evidence:** `tests/api/order-drafts.test.mjs` proves catalog drafts, secure invoice links and revision invalidation, expiry, finance authority, customer erasure and inert restore, and exactly one order and stock reservation after receipt replay and a lost Pier response.
 
-  **Remaining gap:** No implementation found: orders start only from storefront checkout; staff drafts, custom lines and invoice links are absent.
+  **Remaining gap:** Staff share a read-only invoice with manually entered payment instructions. The default link lifetime is seven days. Staff record outside payment against the saved catalog and shipping snapshot with no tax recorded, creating a paid order linked to the draft. Remaining scope includes invoice email, in-checkout verified payment, address repricing and tax, custom lines and charges, discounts, optional stock holds, duplication and deletion.
 
 - **RETURN-001 — Customer self-service returns, cancellations and exchanges.** An authenticated account or secure guest order link shows order and shipment and refund history and accepts cancellation, return and exchange requests by eligible line and quantity and reason. Merchant policy explains windows, condition, final-sale exceptions, fees, return shipping and available exchange stock. Staff receive review tasks and shoppers see acceptance and refusal and progress; disputed or exceptional decisions require a person. Another shopper cannot access the request or its attachments. Current semantics: the owner publishes one return policy (window in days from the latest recorded dispatch, required condition, a fee shown to shoppers and applied only when staff record the refund, who pays return shipping, final-sale SKUs, exchanges on or off); until it exists only cancellation before fulfillment starts is accepted. A native verified-email account or a private order link opens one paid order, and the server checks every line again for the window, final sale, shipment and quantity not already requested or refunded, refusing an ineligible line with its rule. A return or exchange may carry up to three private photos readable only by that order's customer, a private link for that order and a native owner or administrator. A case is requested, then accepted or refused only by a native owner or administrator person with an explanation the customer reads; no rule, score or agent decides, and a request outside the written policy is refused with its rule and left to the shop to arrange. Accepting a cancellation, a return or a refusal moves no goods, money or order state; accepting an exchange sets one replacement aside under a deterministic Pier command checked against current stock and moves no money. Staff see every case in an in-app list whether or not a workflow rule exists, and the first return or cancellation of an order also writes the FLOW-001 intake record. Customer erasure removes cases and photos. RETURN-002 inherits goods receipt, restocking and the reconciled resolution of an accepted case. These private-link request authority, automatic refusal, exchange-reservation, photo custody and in-app-only staff notification defaults await ct approval.
 
@@ -854,4 +854,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 30 partial, 25 missing.

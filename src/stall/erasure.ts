@@ -21,10 +21,11 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
  if (actor.role !== 'owner') fail('FORBIDDEN', 'Only the owner may erase a customer email.', 403)
  if (payload.confirm !== 'ERASE') fail('CONFIRM', 'Type ERASE to confirm.', 400)
  const address = email(payload.email)
- const pending = await env.DB.prepare(`SELECT id FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=? AND
+ const pendingOrder = `SELECT id FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=? AND
   (json_extract(value_json,'$.status')<>'shipped' OR
    json_extract(value_json,'$.shipment.status')='pending' OR EXISTS
-   (SELECT 1 FROM json_each(st_orders.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending')) LIMIT 1`).bind(address).first()
+   (SELECT 1 FROM json_each(st_orders.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending')) LIMIT 1`
+ const pending = await env.DB.prepare(pendingOrder).bind(address).first()
  if (pending) fail('PENDING_EFFECT', 'Ship the order and resolve pending refund effects before erasing customer details.')
  const portability = await createPortability({ db: env.DB, policy: portabilityPolicy })
  const erasedAt = new Date().toISOString()
@@ -36,6 +37,8 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   return [env.DB.prepare('UPDATE st_orders SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(order), crypto.randomUUID(), row.id, row.revision), changed(env.DB)]
  })
  await commit(env.DB, actor, [
+  env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(${pendingOrder}) THEN 0 ELSE 1 END`).bind(address),
+  env.DB.prepare("DELETE FROM st_order_drafts WHERE json_extract(value_json,'$.customerEmail')=?").bind(address),
   ...scrubbed,
   ...reviewErasureStatements(env.DB,address,await digest(address)),
   env.DB.prepare('DELETE FROM st_tax_exemptions WHERE customer_email=?').bind(address),

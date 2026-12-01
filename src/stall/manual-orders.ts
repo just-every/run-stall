@@ -1,55 +1,197 @@
 import type { Bindings } from '../auth.server'
-import { audit,commit,digest } from './access'
-import { actorLabel,email,fail,integer,requirePerson,requireSupplier,shopCurrency,text,type Order,type ManualPayment } from './model'
+import { audit,changed,commit,digest,live } from './access'
+import { actorLabel,email,fail,integer,Problem,requirePerson,requireSupplier,shopCurrency,text,type Actor,type Order,type ManualPayment } from './model'
 import { businessTimeZone } from './preferences'
-import { pierOrigin } from './pier'
+import { assertOriginalPier,pierOrigin } from './pier'
 import { priceSelection,selectLines } from './order-selection'
 import { readOrder } from './store'
 import { staffPaymentLabel } from './payment-labels'
 import { reservePaid } from './payments'
+import { authorize } from './permissions'
+import type { DraftValue, Invoice, InvoiceLink, OrderDraft } from './order-draft-model'
 
-function receivedDate(value:unknown,timeZone:string) {
- const date=text(value,'Received date',10)
- if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date) fail('INPUT','Enter a valid received calendar date.',400)
- const today=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
- if(date>today) fail('INPUT','Payment received date cannot be after today in the shop time zone.',400)
- return date
-}
+type Recipient=Pick<DraftValue,'customerEmail'|'shippingDetails'>
+type PaymentInput=Pick<ManualPayment,'method'|'receivedOn'|'amountCents'|'reference'>
+type DraftRow={id:string;revision:string;value_json:string;invoice_expires_at:number|null;invoice_opened_at:number|null;order_id:string|null}
+const draftColumns='id,revision,value_json,invoice_expires_at,invoice_opened_at,order_id'
+const uuid='[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}'
+const invoiceToken=new RegExp(`^(${uuid})\\.(${uuid})\\.(\\d{13})\\.([a-f0-9]{64})$`)
 
-/** Already-paid sales only. A retry always recovers the original order and Pier command. */
-export async function createManualOrder(env:Bindings,actor:import('./model').Actor,p:any):Promise<Order> {
- requireSupplier(actor);requirePerson(actor)
- const key=text(p.idempotencyKey,'Manual order idempotency key',100)
- if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)) fail('INPUT','Retain a fresh random UUID when retrying this sale.',400)
- const selection=selectLines(p.lines),customerEmail=email(p.customerEmail),name=text(p.name,'Customer name',200),address=p.address
+function recipient(p:any):Recipient {
+ const customerEmail=email(p.customerEmail),name=text(p.name,'Customer name',200),address=p.address
  if(!address||address.country!=='US') fail('INPUT','Manual orders require a US shipping address.',400)
  const shippingDetails={name,address:{line1:text(address.line1,'Address line 1',200),line2:address.line2?text(address.line2,'Address line 2',200):'',city:text(address.city,'City',100),state:text(address.state,'State',2).toUpperCase(),postal_code:text(address.postal_code,'ZIP code',10),country:'US'}}
  if(!/^[A-Z]{2}$/.test(shippingDetails.address.state)||!/^\d{5}(-\d{4})?$/.test(shippingDetails.address.postal_code)) fail('INPUT','Use a two-letter US state and a US ZIP code.',400)
- const expectedTotalCents=integer(p.expectedTotalCents,'Reviewed total cents',50,99999999)
- if(!['cash','check','bank_transfer','other'].includes(p.method)) fail('INPUT','Choose cash, check, bank transfer or other.',400)
- const receivedOn=receivedDate(p.receivedOn,await businessTimeZone(env.DB)),amountCents=integer(p.amountCents,'Payment amount cents',50,99999999)
- if(amountCents!==expectedTotalCents) fail('PAYMENT_AMOUNT','Record exactly the reviewed order total.',400)
+ return {customerEmail,shippingDetails}
+}
+
+async function paymentInput(env:Bindings,p:any,total:number):Promise<PaymentInput> {
+ const method=p.method
+ if(method!=='cash'&&method!=='check'&&method!=='bank_transfer'&&method!=='other') fail('INPUT','Choose cash, check, bank transfer or other.',400)
+ const receivedOn=text(p.receivedOn,'Received date',10)
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn)||!Number.isFinite(Date.parse(receivedOn))||new Date(receivedOn+'T00:00:00Z').toISOString().slice(0,10)!==receivedOn) fail('INPUT','Enter a valid received calendar date.',400)
+ const timeZone=await businessTimeZone(env.DB)
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+ if(receivedOn>today) fail('INPUT','Payment received date cannot be after today in the shop time zone.',400)
+ const amountCents=integer(p.amountCents,'Payment amount cents',50,99999999)
+ if(amountCents!==total) fail('PAYMENT_AMOUNT','Record exactly the reviewed order total.',400)
  const reference=p.reference?text(p.reference,'Payment reference',500):undefined
- const checkoutKey=await digest('manual:'+key),requestDigest=await digest(JSON.stringify({selection,customerEmail,shippingDetails,expectedTotalCents,method:p.method,receivedOn,amountCents,reference,...(p.shipping!==undefined?{shipping:p.shipping}:{})}))
- const resume=async(id:string)=>{
-  const order=await readOrder(env.DB,id)
-  if(order.requestDigest!==requestDigest||order.erasedAt||order.channel!=='manual') fail('IDEMPOTENCY','This key already records a different or erased sale. Review the existing order.')
-  return order
- }
- const existing=await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<{id:string}>()
- let order:Order
- if(existing) order=await resume(existing.id)
- else {
-  const priced=await priceSelection(env,selection,expectedTotalCents,{...(p.shipping&&typeof p.shipping==='object'?p.shipping:{}),postalCode:shippingDetails.address.postal_code}),at=new Date().toISOString()
-  if(priced.lines.some(line=>line.personalization?.some(answer=>answer.fileId))) fail('PERSONALIZATION','A file upload can be attached only through the shop’s own checkout.',400)
-  const manualPayment:ManualPayment={label:staffPaymentLabel,method:p.method,amountCents,receivedOn,...(reference?{reference}:{}),by:actorLabel(actor),at}
-  order={id:crypto.randomUUID(),revision:crypto.randomUUID(),channel:'manual',customerEmail,shippingDetails,...priced,currency:shopCurrency,status:'paid',createdAt:at,requestDigest,checkoutKey,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,payment:{source:'staff',label:staffPaymentLabel,paidAt:at},manualPayment,taxTreatment:'no_tax_recorded',refunds:[]}
-  try { await commit(env.DB,actor,[env.DB.prepare('INSERT INTO st_orders VALUES(?,?,?)').bind(order.id,JSON.stringify(order),order.revision),audit(env.DB,actor,order.id,'order.manual-created'),audit(env.DB,actor,order.id,'payment.staff-recorded')]) }
-  catch(error) {
-   const winner=await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<{id:string}>()
-   if(!winner) throw error
-   order=await resume(winner.id)
-  }
+ return {method,receivedOn,amountCents,reference}
+}
+
+async function priceManual(env:Bindings,selection:ReturnType<typeof selectLines>,expectedTotalCents:number,shipping:unknown,postalCode:string) {
+ const priced=await priceSelection(env,selection,expectedTotalCents,{...(shipping&&typeof shipping==='object'?shipping:{}),postalCode})
+ if(priced.lines.some(line=>line.personalization?.some(answer=>answer.fileId))) fail('PERSONALIZATION','A file upload can be attached only through the shop’s own checkout.',400)
+ return priced
+}
+
+function paidOrder(actor:Actor,details:Recipient&Pick<DraftValue,'lines'|'shippingCents'|'totalCents'|'shipping'|'pierOrigin'|'pierCustomerId'>,payment:PaymentInput,checkoutKey:string,requestDigest:string,draftId?:string):Order {
+ const at=new Date().toISOString()
+ return {id:crypto.randomUUID(),revision:crypto.randomUUID(),...details,...(draftId?{draftId}:{}),channel:'manual',currency:shopCurrency,status:'paid',createdAt:at,requestDigest,checkoutKey,payment:{source:'staff',label:staffPaymentLabel,paidAt:at},manualPayment:{...payment,label:staffPaymentLabel,by:actorLabel(actor),at},taxTreatment:'no_tax_recorded',refunds:[]}
+}
+
+function insertPaid(db:D1Database,actor:Actor,order:Order) {
+ return [db.prepare('INSERT INTO st_orders VALUES(?,?,?)').bind(order.id,JSON.stringify(order),order.revision),audit(db,actor,order.id,'order.manual-created'),audit(db,actor,order.id,'payment.staff-recorded')]
+}
+
+async function resumePaid(db:D1Database,id:string,requestDigest:string) {
+ const order=await readOrder(db,id)
+ if(order.requestDigest!==requestDigest||order.erasedAt||order.channel!=='manual') fail('IDEMPOTENCY','This key already records a different or erased sale. Review the existing order.')
+ return order
+}
+
+/** Already-paid sales only. A retry always recovers the original order and Pier command. */
+export async function createManualOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
+ requireSupplier(actor);requirePerson(actor)
+ const key=text(p.idempotencyKey,'Manual order idempotency key',100)
+ if(!new RegExp(`^${uuid}$`,'i').test(key)) fail('INPUT','Retain a fresh random UUID when retrying this sale.',400)
+ const selection=selectLines(p.lines),{customerEmail,shippingDetails}=recipient(p)
+ const expectedTotalCents=integer(p.expectedTotalCents,'Reviewed total cents',50,99999999)
+ const payment=await paymentInput(env,p,expectedTotalCents),checkoutKey=await digest('manual:'+key)
+ // Keep the original fingerprint format so existing paid sales still replay.
+ const requestDigest=await digest(JSON.stringify({selection,customerEmail,shippingDetails,expectedTotalCents,...payment,...(p.shipping!==undefined?{shipping:p.shipping}:{})}))
+ const existing=()=>env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<{id:string}>()
+ const prior=await existing()
+ if(prior) return reservePaid(env,await resumePaid(env.DB,prior.id,requestDigest),actor)
+ const priced=await priceManual(env,selection,expectedTotalCents,p.shipping,shippingDetails.address.postal_code)
+ let order=paidOrder(actor,{customerEmail,shippingDetails,...priced,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!},payment,checkoutKey,requestDigest)
+ try {await commit(env.DB,actor,insertPaid(env.DB,actor,order))}
+ catch(error) {
+  const winner=await existing()
+  if(!winner) throw error
+  order=await resumePaid(env.DB,winner.id,requestDigest)
  }
  return reservePaid(env,order,actor)
+}
+
+function staffDrafts(actor:Actor) {
+ requireSupplier(actor);requirePerson(actor);authorize(actor,'finance')
+}
+
+function draftRecord(row:DraftRow):OrderDraft {
+ const {pierOrigin,pierCustomerId,...value}=JSON.parse(row.value_json) as DraftValue
+ const expires=row.invoice_expires_at
+ return {...value,id:row.id,revision:row.revision,orderId:row.order_id,invoiceExpiresAt:expires===null?null:new Date(expires).toISOString(),
+  invoiceState:row.order_id?'paid':expires===null?'unshared':expires<=Date.now()?'expired':row.invoice_opened_at?'opened':'shared'}
+}
+
+export async function orderDrafts(env:Bindings,actor:Actor) {
+ staffDrafts(actor)
+ const drafts=await env.DB.prepare(`SELECT ${draftColumns} FROM st_order_drafts ORDER BY rowid DESC`).all<DraftRow>()
+ return drafts.results.map(draftRecord)
+}
+
+async function saveDraft(env:Bindings,actor:Actor,p:any) {
+ const selection=selectLines(p.lines)
+ const to=recipient(p),id=p.draftId===undefined?crypto.randomUUID():text(p.draftId,'Draft ID',100)
+ const expected=integer(p.expectedTotalCents,'Reviewed total cents',50,99999999)
+ const paymentInstructions=p.paymentInstructions===''||p.paymentInstructions===undefined?'':text(p.paymentInstructions,'Payment instructions',2000)
+ const priced=await priceManual(env,selection,expected,p.shipping,to.shippingDetails.address.postal_code)
+ const value:DraftValue={...to,...priced,paymentInstructions,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!}
+ const revision=crypto.randomUUID(),saved=JSON.stringify(value),editing=p.draftId!==undefined
+ const write=editing
+  ? env.DB.prepare('UPDATE st_order_drafts SET revision=?,value_json=?,invoice_expires_at=NULL,invoice_opened_at=NULL WHERE id=? AND revision=? AND order_id IS NULL').bind(revision,saved,id,text(p.revision,'Draft revision',100))
+  : env.DB.prepare('INSERT INTO st_order_drafts (id,revision,value_json) VALUES (?,?,?)').bind(id,revision,saved)
+ await commit(env.DB,actor,[write,changed(env.DB),audit(env.DB,actor,id,editing?'order-draft.edited':'order-draft.created')])
+ return draftRecord({id,revision,value_json:saved,invoice_expires_at:null,invoice_opened_at:null,order_id:null})
+}
+
+const encode=(value:string)=>new TextEncoder().encode(value)
+async function invoiceKey(env:Bindings) {
+ if(!env.SESSION_SECRET) fail('CONFIG','A session secret is required to protect invoice links.',503)
+ return crypto.subtle.importKey('raw',encode(env.SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])
+}
+const invoiceIntent=(env:Bindings,data:string)=>encode(`stall-invoice-v1\n${env.AUTH_ORIGIN}\n${data}`)
+
+async function issueInvoice(env:Bindings,actor:Actor,row:DraftRow,p:any):Promise<InvoiceLink> {
+ if(row.order_id) fail('INVOICE_PAID','Payment is already recorded for this draft.')
+ const value:DraftValue=JSON.parse(row.value_json)
+ if(!value.paymentInstructions) fail('INSTRUCTIONS','Save payment instructions on the draft before creating an invoice link.',400)
+ const key=await invoiceKey(env),now=Date.now(),current=row.invoice_expires_at
+ const expiresIn=integer(p.expiresInSeconds??604800,'Invoice lifetime seconds',1,604800)
+ const expires=current!==null&&current>now?current:now+expiresIn*1000
+ if(expires!==current) {
+  const update=env.DB.prepare('UPDATE st_order_drafts SET invoice_expires_at=?,invoice_opened_at=NULL WHERE id=? AND revision=? AND order_id IS NULL AND (invoice_expires_at IS NULL OR invoice_expires_at<=?)').bind(expires,row.id,row.revision,now)
+  await commit(env.DB,actor,[update,changed(env.DB),audit(env.DB,actor,row.id,'order-draft.invoice-issued')])
+ } else await live(env,actor)
+ const data=`${row.id}.${row.revision}.${expires}`
+ const signature=[...new Uint8Array(await crypto.subtle.sign('HMAC',key,invoiceIntent(env,data)))].map(n=>n.toString(16).padStart(2,'0')).join('')
+ return {url:new URL('/invoice#'+data+'.'+signature,env.AUTH_ORIGIN).href,expiresAt:new Date(expires).toISOString()}
+}
+
+/** The URL fragment is supplied in a header. Signed links can read one invoice revision only. */
+export async function publicInvoice(env:Bindings,token:string|null):Promise<Invoice> {
+ const match=token?.match(invoiceToken)
+ if(!match) fail('NOT_FOUND','This invoice link is unavailable.',404)
+ const [data,id,revision,deadline,signature]=match
+ const bytes=Uint8Array.from(signature.match(/../g)!,hex=>Number.parseInt(hex,16))
+ if(!await crypto.subtle.verify('HMAC',await invoiceKey(env),bytes,invoiceIntent(env,data.slice(0,-65)))) fail('NOT_FOUND','This invoice link is unavailable.',404)
+ const row=await env.DB.prepare(`SELECT ${draftColumns} FROM st_order_drafts WHERE id=?`).bind(id).first<DraftRow>()
+ if(!row) fail('NOT_FOUND','This invoice link is unavailable.',404)
+ if(row.revision!==revision) fail('INVOICE_UPDATED','This invoice was updated. Ask the shop for a new link before paying.')
+ if(row.order_id) fail('INVOICE_PAID','Payment was recorded for this invoice. No further payment is due.')
+ const expires=Number(deadline),now=Date.now()
+ if(expires<=now||row.invoice_expires_at!==expires) fail('INVOICE_EXPIRED','This invoice link expired. Ask the shop for a new link before paying.',410)
+ if(row.invoice_opened_at===null) await env.DB.prepare('UPDATE st_order_drafts SET invoice_opened_at=? WHERE id=? AND revision=? AND order_id IS NULL AND invoice_expires_at=? AND invoice_opened_at IS NULL').bind(now,id,revision,expires).run()
+ const value:DraftValue=JSON.parse(row.value_json)
+ return {lines:value.lines.map(({sku,name,quantity,unitCents,variant})=>({sku,name,quantity,unitCents,variant})),
+  shippingCents:value.shippingCents,totalCents:value.totalCents,paymentInstructions:value.paymentInstructions,expiresAt:new Date(expires).toISOString()}
+}
+
+async function recordDraftPayment(env:Bindings,actor:Actor,row:DraftRow,p:any) {
+ const {paymentInstructions,...details}=JSON.parse(row.value_json) as DraftValue
+ const payment=await paymentInput(env,p,details.totalCents)
+ const requestDigest=await digest(JSON.stringify({revision:row.revision,...payment}))
+ let order:Order
+ if(row.order_id) order=await resumePaid(env.DB,row.order_id,requestDigest)
+ else {
+  order=paidOrder(actor,details,payment,await digest('draft:'+row.id),requestDigest,row.id)
+  assertOriginalPier(env,order)
+  const close=env.DB.prepare('UPDATE st_order_drafts SET order_id=? WHERE id=? AND revision=? AND order_id IS NULL').bind(order.id,row.id,row.revision)
+  try {await commit(env.DB,actor,[...insertPaid(env.DB,actor,order),close,changed(env.DB),audit(env.DB,actor,row.id,'order-draft.paid')])}
+  catch(error) {
+   const winner=await env.DB.prepare('SELECT order_id FROM st_order_drafts WHERE id=? AND revision=?').bind(row.id,row.revision).first<{order_id:string|null}>()
+   if(!winner?.order_id) throw error
+   order=await resumePaid(env.DB,winner.order_id,requestDigest)
+  }
+ }
+ try {return await reservePaid(env,order,actor)}
+ catch(error) {
+  if(error instanceof Problem) throw error
+  // Concurrent successful Pier replays can race on the local order revision.
+  const latest=await resumePaid(env.DB,order.id,requestDigest)
+  if(!latest.reservation||latest.revision===order.revision) throw error
+  await live(env,actor)
+  return latest
+ }
+}
+
+export async function draftOrderCommand(env:Bindings,actor:Actor,type:string,p:any) {
+ staffDrafts(actor)
+ if(type==='order.draft.save') return saveDraft(env,actor,p)
+ const id=text(p.draftId,'Draft ID',100),revision=text(p.revision,'Draft revision',100)
+ const draft=await env.DB.prepare(`SELECT ${draftColumns} FROM st_order_drafts WHERE id=?`).bind(id).first<DraftRow>()
+ if(!draft) fail('NOT_FOUND','Draft order not found.',404)
+ if(draft.revision!==revision) fail('CHANGED','The draft was edited. Open the current revision before continuing.')
+ return type==='order.draft.invoice'?issueInvoice(env,actor,draft,p):recordDraftPayment(env,actor,draft,p)
 }

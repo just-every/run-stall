@@ -6,8 +6,8 @@ export interface ShippingQuote { postalCode?: string; services: QuoteService[]; 
 type QuoteLine = { sku: string; quantity: number; personalization?: Record<string, string> }
 export const zipOf = (value: string) => /^\d{5}(-\d{4})?$/.test(value.trim()) ? value.trim().slice(0, 5) : undefined
 /** The shop's shipping options for a basket and ZIP code. A single unambiguous service needs no choice. */
-export function useShippingQuote(lines: QuoteLine[], zip: string) {
-  const [quote, setQuote] = useState<ShippingQuote | null>(null), [picked, setPicked] = useState(''), [problem, setProblem] = useState(''), [loading, setLoading] = useState(false)
+export function useShippingQuote(lines: QuoteLine[], zip: string, initialService = '') {
+  const [quote, setQuote] = useState<ShippingQuote | null>(null), [picked, setPicked] = useState(initialService), [problem, setProblem] = useState(''), [loading, setLoading] = useState(false)
   const key = JSON.stringify(lines) + '|' + (zipOf(zip) ?? '')
   useEffect(() => {
     setQuote(null); setProblem('')
