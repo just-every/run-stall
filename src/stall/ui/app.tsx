@@ -17,12 +17,13 @@ import { Settings } from './settings'
 import { Promotions } from './promotions'
 import { CustomerDirectory } from './customer-directory'
 import { RequestIntake } from './request-intake'
+import { ReviewModeration } from './review-moderation'
 import { DeskShell, recordOf, viewOf, type DeskView } from './shell'
 import { needs, orderTabs } from './order-status'
 import { defaultTimeZone, People, TimeZone } from './presentation'
 
 const searchLabel: Partial<Record<DeskView, string>> = { orders: 'Search orders, customers, items', products: 'Search products or SKUs', history: 'Search activity, records or people' }
-const titles: Record<DeskView, string> = { orders: 'Orders', products: 'Products', shopfront: 'Collections & search', shipping: 'Shipping', promotions: 'Promotions', requests: 'Customer requests', customers: 'Customers', 'move-in': 'Move in', history: 'Activity', reports: 'Reports', settings: 'Settings' }
+const titles: Record<DeskView, string> = { orders: 'Orders', products: 'Products', shopfront: 'Collections & search', shipping: 'Shipping', promotions: 'Promotions', requests: 'Customer requests', reviews: 'Reviews', customers: 'Customers', 'move-in': 'Move in', history: 'Activity', reports: 'Reports', settings: 'Settings' }
 
 export function ShopDesk() {
   const [state, setState] = useState<State | null>(null), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true)
@@ -43,6 +44,7 @@ export function ShopDesk() {
   }
   const permissionActor=state?{...state.actor,agent:!!state.actor.agent}:{role:'member',agent:false}
   const allowedViews:DeskView[]=state&&['owner','admin'].includes(state.actor.role)?['orders','products','shopfront','shipping','promotions','requests','customers','move-in','history',...(!state.actor.agent&&!state.actor.staffRole?['reports' as const]:[]),'settings']:[...(permits(permissionActor,'support')?['customers' as const]:[]),...(permits(permissionActor,'orders')?['orders' as const]:[]),...(permits(permissionActor,'catalog')?['products' as const,'move-in' as const]:[]),...((permits(permissionActor,'marketing')||permits(permissionActor,'catalog'))?['shopfront' as const]:[]),...(permits(permissionActor,'admin')?['shipping' as const]:[]),'settings']
+  if(!permissionActor.agent&&permits(permissionActor,'reviews')) allowedViews.push('reviews')
   const allowed=allowedViews.includes(view)
   const role = state?.actor.role.toLowerCase() ?? '', owner = role === 'owner', canApprove = !!state && !state.actor.agent && (['owner', 'admin'].includes(role)||!!state.actor.staffRole)
   const open = state?.orders.filter(order => orderTabs[1].keep(order) || needs(order)).length ?? 0
@@ -58,6 +60,7 @@ export function ShopDesk() {
       {allowed&&view === 'shipping' && state.shipping && (canApprove ? <ShippingView data={state.shipping} busy={busy} run={run} reload={reload} /> : <Section title="Shipping"><p>Only an owner or administrator can change shipping profiles.</p></Section>)}
       {allowed&&view === 'customers' && <CustomerDirectory canReviewRegistration={!state.actor.agent&&role==='owner'} canManage={!state.actor.agent&&['owner','admin'].includes(role)} query={query} />}
       {allowed&&view === 'requests' && <RequestIntake />}
+      {allowed&&view === 'reviews' && <ReviewModeration />}
       {allowed&&view === 'promotions' && <Promotions />}
       {allowed&&view === 'move-in' && (canApprove ? <MoveIn reload={reload} /> : <Section title="Move in from Shopify"><p>Only an owner or administrator can import products.</p></Section>)}
       {allowed&&view === 'reports' && <Analytics products={state.products} />}

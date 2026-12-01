@@ -4,6 +4,7 @@ import type { Bindings } from '../../auth.server'
 import { current } from '../access'
 import { fail,text,type Actor,type Order } from '../model'
 import { orders,readOrder } from '../store'
+import { accountReviewLines } from '../reviews/purchase-store'
 export async function customerActor(request:Request,env:Bindings) {
  if(request.headers.has('authorization')) fail('CUSTOMER_AUTH','Use your independently verified native customer session.',401)
  let actor:Actor
@@ -40,8 +41,9 @@ export async function account(env:Bindings,a:Actor) {
  const addresses=(await env.DB.prepare('SELECT id,revision,value_json FROM st_customer_addresses WHERE email=? ORDER BY created_at,id').bind(email).all<any>()).results.map(({value_json,...r})=>({...r,address:JSON.parse(value_json)}))
  const requests=(await env.DB.prepare(`SELECT id,order_id AS orderId,kind,created_at AS createdAt,(SELECT created_at FROM st_return_receipts receipt WHERE receipt.request_id=st_workflow_requests.id) AS goodsReceivedAt FROM st_workflow_requests WHERE order_id IN(SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=? AND json_extract(value_json,'$.erasedAt') IS NULL) ORDER BY created_at DESC,id`).bind(email).all()).results
  const returnCases=await customerCases(env.DB,history.map(o=>o.id))
+ const reviewLines=await accountReviewLines(env.DB,email,history)
  await customerCommit(env,a)
- return {email,returnCases,orders:[...history.map(customerOrder),...await historicalOrders(env.DB,email)].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id)),addresses,requests,giftBalanceStatus:'recorded_ledger',authentication:'native_verified_email_invitation',registration:'individual_owner_review_required'}
+ return {email,returnCases,orders:[...history.map(order=>({...customerOrder(order),reviewLines:reviewLines.get(order.id)??[]})),...await historicalOrders(env.DB,email)].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id)),addresses,requests,giftBalanceStatus:'recorded_ledger',authentication:'native_verified_email_invitation',registration:'individual_owner_review_required'}
 }
 export function addressValue(p:any) {
  if(!p||typeof p!=='object'||Array.isArray(p)||!['US','CA'].includes(p.country)) fail('INPUT','Choose a US or Canadian address.',400)

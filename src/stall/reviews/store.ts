@@ -5,16 +5,21 @@ import { fail } from '../model'
 import { decode, fileHeaders } from '../files'
 
 import type { PublicReview } from './model'
+import { publicReviewFilter, purchaseSource } from './purchase-store'
 export { aggregateReviews } from './model'
 export async function productReviews(db:D1Database,productId:string):Promise<PublicReview[]> {
- return (await db.prepare('SELECT id,source,value_json,import_id FROM st_reviews WHERE product_id=? ORDER BY json_extract(value_json,\'$.date\') DESC,id').bind(productId).all<{id:string;source:string;value_json:string;import_id:string|null}>()).results.map(row=>({id:row.id,source:row.source,...JSON.parse(row.value_json),imported:!!row.import_id,verifiedPurchase:false}))
+ const rows=await db.prepare(`SELECT id,source,value_json,import_id FROM st_reviews WHERE product_id=? AND ${publicReviewFilter} ORDER BY json_extract(value_json,'$.date') DESC,id`).bind(productId).all<{id:string;source:string;value_json:string;import_id:string|null}>()
+ return rows.results.map(row=>{
+  const {rating,title,body,reviewerName,date,reply,sourceVerified,media}=JSON.parse(row.value_json)
+  return {id:row.id,source:row.source,rating,title,body,reviewerName,date,reply,sourceVerified,media,imported:!!row.import_id,verifiedPurchase:row.source===purchaseSource&&!row.import_id}
+ })
 }
 export async function publishedReviews(db:D1Database,handle:string) {
  const product=(await products(db)).find(row=>listingState(row.value)==='published'&&handleOf(row.value)===handle)
  return product?{product,reviews:await productReviews(db,product.id)}:null
 }
 export async function reviewMedia(db:D1Database,id:string) {
- const file=await db.prepare('SELECT m.mime,m.data,r.product_id FROM st_review_media m JOIN st_reviews r ON r.id=m.review_id WHERE m.id=?').bind(id).first<{mime:string;data:string;product_id:string}>()
+ const file=await db.prepare(`SELECT m.mime,m.data,r.product_id FROM st_review_media m JOIN st_reviews r ON r.id=m.review_id WHERE m.id=? AND ${publicReviewFilter}`).bind(id).first<{mime:string;data:string;product_id:string}>()
  if(!file||!(await products(db)).some(row=>row.id===file.product_id&&listingState(row.value)==='published'))fail('NOT_FOUND','Review media is not available.',404)
  return new Response(decode(file.data),{headers:fileHeaders(file.mime,{'cache-control':'public, max-age=300'})})
 }

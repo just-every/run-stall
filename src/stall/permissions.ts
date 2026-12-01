@@ -8,7 +8,7 @@ export const commandPermission:Record<string,string>={
  'order.note.add':'support','order.tag.add':'support','order.tag.remove':'support',
  'order.manual':'finance','refund.prepare':'finance','refund.approve':'finance',
 }
-const rights:Record<StaffRole,string[]>={catalog:['catalog','bulk'],fulfillment:['fulfillment','orders','support'],customer_support:['orders','support'],marketing:['marketing'],finance:['finance','orders'],administrator:['catalog','bulk','fulfillment','orders','support','marketing','finance','admin']}
+const rights:Record<StaffRole,string[]>={catalog:['catalog','bulk'],fulfillment:['fulfillment','orders','support'],customer_support:['orders','support','reviews'],marketing:['marketing'],finance:['finance','orders'],administrator:['catalog','bulk','fulfillment','orders','support','marketing','finance','admin','reviews']}
 export function permits(actor:Pick<Actor,'role'|'agent'|'staffRole'>,right:string) {
  if(['owner','admin'].includes(actor.role)) return true
  return !actor.agent&&!!actor.staffRole&&rights[actor.staffRole].includes(right)

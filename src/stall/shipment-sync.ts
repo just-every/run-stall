@@ -47,19 +47,20 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   }
  }
  if((order.shipment?.pierShipmentId&&!ids.has(order.shipment.pierShipmentId))||order.shipment?.dispatches?.some(s=>!ids.has(s.id))) fail('PIER_SHIPMENT_MISSING','Pier is missing a previously recorded dispatch, possibly after a restore. Restore its dispatch history before shipping again.')
- const complete=order.lines.map(line=>{
+ const fulfilledSkus=order.lines.filter(line=>{
   const matches=order.reservation!.lines.filter((l:any)=>l.itemId===line.itemId)
   if((order.promotion?.lineDiscounts?.some(l=>l.discountCents>0)?matches.length<1||matches.length>2:matches.length!==1)) fail('PIER_RESPONSE','Pier order lines do not match this order.',502)
   const quantity=matches.reduce((n:bigint,l:any)=>n+(totals.get(l.id)??0n),0n),wanted=BigInt(line.quantity)*1000000n
   if(quantity>wanted) fail('PIER_RESPONSE','Pier reports more shipped units than this order purchased. Review its dispatch history.',502)
   return quantity===wanted
- }).every(Boolean)
+ }).map(line=>line.sku)
+ const complete=fulfilledSkus.length===order.lines.length
  const records:PierDispatch[]=dispatched.map(dispatchRecord),previous=order.shipment
  // Only a complete original dispatch can close Stall's uncertain command.
  const original=previous?.status==='pending'&&complete&&dispatched.length===1&&dispatched[0].reference===previous.reference?dispatched[0]:null
  if(original) await observePierWork(env.DB,`stall-ship-${previous!.id}`,original.id)
  const own=previous?.pierShipmentId?ids.has(previous.pierShipmentId):previous?.status==='pending'&&dispatched.some((s:any)=>s.reference===previous.reference)
- const shipment={...(own?previous:{}),id:own?previous!.id:records[0].id,reference:records.map(s=>s.reference).join(' · '),status:complete?'shipped' as const:'partial' as const,preparedBy:own?previous!.preparedBy:'pier',pierShipmentId:records[0].id,dispatches:records}
+ const shipment={...(own?previous:{}),id:own?previous!.id:records[0].id,reference:records.map(s=>s.reference).join(' · '),status:complete?'shipped' as const:'partial' as const,preparedBy:own?previous!.preparedBy:'pier',pierShipmentId:records[0].id,dispatches:records,...(!complete?{fulfilledSkus}:{fulfilledSkus:undefined})}
  const status=complete?'shipped' as const:order.status==='shipped'?'reserved' as const:order.status
  if(JSON.stringify(shipment)===JSON.stringify(previous)&&status===order.status) return order
  return saveOrder(env,{...order,status,shipment},'shipment.observed',actor,'pier')
