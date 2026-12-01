@@ -3,7 +3,7 @@ import { audit,changed,commit,live } from '../access'
 import { fail,text,type Actor } from '../model'
 import { reserveExchange } from '../pier'
 import { readOrder } from '../store'
-import type { CaseLine } from './eligibility'
+import { fulfillmentStarted,type CaseLine } from './eligibility'
 import { loadPolicy,policyCommand,requireDecider } from './policy'
 
 const lead={
@@ -37,14 +37,18 @@ export async function returnCommand(env:Bindings,actor:Actor,type:string,p:any) 
  if(order.erasedAt) fail('NOT_FOUND','Request not found.',404)
  let reservation:unknown=null
  if(p.decision==='accept') {
-  if(row.kind==='cancellation'&&order.shipment&&order.shipment.status!=='draft') fail('FULFILLMENT_STARTED','Fulfillment has started, so this cancellation cannot be accepted. Refuse it and explain the return path.')
+  if(row.kind==='cancellation'&&fulfillmentStarted(order)) fail('FULFILLMENT_STARTED','Fulfillment has started, so this cancellation cannot be accepted. Refuse it and explain the return path.')
   if(row.kind==='exchange') {
    const lines=(JSON.parse(row.lines_json) as CaseLine[]).map(line=>({sku:line.toSku!,quantity:line.quantity,unitCents:order.lines.find(l=>l.sku===line.sku)!.unitCents}))
    reservation=await reserveExchange(env,order,row.id,lines)
   }
  }
  const at=new Date().toISOString(),state=p.decision==='accept'?'accepted':'refused',message=`${p.decision==='accept'?lead[row.kind as keyof typeof lead]:'Refused. No goods, money or order changes follow from this request.'} Shop's explanation: ${explanation}`
+ const cancellationGuard=state==='accepted'&&row.kind==='cancellation'
+  ? [env.DB.prepare('INSERT INTO st_guard(value) SELECT count(*) FROM st_orders WHERE id=? AND revision=?').bind(order.id,order.revision)]
+  : []
  await commit(env.DB,actor,[
+  ...cancellationGuard,
   env.DB.prepare("UPDATE st_return_cases SET state=?,revision=?,decided_at=?,decided_by=?,decision_note=?,reservation_json=? WHERE id=? AND revision=? AND state='requested'").bind(state,crypto.randomUUID(),at,actor.id,explanation,reservation?JSON.stringify(reservation):null,row.id,row.revision),
   changed(env.DB),
   env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) VALUES(?,?,?,?)').bind(crypto.randomUUID(),row.id,at,message),

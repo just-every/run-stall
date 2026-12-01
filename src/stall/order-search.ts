@@ -39,5 +39,5 @@ export async function orderHistory(db:D1Database,orderId:string) {
  const events=await db.prepare('SELECT id,actor,action,at FROM st_audit WHERE subject=? ORDER BY rowid').bind(order.id).all<{id:string;actor:string;action:string;at:string}>()
  return {orderId:order.id,createdAt:order.createdAt,events:events.results,references:{
   checkout:order.checkout?.id,payment:order.payment?.source==='staff'?undefined:order.payment&&{sessionId:order.payment.sessionId,intentId:order.payment.intentId},reservation:order.reservation?.reference,
-  shipments:[order.shipment?.reference,...(order.shipment?.dispatches??[]).map(d=>d.reference)].filter(Boolean),refunds:order.refunds.filter(r=>r.stripeId).map(r=>r.stripeId)}}
+  shipments:[order.shipment?.reference,...(order.shipment?.dispatches??[]).map(d=>d.reference)].filter(Boolean),pickupDispatch:order.pickup?.collection?.dispatchId,refunds:order.refunds.filter(r=>r.stripeId).map(r=>r.stripeId)}}
 }

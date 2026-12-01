@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -36,13 +36,14 @@ try {
  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' }), page = await context.newPage(), errors = []
  page.on('pageerror', error => errors.push(error.message))
  // Test transport to the real migrated commerce Worker; no application fixtures. File bodies pass through as bytes.
- await context.route('**/api/stall/**', async route => {
+ const forwardApi = as => async route => {
   const req = route.request(), url = new URL(req.url()), type = req.headers()['content-type'] ?? '', raw = req.postDataBuffer()
   const response = raw && !type.startsWith('application/json')
-   ? await sendFile(h, url.pathname + url.search, raw, type, { as: url.pathname === '/api/stall/personalization/upload' ? '' : h.cookie })
-   : await h.request(url.pathname + url.search, { method: req.method(), ...(req.postData() ? { body: JSON.parse(req.postData()) } : {}) })
+   ? await sendFile(h, url.pathname + url.search, raw, type, { as: url.pathname === '/api/stall/personalization/upload' ? '' : as })
+   : await h.request(url.pathname + url.search, { method: req.method(), as, ...(req.postData() ? { body: JSON.parse(req.postData()) } : {}) })
   await route.fulfill({ status: response.status, headers: { 'content-type': response.headers.get('content-type') ?? 'application/json', ...(response.headers.get('content-disposition') ? { 'content-disposition': response.headers.get('content-disposition') } : {}) }, body: Buffer.from(await response.arrayBuffer()) })
- })
+ }
+ await context.route('**/api/stall/**', forwardApi(h.cookie))
  await page.goto(ready.openUrl)
  await page.waitForURL(url => ['/setup', '/app'].includes(url.pathname))
  if (new URL(page.url()).pathname === '/setup') { await page.getByRole('checkbox').check(); await page.getByRole('button', { name: 'Finish setup', exact: true }).click() }
@@ -129,12 +130,24 @@ try {
  await page.getByText(/Oak desk cannot be shipped to ZIP 99501/).waitFor()
  await capture('unserved', page.locator('.st-checkout'))
 
- const pickup = await h.api('/api/stall/checkout', { customerEmail: 'pickup@example.test', lines: [{ sku: 'TEE', quantity: 1 }], shipping: { service: 'pickup', postalCode: '10001' }, idempotencyKey: randomUUID() }, { as: '' })
- const session = [...edge.sessions.values()].find(entry => entry.client_reference_id === pickup.orderId)
- assert.equal((await deliverWebhook(h, secret, edge.pay(session.id, null))).value.status, 'reserved')
- const shopper = await context.newPage()
+ const shopperContext = await browser.newContext({ viewport: { width: 390, height: 1000 }, reducedMotion: 'reduce' })
+ await shopperContext.route('**/api/stall/**', forwardApi(''))
+ await shopperContext.route('https://checkout.stripe.com/**', route => route.fulfill({ status: 200, body: 'Test checkout' }))
+ const shopper = await shopperContext.newPage()
  shopper.on('pageerror', error => errors.push(error.message))
- await shopper.goto(ready.url + '/order?checkout=success&orderId=' + pickup.orderId)
+ await shopper.goto(ready.url + '/shop')
+ await shopper.getByLabel('Quantity for Linen tee', { exact: true }).fill('1')
+ await shopper.getByLabel('Email for your order', { exact: true }).fill('pickup@example.test')
+ await shopper.getByRole('radio', { name: /^Local pickup/ }).check()
+ await shopper.getByRole('button', { name: 'Review order', exact: true }).click()
+ await shopper.getByRole('button', { name: 'Pay $25.00 with Stripe', exact: true }).click()
+ await shopper.waitForURL('https://checkout.stripe.com/**')
+ const session = edge.sessions.get(new URL(shopper.url()).pathname.split('/').at(-1))
+ assert.ok(session)
+ assert.equal(session.shipping_address_collection, null)
+ const orderId = session.client_reference_id
+ assert.equal((await deliverWebhook(h, secret, edge.pay(session.id, null))).value.status, 'reserved')
+ await shopper.goto(ready.url + '/order?checkout=success&orderId=' + orderId)
  const pickupStatus = shopper.getByRole('region', { name: 'Local pickup' })
  await pickupStatus.getByText('Preparing for pickup', { exact: true }).waitFor()
  await pickupStatus.getByText('Studio', { exact: true }).waitFor()
@@ -154,7 +167,7 @@ try {
  await queued.waitFor({ state: 'hidden' })
  await shopper.reload()
  await pickupStatus.getByText('Picked up', { exact: true }).waitFor()
- await shopper.close()
+ await shopperContext.close()
  assert.deepEqual(errors, [])
  await dev.assertRunning()
  console.log('SHIP-004 and SHIP-007 shipping journey passed: profiles, ZIP quotes, pickup queue and shopper pickup status')

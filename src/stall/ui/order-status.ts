@@ -10,6 +10,7 @@ export function needs(order: Order): string | null {
   if (order.status === 'shortfall') return 'Shortfall'
   if (order.shipment?.status === 'draft' && order.shipping?.service.kind !== 'pickup') return 'Shipping draft'
   if (order.shipment?.status === 'pending') return 'Shipping pending'
+  if (order.pickup?.collection && !order.pickup.collection.completedAt) return 'Pickup dispatch pending'
   const refund = order.refunds.find(refund => ['draft', 'pending', 'failed'].includes(refund.status))
   if (refund) return `Refund ${refund.status}`
   if (order.status === 'paid') return 'Not reserved'
@@ -25,7 +26,7 @@ export function draftOf(order: Order) {
 export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:')
 
 /** True when reconcile has work to retry: payment or stock not settled, or a provider result still pending. */
-export const pendingWork = (order: Order) => ['awaiting_payment', 'checkout_pending', 'paid', 'shortfall', 'reserved'].includes(order.status)
+export const pendingWork = (order: Order) => ['awaiting_payment', 'checkout_pending', 'paid', 'shortfall'].includes(order.status) || (order.status === 'reserved' && order.shipping?.service.kind !== 'pickup')
   || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
 
 export const orderTabs = [

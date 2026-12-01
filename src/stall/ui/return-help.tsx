@@ -50,7 +50,7 @@ export function ReturnHelp({order,token,cases,refresh}:{order:OwnOrder;token:str
   {error&&<Notice error>{error}</Notice>}
   {!view&&!error&&<p role="status">Loading the shop’s policy and what this order allows…</p>}
   {policy&&(policy.configured?<section className="st-stack" aria-label="Return policy">
-   <p><strong>Return window:</strong> {policy.windowDays} days from dispatch{view?.returnsOpen?.endsAt?`, open until ${new Date(view.returnsOpen.endsAt).toLocaleDateString()}`:''}. <strong>Condition:</strong> {policy.condition}</p>
+   <p><strong>Return window:</strong> {policy.windowDays} days from {order.pickup?'pickup':'dispatch'}{view?.returnsOpen?.endsAt?`, open until ${new Date(view.returnsOpen.endsAt).toLocaleDateString()}`:''}. <strong>Condition:</strong> {policy.condition}</p>
    <p><strong>Return shipping:</strong> {policy.returnShipping}. <strong>Fee:</strong> {policy.feeCents?`${money(policy.feeCents)} may be kept from a refund`:'none'}. <strong>Exchanges:</strong> {exchanges?'available by size or variant, from current stock':'not offered'}.</p>
    {!!policy.finalSaleSkus.length&&<p><strong>Final sale:</strong> {policy.finalSaleSkus.join(', ')} cannot be returned or exchanged.</p>}
    <p>{policy.cancellation} {policy.decisions}</p>
