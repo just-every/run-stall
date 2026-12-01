@@ -3136,7 +3136,7 @@
       "executable": false
     },
     "src/stall/customers/cart.ts": {
-      "sha256": "287f380e0893f3154214e8345124afa268147001da4baaa523cf23629ce95460",
+      "sha256": "14b3c8007a7281adbb861bc961be57b1666787646e565cd8374d7dde85e05d79",
       "executable": false
     },
     "src/stall/customers/checkout-details.ts": {
@@ -3168,7 +3168,7 @@
       "executable": false
     },
     "src/stall/customers/recovery.ts": {
-      "sha256": "dd7086ca314073e28ceb08a1aed1a7db94f3dbc6e3c38c806e2a7d3d6c5aa7f0",
+      "sha256": "d19da69fcf80f691732a01108ea95040d1dd8e5812f83041b43c41ed70d3b99d",
       "executable": false
     },
     "src/stall/customers/registration.ts": {
@@ -4076,7 +4076,7 @@
       "executable": false
     },
     "tests/api/commerce.test.mjs": {
-      "sha256": "59d5aad4877409dab631c6df8b4b2ea12287fe2f23f2a6ed1d97e5c4a433ddb2",
+      "sha256": "08c95a5f7b8bc24636f72ee9fe61853a5ae9eb39026cdaefee80c801928820db",
       "executable": false
     },
     "tests/api/csv-reader.mjs": {

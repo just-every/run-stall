@@ -6,7 +6,7 @@ import { priceLine, priceLines, type Selected } from '../order-selection'
 import { catalogue, decimal } from '../pier'
 import { readOrder } from '../store'
 import { checkoutSession, validateSession } from '../stripe'
-import { cartCreate, cartPublic, type CartContext } from './cart'
+import { cartCreate, cartPublic, type CartContext, type NativeCart } from './cart'
 import { customerCommit } from './account'
 
 const day = 24 * 60 * 60 * 1000
@@ -32,6 +32,15 @@ export async function reminderOptions(env: Bindings, ctx: CartContext) {
  ) AS pending WHERE NOT EXISTS (SELECT 1 FROM st_customer_suppressions WHERE email_hash=? AND channel='email')`)
   .bind(hash, Date.now(), hash).first<{ policyVersion: string; pending: number }>()
  return row ? { policyVersion: row.policyVersion, pending: !!row.pending, email: address } : null
+}
+
+/** A returning shopper reviewing the same merchandise should continue its enrolled cart. */
+export function findReminderCart(env: Bindings, address: string, lines: Selected[]) {
+ return env.DB.prepare(`SELECT c.* FROM ${source}
+  WHERE c.owner_email=? AND c.checkout_key IS NULL AND r.cart_revision=c.revision
+  AND json_extract(c.value_json,'$.lines')=? AND r.expires_at>? AND ${allowed}
+  ORDER BY r.due_at DESC LIMIT 1`)
+  .bind(address, JSON.stringify(lines), Date.now()).first<NativeCart>()
 }
 
 export async function prepareReminder(env: Bindings, ctx: CartContext, address: string, version: unknown, lines: Selected[]) {
@@ -95,7 +104,9 @@ export async function sendCartReminders(env: Bindings, now: number) {
    continue
   }
   if (checkout === 'waiting') {
-   await env.DB.prepare('UPDATE st_cart_recovery SET due_at=? WHERE cart_id=? AND token_hash IS NULL AND due_at<=?').bind(now + 15 * 60000, row.cart_id, now).run()
+   await env.DB.prepare(`UPDATE st_cart_recovery SET due_at=? WHERE cart_id=? AND cart_revision=? AND token_hash IS NULL AND due_at<=?
+    AND EXISTS (SELECT 1 FROM st_shop_carts WHERE id=? AND revision=? AND checkout_key IS ?)`)
+    .bind(now + 15 * 60000, row.cart_id, row.revision, now, row.cart_id, row.revision, row.checkout_key).run()
    continue
   }
   const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('')

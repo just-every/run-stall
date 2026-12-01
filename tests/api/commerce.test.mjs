@@ -1905,7 +1905,8 @@ test('RECOVERY-001 sends one consented reminder and restores a freshly reviewabl
    return (await h.api(cartPath,{storefront:true,customerEmail:shopper.email,lines:basket,reminderPolicyVersion:reminder.policyVersion},{as:shopper.as})).cart
   }
   const start=async (who,cart)=>{
-   const {cart:saved}=await h.api(cartPath,{cartId:cart.id,revision:cart.revision,lines:cart.value.lines,customerEmail:who.email},{as:who.as})
+   const {cart:saved}=await h.api(cartPath,{storefront:true,lines:cart.value.lines,customerEmail:who.email},{as:who.as})
+   assert.equal(saved.id,cart.id,'a returning shopper reviews the same cart that carries their reminder')
    const identity={cartId:saved.id,revision:saved.revision}
    const quote=await h.api(cartPath+'/review',identity,{as:who.as})
    const intent={...identity,reviewToken:quote.reviewToken}

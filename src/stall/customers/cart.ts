@@ -14,7 +14,7 @@ import { promotionCode } from '../promotions/model'
 import { customerCommit,requireProvenEmail } from './account'
 import { reorder } from './reorder'
 import { checkoutFields,fieldReport,fieldSave,shopperDetails } from './checkout-details'
-import { cancelPendingReminder,prepareReminder,reminderMailEnabled,reminderOptions,restoreBasket,unsubscribeReminder } from './recovery'
+import { cancelPendingReminder,findReminderCart,prepareReminder,reminderMailEnabled,reminderOptions,restoreBasket,unsubscribeReminder } from './recovery'
 import { rate } from '../headless/auth'
 export type CartContext={actor:Actor|null;guestHash:string;cookie:string;client:string;analytics?:AnalyticsSnapshot}
 export type NativeCart={id:string;owner_email:string|null;guest_hash:string|null;revision:string;value_json:string;updated_at:string;review_digest:string|null;checkout_key:string|null;checkout_intent:string|null;order_id:string|null}
@@ -51,22 +51,24 @@ export async function cartCreate(env:Bindings,ctx:CartContext,value:any,guards:D
 }
 async function save(env:Bindings,ctx:CartContext,p:any) {
  if(Object.keys(p).some(k=>!['cartId','revision','lines','customerEmail','shopper','shipping','promotionCode','taxQuoteId','taxTotalCents','source','storefront','reminderPolicyVersion'].includes(k)))fail('INPUT','Use the supported cart fields only.',400)
- const previous=p.cartId?await cartRead(env,ctx,text(p.cartId,'Cart ID',100)):null
- if(previous&&(previous.revision!==p.revision||previous.checkout_key))fail('CART_LOCKED','Cart changed or checkout already started. Review or copy it before changing it.')
+ const requested=p.cartId?await cartRead(env,ctx,text(p.cartId,'Cart ID',100)):null
+ if(requested&&(requested.revision!==p.revision||requested.checkout_key))fail('CART_LOCKED','Cart changed or checkout already started. Review or copy it before changing it.')
+ if(p.source&&!requested)fail('INPUT','Open a merchant checkout link to set its channel.',400)
+ const verified=ctx.actor?.email.toLowerCase(),address=p.customerEmail?email(p.customerEmail):verified??''
+ const lines=selection(p.lines??[])
+ const previous=requested??(p.storefront===true&&verified===address&&lines.length
+  ? await findReminderCart(env,address,lines) : null)
  const old=previous?JSON.parse(previous.value_json):{}
  const storefront=previous?old.storefront===true:p.storefront===true
- const verified=ctx.actor?.email.toLowerCase(),address=p.customerEmail?email(p.customerEmail):verified??''
  if(verified&&!storefront&&address!==verified)fail('CUSTOMER_AUTH','An account checkout uses only its verified mailbox.',403)
- if(p.source&&!previous)fail('INPUT','Open a merchant checkout link to set its channel.',400)
  const {source,reorder:lineage,recovery}=old
- const lines=selection(p.lines??[])
  if(p.reminderPolicyVersion!==undefined&&(!storefront||!lines.length))fail('INPUT','Choose a storefront basket before requesting a reminder.',400)
  const reminder=p.reminderPolicyVersion===undefined?undefined:await prepareReminder(env,ctx,address,p.reminderPolicyVersion,lines)
  const value={...(storefront?{storefront}:{}),...(source?{source}:{}),...(lineage?{reorder:lineage}:{}),...(recovery?{recovery}:{}),...(p.taxQuoteId?{taxQuoteId:text(p.taxQuoteId,'Tax quote ID',36),taxTotalCents:integer(p.taxTotalCents,'Tax-inclusive total cents',50,99999999)}:{}),lines,customerEmail:address,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{}),...(p.promotionCode!==undefined?{promotionCode:promotionCode(p.promotionCode)}:{})}
  if(!previous)return cartPublic(await cartCreate(env,ctx,value,[],reminder))
  const own=ownership(ctx),revision=crypto.randomUUID()
  const carryReminder=old.customerEmail===address&&JSON.stringify(old.lines)===JSON.stringify(lines)
-  ? [env.DB.prepare('UPDATE st_cart_recovery SET cart_revision=? WHERE cart_id=? AND cart_revision=? AND token_hash IS NULL').bind(revision,previous.id,previous.revision)]
+  ? [env.DB.prepare('UPDATE st_cart_recovery SET cart_revision=? WHERE cart_id=? AND cart_revision=?').bind(revision,previous.id,previous.revision)]
   : []
  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET value_json=?,revision=?,updated_at=?,review_digest=NULL WHERE id=? AND revision=? AND checkout_key IS NULL AND ${own.sql}`).bind(JSON.stringify(value),revision,new Date().toISOString(),previous.id,previous.revision,own.value),changed(env.DB),...(reminder?.(previous.id,revision)??carryReminder)])
  return cartPublic((await cartRead(env,ctx,previous.id))!)
