@@ -60,6 +60,7 @@ export async function toolsResponse(request: Request, original: Bindings): Promi
  } catch (error: any) {
   if (error instanceof Problem) return json({ error: { code: error.code, message: error.message } }, error.status)
   if (typeof error?.code === 'string' && /^(CATALOG_|PRODUCT_|IMPORT_|CSV_|FORBIDDEN|NATIVE_EDIT_CONFLICT)/.test(error.code)) return json({ error: { code: error.code, message: error.message } }, error.code === 'FORBIDDEN' ? 403 : 409)
+  if (path.startsWith('/api/stall/imports/redirects/')) return json({ error: { code: 'IMPORT_CONFLICT', message: 'The redirect import could not finish. Run a fresh preview and try again.' } }, 409)
   return json({ error: { code: 'IMPORT_CONFLICT', message: 'The import could not finish. Preserve native edits, refresh the journal and review a new dry run.' } }, 409)
  }
 }

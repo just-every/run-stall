@@ -22,6 +22,7 @@ Supported kinds:
 | `reconciliation` | Per-order local payment/refund totals and checkout, intent, reservation and shipment references/status. |
 | `stripe-work` | Retained Stripe operation/order references, kind, claimed-write count, prepared/uncertain/response-observed status, timestamps, safe error code and observed provider ID. No intent hash or payload. |
 | `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. No intent fingerprint, payload or credential. |
+| `redirects` | Imported product redirects with the legacy `fromPath` and the Stall `productId`. Those mappings also appear under `redirects` in the JSON records and travel in the installation archive. |
 | `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` attempt/observation history; order lines/payments/refunds/shipments are nested under each order. |
 
 There is no row limit or pagination truncation. Export reads all current product
@@ -72,7 +73,7 @@ and allocations. These are current partial capabilities, not full return,
 exchange or discount engines. Promotion codes/hashes, customer usage keys and
 local activation authority are excluded from this download. Archives retain
 business history with inert customer bindings and exclude local activation.
-Gift-card sale and redemption, redirect and saved-report records remain absent. Complete JSON includes native consent records, the customer directory, historical order facts and mailbox-bound gift and goodwill ledger records.
+Gift-card sale and redemption and saved-report records remain absent. Complete JSON includes native consent records, the customer directory, historical order facts and mailbox-bound gift and goodwill ledger records.
 Provider
 data not retained locally (including card details, fees, payouts, full provider
 customer/stock/delivery history and settlement status) is excluded. Nothing is

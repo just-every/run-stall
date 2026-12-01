@@ -11,7 +11,7 @@ import { merchandising } from './merchandising'
 import { searchReport } from './search-report'
 import { shippingAssignments, shippingPlaces, shippingProfiles } from './shipping-profiles'
 
-const kinds = ['products', 'customers', 'orders', 'lines', 'payments', 'refunds', 'shipments', 'reconciliation', 'stripe-work', 'pier-work', 'records'] as const
+const kinds = ['products', 'customers', 'orders', 'lines', 'payments', 'refunds', 'shipments', 'reconciliation', 'stripe-work', 'pier-work', 'redirects', 'records'] as const
 type Row = Record<string, unknown>
 // Never spread stored/provider objects: only these commercial fields may leave.
 function fields(value: any, names: string[]): Row {
@@ -91,6 +91,7 @@ const columns: Record<string, string[]> = {
  'pier-work': [...pierWorkFields],
  'stripe-work': ['id', 'orderId', 'kind', 'status', 'attempts', 'attemptedAt', 'observedAt', 'providerId', 'errorCode'],
  reconciliation: ['orderId', 'currency', 'status', 'totalCents', 'paidCents', 'succeededRefundCents', 'pendingRefundCents', 'netRecordedCents', 'checkoutSessionId', 'paymentIntentId', 'reservationId', 'shipmentStatus', 'pendingRefundIds'],
+ redirects: ['fromPath', 'productId'],
 }
 function cell(value: unknown): string {
  let text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
@@ -112,8 +113,11 @@ export async function businessExport(db: D1Database, kind: string): Promise<Resp
  const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
   'content-type': kind === 'records' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
   'content-disposition': `attachment; filename="stall-${kind}.${kind === 'records' ? 'json' : 'csv'}"` }
+ const redirects = kind === 'redirects' || kind === 'records'
+  ? (await db.prepare('SELECT from_path AS fromPath, product_id AS productId FROM st_shop_redirects ORDER BY from_path').all<Row>()).results
+  : []
  if (kind === 'records') return new Response(JSON.stringify({ schema: 'stall-business-export-v1', exportedAt: new Date().toISOString(),
-  currency: shopCurrency, ...await businessExtensions(db), timeZone: await businessTimeZone(db), shipping: { profiles: await shippingProfiles(db), places: await shippingPlaces(db), assignments: await shippingAssignments(db) }, collections: (await collections(db)).map(entry => ({ id: entry.id, revision: entry.revision, value: entry.value })), merchandising: (await merchandising(db)).value, searchTerms: (await searchReport(db)).top, products: productRecords, customers: customerRecords, orders: orderRecords, reconciliation: reconciliationRecords, stripeWork: workRecords, pierWork: pierRecords }, null, 2), { headers })
+  currency: shopCurrency, ...await businessExtensions(db), timeZone: await businessTimeZone(db), shipping: { profiles: await shippingProfiles(db), places: await shippingPlaces(db), assignments: await shippingAssignments(db) }, collections: (await collections(db)).map(entry => ({ id: entry.id, revision: entry.revision, value: entry.value })), merchandising: (await merchandising(db)).value, searchTerms: (await searchReport(db)).top, products: productRecords, customers: customerRecords, orders: orderRecords, reconciliation: reconciliationRecords, stripeWork: workRecords, pierWork: pierRecords, redirects }, null, 2), { headers })
  let rows: Row[]
  switch (kind) {
   case 'products': rows = productRecords.flatMap(product => [
@@ -122,6 +126,7 @@ export async function businessExport(db: D1Database, kind: string): Promise<Resp
   ]); break
   case 'pier-work': rows = pierRecords; break
   case 'stripe-work': rows = workRecords; break
+  case 'redirects': rows = redirects; break
   case 'customers': rows = customerRecords; break
   case 'orders': rows = orderRecords; break
   case 'lines': rows = history.flatMap(order => order.lines.map((line, index) => ({ orderId: order.id, lineNumber: index + 1,

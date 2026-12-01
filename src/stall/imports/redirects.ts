@@ -48,11 +48,11 @@ async function plan(db: D1Database, input: Input) {
   const value = { row, from, to }
   const error = (code: string, message: string): Outcome => ({ ...value, status: 'error', code, message })
   if (columns !== 2) return error('CSV_COLUMNS', 'Use two columns for this row.')
-  if (!source || !target) return error('UNSAFE_PATH', 'Use local paths beginning with one slash, without queries or fragments.')
+  if (!source || (to && !target)) return error('UNSAFE_PATH', 'Unsafe path. Use a single leading slash and omit query strings, fragments and dot segments.')
   if (reservedRedirectSource(source)) return error('SOURCE_CONFLICT', 'The source is reserved by Stall.')
   if (sources.get(source)! > 1) return error('SOURCE_CONFLICT', 'The source appears more than once in this CSV.')
   if (published.has(productRedirectHandle(source) ?? '')) return error('SOURCE_CONFLICT', 'A published Stall product already uses the source.')
-  const handle = productRedirectHandle(target.replace(/^\/products\//, '/shop/'))
+  const handle = target && productRedirectHandle(target.replace(/^\/products\//, '/shop/'))
   const productId = handle ? published.get(handle) : undefined
   if (!productId) return error('MISSING_DESTINATION', 'Choose a published Stall product at /shop/<handle>, or a matching Shopify /products/<handle>.')
   const savedId = existing.get(source)

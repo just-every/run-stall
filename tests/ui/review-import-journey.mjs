@@ -149,6 +149,46 @@ try {
     await tooltipProof(page.getByRole('button', { name: 'Account menu for Studio owner', exact: true }), 'Account menu')
   }
   await page.getByRole('navigation', { name: 'Shop desk', exact: true }).getByRole('link', { name: 'Move in', exact: true }).click()
+
+  const redirects = page.getByRole('region', { name: 'Import Shopify redirects', exact: true })
+  const oldPaths = ['/products/old-studio-mug', '/shop/previous-studio-mug']
+  const redirectCsv = [
+    'Redirect from,Redirect to',
+    oldPaths[0] + ',/products/studio-mug',
+    oldPaths[1] + ',/shop/studio-mug',
+    '/products/missing,/shop/missing',
+  ].join('\n')
+  const previewRedirect = redirects.getByRole('button', { name: 'Preview redirects', exact: true })
+  const applyRedirect = redirects.getByRole('button', { name: 'Apply reviewed redirects', exact: true })
+  const reader = redirects.getByLabel('Shopify redirects CSV file')
+  await reader.setInputFiles({ name: 'redirects.csv', mimeType: 'text/csv', buffer: Buffer.from(redirectCsv) })
+  await previewRedirect.click()
+  await expect(redirects.getByText('2 ready · 0 already applied · 1 rejected')).toBeVisible()
+  await expect(redirects.getByRole('row').filter({ hasText: '/products/missing' })).toContainText('Choose a published Stall product')
+  await expect(applyRedirect).toBeDisabled()
+  await redirects.getByRole('checkbox', { name: 'Skip the rejected rows and apply the valid redirects.' }).check()
+  await applyRedirect.click()
+  await expect(redirects.getByText('Redirects applied. Added 2 · Already applied 0.')).toBeVisible()
+  await reader.setInputFiles({ name: 'redirects.csv', mimeType: 'text/csv', buffer: Buffer.from(redirectCsv) })
+  const replayPreview = page.waitForResponse(response => new URL(response.url()).pathname === '/api/stall/imports/redirects/preview')
+  await previewRedirect.click()
+  await expect(redirects.getByText('0 ready · 2 already applied · 1 rejected')).toBeVisible()
+  await expect(applyRedirect).toBeDisabled()
+  const { fingerprint: redirectFingerprint } = await (await replayPreview).json()
+  assert.deepEqual(await api('/api/stall/imports/redirects/apply', { csv: redirectCsv, fingerprint: redirectFingerprint, excludedRows: [4] }), {
+    added: 0, unchanged: 2, rejected: 1,
+  })
+  for (const path of oldPaths) {
+    const first = await fetch(origin + path, { redirect: 'manual' })
+    assert.equal(first.status, 301, path)
+    assert.equal(first.headers.get('location'), '/shop/studio-mug')
+    const destination = await fetch(origin + first.headers.get('location'), { redirect: 'manual' })
+    assert.equal(destination.status, 200, path + ' follows exactly one redirect')
+    assert.match(await destination.text(), /Studio mug/)
+  }
+  assert.equal((await fetch(origin + '/products/missing', { redirect: 'manual' })).status, 404)
+  console.log('MIGRATE-001 emitted Worker journey passed: reviewed redirect CSV and one hop to the published listing')
+
   const desk = page.getByRole('region', { name: 'Bring your reviews', exact: true })
   await desk.getByRole('heading', { name: 'Bring your reviews', exact: true }).waitFor()
   await desk.getByText('No review imports yet.', { exact: true }).waitFor()

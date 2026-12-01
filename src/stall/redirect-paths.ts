@@ -1,6 +1,6 @@
 const reserved = new Set([
  'api', 'app', 'assets', 'auth', 'brand', 'docs', 'exports', 'fonts', 'health', 'order', 'setup',
- 'signin', 'site', 'apple-touch-icon.png', 'favicon.ico', 'rer-theme.css', 'robots.txt', 'sitemap.xml',
+ 'signin', 'site', 'stall', 'apple-touch-icon.png', 'favicon.ico', 'rer-theme.css', 'robots.txt', 'sitemap.xml',
 ])
 
 /** Canonical local pathname, with no URL authority, query, fragment or ambiguous segments. */

@@ -54,11 +54,11 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Acceptance evidence:** Create and schedule a blog post and policy page through the desk, publish a product with SEO metadata, fetch its rendered HTML and sitemap, and rename its slug. Verify old URLs redirect once and unpublished content is absent from public search and feeds. Submit the contact form and confirm it reaches the merchant email with the shopper as reply-to and appears in the desk inbox; submit scripted spam and verify it is held, not delivered or lost. Sign up through the footer, confirm the subscriber has source, page and timestamp, and verify the same consented subscriber appears once in Mango and in a Klaviyo or Mailchimp test account; repeat the signup and verify no duplicate.
 
-  **Status:** missing.
+  **Status:** partial.
 
-  **Current evidence:** None recorded.
+  **Current evidence:** `src/stall/shop-pages.ts`; `tests/api/imports.test.mjs`; `tests/ui/review-import-journey.mjs`
 
-  **Remaining gap:** No implementation found. Target journey not implemented, including the contact form and newsletter signup.
+  **Remaining gap:** Imported legacy paths redirect directly to current published products. The full content journey, automatic redirects from previous slugs, contact form and newsletter signup remain open.
 
 - **MOBILE-001 — Accessible mobile shopping and merchant work.** The complete catalog-to-receipt, account, return and merchant order workflows work at 390 and 1440 pixels with keyboard and screen-reader labels, visible focus, sufficient contrast and actionable errors. WCAG 2.2 AA is the target. Human-readable state and freshness distinguish unavailable data from zero stock or success; failed actions retain input and prevent duplicate submission.
 
@@ -550,11 +550,13 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Acceptance evidence:** Use Shopify exports and authorized Admin API data for a representative store, including metafield definitions and values, shipping profiles, a Judge.me review export, content pages and policies, two blogs with articles, the main and footer menus, and discounts covering a code discount, an automatic discount, a Buy X get Y, free shipping over a threshold and a partly redeemed single-use code batch; dry-run counts and values and redirects, apply and resume, reconcile customers and orders and refunds and balances and custom fields, then import the cutover delta. Verify each page and article renders at its original handle (or through one redirect) with its published date, author, tags and images served from owned storage, and each menu links to the migrated objects. Apply each migrated discount in checkout and verify the same rules and remaining usage, and that an already-redeemed single-use code is refused; verify an app-owned discount and a Shopify Functions discount are listed in the coverage report with their codes. Open old links and customer history; verify no external money and stock and mail effects and undo preserves later native work. Time the migration of a representative store of 500 products with variants, 2,000 customers and 5,000 orders from connecting the Shopify source to a reconciled, cutover-ready store (dry run, review, apply and delta) and verify it completes within four hours of elapsed time, recording the measured time.
 
+  Current redirect CSV semantics in Move in. Owners and administrators preview up to 200 rows (256 KiB) with the Shopify headers `Redirect from` and `Redirect to`. Each path is local and can be up to 300 characters. A destination can be the published Stall path `/shop/<handle>` or the Shopify path `/products/<handle>` for the same handle. The preview reports unsafe paths, repeated or occupied sources, and missing destinations at their CSV row. Applying requires the reviewed file and explicit acknowledgment of any rejected rows. Each accepted old path serves a single 301 for GET and HEAD to the product's current published URL. Trailing slashes match the same source and incoming query parameters are omitted from the redirect. Native product pages take precedence, and unpublished products stop receiving redirects. Reapplying the same mapping adds zero records. The mappings are included in the owner business downloads and the installation archive.
+
   **Status:** partial.
 
-  **Current evidence:** `src/stall/imports/csv.ts`; `src/stall/imports/service.ts`; `tests/api/imports.test.mjs`
+  **Current evidence:** `src/stall/imports/csv.ts`; `src/stall/imports/service.ts`; `src/stall/imports/redirects.ts`; `src/stall/ui/move-in.tsx`; `tests/api/imports.test.mjs`; `tests/ui/review-import-journey.mjs`
 
-  **Remaining gap:** Only a bounded six-column product CSV stages simple unpublished products; full Shopify objects, media, variants, customers, orders, content pages, blogs, menus, discounts and redirects are absent.
+  **Remaining gap:** The Shopify product CSV stages unpublished products. A separate Shopify redirect CSV previews row errors and applies valid mappings with one hop to published product pages. Full Shopify objects, media, variants, customers, orders, content pages, blogs, menus, discounts and redirects to non-product destinations remain open.
 
 - **MIGRATE-002 — Squarespace Commerce migration.** A Squarespace Commerce merchant migrates products and variants and images, customers and profiles and consent evidence, historical orders and fulfillment and refunds, content and URL redirects through available exports and authorized APIs. The migration preview names source omissions and offers reviewed supplemental mappings for content, balances or records absent from a native export. Counts, USD totals and old URLs reconcile before cutover; source passwords and payment secrets do not transfer.
 
@@ -602,9 +604,9 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Status:** partial.
 
-  **Current evidence:** `src/stall/imports/service.ts`; `src/stall/imports/targets.ts`; `tests/api/imports.test.mjs`
+  **Current evidence:** `src/stall/imports/service.ts`; `src/stall/imports/targets.ts`; `src/stall/imports/redirects.ts`; `tests/api/imports.test.mjs`
 
-  **Remaining gap:** Current product import binds reviewed source and native snapshots and protects undo; complete cross-platform cutover, media, redirects, customer activation and outstanding liability handling are absent.
+  **Remaining gap:** Product import binds reviewed source and native snapshots and protects undo. Shopify product redirect import refuses collisions and chains. Complete cross-platform cutover, media, collection and content redirects, customer activation and outstanding liability handling remain open.
 
 - **MIGRATE-007 — Product review and rating migration.** A switching merchant imports existing product reviews from their review app so product pages keep their stars from day one. Stall reads the Judge.me CSV export (product handle or ID, rating, title, body, reviewer name and email, date, verified flag, photo URLs and merchant reply), which other review apps also accept, and Yotpo, Okendo, Loox, Stamped and Shopify Product Reviews exports, plus the Judge.me and Yotpo APIs where the merchant authorizes them; WooCommerce and BigCommerce native reviews come through MIGRATE-003/004. Reviews map to products by handle, SKU or source product ID using the migration's source-ID map, and reviews that match no product are listed as orphans with a reason and can be re-mapped before apply. Each review keeps its original date, rating, title, body, reviewer display name and merchant reply; its verified status is kept as the source app's claim (shown as verified by that app) and never counts as a new Stall verified purchase. Photos and videos are copied into owned storage before the source app is canceled (MIGRATE-006). Reviewer emails are held for review-request eligibility under CUSTOMER-002 and never create marketing consent. Imported reviews render with structured data and an imported label, never trigger review-request or other mail, and feed product ratings. A dry run shows counts, orphans and duplicates; re-running the import matches by source review ID, or by content hash when the source has no ID, so it creates no duplicates; undo removes only imported reviews.
 
@@ -854,4 +856,4 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Remaining gap:** No implementation found. Target journey not implemented.
 
-Total: 79 clauses; 24 done, 28 partial, 27 missing.
+Total: 79 clauses; 24 done, 29 partial, 26 missing.
