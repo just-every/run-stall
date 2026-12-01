@@ -4320,7 +4320,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "f1459f95e7757e4249e8a0a55ea5494561d2ef4cdf87d0f7535afd020cf45bcc",
+      "sha256": "a5fc1ac091fc40c0c991b66818be01318b96b167a8e5ed041d3237b7a48fc46c",
       "executable": false
     },
     "tests/api/imports.test.mjs": {
@@ -4352,7 +4352,7 @@
       "executable": false
     },
     "tests/api/pier.mjs": {
-      "sha256": "bffbf3fe15e29d24320e5ba52a5883f99601f9781d63aef75485d23913dc41c8",
+      "sha256": "7f61a51607d156e4819a932d23cb4d66dbf471f911998efb2df9a49159f1026c",
       "executable": false
     },
     "tests/api/returns.test.mjs": {

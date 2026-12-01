@@ -9,7 +9,6 @@ import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
 export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,onProgress=()=>{}}={}) {
  const root=source;
- const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
  onProgress('bundle');
  const bundled=built?null:await build({entryPoints:[entry??join(root,'tests/api/worker.ts')],nodePaths:[resolve('node_modules')],bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'}});
  const setup=randomBytes(32).toString('hex'),key=randomBytes(32).toString('hex'),secret=randomBytes(32).toString('hex');
@@ -40,10 +39,12 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   modules:['index.js',...chunks.map(file=>join('assets',file))].map(file=>({type:'ESModule',path:join(server,file)})),
   assets:{directory:join(root,'dist/client'),binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}},
  }:{upstream:origin,script:bundled.outputFiles[0].text,...(assets?{assets:{directory:assets,binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}}}:{})};
- const options=({...convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,SETUP_TOKEN:setup,MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...bindings},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}}),resourcePersistencePath:directory});
+ const options=convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,SETUP_TOKEN:setup,MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...bindings},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}});
  
- const mf=new Miniflare(options);
+ const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
+ let mf;
  try {
+  mf=new Miniflare({...options,resourcePersistencePath:directory});
   await mf.ready;onProgress('runtime ready');
   const db=await mf.getD1Database('DB');
   for(const file of (await readdir(join(root,'migrations/core'))).filter(f=>f.endsWith('.sql')).sort()) await db.batch(unstable_splitSqlQuery(await readFile(join(root,'migrations/core',file),'utf8')).map(sql=>db.prepare(sql)));
@@ -75,7 +76,7 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   };
   const forward=async incoming=>{const url=new URL(incoming.url);return request(url.pathname+url.search,{method:incoming.method,as:incoming.headers.get('cookie')??'',headers:Object.fromEntries(incoming.headers),...(!['GET','HEAD'].includes(incoming.method)?{body:await incoming.json()}:{})})};
   return {mf,db,origin,cookie,messages,request,api,command,signIn,forward,async close(){await mf.dispose();await rm(directory,{recursive:true,force:true})}};
- }catch(error){await mf.dispose();await rm(directory,{recursive:true,force:true});throw error}
+ }catch(error){try{await mf?.dispose()}finally{await rm(directory,{recursive:true,force:true})}throw error}
 }
 export async function archive(h) {
  const {id}=await h.api('/api/stall/portability/exports',{});
