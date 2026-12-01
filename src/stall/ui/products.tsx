@@ -91,7 +91,7 @@ export function ProductsView({ products, audit, focus, query, busy, run, canAppr
     <HydrationUnit><section className="st-orders" aria-labelledby="products-title">
       <div className="st-view-head"><h1 id="products-title">Products</h1><div className="st-actions">{canApprove && <button className="st-secondary" disabled={busy} onClick={() => setBulk(true)}>Bulk edit staged products</button>}<button disabled={busy} onClick={() => { setEditing('new'); reveal() }}>Prepare a product</button></div></div>
       <nav className="st-tabs" aria-label="Product status">{productTabs.map(([id, label]) => <button key={id} aria-current={tab === id ? 'true' : undefined} onClick={() => { setTab(id); setSelectedId('') }}>{label}{id === 'draft' && !!draftCount && <span className="st-tab-count">{draftCount}</span>}</button>)}</nav>
-      {!products.length ? <Empty><h3>Bring your products into Stall</h3><p><a href="#move-in">Import a Shopify product CSV</a>, or prepare a product. <a href="#connections">Connect Pier and Stripe</a> before taking orders.</p></Empty>
+      {!products.length ? <Empty><h3>Bring your products into Stall</h3><p><a href="#move-in">Import a Shopify product CSV</a>, or prepare a product. <a href="#connections">Connect Stripe</a> before taking orders. Connect Pier if you track stock there.</p></Empty>
         : !shown.length ? <p className="st-none">No products match.</p>
         : <div className="st-table-wrap"><table className="st-product-table"><caption className="st-sr-only">Products</caption>
           <thead><tr><th scope="col">Product</th><th scope="col">SKU</th><th scope="col" className="st-num">Price</th><th scope="col">Status</th><th scope="col">Published</th><th scope="col">Revision</th></tr></thead>

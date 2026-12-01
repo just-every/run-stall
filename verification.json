@@ -72,7 +72,8 @@
       "commands": [
         "pnpm run build",
         "node tests/ui/real-home.mjs tests/ui/review-import-journey.mjs",
-        "node tests/ui/real-home.mjs tests/ui/bulk-products-journey.mjs"
+        "node tests/ui/real-home.mjs tests/ui/bulk-products-journey.mjs",
+        "node tests/ui/real-home.mjs tests/ui/made-to-order-journey.mjs"
       ]
     },
     {

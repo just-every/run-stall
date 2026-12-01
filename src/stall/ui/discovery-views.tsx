@@ -43,7 +43,7 @@ export function Facets({ result, params, go }: { result: Discovery; params: URLS
     {facets.options.map(entry => group(entry.name, `option.${entry.name}`, entry.values))}
     {facets.attributes.map(entry => group(entry.name, `attr.${entry.name}`, entry.values))}
     {facets.price && <fieldset><legend>Price · USD</legend><div className="st-editor-grid"><label>Lowest price<input inputMode="decimal" value={low} placeholder={(facets.price.min / 100).toFixed(2)} onChange={event => setLow(event.target.value)} /></label><label>Highest price<input inputMode="decimal" value={high} placeholder={(facets.price.max / 100).toFixed(2)} onChange={event => setHigh(event.target.value)} /></label></div><button className="st-secondary">Apply price</button></fieldset>}
-    <label className="st-checkbox"><input type="checkbox" checked={params.get('available') === '1'} onChange={event => go(next => event.target.checked ? next.set('available', '1') : next.delete('available'))} />In stock only <span className="st-count-inline">({facets.available.inStock})</span></label>
+    <label className="st-checkbox"><input type="checkbox" checked={params.get('available') === '1'} onChange={event => go(next => event.target.checked ? next.set('available', '1') : next.delete('available'))} />Available to buy <span className="st-count-inline">({facets.available.inStock})</span></label>
   </form>
 }
 export function ResultsBar({ result, params, go }: { result: Discovery; params: URLSearchParams; go: (edit: (next: URLSearchParams) => void) => void }) {

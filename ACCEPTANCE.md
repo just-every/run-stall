@@ -148,7 +148,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
   **Status:** partial.
 
-  **Current evidence:** `tests/api/commerce.test.mjs` — 'STOCK-003: sell a made-to-order variant and record one manual shipment with Pier unset' proves exact publication, public lead time, payment through the Stripe fake, an immutable purchase snapshot and one manually recorded shipment under replay.
+  **Current evidence:** `tests/api/commerce.test.mjs` — 'STOCK-003: sell a made-to-order variant and record one manual shipment with Pier unset' proves exact publication, public lead time, payment through the Stripe fake, an immutable purchase snapshot and one manually recorded shipment under replay. `tests/ui/made-to-order-journey.mjs` exercises the owner editor, the product page, checkout review and manual shipment through the browser.
 
   **Remaining gap:** Store-managed counts, adjustments, oversell policy and opening-balance handoff remain. Connected writes also need Pier's scoped adjustment and handoff authority.
 

@@ -46,6 +46,7 @@ export function paymentPill(order: Order): [string, Tone] {
 export function fulfilmentPill(order: Order): [string, Tone] {
   const need = needs(order)
   if (need) return [need, need === 'Refund failed' ? 'bad' : 'need']
+  if (order.status === 'reserved' && order.stockMode === 'untracked') return ['Ready to ship', undefined]
   return [order.payment ? humanLabel(order.status) : '—', undefined]
 }
 /** The carrier or service of a shipping reference ("USPS Ground Advantage 9400 …" gives "USPS Ground Advantage"). */

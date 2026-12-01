@@ -121,7 +121,7 @@ try {
  await page.getByText('1 product', { exact: true }).waitFor()
  assert.deepEqual(await names(), ['Wool beanie'])
  await page.getByText('Sold out', { exact: true }).first().waitFor()
- await page.getByLabel(/^In stock only/).check()
+ await page.getByLabel(/^Available to buy/).check()
  await page.getByRole('heading', { name: 'No products match these filters' }).waitFor()
  await page.setViewportSize({ width: 390, height: 900 })
  await page.goto(shop + '/shop')
