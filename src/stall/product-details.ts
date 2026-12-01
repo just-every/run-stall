@@ -5,6 +5,12 @@ import { listingFields, listingKeys, type Listing } from './listing'
 export type CustomField = { key: string; label: string } & (
  { type: 'text'; value: string } | { type: 'number'; value: number } | { type: 'boolean'; value: boolean }
 )
+
+export function customFieldValue(field: CustomField): string {
+ if (field.type === 'boolean') return field.value ? 'Yes' : 'No'
+ return String(field.value)
+}
+
 export type ProductDetails = Listing & {
  costCents?: number
  weightGrams?: number

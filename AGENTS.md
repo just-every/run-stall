@@ -25,7 +25,8 @@ or the installer script: `curl -fsSL https://runeditrun.com/install.sh | sh`.
 For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installing.
 If the first launch stops because pnpm or Node cannot be fetched, use the
 [npm registry fallback](RUN-LOCALLY.md#recover-from-a-tool-download-failure)
-and repeat `rer dev`.
+and repeat `rer dev`. If a minimal Linux container leaves defunct setup
+processes, see [running with an init process](RUN-LOCALLY.md#run-inside-a-minimal-linux-container).
 
 ## Run it locally
 
@@ -104,8 +105,10 @@ flags, private state, deployment inputs and remote limitations.
 
 Stall already provides a storefront, shop desk, product drafts and approval,
 stock and payments integrations, shipping and business exports. Start with
-the [owner guides](docs/README.md) before extending these product paths. The
-edition uses Base owner/operator auth, D1 and silent development mail suppression.
+the [adaptation guide](docs/ADAPT-A-SHOP.md) for branding, product fields and
+shipping settings, or the [owner guides](docs/README.md) for other product
+paths. The edition uses Base owner/operator auth, D1 and silent development
+mail suppression.
 
 When adding private HTTP routes or Start functions, reuse native sessions and
 enforce authorization in every server function handler, including direct

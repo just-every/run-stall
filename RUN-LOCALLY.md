@@ -29,6 +29,21 @@ rer dev
 Keep that `PATH` for testing and verification in the same shell. The temporary
 directory can be removed when you finish using these tools.
 
+## Run inside a minimal Linux container
+
+If setup claims the owner and then reports `Your application is running locally
+failed (Error)`, check whether the container leaves defunct helper processes.
+Run the container with an init process (for example, Docker's `--init`). In an
+existing container with Tini available, start rer under its child reaper:
+
+```sh
+tini -s -- rer dev --foreground
+```
+
+This resumes the existing checkout with its saved owner and data and keeps the
+reaper running with it. Stop with Ctrl-C or `rer dev --stop` from a second
+shell. Use the same wrapper for verification commands that start and stop Workers.
+
 ## Launch with one command
 
 From a runnable edition's root, `rer dev` is the whole launch. It installs

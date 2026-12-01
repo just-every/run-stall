@@ -1,0 +1,13 @@
+{
+  "id": "general",
+  "value": {
+    "name": "General",
+    "shipFrom": "Biddeford, Maine warehouse",
+    "zones": [],
+    "services": [
+      { "code": "standard", "name": "Standard ground", "rate": { "type": "flat", "cents": 895 } }
+    ],
+    "pickup": false,
+    "delivery": false
+  }
+}

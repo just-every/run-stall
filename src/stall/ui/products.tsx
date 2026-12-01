@@ -15,10 +15,18 @@ import { Icon } from './icons'
 import { BulkProducts } from './bulk-products'
 import { MerchProposals } from './merch-proposals'
 import { Authority } from './authority'
+import { customFieldValue } from '../product-details'
 
 const blank: ProductValue = { sku: '', name: '', description: '', unitCents: 0, active: true }
 const statusOf = (product: Product) => { const state = listingState(product.value); return state === 'archived' ? 'Archived' : state === 'scheduled' ? 'Scheduled' : !product.value.approval ? 'Staged' : state === 'published' ? 'Published' : 'Inactive' }
 const productTabs = [['all', 'All'], ['Published', 'Published'], ['Scheduled', 'Scheduled'], ['Staged', 'Staged'], ['Inactive', 'Inactive'], ['Archived', 'Archived'], ['draft', 'Awaiting approval']] as const
+
+function matchesProduct(product: Product, query: string) {
+  const { value } = product
+  const fields = [...(value.details?.customFields ?? []), ...(value.draft?.details?.customFields ?? [])]
+  const names = fields.map(field => `${field.label} ${customFieldValue(field)}`)
+  return [product.id, value.name, value.description, ...names].some(text => text.toLowerCase().includes(query))
+}
 
 function Editor({ editing, busy, run, done }: { editing: Product | null; busy: boolean; run: Run; done: () => void }) {
   const start = editing ? editing.value.draft ?? editing.value : blank
@@ -82,7 +90,7 @@ export function ProductsView({ products, audit, focus, query, busy, run, canAppr
   useEffect(() => { if (focus) { setTab('all'); setSelectedId(focus); setEditing(null) } }, [focus])
   const preparedBy = (sku: string) => audit.filter(event => event.subject === sku && event.action === 'product.prepared').sort((a, b) => b.at.localeCompare(a.at))[0]
   const q = query.trim().toLowerCase()
-  const shown = products.filter(product => (tab === 'all' || (tab === 'draft' ? !!product.value.draft : statusOf(product) === tab)) && (!q || [product.id, product.value.name, product.value.description].some(text => text.toLowerCase().includes(q))))
+  const shown = products.filter(product => (tab === 'all' || (tab === 'draft' ? !!product.value.draft : statusOf(product) === tab)) && (!q || matchesProduct(product, q)))
   const selected = products.find(product => product.id === selectedId) ?? shown[0]
   function reveal() { if (matchMedia('(max-width: 1180px)').matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' })) }
   const draftCount = products.filter(product => product.value.draft).length

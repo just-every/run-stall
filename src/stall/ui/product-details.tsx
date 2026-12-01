@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { CustomField, ProductDetails } from '../product-details'
+import { customFieldValue, type CustomField, type ProductDetails } from '../product-details'
 import { money } from './api'
 
 type FieldInput = { key: string; label: string; type: CustomField['type']; value: string }
@@ -73,7 +73,7 @@ export function ProductDetailsEditor({ input, busy }: { input: Inputs; busy: boo
 
 export function CustomFields({ fields }: { fields?: CustomField[] }) {
   if (!fields?.length) return null
-  return <dl>{fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{field.type === 'boolean' ? field.value ? 'Yes' : 'No' : String(field.value)}</dd></div>)}</dl>
+  return <dl>{fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{customFieldValue(field)}</dd></div>)}</dl>
 }
 export function ProductDetailsView({ details }: { details?: ProductDetails }) {
   return <div className="st-stack">

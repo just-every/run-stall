@@ -1,0 +1,12 @@
+{
+  "sku": "SM-DRY-10",
+  "name": "Casco Dry Bag, 10 L",
+  "description": "A compact dry bag for stowing spare layers on day paddles and wet trail walks.",
+  "unitCents": 2895,
+  "active": true,
+  "details": {
+    "customFields": [
+      { "key": "closure", "label": "Closure", "type": "text", "value": "Roll-top buckle" }
+    ]
+  }
+}

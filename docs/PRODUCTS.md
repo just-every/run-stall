@@ -27,6 +27,9 @@ as a number. Approved custom fields appear on the shop listing as plain text;
 cost and internal shipping/tax facts stay in the merchant desk. Review every
 fact in the prepared revision before publishing. Leaving an optional field blank
 clears it when that revision is approved. A failed prepare keeps the form input.
+Search for a label or value in **Products** to find current and prepared fields.
+Search in `/shop` to find fields on published products. Open the selected
+product's details to see the matching field.
 
 Product CSV/JSON business exports and installation archives include current and
 prepared details, variants, media files, personalization settings and each order line's variant and answers. The six-column Shopify import and staged bulk grid cannot carry
