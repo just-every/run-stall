@@ -134,7 +134,8 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   }
   if(path==='/api/stall/discover/suggest'&&request.method==='GET') return json({suggestions:suggest(await discoverySource(env),(new URL(request.url).searchParams.get('q')??'').slice(0,100))})
   if(path==='/api/stall/discover/related'&&request.method==='GET') {
-   const handle=(new URL(request.url).searchParams.get('handle')??'').slice(0,80)
+   const handle=new URL(request.url).searchParams.get('handle')
+   if(!handle||handle.length>100) return json({suggestions:[]})
    const [stock,saved]=await Promise.all([catalogue(env,true),collections(env.DB)])
    const product=stock.products.find(entry=>entry.handle===handle)
    return json({suggestions:product?recommendations({...stock,collections:saved},[product.sku]):[]})

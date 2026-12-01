@@ -64,12 +64,17 @@ try {
   assert.equal((await deliverWebhook(h, secret, edge.pay(sale.session.id))).response.status, 200)
   assert.equal([...stock.orders.values()][0].lines[0].reserved, '1')
   stock.setAvailable('LAST', '0') // The stock network fixture now reports the single unit as reserved.
+  await shopper.setViewportSize({ width: 390, height: 1000 })
   await spoon.click()
   await expect(shopper.getByRole('alert').filter({ hasText: 'There is not enough available stock' })).toBeVisible()
   await expect(crossSells.getByRole('link', { name: 'Clay spoon' })).toHaveCount(0)
   await expect(order.getByRole('listitem')).toHaveCount(1)
   assert.deepEqual(await publicRelated(), ['COASTER', 'CARD'])
 
+  await shopper.goto(shop + '/shop?q=no-matching-products')
+  await expect(shopper.getByRole('heading', { name: 'Nothing matches “no-matching-products”' })).toBeVisible()
+  await expect(order.getByRole('listitem')).toHaveCount(1)
+  await expect(spoon).toHaveCount(0)
   // Change the live price after the cart rendered its suggestion.
   await expect(crossSells.getByText('$9.00', { exact: true })).toBeVisible()
   const repriced = await h.command('product.prepare', { ...coaster.value, sku: coaster.id, revision: coaster.revision, unitCents: 1234 })

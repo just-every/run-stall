@@ -65,6 +65,7 @@ export function recommendations(source: Pick<Source, 'products' | 'items' | 'col
  const items = new Map(source.items.map(item => [item.sku, item]))
  const published = source.collections.map(entry => entry.value).filter(collection => collection.published)
  const excluded = new Set(anchors), found = new Map<string, Recommendation>()
+ const automatic: Product[] = []
  const productItems = (product: Product) => product.skus.flatMap(sku => items.get(sku) ?? [])
  const belongs = (product: Product, collection: Collection) => inCollection({ product, items: productItems(product).map(item => ({ cents: item.unitCents })) }, collection)
  function offer(sku: string): Recommendation[] {
@@ -81,21 +82,21 @@ export function recommendations(source: Pick<Source, 'products' | 'items' | 'col
   const product = products.get(sku)
   if (!product) continue
   const picked = (product.relatedSkus ?? []).flatMap(offer)
-  if (picked.length) {
-   for (const candidate of picked) found.set(candidate.sku, candidate)
-  } else {
-   const shared = published.filter(collection => belongs(product, collection))
-   if (!shared.length) continue
-   for (const candidate of products.values()) {
-    if (!found.has(candidate.sku) && shared.some(collection => belongs(candidate, collection))) {
-     for (const suggestion of offer(candidate.sku)) found.set(suggestion.sku, suggestion)
-    }
-    if (found.size >= 4) break
-   }
-  }
-  if (found.size >= 4) break
+  if (!picked.length) automatic.push(product)
+  for (const candidate of picked) found.set(candidate.sku, candidate)
+  if (found.size >= 4) return [...found.values()].slice(0, 4)
  }
- return [...found.values()].slice(0, 4)
+ for (const product of automatic) {
+  const shared = published.filter(collection => belongs(product, collection))
+  if (!shared.length) continue
+  for (const candidate of products.values()) {
+   if (!found.has(candidate.sku) && shared.some(collection => belongs(candidate, collection))) {
+    for (const suggestion of offer(candidate.sku)) found.set(suggestion.sku, suggestion)
+   }
+   if (found.size === 4) return [...found.values()]
+  }
+ }
+ return [...found.values()]
 }
 const same = (a: string, b: string) => terms(a) === terms(b)
 /** Which groups of a filter set a product satisfies; `skip` leaves one group out (for facet counts). */

@@ -28,5 +28,6 @@ export function validateProductValue(input: unknown, allowDetails = false): Prod
     try { details = productDetails(value.details); }
     catch (error) { importError('PRODUCT_DETAILS', error instanceof Error ? error.message : 'Invalid product details.'); }
   }
+  if (details?.relatedSkus?.includes(sku)) importError('RELATED_PRODUCT', 'A product cannot recommend itself.');
   return { ...(details && Object.keys(details).length ? { details } : {}), sku, name, description: value.description, unitCents: value.unitCents, active: false };
 }

@@ -491,7 +491,7 @@ test('CATALOG-002: reviewed metadata CSV survives resume and restore, exports ex
         { sku: ids[0] + '-M', options: { Size: 'M' }, unitCents: 2359 }];
       const values = ids.map((sku, index) => ({ sku, name: `Native catalog ${index + 1}`, description: 'Complete reviewed record', unitCents: 1234 + index, stockMode: 'pier',
         publication: index < 2 ? 'published' : index === 2 ? 'archived' : index === 3 ? 'scheduled' : 'draft', ...(index === 3 ? { publishAt: '2099-01-01T12:00:00.000Z' } : {}),
-        details: { ...facts, handle: sku, categories: ['Catalog proof'], ...(index === 0 ? { options: [{ name: 'Size', values: ['S', 'M'] }], variants } : {}) } }));
+        details: { ...facts, handle: sku, categories: ['Catalog proof'], ...(index === 0 ? { options: [{ name: 'Size', values: ['S', 'M'] }], variants, relatedSkus: [ids[1], ids[10]] } : {}) } }));
       const manual = { handle: 'synthetic-stall-1722', title: 'Hand-picked catalog', description: 'Reviewed membership', kind: 'manual', published: true, skus: [ids[0], ids[1]], sort: 'manual' };
       const automatic = { handle: 'synthetic-stall-1723', title: 'Matching catalog', description: 'Reviewed rule', kind: 'rule', published: true, match: 'all', rules: [{ field: 'category', value: 'Catalog proof' }] };
       const file = rows => 'Kind,ID,Value\n' + rows.map(([kind, id, value]) => [kind, id, JSON.stringify(value)].map(quote).join(',')).join('\n') + '\n';
@@ -499,6 +499,9 @@ test('CATALOG-002: reviewed metadata CSV survives resume and restore, exports ex
         ['product', 'synthetic-stall-1724', { ...values[1], sku: 'synthetic-stall-1724', publication: 'draft', stockMode: 'untracked', details: { ...facts, handle: 'synthetic-stall-1724' } }]];
       const invalidCollection = await native.api(`${base}/preview`, { csv: file([['collection', automatic.handle, { ...automatic, published: 'FALSE' }]]) });
       assert.equal(invalidCollection.counts.rejected, 1);
+      const self = { ...values[0], details: { ...values[0].details, relatedSkus: [ids[0]] } };
+      const invalidProduct = await native.api(`${base}/preview`, { csv: file([['product', self.sku, self]]) });
+      assert.match(invalidProduct.plan.entries[0].rejection, /cannot recommend itself/);
       assert.equal((await native.api('/api/stall/exports/records')).collections.length, 0);
       const csv = file(nativeRows), preview = await native.api(`${base}/preview`, { csv });
       assert.equal(preview.counts.mapped, 14);
@@ -543,6 +546,8 @@ test('CATALOG-002: reviewed metadata CSV survives resume and restore, exports ex
       assert.deepEqual(complete.collections.map(row => row.value), [manual, automatic]);
       const catalogue = await restored.api('/api/stall/catalogue', undefined, { as: '' });
       assert.deepEqual(catalogue.items.map(row => row.sku).sort(), [ids[0] + '-M', ids[0] + '-S', ids[1]].sort());
+      const relatedPath = `/api/stall/discover/related?handle=${ids[0]}`;
+      assert.deepEqual((await restored.api(relatedPath, undefined, { as: '' })).suggestions.map(row => row.sku), [ids[1]]);
       const exportedResponse = await restored.request(`${base}/catalog.csv`);
       assert.equal(exportedResponse.status, 200);
       const exportedCSV = await exportedResponse.text(), { readCsv } = await import('./csv-reader.mjs');
@@ -622,6 +627,9 @@ test('CATALOG-002: reviewed metadata CSV survives resume and restore, exports ex
       assert.equal(completedJournal.rows.find(row => row.id === ids[4]).outcome, 'reversed');
       assert.ok(!after.products.some(row => row.id === ids[4]));
       assert.deepEqual((await restored.api('/api/stall/exports/records')).collections, []);
+      assert.deepEqual((await restored.api(relatedPath, undefined, { as: '' })).suggestions, []);
+      const edited = await restored.command('product.prepare', { ...paidProduct.value, revision: paidProduct.revision, name: 'Renamed after undo' });
+      assert.deepEqual(edited.value.draft.details.relatedSkus, [ids[1], ids[10]], 'a missing recommendation target does not block unrelated edits');
       // Native validation also rejects unknown publication stock and conflicting listing identities.
       const unavailable = file([['product', 'synthetic-stall-1726', { ...values[1], sku: 'synthetic-stall-1726', details: {}, publication: 'published' }]]);
       await restored.api(`${base}/preview`, { csv: unavailable }, { status: 409 });

@@ -36,7 +36,7 @@ function ShopBrowse() {
   const [suggestionNotice, setSuggestionNotice] = useState<{ message: string; error?: boolean }>()
   const key = useRef(''), lock = useRef(false)
   const browse = useDiscovery()
-  async function load() { setLoading(true); setError(''); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
+  async function load() { setLoading(true); setError(''); setSuggestions(null); setSuggestionNotice(undefined); try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); setReview(false); void browse.reload() } catch (error) { setError(errorMessage(error)) } finally { setLoading(false) } }
   useEffect(() => { void load() }, [])
   useEffect(() => {
     const lines = readBasket()
@@ -128,7 +128,7 @@ function ShopBrowse() {
           return <div className={`st-product st-stack${image ? ' has-image' : ''}`} key={product.sku}>
             {image && <a className="st-product-image" href={`/shop/${product.handle}`}><img src={image.url} alt={image.alt} loading="lazy" /></a>}
             <div><small>{product.sku}</small><h3><a href={`/shop/${product.handle}`}>{product.name}</a></h3></div><p>{product.description}</p><CustomFields fields={product.customFields} />
-            {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{Number(first.available) > 0 ? `${first.available} available` : 'Sold out'}</span></div><label><span className="st-sr-only">Quantity for {first.name}</span><input type="number" min="0" max={Math.floor(Number(first.available))} step="1" inputMode="numeric" value={quantities[first.sku] ?? ''} placeholder="0" disabled={busy || Number(first.available) <= 0} onChange={event => { changed(); setQuantities(current => ({ ...current, [first.sku]: event.target.value })) }} /></label></>
+            {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{Number(first.available) > 0 ? `${first.available} available` : 'Sold out'}</span></div><label><span className="st-sr-only">Quantity for {first.name}</span><input type="number" min="0" max={Math.floor(Number(first.available))} step="1" inputMode="numeric" value={quantities[first.sku] ?? ''} placeholder="0" disabled={busy || checkingSuggestion || Number(first.available) <= 0} onChange={event => { changed(); setQuantities(current => ({ ...current, [first.sku]: event.target.value })) }} /></label></>
               : <><div className="st-row"><strong>{stocked.length > 1 && Math.max(...stocked.map(item => item.unitCents)) !== from ? `From ${money(from)}` : money(from)}</strong><span>{sold ? 'Sold out' : `${stocked.length} option${stocked.length === 1 ? '' : 's'} available`}</span></div><a className="st-button st-choose" href={`/shop/${product.handle}`}>Choose options<span className="st-sr-only"> for {product.name}</span></a></>}
           </div>
         })}</div>

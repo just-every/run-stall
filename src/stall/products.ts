@@ -11,12 +11,12 @@ export async function productCommand(env:Bindings,actor:Actor,type:string,p:any)
  let value:ProductValue
  if(type==='product.prepare') {
   if(prior&&p.revision!==prior.revision) fail('CHANGED','Refresh this product before preparing a new version.')
-  const details=p.details===undefined?(prior?.value.draft??prior?.value)?.details:productDetails(p.details)
+  const before=prior?.value.draft??prior?.value
+  const details=p.details===undefined?before?.details:productDetails(p.details)
   if(p.details!==undefined) {
-   const related=details?.relatedSkus?.find(relatedSku=>relatedSku===sku||!all.some(product=>product.id===relatedSku))
+   const related=details?.relatedSkus?.find(relatedSku=>relatedSku===sku||(!before?.details?.relatedSkus?.includes(relatedSku)&&!all.some(product=>product.id===relatedSku)))
    if(related) fail('RELATED_PRODUCT', 'Select other products from this shop for recommendations.',400)
   }
-  const before=prior?.value.draft??prior?.value
   const archived=p.archived===undefined?before?.archived===true:p.archived===true
   let publishAt=p.publishAt===undefined?before?.publishAt:undefined
   if(p.publishAt!==undefined&&p.publishAt!==null) { const time=Date.parse(typeof p.publishAt==='string'?p.publishAt:''); if(!Number.isFinite(time)) fail('INPUT','Scheduled publication needs a valid date and time.',400);publishAt=new Date(time).toISOString() }

@@ -971,6 +971,44 @@ test('STORE-002: collections, menus, search, filters, synonyms and pins agree wi
  }finally{if(destination)await destination.close();await h.close()}
 });
 
+test('REVIEWS-001: cart recommendations prioritize manual picks across products and use exact published handles', async () => {
+ const longSku = 'M'.repeat(100), fallback = ['AUTO-1', 'AUTO-2', 'AUTO-3', 'AUTO-4']
+ const stock = volumeStock(['ANCHOR', ...fallback, longSku, 'PICK', 'VARIANT-S', 'VARIANT-M'])
+ const options = { bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop' }, outboundService: stock.forward }
+ const h = await installation(options)
+ let other
+ try {
+  for (const sku of ['ANCHOR', ...fallback, 'PICK']) await publish(h, sku, sku, 100)
+  const publishDetails = async (sku, details) => {
+   const draft = await h.command('product.prepare', { sku, name: sku, description: '', unitCents: 300, active: true, details })
+   await h.command('product.approve', { sku, revision: draft.revision })
+  }
+  await publishDetails('VARIANT', { options: [{ name: 'Size', values: ['S', 'M'] }], variants: [
+   { sku: 'VARIANT-S', options: { Size: 'S' }, unitCents: 200 }, { sku: 'VARIANT-M', options: { Size: 'M' } },
+  ] })
+  await publishDetails(longSku, { relatedSkus: ['PICK', 'VARIANT'] })
+  await h.command('collection.save', { handle: 'fallback', title: 'Fallback', description: '', kind: 'manual', skus: ['ANCHOR', ...fallback] })
+
+  const related = (shop, handle) => shop.api(`/api/stall/discover/related?handle=${handle}`, undefined, { as: '' })
+  const crossSells = (shop, skus) => shop.api('/api/stall/discover/cross-sells', { skus }, { as: '' })
+  stock.setAvailable('VARIANT-S', '0.5')
+  const picks = await related(h, longSku.toLowerCase())
+  assert.deepEqual(picks.suggestions.map(({ sku, unitCents, quickAddSku }) => [sku, unitCents, quickAddSku]), [
+   ['PICK', 100, 'PICK'], ['VARIANT', 300, undefined],
+  ])
+  assert.deepEqual((await related(h, `${longSku.toLowerCase()}-extra`)).suggestions, [])
+  assert.deepEqual((await crossSells(h, ['ANCHOR', longSku])).suggestions.map(({ sku }) => sku), ['PICK', 'VARIANT', ...fallback.slice(0, 2)])
+  assert.deepEqual((await crossSells(h, ['ANCHOR', longSku, 'VARIANT-M'])).suggestions.map(({ sku }) => sku), ['PICK', ...fallback.slice(0, 3)])
+  await h.api('/api/stall/catalogue/validate', { sku: 'VARIANT-M', quickAdd: true }, { as: '', status: 409 })
+
+  other = await installation(options)
+  await publish(other, longSku, 'Different shop', 100)
+  await publish(other, 'PICK', 'Different pick', 100)
+  assert.deepEqual((await related(other, longSku.toLowerCase())).suggestions, [])
+  assert.deepEqual((await crossSells(other, [longSku])).suggestions, [])
+ } finally { await other?.close(); await h.close() }
+})
+
 test('functional staff grants isolate workflows, customer records and stale prepared authority',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex')
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-502',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle})

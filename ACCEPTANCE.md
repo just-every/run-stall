@@ -516,7 +516,7 @@ Current door semantics: the existing human owner or administrator generates and 
 
   **Status:** partial.
 
-  **Current evidence:** `tests/ui/recommendations-journey.mjs` exercises merchant selection and exact revision publication, the published same-collection fallback, removal after a sale, and a validated cart cross-sell that adds one line at the current price. Products with options or personalization link to the product page.
+  **Current evidence:** `tests/ui/recommendations-journey.mjs` exercises merchant selection and exact revision publication, the published same-collection fallback, removal after a sale, and a validated cart cross-sell that adds one line at the current price. Products with options or personalization link to the product page. `tests/api/commerce.test.mjs` proves manual picks take priority in mixed baskets, generated handles work at their full length, and recommendations use the local published catalog. The native catalog test in `tests/api/imports.test.mjs` proves recommendation picks survive import, restore and export.
 
   **Remaining gap:** Frequently bought together, recommended bundles, and the full verified review collection, moderation and provider journeys remain open. Existing review display and import evidence is tracked under MIGRATE-007.
 
