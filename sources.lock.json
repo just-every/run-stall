@@ -4484,7 +4484,7 @@
       "executable": false
     },
     "tests/owned-dev.mjs": {
-      "sha256": "eece0d5e2158d64ff4eba01f18478f50f3386776d1a70ca095252cf664bcba62",
+      "sha256": "05ca0cbdab6a0efb6c22af8683ad63d8a1155a2719b66d7137d030cf6bf8e072",
       "executable": false
     },
     "tests/runtime.mjs": {
