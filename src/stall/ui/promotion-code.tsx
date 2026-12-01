@@ -28,7 +28,7 @@ export function PromotionCode({ state, busy, changed }: { state: ReturnType<type
   return <div className="st-stack" aria-label="Promotion code">
     <label>Promotion code<input maxLength={320} autoComplete="off" value={state.code} disabled={busy} onChange={event => { changed(); state.setCode(event.target.value) }} /></label>
     <div className="st-actions"><button type="button" className="st-secondary" disabled={busy || state.loading || !state.code.trim() || !state.ready} onClick={() => { changed(); void state.apply() }}>{state.loading ? 'Checking code…' : 'Apply code'}</button>{state.code && <button type="button" className="st-link" disabled={busy} onClick={() => { changed(); state.setCode('') }}>Remove code</button>}</div>
-    {state.current?.quote && <Notice error={!state.current.quote.applicable}>{state.current.quote.message}</Notice>}
+    {state.current?.quote && (state.code.trim() || state.current.quote.applicable) && <Notice error={!state.current.quote.applicable}>{state.current.quote.message}</Notice>}
     {state.current?.error && <Notice error>{state.current.error}</Notice>}
     {state.code.trim() && !state.current && !state.loading && <p className="st-small" role="status">Enter your email, choose shipping and check this code before reviewing the order.</p>}
     {state.applied?.lineDiscounts?.filter(l=>l.discountCents>0).map(l=><div className="st-row" key={l.sku}><span>{l.sku} discount</span><strong>−{money(l.discountCents)}</strong></div>)}

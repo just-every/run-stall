@@ -416,7 +416,7 @@ Every capability claim on the homepage built on the owner-approved structure pag
 | --- | --- | --- | --- | --- | --- |
 | 1 | Hero | "Stall puts your shop online" | HTTP-001 | `src/routes/shop.tsx`; `src/stall/ui/shop.tsx` | done |
 | 2 | Hero | "storefront" | STORE-001, STORE-002 | `src/stall/ui/shop.tsx`; `src/stall/discover.ts` (one fixed branded shop with collections, search and product pages; no theme library) | partial |
-| 3 | Hero | "checkout" | CART-001, PAY-003 | `src/stall/checkout.ts`; `src/stall/stripe.ts`; `src/stall/payments.ts` | partial |
+| 3 | Hero | "checkout" | CART-001, PAY-003 | `src/stall/ui/storefront-checkout.tsx`; `src/stall/customers/cart.ts`; `src/stall/stripe.ts`; `src/stall/payments.ts` | partial |
 | 4 | Hero | "sales tax" | TAX-001 | — | partial |
 | 5 | Hero | "labels and tracking" | SHIP-002, SHIP-003 | `src/stall/fulfilment.ts` (approved shipment with a reference) | partial |
 | 6 | Hero | "returns" | RETURN-001, RETURN-002 | `src/stall/refunds.ts` (person-approved line refunds) | partial |
@@ -435,7 +435,7 @@ Every capability claim on the homepage built on the owner-approved structure pag
 | 19 | Friday 10:00 PM · The drop | "and codes" | PROMO-001 | `src/stall/promotions/index.ts` (bounded free-shipping codes only) | partial |
 | 20 | Friday 10:00 PM · The drop | "Each mug is held for ten minutes at checkout." | STOCK-002 | `src/stall/checkout.ts`; `src/stall/payments.ts` (check before checkout, reservation after payment; no hold) | partial |
 | 21 | Friday 10:00 PM · The drop | Drawn: the collection page | STORE-002 | `src/stall/discover.ts`; `src/stall/collections.ts`; `src/stall/ui/shop.tsx` | done |
-| 22 | Friday 10:00 PM · The drop | Drawn: discount, shipping rate and sales tax in the checkout total | CART-001, PROMO-001, SHIP-001, TAX-001 | `src/stall/checkout.ts` (product lines only) | partial |
+| 22 | Friday 10:00 PM · The drop | Drawn: discount, shipping rate and sales tax in the checkout total | CART-001, PROMO-001, SHIP-001, TAX-001 | `src/stall/ui/storefront-checkout.tsx`; `src/stall/customers/cart.ts` (reviewed USD totals, tax where configured) | partial |
 | 23 | Friday 10:43 PM · Sold out | "When a hold runs out, the mug goes back on sale" | STOCK-002 | `src/stall/payments.ts` (shortfall shown after payment) | partial |
 | 24 | Friday 10:43 PM · Sold out | "and the shopper gets a note with what is still in stock." | RECOVERY-001 | — | missing |
 | 25 | Friday 10:43 PM · Sold out | Drawn: carts left, came back and recovered dollars | RECOVERY-001, ANALYTICS-001 | `tests/api/commerce.test.mjs`; recovery remains unimplemented | partial |

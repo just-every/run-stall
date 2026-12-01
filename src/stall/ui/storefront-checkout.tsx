@@ -64,8 +64,8 @@ function BasketLine({ line, item, basket, disabled }: { line: CartLine; item?: I
       <small key={field.key}>{field.label}: {field.type === 'file' ? 'File attached' : line.personalization?.[field.key]}{field.addOnCents ? ` (+${money(field.addOnCents)} each)` : ''}</small>)}
     <form className="st-row" onSubmit={event => { event.preventDefault(); if (valid) void basket.setLine({ ...line, quantity: count }) }}>
       <label>Quantity<span className="st-sr-only"> in basket for {name}</span><input type="number" min="1" max={Math.min(1000, Number(item?.available ?? 0))} value={quantity} disabled={disabled || !item || Number(item.available) <= 0} onChange={event => setQuantity(event.target.value)} /></label>
-      <button className="st-secondary" disabled={disabled || !valid || count === line.quantity}>Update<span className="st-sr-only"> {name} quantity</span></button>
-      <button type="button" className="st-link" disabled={disabled} onClick={() => void basket.setLine({ ...line, quantity: 0 })}>Remove<span className="st-sr-only"> {name}</span></button>
+      <button className="st-secondary" aria-label={`Update ${name} quantity`} disabled={disabled || !valid || count === line.quantity}>Update</button>
+      <button type="button" className="st-link" aria-label={`Remove ${name}`} disabled={disabled} onClick={() => void basket.setLine({ ...line, quantity: 0 })}>Remove</button>
     </form>
   </li>
 }

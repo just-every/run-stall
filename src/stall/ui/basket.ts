@@ -77,7 +77,9 @@ export function useBasket() {
   async function claim() {
     if (!state?.guest) return
     const guest = state.guest
-    const cart = await change(() => request<Cart>(path + '/claim?storefront=1', { ...cartReference(guest), confirm: true }))
+    const cart = await change(async () => (await request<{ cart: Cart }>(path + '/claim?storefront=1', {
+      ...cartReference(guest), confirm: true,
+    })).cart)
     if (cart) setState({ ...state, cart, guest: null, resumeToken: null })
   }
 

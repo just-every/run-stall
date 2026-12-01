@@ -1,13 +1,35 @@
 import assert from 'node:assert/strict'
-import { expect } from '@playwright/test'
-import { startJourney } from './journey-kit.mjs'
-import { addShopItem, fillShopAddress, routeStorefront, updateShopQuantity } from './storefront-kit.mjs'
-import { deliverWebhook, publish } from '../api/network.mjs'
+import { chromium, expect } from '@playwright/test'
+import { mkdir } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { installation } from '../api/harness.mjs'
+import { volumeStock } from '../api/volume-stock.mjs'
+import { addShopItem, fillShopAddress, updateShopQuantity } from './storefront-kit.mjs'
+import { deliverWebhook, publish, stripeEdge } from '../api/network.mjs'
 
-let journey, journeyError
+const stock = volumeStock(['TEE-S', 'TEE-M', 'MUG'])
+const edge = stripeEdge({ forward: stock.forward }), secret = randomUUID()
+const evidence = process.env.STALL_SCREENSHOTS ?? 'test-results/storefront-cart', errors = []
+let h, browser
 try {
-  journey = await startJourney({ name: 'storefront-cart', skus: ['TEE-S', 'TEE-M', 'MUG'] })
-  const { h, browser, edge, secret, ready, capture } = journey
+  // Serve the same emitted Worker and assets that run in a hosted installation.
+  // Only the mail, stock and Stripe boundaries are test doubles.
+  h = await installation({ built: true, bindings: {
+    PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop',
+    STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
+  }, outboundService: edge.handle })
+  browser = await chromium.launch({ headless: true, args: ['--ignore-certificate-errors'] })
+  await mkdir(evidence, { recursive: true })
+  async function capture(label, target, page) {
+    const viewport = page.viewportSize()
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 })
+      await target.scrollIntoViewIfNeeded()
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), label + ' overflows at ' + width)
+      await page.screenshot({ path: `${evidence}/${label}-${width}.png`, fullPage: true })
+    }
+    await page.setViewportSize(viewport)
+  }
   const payload = {
     sku: 'TEE', name: 'Linen tee', description: 'A linen tee', unitCents: 2500, active: true,
     details: {
@@ -24,29 +46,23 @@ try {
 
   // Use fresh browser contexts to exercise the cookie, without the desk owner session.
   async function shopper(width) {
-    const context = await browser.newContext({ viewport: { width, height: 1000 } })
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 1000 } })
     const page = await context.newPage()
-    page.on('pageerror', error => journey.errors.push(error.message))
-    await routeStorefront(context, h)
-    await context.route('**/signin?**', async route => {
-      const url = new URL(route.request().url())
-      const response = await h.request(url.pathname + url.search, { as: '' })
-      await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
-    })
+    page.on('pageerror', error => errors.push(error.message))
     await context.route('https://checkout.stripe.com/**', route => route.fulfill({ status: 200, body: 'Test hosted checkout' }))
     return { context, page }
   }
 
   const guest = await shopper(390)
-  await guest.page.goto(ready.url + '/shop')
+  await guest.page.goto(h.origin + '/shop')
   await addShopItem(guest.page, 'Ceramic mug', 2)
-  const stored = await guest.context.cookies(ready.url)
+  const stored = await guest.context.cookies(h.origin)
   assert.equal(stored.find(cookie => cookie.name === 'stall_cart')?.httpOnly, true)
   const revisit = await shopper(390)
   await revisit.context.addCookies(stored.filter(cookie => cookie.name === 'stall_cart'))
   await guest.context.close()
   const mobile = revisit.page
-  await mobile.goto(ready.url + '/shop')
+  await mobile.goto(h.origin + '/shop')
   await mobile.getByText('Ceramic mug × 2', { exact: true }).waitFor()
   await updateShopQuantity(mobile, 'Ceramic mug', 1)
   await mobile.getByLabel('Email for your order').fill('guest@example.test')
@@ -80,7 +96,7 @@ try {
   assert.equal(guestOrder.shopper.giftReceipt, true)
 
   const { context, page } = await shopper(1440)
-  await page.goto(ready.url + '/shop/linen-tee')
+  await page.goto(h.origin + '/shop/linen-tee')
   await page.getByRole('button', { name: 'S', exact: true }).click()
   await page.getByRole('button', { name: /^Add to basket/ }).click()
   await page.getByRole('link', { name: 'Review your basket and check out' }).waitFor()
@@ -102,12 +118,25 @@ try {
   await page.getByRole('button', { name: 'Email a sign-in link', exact: true }).waitFor()
 
   // The test Worker issues independently verified native sessions through the mail-link flow.
-  const guestCookie = (await context.cookies(ready.url)).find(cookie => cookie.name === 'stall_cart')
+  const guestCookie = (await context.cookies(h.origin)).find(cookie => cookie.name === 'stall_cart')
   assert.ok(guestCookie)
   async function signIn(mailbox) {
-    const session = await h.signIn(mailbox), separator = session.indexOf('=')
-    await context.addCookies([{ name: session.slice(0, separator), value: session.slice(separator + 1), url: ready.url, httpOnly: true, sameSite: 'Lax' }])
-    await page.goto(ready.url + '/shop#basket')
+    await h.signIn(mailbox)
+    await page.goto(h.origin + '/signin?returnTo=%2Fshop%23basket')
+    await page.getByLabel('Email', { exact: true }).fill(mailbox)
+    const before = h.messages.length
+    await page.getByRole('button', { name: 'Email a sign-in link', exact: true }).click()
+    await page.waitForURL(url => url.searchParams.get('notice') === 'sent')
+    const mail = h.messages.slice(before).find(message => JSON.stringify(message.to).includes(mailbox))
+    const link = mail?.text?.match(/https?:\/\/[^\s<>]+\/auth\/confirm\?token=[^\s<>]+/)?.[0]
+    assert.ok(link, 'the sign-in link was not delivered')
+    try {
+      await page.goto(link)
+      await page.locator('button[type="submit"]').click()
+      await page.waitForURL(url => url.pathname === '/shop')
+    } catch {
+      throw new Error('The native email-link confirmation did not return to the basket')
+    }
     await basket.getByText('Signed in as ' + mailbox, { exact: true }).waitFor()
   }
 
@@ -120,7 +149,9 @@ try {
   await expect(move).toBeVisible()
   await expect(basket.getByRole('button', { name: /^Remove / })).toHaveCount(0)
   await capture('before-handoff', basket, page)
+  const claim = page.waitForResponse(response => new URL(response.url()).pathname === '/api/stall/cart/claim')
   await move.click()
+  assert.equal((await claim).status(), 200)
   await expect(basket.getByRole('button', { name: /^Remove / })).toHaveCount(2)
   await h.api('/api/stall/cart?cartId=' + guestCart.id, undefined, { as: guestCookie.name + '=' + guestCookie.value, status: 404 })
   await page.reload()
@@ -135,7 +166,7 @@ try {
   tee = await h.command('product.prepare', { ...payload, revision: tee.revision, unitCents: 3100 })
   await h.command('product.approve', { sku: tee.id, revision: tee.revision })
   await stale.click()
-  await expect(basket.getByRole('alert')).toContainText(/changed/i)
+  await expect(basket.getByRole('alert').filter({ hasText: /changed/i })).toBeVisible()
   await expect(stale).toHaveCount(0)
   await expect(basket.getByRole('button', { name: /^Remove / })).toHaveCount(2)
   assert.equal(edge.sessions.size, 1, 'the stale review could not start payment')
@@ -151,8 +182,9 @@ try {
   await basket.getByRole('button', { name: 'Continue to Stripe' }).click()
   await page.waitForURL('https://checkout.stripe.com/**')
   assert.deepEqual([...edge.sessions.values()].map(session => session.amount_total), [2225, 6425], 'retry recovered one checkout at the fresh total')
-  assert.deepEqual(journey.errors, [])
-  await journey.dev.assertRunning()
+  assert.deepEqual(errors, [])
   console.log('PASS CART-001 guest purchase, persistent browser cart, matching-account handoff, repricing and checkout recovery at desktop and phone widths')
-} catch (error) { journeyError = error; throw error }
-finally { await journey?.finish(journeyError) }
+} finally {
+  try { await browser?.close() }
+  finally { await h?.close() }
+}

@@ -75,7 +75,7 @@ function ShopBrowse() {
             {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{Number(first.available) > 0 ? `${first.available} available` : 'Sold out'}</span></div>
               <form className="st-stack" onSubmit={event => { event.preventDefault(); if (canAdd) void add(first, count) }}>
                 <label>Quantity<span className="st-sr-only"> for {first.name}</span><input type="number" min="1" max={remaining} step="1" inputMode="numeric" value={quantities[first.sku] ?? '1'} disabled={remaining < 1} onChange={event => setQuantities(current => ({ ...current, [first.sku]: event.target.value }))} /></label>
-                <button disabled={!canAdd}>Add to basket<span className="st-sr-only">: {first.name}</span></button>
+                <button aria-label={`Add to basket: ${first.name}`} disabled={!canAdd}>Add to basket</button>
               </form></>
               : <><div className="st-row"><strong>{stocked.length > 1 && Math.max(...stocked.map(item => item.unitCents)) !== from ? `From ${money(from)}` : money(from)}</strong><span>{sold ? 'Sold out' : `${stocked.length} option${stocked.length === 1 ? '' : 's'} available`}</span></div><a className="st-button st-choose" href={`/shop/${product.handle}`}>Choose options<span className="st-sr-only"> for {product.name}</span></a></>}
           </div>
