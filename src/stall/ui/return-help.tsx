@@ -22,7 +22,10 @@ export function ReturnProgress({cases,headers={}}:{cases:ReturnCase[];headers?:R
   <ol className="st-return-steps">{item.progress.map((step,i)=><li key={i}><time dateTime={step.at}>{new Date(step.at).toLocaleString()}</time> · {step.text}</li>)}</ol>
   {item.goodsReceivedAt&&<p>Goods received {new Date(item.goodsReceivedAt).toLocaleString()}.</p>}
   {item.inspectedAt&&<p>Inspection completed {new Date(item.inspectedAt).toLocaleString()}.</p>}
-  {item.refund&&<Notice>{item.refund.source==='staff'?<>Refund recorded by the shop · {money(item.refund.amountCents)}</>:<>Refund confirmed by Stripe · {money(item.refund.amountCents)}</>}</Notice>}
+  {item.refund&&<Notice>
+   <strong>{item.refund.source==='staff'?'Refund recorded by the shop':'Refund confirmed by Stripe'} · {money(item.refund.amountCents)}</strong>
+   <ul>{item.refund.lines.map(line=><li key={line.sku}>{item.lines.find(requested=>requested.sku===line.sku)?.name??line.sku} × {line.quantity}</li>)}</ul>
+  </Notice>}
   {item.replacementReserved&&<Notice>Your replacement is set aside. Nothing is charged or refunded by this step.</Notice>}
  </article>)}</div>
 }

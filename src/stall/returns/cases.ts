@@ -29,7 +29,7 @@ export async function customerCases(db:D1Database,orderIds:string[]) {
   const inspection=parseInspection(row.inspection_json),refund=linkedRefund(row.refunds_json,row.id)
   return {id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,decidedAt:row.decided_at,decision:row.decision_note,
    replacementReserved:!!row.reservation_json,goodsReceivedAt:row.goods_received_at,inspectedAt:inspection?.at??null,
-   refund:refund?.status==='succeeded'?{status:refund.status,amountCents:refund.amountCents,source:refund.source}:null,
+   refund:refund?.status==='succeeded'?{status:refund.status,amountCents:refund.amountCents,source:refund.source,lines:refund.lines}:null,
    attachments:files.results.filter(f=>f.case_id===row.id).map(({id,name,size})=>({id,name,size})),progress:events.results.filter(e=>e.case_id===row.id).map(({at,text})=>({at,text}))}
  })
 }

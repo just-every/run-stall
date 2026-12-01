@@ -3492,7 +3492,7 @@
       "executable": false
     },
     "src/stall/returns/cases.ts": {
-      "sha256": "f26aac94ce9c1160c5092d5baf73c6a085fa1ab7b9d8b20a4b401ecdcf95a321",
+      "sha256": "451200dbac1cdc122457dac2f8f1746703dadb3bb2107a686338b1f37495a7a0",
       "executable": false
     },
     "src/stall/returns/decide.ts": {
@@ -3508,7 +3508,7 @@
       "executable": false
     },
     "src/stall/returns/inspection.ts": {
-      "sha256": "e8d886b537c970f7feb102e8daac9d35603774f0fdad47c37e677d0fb011897a",
+      "sha256": "55d49c1ad622542ffbf497d32ef58ec456b464aae975ddd9b58d8d498a1cd72f",
       "executable": false
     },
     "src/stall/returns/policy.ts": {
@@ -3676,7 +3676,7 @@
       "executable": false
     },
     "src/stall/ui/app.tsx": {
-      "sha256": "82327a27371ca943c2dd518cf9e30862ce7369a0635f70b1753d00610565bfe3",
+      "sha256": "cbfff0532f4c09f8f3b5c8d5b788ea7129f0e402f3788c08f585a3a284fe0b53",
       "executable": false
     },
     "src/stall/ui/authority.tsx": {
@@ -3732,7 +3732,7 @@
       "executable": false
     },
     "src/stall/ui/customer-types.ts": {
-      "sha256": "dff96b3defc736872c675909a8a9067e27e8180053ebe50ac36bf48017f7e881",
+      "sha256": "eec3d0b9eb49c83bf3609ea3636deda20dfc2b1bf3fc05c4881a6243ead015b9",
       "executable": false
     },
     "src/stall/ui/data.tsx": {
@@ -3908,15 +3908,15 @@
       "executable": false
     },
     "src/stall/ui/request-intake.tsx": {
-      "sha256": "b66db8eb2d47e38fa3f536169a10b051681fd3fe606934ddf32b84c1cb98ddca",
+      "sha256": "7a1348ffcd1d832f9c153afe1b9e9f140ab5b30bd7d091177ce5ca6f0824da3f",
       "executable": false
     },
     "src/stall/ui/return-cases.tsx": {
-      "sha256": "0fb4665bed743f243198d9ff3ab7053bfccaea0219094d74ae39bcd54f1e9455",
+      "sha256": "5a139ef0092c3fd2c72c33d374631975e1842fbdc073dae275aceb9e57e9ae1e",
       "executable": false
     },
     "src/stall/ui/return-help.tsx": {
-      "sha256": "f19702569e1c1ba01d2e6a72db39ebd2691c8ef2c31a7c50b25f0a211349c29e",
+      "sha256": "83f1208e00ec91ca8e40c473fe488d43a804961729da1f0daf2588f32a06bce9",
       "executable": false
     },
     "src/stall/ui/return-policy.tsx": {
@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "tests/api/returns.test.mjs": {
-      "sha256": "57c34278763affefb401b0e604be728830cb923b6e0b5c4c5641b961e4f0d458",
+      "sha256": "1e821f3e13abc47f1beddf73ebba73aa7520d4feef99cae8a20866ff20d72c72",
       "executable": false
     },
     "tests/api/shipping.test.mjs": {

@@ -42,7 +42,7 @@ export const parseInspection=(value:string|null):Inspection|null=>value?JSON.par
 export const approvedQuantities=(inspection:Inspection)=>quantities(inspection.groups.filter(group=>group.approved))
 export function linkedRefund(refundsJson:string|null,caseId:string) {
  const refund=(JSON.parse(refundsJson??'[]') as Refund[]).find(refund=>refund.returnCaseId===caseId)
- return refund?{id:refund.id,amountCents:refund.amountCents,status:refund.status,source:refund.source??'stripe'}:null
+ return refund?{id:refund.id,amountCents:refund.amountCents,status:refund.status,source:refund.source??'stripe',lines:refund.lines}:null
 }
 
 export async function inspectReturn(env:Bindings,actor:Actor,p:any) {

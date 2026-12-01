@@ -200,7 +200,7 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   assert.deepEqual(confirmed.refunds.map(r=>[r.id,r.status]),[[refund.id,'succeeded']])
   assert.deepEqual([...edge.refunds.values()].map(r=>r.amount),[unitCents])
   assert.equal(edge.calls.filter(call=>call.method==='POST'&&call.path==='/v1/refunds').length,1)
-  const outcome={status:'succeeded',amountCents:unitCents,source:'stripe'}
+  const outcome={status:'succeeded',amountCents:unitCents,source:'stripe',lines:[{sku,quantity:1}]}
   assert.deepEqual((await accountCase()).refund,outcome)
   assert.deepEqual((await guestCase()).refund,outcome)
   const eligibility=await h.api('/api/stall/returns/eligibility?orderId='+order.id,undefined,{as:shopper})

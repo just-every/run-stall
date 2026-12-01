@@ -6,6 +6,7 @@ import { PhotoLink, ReturnProgress } from './return-help'
 import type { ReturnCase } from './customer-types'
 import type { Refund } from '../model'
 import type { Inspection,InspectionGroup } from '../returns/inspection'
+import type { Run } from './types'
 
 export type StaffCase=ReturnCase&{
  revision:string;channel:string;decidedBy:string|null;orderRevision:string;receivedLines:{sku:string;quantity:number}[]
@@ -58,15 +59,15 @@ function InspectionForm({item,reload}:{item:StaffCase;reload:()=>Promise<void>})
  </form>
 }
 
-function InspectedReturn({item,reload}:{item:StaffCase;reload:()=>Promise<void>}) {
- const [reason,setReason]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
+function InspectedReturn({item,reload,run}:{item:StaffCase;reload:()=>Promise<void>;run:Run}) {
+ const [reason,setReason]=useState(''),[busy,setBusy]=useState(false)
  const groups=item.inspection?.groups??[],refund=item.linkedRefund
  const approved=groups.reduce((sum,group)=>sum+(group.approved?group.quantity:0),0)
  async function prepare(event:FormEvent) {
   event.preventDefault()
-  setBusy(true);setError('')
-  try{await request('/api/stall/commands',{type:'refund.prepare',payload:{caseId:item.id,orderId:item.orderId,revision:item.orderRevision,reason}});await reload()}
-  catch(e){setError(errorMessage(e))}finally{setBusy(false)}
+  setBusy(true)
+  try{if(await run('refund.prepare',{caseId:item.id,orderId:item.orderId,revision:item.orderRevision,reason}))await reload()}
+  finally{setBusy(false)}
  }
  return <section className="st-stack" aria-label="Return inspection and refund">
   <h4>Inspection recorded</h4>
@@ -80,13 +81,12 @@ function InspectedReturn({item,reload}:{item:StaffCase;reload:()=>Promise<void>}
     <p>{approved} {approved===1?'unit approved':'units approved'} for refund. Review the calculated amount on the order before approving.</p>
     {!!item.policyAtRequest.feeCents&&<p>The draft uses the original item value and tax. The published return fee requires separate handling.</p>}
     <label>Refund reason<input required maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} /></label>
-    {error&&<Notice error>{error}</Notice>}
     <button disabled={busy||!reason.trim()}>Prepare return refund</button>
    </form>:<p>No received units were approved for refund.</p>}
  </section>
 }
 /** The owner or an administrator reads each request with its reasons and records one explained decision. */
-export function ReturnCases({cases,reload}:{cases:StaffCase[];reload:()=>Promise<void>}) {
+export function ReturnCases({cases,reload,run}:{cases:StaffCase[];reload:()=>Promise<void>;run:Run}) {
  const [explanations,setExplanations]=useState<Record<string,string>>({}),[error,setError]=useState(''),[busy,setBusy]=useState('')
  async function decide(item:StaffCase,decision:'accept'|'refuse') {
   setBusy(item.id);setError('')
@@ -110,7 +110,7 @@ export function ReturnCases({cases,reload}:{cases:StaffCase[];reload:()=>Promise
     <div className="st-actions"><button disabled={busy===item.id||!(explanations[item.id]??'').trim()} onClick={()=>void decide(item,'accept')}>Accept request<span className="st-sr-only"> {shortId(item.id)}</span></button>
      <button className="st-secondary" disabled={busy===item.id||!(explanations[item.id]??'').trim()} onClick={()=>void decide(item,'refuse')}>Refuse request<span className="st-sr-only"> {shortId(item.id)}</span></button></div>
    </div>:<ReturnProgress cases={[item]} />}
-   {item.kind==='return'&&item.state==='accepted'&&(item.inspection?<InspectedReturn item={item} reload={reload} />:<InspectionForm item={item} reload={reload} />)}
+   {item.kind==='return'&&item.state==='accepted'&&(item.inspection?<InspectedReturn item={item} reload={reload} run={run} />:<InspectionForm item={item} reload={reload} />)}
   </article>)}
  </section>
 }
