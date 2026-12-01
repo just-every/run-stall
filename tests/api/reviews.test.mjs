@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { installation } from './harness.mjs'
+import { archive, installation, restore } from './harness.mjs'
 import { deliverWebhook, purchase, stripeEdge } from './network.mjs'
 import { volumeStock } from './volume-stock.mjs'
 
@@ -10,6 +10,7 @@ test('REVIEWS-001: only a fulfilled line’s shopper can submit once, and publis
  const edge=stripeEdge({forward:stock.forward,livemode:true}), secret=randomBytes(32).toString('hex')
  const h=await installation({bindings:{PIER_ORIGIN:stockOrigin,PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle})
  const account='/api/stall/account', moderation='/api/stall/reviews/moderation'
+ let destination
  try {
   const email='review-shopper@example.test', shopper=await h.signIn(email), other=await h.signIn('other-shopper@example.test')
   const support=await h.signIn('review-staff@example.test')
@@ -41,10 +42,14 @@ test('REVIEWS-001: only a fulfilled line’s shopper can submit once, and publis
    const body={type:'dispatch.create',commandId:reference,payload:{orderId:reserved.reservation.id,shipmentReference:reference,lines:shipmentLines}}
    const response=await stock.forward(new Request(`${stockOrigin}/api/pier/commands`,{method:'POST',body:JSON.stringify(body)}))
    assert.ok(response.ok)
-   await h.api('/api/stall/state')
   }
   await dispatch('warehouse-first-box',[['MUG-BLUE','1'],['MUG-GREEN','1']])
-  assert.deepEqual((await history()).map(line=>[line.sku,line.status]),[['MUG-BLUE','eligible']])
+  assert.deepEqual((await h.api(account,undefined,{as:other})).orders,[])
+  const stored=(await h.db.prepare('SELECT value_json FROM st_orders WHERE id=?').bind(bought.orderId).first()).value_json
+  assert.equal(JSON.parse(stored).shipment,undefined,'Another shopper cannot refresh this order')
+  for(const lines of await Promise.all([history(),history()])) {
+   assert.deepEqual(lines,[{sku:'MUG-BLUE',name:'Studio mug — Blue',status:'eligible'}])
+  }
   const {reviewerName,...firstLine}=input
   const green={...firstLine,sku:'MUG-GREEN',rating:1,body:'Private second-line review.'}
   assert.equal((await submit(green,{status:409})).error.code,'REVIEW_FULFILLMENT')
@@ -87,7 +92,24 @@ test('REVIEWS-001: only a fulfilled line’s shopper can submit once, and publis
   await dispatch('warehouse-second-box',[['MUG-GREEN','1']])
   assert.equal((await history()).find(line=>line.sku==='MUG-GREEN').status,'eligible')
   await submit(green,{status:201})
-  assert.equal((await h.api(moderation)).reviews[0].reviewerName,'Shopper')
+  const awaiting=await h.api(moderation)
+  assert.equal(awaiting.reviews[0].reviewerName,'Shopper')
+
+  destination=await installation()
+  const destinationPublic=()=>destination.api('/api/stall/reviews?handle=studio-mug',undefined,{as:''})
+  await destination.api('/api/stall/reviews?handle=studio-mug',undefined,{as:'',status:404})
+  const business=await h.api('/api/stall/exports/records')
+  await restore(destination,await archive(h))
+  assert.deepEqual((await destination.api('/api/stall/exports/records')).productReviews,business.productReviews)
+  assert.deepEqual(await destinationPublic(),approved)
+  assert.deepEqual(await destination.api(moderation),awaiting)
+  await destination.api(account,undefined,{as:shopper,status:401})
+  const restoredShopper=await destination.signIn(email)
+  const restoredOrder=(await destination.api(account,undefined,{as:restoredShopper})).orders.find(order=>order.id===bought.orderId)
+  assert.deepEqual(restoredOrder.reviewLines,await history())
+  const replay=await destination.api(`${account}/reviews`,input,{as:restoredShopper,status:409})
+  assert.equal(replay.error.code,'REVIEW_DUPLICATE')
+
   const {reviews:[published]}=await h.api(`${moderation}?status=approved`)
   await h.api(moderation,{id:saved.id,revision:published.revision,status:'rejected'})
   assert.deepEqual(await publicPage(),pending)
@@ -96,5 +118,5 @@ test('REVIEWS-001: only a fulfilled line’s shopper can submit once, and publis
   assert.equal((await h.api(moderation)).total,0)
   assert.equal((await h.api(`${moderation}?status=rejected`)).total,0)
   assert.deepEqual(await publicPage(),pending)
- } finally { await h.close() }
+ } finally { await Promise.all([h.close(),destination?.close()]) }
 })

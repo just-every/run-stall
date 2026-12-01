@@ -13,7 +13,7 @@ export async function customerResponse(request:Request,env:Bindings):Promise<Res
  const path=new URL(request.url).pathname
  if(path==='/api/stall/account'||path.startsWith('/api/stall/account/')) {
   const actor=await customerActor(request,env)
-  if(path==='/api/stall/account'&&request.method==='GET')return json(await account(env,actor))
+  if(path==='/api/stall/account'&&request.method==='GET')return json(await account(env,actor,true))
   if(path==='/api/stall/account/reviews'&&request.method==='POST')return json(await submitPurchaseReview(env,actor,await input(request)),201)
   if(path.startsWith('/api/stall/account/orders/')&&request.method==='GET'){const id=decodeURIComponent(path.slice('/api/stall/account/orders/'.length));return json({order:id.startsWith('history-')?(await ownHistoricalOrder(env,actor,id)).order:customerOrder(await ownOrder(env,actor,id))})}
   if(path==='/api/stall/account/addresses'&&['POST','DELETE'].includes(request.method))return json(await saveAddress(env,actor,await input(request),request.method==='DELETE'))

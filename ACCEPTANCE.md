@@ -516,7 +516,7 @@ Current door semantics: the existing human owner or administrator generates and 
 
   **Status:** partial.
 
-  **Current evidence:** `tests/api/reviews.test.mjs` proves verified mailbox ownership, fulfillment per paid line, concurrent duplicate refusal, scoped human moderation, private pending reviews, public rating changes and erasure. `tests/ui/review-import-journey.mjs` proves order history submission, the staff moderation screen, the product-page verified-purchase badge and the published Review and AggregateRating data at 1440 and 390. The product and submission screens show the moderation policy.
+  **Current evidence:** `tests/api/reviews.test.mjs` proves verified mailbox ownership, order-history refresh of fulfillment per paid line, concurrent duplicate refusal, scoped human moderation, private pending reviews, public rating changes, archive round-trip and erasure. `tests/ui/review-import-journey.mjs` proves order history submission, the staff moderation screen, the product-page verified-purchase badge and the published Review and AggregateRating data at 1440 and 390. The product and submission screens show the moderation policy.
 
   **Remaining gap:** Native photos, customer abuse reports, public merchant replies for native reviews, consent-gated requests, collection adapters, related products, bundles, upsells and cross-sells remain.
 

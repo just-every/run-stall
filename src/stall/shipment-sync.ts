@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { fail, Problem, type Actor, type Order, type PierDispatch } from './model'
 import { assertOriginalPier, decimal, pierState } from './pier'
-import { saveOrder } from './store'
+import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
 
 const plain = (value:unknown):string|undefined => typeof value==='string'&&value.length<=500?value:undefined
@@ -68,9 +68,9 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
 
 /** One shared read for the desk. A damaged/restored order must not prevent
  * another order's actual shipment from becoming visible. */
-export async function refreshShipments(env:Bindings,actor:Actor,history:Order[]) {
+export async function refreshShipments(env:Bindings,actor:Actor|undefined,history:Order[],needsRefresh=(order:Order)=>!!order.payment&&!!order.reservation) {
  const shipmentSync:{checkedAt?:string;error?:string}={}
- if(!history.some(order=>order.payment&&order.reservation)) return {orders:history,shipmentSync}
+ if(!history.some(needsRefresh)) return {orders:history,shipmentSync}
  let snapshot:any
  try { snapshot=await pierState(env) }
  catch(error) {
@@ -79,9 +79,17 @@ export async function refreshShipments(env:Bindings,actor:Actor,history:Order[])
  }
  const updated:Order[]=[],errors=new Set<string>()
  for(const order of history) {
+  if(!needsRefresh(order)) { updated.push(order);continue }
   try { updated.push(await observeShipment(env,actor,order,snapshot)) }
   catch(error) {
-   if(!(error instanceof Problem)) throw error
+   if(!(error instanceof Problem)) {
+    if(actor) throw error
+    // A simultaneous refresh or order update may have won the revision check.
+    const current=await readOrder(env.DB,order.id)
+    if(current.revision===order.revision) throw error
+    updated.push(current)
+    continue
+   }
    errors.add(`${order.reservation?.reference??'Order'}: ${error.message}`)
    updated.push(order)
   }
