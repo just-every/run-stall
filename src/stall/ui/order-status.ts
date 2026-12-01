@@ -6,6 +6,8 @@ import { humanLabel } from './presentation'
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
   if (order.shipment?.status === 'partial') return 'Partly shipped'
+  if (order.substitution?.status === 'accepted' && !order.shipment) return 'Replacement draft'
+  if (order.substitution?.status === 'proposed') return 'Review replacement'
   if (order.status === 'shortfall') return 'Shortfall'
   if (order.shipment?.status === 'draft') return 'Shipping draft'
   if (order.shipment?.status === 'pending') return 'Shipping pending'
@@ -21,10 +23,10 @@ export function draftOf(order: Order) {
   const refund = order.refunds.find(refund => refund.status === 'draft')
   return shipment ? { kind: 'shipment' as const, by: shipment.preparedBy } : refund ? { kind: 'refund' as const, by: refund.preparedBy, refund } : null
 }
-export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:')
+export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:') || (order.substitution?.status==='proposed'&&order.substitution.proposedBy.startsWith('agent:'))
 
 /** True when reconcile has work to retry: payment or stock not settled, or a provider result still pending. */
-export const pendingWork = (order: Order) => ['awaiting_payment', 'checkout_pending', 'paid', 'shortfall', 'reserved'].includes(order.status)
+export const pendingWork = (order: Order) => (order.substitution?.status!=='accepted'&&['awaiting_payment', 'checkout_pending', 'paid', 'shortfall', 'reserved'].includes(order.status))
   || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
 
 export const orderTabs = [
@@ -68,6 +70,7 @@ export function matches(order: Order, query: string) {
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
   return order.shipment?.status === 'partial' ? 'Pier shipped part of this order. Finish the remaining lines in Pier, then refresh Stall.'
+    : order.substitution?.status === 'accepted' && !order.shipment ? 'The shopper accepted replacement goods. Review the replacement shipment draft.'
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
     : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.'
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'

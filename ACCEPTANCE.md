@@ -766,9 +766,9 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Status:** partial.
 
-  **Current evidence:** `src/stall/payments.ts`; `src/stall/orders.ts`; `tests/api/commerce.test.mjs`
+  **Current evidence:** `src/stall/payments.ts`; `src/stall/pier.ts`; `src/stall/substitutions.ts`; `src/stall/ui/substitution.tsx`; `tests/api/substitutions.test.mjs` prove agent-proposed same-price substitutes from live Pier stock for a paid order without reserved units, exact staff approval, private verified shopper acceptance, stale stock refusal and one linked shipment draft under repeat acceptance.
 
-  **Remaining gap:** Paid and shortfall states and manual lost-response recovery exist; detection agent, grounded shopper replies, options and closure workflow are absent.
+  **Remaining gap:** The draft records exact goods and needs staff fulfillment and reservation. Carrier-delay and damage detection, delivery choices, unsupported-evidence tasks, and closure through actual fulfillment or reconciled cancellation and refund remain open.
 
 - **AI-002 — Manage returns end to end.** An agent applies the merchant's versioned return policy to order, delivery and customer-supplied condition evidence, gathers missing facts, prepares eligibility and fee and exchange options and provider labels, and follows scans to staff inspection, accepted restock and quarantine, refund and accounting reconciliation. Staff confirm physical receipt and condition and disputed eligibility; a human approves money movement and replacement shipment against current state. The agent closes a case only when stock and financial and provider references agree and the shopper is informed.
 

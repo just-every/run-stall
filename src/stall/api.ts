@@ -38,6 +38,7 @@ import { catalogue,pierConfigured } from './pier'
 import { products,orders } from './store'
 import { productCommand } from './products'
 import { shipmentCommand } from './fulfilment'
+import { substitutionCommand } from './substitutions'
 import { refreshShipments } from './shipment-sync'
 import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
@@ -229,7 +230,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/commands'&&request.method==='POST') {
    const p=await body(request),type=p.type,payload=p.payload
    if(typeof type!=='string'||!payload||typeof payload!=='object'||Array.isArray(payload)) fail('INPUT','A command has a type and payload.',400)
-   if(actor.agent&&!['product.prepare','shipment.prepare','refund.prepare','merch.prepare'].includes(type)) fail('PERSON_REQUIRED','Agents prepare drafts; a person must review and approve.',403)
+   if(actor.agent&&!['product.prepare','shipment.prepare','refund.prepare','merch.prepare','substitution.propose'].includes(type)) fail('PERSON_REQUIRED','Agents prepare drafts; a person must review and approve.',403)
    authorizeCommand(actor,type)
    await live(env,actor)
    let result:unknown
@@ -240,6 +241,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['merch.prepare','merch.approve'].includes(type)) result=await proposalCommand(env,actor,type,payload)
    else if(['product.prepare','product.approve'].includes(type)) result=await productCommand(env,actor,type,payload)
    else if(['shipment.prepare','shipment.approve'].includes(type)) result=await shipmentCommand(env,actor,type,payload)
+   else if(['substitution.propose','substitution.approve'].includes(type)) result=await substitutionCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)
