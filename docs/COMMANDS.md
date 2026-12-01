@@ -12,6 +12,8 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 | `search.pin` | `pins:[{query,pinned,boosted}],revision?` | Person replaces the pinned and boosted products for searches. |
 | `shipment.prepare` | `orderId,revision,reference` | Check Pier for an existing dispatch, then prepare a shipment for a paid, fully reserved order. |
 | `shipment.approve` | `orderId,revision` | Person approves, then dispatches the original Pier reservation. |
+| `substitution.propose` | `orderId,revision` | Propose published, same-price replacements from live Pier stock for a paid order with zero original units reserved. |
+| `substitution.approve` | `orderId,revision,offerId` | Authorized staff approves the exact proposal for the shopper's private order page. |
 | `refund.prepare` | `orderId,lines:[{sku,quantity}],reason` | Prepare an exact partial refund, bounded by unrefunded paid quantities. |
 | `refund.approve` | `orderId,revision` | Person approves the amount and lines, then requests the Stripe refund once or records the refund of a staff-paid sale without a processor call. |
 | `shop.configure` | `timeZone` | Person saves a canonical IANA time zone for business displays; timestamp fields remain UTC. |
@@ -32,6 +34,8 @@ State reads also refresh actual Pier dispatches for paid, linked orders and save
 Public shop doors: `GET /api/stall/discover` (browse and search with `q`, `collection`, `category`, `tag`, `attr.<name>`, `option.<name>`, `min`, `max`, `available=1`, `sort`, `page`; `report=1` counts one search), `GET /api/stall/discover/suggest?q=`, `GET /api/stall/menus`, `GET /api/stall/media/<id>` and `POST /api/stall/personalization/upload`. Staff doors: `POST /api/stall/media` (raw file body), `GET /api/stall/uploads/<id>`, `GET /api/stall/packing-slip?orderId=` and `GET /api/stall/search-report`.
 
 Checkout is a separate public door: `GET /api/stall/catalogue` returns active listings with Pier-observed availability. `POST /api/stall/checkout` takes `{customerEmail,lines:[{sku,quantity}],idempotencyKey}`. Generate one random UUIDv4 per customer checkout attempt and retain it for retries of that same cart. The server calculates prices; client-supplied totals do not decide payment. It returns Stripe's hosted URL.
+
+The shopper uses their verified native session and same-origin header to post `{offerId}` to `/api/stall/account/orders/<orderId>/substitution`. Stall checks current stock and price before recording acceptance and its linked replacement shipment draft. Repeating the same acceptance returns the accepted order. The draft awaits staff fulfillment and stock reservation.
 
 If a provider times out, keep the same order, shipment or refund. Reconcile or repeat its same approval instead of creating another financial action. Pending effects retain their idempotency identity. Never retry a Checkout/refund POST beyond Stripe's idempotency retention horizon without resolving it in Stripe; the application refuses an unsafe late retry. A failed webhook returns a failure for provider redelivery. Check the order history and provider dashboard before making a new action. Shipping/refund approvals remain recorded even while the external request needs recovery.
 

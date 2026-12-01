@@ -7,7 +7,8 @@ import { volumeStock } from './volume-stock.mjs'
 test('AI-001: a verified shopper accepts one exact stock substitution after staff approval and a fresh check',async()=>{
  const email='shopper@example.test'
  const stock=volumeStock(['ORIGINAL','ALTERNATE-A','ALTERNATE-B','WRONG-PRICE'],{reserveAvailable:true})
- const edge=stripeEdge({forward:stock.forward})
+ let stockUnavailable=false
+ const edge=stripeEdge({forward:request=>stockUnavailable?new Response(null,{status:503}):stock.forward(request)})
  const h=await installation({
   bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:'test-signature-edge'},
   outboundService:edge.handle,
@@ -97,5 +98,22 @@ test('AI-001: a verified shopper accepts one exact stock substitution after staf
   assert.equal((await h.command('shipment.prepare',{orderId:paid.id,revision:accepted.revision,reference:'original'},{status:409})).error.code,'SUBSTITUTION_ACCEPTED')
   assert.equal(edge.pierCalls.length,reserveWrites)
   assert.equal(edge.calls.filter(call=>call.method==='POST').length,stripeWrites)
+
+  // A paid order whose original stock request was never sent can use the same flow.
+  stock.setAvailable('ORIGINAL','2')
+  const delayed=await purchase(h,edge,{skus:['ORIGINAL'],quantities:[2],email})
+  stock.setAvailable('ORIGINAL','0')
+  stockUnavailable=true
+  edge.pay(delayed.session.id)
+  assert.equal((await h.api('/api/stall/checkout/confirm',{orderId:delayed.orderId},{as:''})).status,'paid')
+  stockUnavailable=false
+  const unreserved=(await h.api('/api/stall/state')).orders.find(record=>record.id===delayed.orderId)
+  assert.equal(unreserved.status,'paid')
+  assert.equal(unreserved.reservation,undefined)
+  const reviewed=await approve(await propose(unreserved))
+  const confirmed=await h.api(`/api/stall/account/orders/${delayed.orderId}/substitution`,{offerId:reviewed.substitution.id},{as:shopper})
+  assert.equal(confirmed.order.substitution.status,'accepted')
+  await h.command('order.reconcile',{orderId:delayed.orderId})
+  assert.equal(edge.pierCalls.length,reserveWrites)
  } finally { await h.close() }
 })
