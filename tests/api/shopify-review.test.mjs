@@ -169,6 +169,8 @@ test('resuming a Shopify batch preserves a handle claimed by a new native listin
  const {fingerprint}=await h.api(catalog+'/preview',input)
  const first=await h.api(catalog+'/apply',{...input,fingerprint})
  assert.equal(first.checkpoint,10)
+ await h.api(catalog+'/apply',{...input,fingerprint,sourceCurrency:'CAD'},{status:409})
+ await h.api(catalog+'/apply',{...input,fingerprint,sourceCurrency:undefined},{status:409})
  await h.db.prepare('INSERT INTO st_products(id,value_json,revision) VALUES(?,?,?)')
   .bind('Cup.10',JSON.stringify({sku:'Cup.10',name:'Another listing',unitCents:700,active:false}),'1').run()
  const response=await h.request(catalog+'/apply',{method:'POST',body:{...input,fingerprint}})
@@ -202,4 +204,50 @@ test('Shopify approval fingerprints are installation-bound and customer imports 
  const admin=await h.signIn('administrator@example.test','admin')
  const saved=await h.api(endpoint+'apply',approved,{as:admin})
  assert.equal(saved.counts.customers.created,1)
+})
+
+test('an invalid Shopify ID equal to its row label remains excluded',async t=>{
+ const h=await openShop(t)
+ const csv=[headers,order('row-2','paid','10.00','0.00')].join('\n')
+ const receipt=await importPeople(h,'orders',csv)
+ assert.deepEqual([receipt.counts.orders.created,receipt.counts.orders.reportedNotCarried],[0,1])
+ assert.deepEqual((await h.api('/api/stall/customers/history')).orders,[])
+})
+
+test('a pre-review Shopify snapshot remains history without overriding verified consent',async t=>{
+ const h=await openShop(t), as=await h.signIn(mailbox)
+ await h.db.prepare(`INSERT INTO st_customer_consents VALUES(?,?,'email',1,'shopify_csv','shopify-export',?, ?,1)`)
+  .bind('old-snapshot',mailbox,JSON.stringify({source:'Shopify Customers CSV',reference:'21',verification:'source_subscription_snapshot'}),'2025-01-01').run()
+ const consent=await h.api('/api/stall/account/consent',undefined,{as})
+ assert.equal(consent.history[0].subscribed,true)
+ assert.equal(consent.emailMarketing,false)
+})
+
+test('reconciliation recognizes a previously proved subscription and preserves a later local withdrawal',async t=>{
+ const h=await openShop(t), as=await h.signIn(mailbox)
+ const csv='First Name,Last Name,Email,Accepts Email Marketing\nBuyer,One,'+mailbox+',yes'
+ await importPeople(h,'customers',csv)
+ await h.api('/api/stall/customers/consent/import',{rows:[{email:mailbox,channel:'email',status:'subscribed',
+  proof:{reference:'signup-42',source:'original consent register',at:'2022-05-01T00:00:00Z'}}]})
+ const recognized=await importPeople(h,'customers',csv)
+ assert.equal(recognized.counts.emailConsent.already,1)
+ assert.equal(recognized.counts.emailConsent.created,0)
+ await h.api('/api/stall/account/consent',{emailMarketing:false,smsMarketing:false},{as})
+ const withdrawn=await importPeople(h,'customers',csv)
+ assert.equal(withdrawn.counts.emailConsent.reportedNotCarried,1)
+ assert.equal((await h.api('/api/stall/account/consent',undefined,{as})).emailMarketing,false)
+})
+
+test('replaying an older Shopify withdrawal restores its missing suppression exactly once',async t=>{
+ const h=await openShop(t)
+ const csv='First Name,Last Name,Email,Accepts Email Marketing\nBuyer,One,'+mailbox+',no'
+ await importPeople(h,'customers',csv)
+ // Earlier versions wrote this same withdrawal ledger row without a suppression.
+ await h.db.prepare('DELETE FROM st_customer_suppressions').run()
+ await importPeople(h,'customers',csv)
+ assert.equal(await h.db.prepare("SELECT count(*) AS n FROM st_customer_suppressions WHERE channel='email'").first('n'),1)
+ const after=await h.db.prepare('SELECT count(*) AS n FROM st_audit').first('n')
+ await importPeople(h,'customers',csv)
+ assert.equal(await h.db.prepare('SELECT count(*) AS n FROM st_audit').first('n'),after)
+ assert.equal(await h.db.prepare('SELECT count(*) AS n FROM st_customer_consents').first('n'),1)
 })

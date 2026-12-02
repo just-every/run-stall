@@ -3292,7 +3292,7 @@
       "executable": false
     },
     "src/stall/customers/privacy.ts": {
-      "sha256": "52ff11b101f9452fc708d8f6d82230bf30acbe400f576bc94711be989bcb74ed",
+      "sha256": "0cdf8d5c90b13a118deb2a8d44cfa2f9fafef178b0a971f6acbbfff88f9f2d9e",
       "executable": false
     },
     "src/stall/customers/recovery.ts": {
@@ -3432,7 +3432,7 @@
       "executable": false
     },
     "src/stall/imports/service.ts": {
-      "sha256": "e6a5246aaa714c638af2b8ec1afec4d74b236ad57a78f0d21ffb41acf46611b9",
+      "sha256": "e5db4b3c54c4782d75a4378cc222af94f8761888d75c479ed5d6cd1f0ab5c516",
       "executable": false
     },
     "src/stall/imports/shopify-csv.ts": {
@@ -3440,11 +3440,11 @@
       "executable": false
     },
     "src/stall/imports/shopify-customers.ts": {
-      "sha256": "bfb76d0a063cf87878fec8718a898f3878d9854b8653b902ecdbbf439db658a3",
+      "sha256": "8624b7af4ab3a4a3e768b6f440964b301ea4cc1bfa45195b368dad57e07013b1",
       "executable": false
     },
     "src/stall/imports/shopify-history.ts": {
-      "sha256": "788b3fe7c0c5ff03eced772b3528f06b12c94d00dc150391bc987208fcee05a3",
+      "sha256": "9c799f39309b800666fab86475fa350d12cc7db3ee950fc9f02899d698a284f9",
       "executable": false
     },
     "src/stall/imports/shopify-move.ts": {
@@ -4016,7 +4016,7 @@
       "executable": false
     },
     "src/stall/ui/import-journal.tsx": {
-      "sha256": "f657f885c66aed4a94732f4884eea831740a9db96fb115443995a2aae225d9f6",
+      "sha256": "149b10493dd0b0de8f0a1bd79a0b0be660f8c8b7f3f463c2d57ef3654b6dfe19",
       "executable": false
     },
     "src/stall/ui/invoice.tsx": {
@@ -4052,7 +4052,7 @@
       "executable": false
     },
     "src/stall/ui/move-in.tsx": {
-      "sha256": "1404d06ed9b8ed3429b04b94a07a23e70714f076bdb1ea87e0585ffe28e48a9f",
+      "sha256": "4d5a9a6ee905edef39ffe799c2ac33b662ca5fdd7194b6852ee8e351cded5cb6",
       "executable": false
     },
     "src/stall/ui/operations.tsx": {
@@ -4496,7 +4496,7 @@
       "executable": false
     },
     "tests/api/shopify-review.test.mjs": {
-      "sha256": "c8ae69c11d2b9eb9587c6ee4c2c6651a8fd4e11ce58b8df5913655a0b8c12a83",
+      "sha256": "fd7bcf1606b426bdd5726c3d65cc7bbc7b4bbdbd335c42bb3487440782940c99",
       "executable": false
     },
     "tests/api/squarespace-imports.mjs": {

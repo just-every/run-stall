@@ -239,7 +239,7 @@ export async function applyProductImport(db: D1Database, actor: Actor, input: Pr
   const sourceKey = sourceOperation(mapping, namespace);
   const operationKey = sourceKey ?? reviewOperation;
   const prior = sourceKey ? await findImport(db, sourceKey) : priorReview;
-  if (!prior && mapping === shopifyProductsMapping && input.sourceCurrency !== 'USD')
+  if (mapping === shopifyProductsMapping && input.sourceCurrency !== 'USD')
     importError('IMPORT_CURRENCY', 'Confirm that base prices in this Shopify store are USD before applying the reviewed Products CSV.');
   if (prior && (prior.namespace !== namespace || prior.fingerprint !== input.fingerprint)) importError('IMPORT_REVIEW_CHANGED', 'Resume with the exact retained source, namespace and fingerprint.');
   const context = productImportContext(db, actor, namespace, false, mapping);

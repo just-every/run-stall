@@ -46,8 +46,8 @@ export async function prepareShopifyOrders(csv: string, source: string) {
   if (hasRefund) findings.push({ id, row: first.row, fields: ['refunded amount'], reason: 'The orders CSV has one aggregate refund total. Individual refund references, dates and line allocations need the transaction or Admin API export.' })
 
   try {
-   if (!name || id !== nativeId || idCounts.get(id) !== 1 ||
-       group.slice(1).some(row => primaryColumns.some(column => !['Name','Id'].includes(column) && cell(row, column) && cell(row, column) !== cell(first, column)) || !!cell(row, 'Created at')))
+   if (!name || !/^\d{1,30}$/.test(nativeId) || idCounts.get(id) !== 1 ||
+       group.slice(1).some(row => primaryColumns.some(column => !['Name','Id'].includes(column) && cell(row, column) && cell(row, column) !== cell(first, column))))
     fail('INPUT', 'Ambiguous order header or continuation. A Shopify ID needs exactly one complete order header.', 400)
    if (cell(first, 'Currency').toUpperCase() !== 'USD') fail('INPUT', 'Stall history requires USD. This order keeps its original currency in Shopify.', 400)
    const rawEmail = cell(first, 'Email'), mailbox = rawEmail ? email(rawEmail) : null

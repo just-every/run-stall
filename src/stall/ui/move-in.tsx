@@ -146,7 +146,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     const source = decodeCSV(bytes)
     const prefix = journal.job.mappingVersion === 'stall-shopify-products-v1' ? '' : `${journal.job.mappingVersion}:`
     const namespace = journal.job.namespace.slice(journal.job.namespace.startsWith(prefix) ? prefix.length : 0).replace(/:[a-f0-9]{64}$/, '')
-    const job = await request<ImportJob>('/api/stall/imports/apply', { csv: source, namespace, fingerprint: journal.job.fingerprint, excludedRows: journal.rejectedRows.map(entry => entry.row) })
+    const job = await request<ImportJob>('/api/stall/imports/apply', { csv: source, namespace, ...(journal.job.mappingVersion==='stall-shopify-admin-products-v1' ? {sourceCurrency:'USD'} : {}), fingerprint: journal.job.fingerprint, excludedRows: journal.rejectedRows.map(entry => entry.row) })
     setJournal(await request<Journal>(`/api/stall/imports/${encodeURIComponent(job.id)}`))
     setNotice(job.state === 'completed' ? 'Import completed.' : `Import is ${humanLabel(job.state)}: ${job.checkpoint} / ${job.total}. Resume again to continue.`)
     await list(); await reload()
@@ -189,11 +189,11 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
       {diagnostics.length ? <ul className="st-diagnostics">{diagnostics.map((diagnostic, index) => <li key={index}><strong>{humanLabel(diagnostic.severity)}: {humanLabel(diagnostic.code)}</strong><p>{diagnostic.message}</p>{diagnostic.location?.row && <small>CSV row {diagnostic.location.row}</small>}</li>)}</ul> : <p>No diagnostics reported.</p>}
       <SourceCoverage items={coverage} />
       {excludedRows.length > 0 && <label className="st-checkbox"><input type="checkbox" disabled={busy || !!applied} checked={excludeRejected} onChange={event => setExcludeRejected(event.target.checked)} />Exclude the {excludedRows.length} rejected CSV rows listed above; apply only the valid reviewed rows.</label>}
-      {shopifyPrices && !applied && <label className="st-checkbox"><input type="checkbox" checked={confirmedUSD} disabled={busy} onChange={event=>setConfirmedUSD(event.target.checked)} />I confirmed that the Shopify store uses USD for the prices in this export.</label>}
+      {shopifyPrices && (!applied || resume) && <label className="st-checkbox"><input type="checkbox" checked={confirmedUSD} disabled={busy} onChange={event=>setConfirmedUSD(event.target.checked)} />I confirmed that the Shopify store uses USD for the prices in this export.</label>}
       <label>Reviewed fingerprint<input readOnly value={preview.fingerprint} className="st-mono" /></label>
       <RecordDetail value={preview.plan.entries.map(entry => ({ row: entry.source.location.row, sourceId: entry.source.sourceId, before: (entry.source.payload as { previous?: unknown }).previous, effects: entry.effects, unmapped: entry.unmapped, rejection: entry.rejection }))} label="Review planned product changes" />
       <p>Applying writes these product changes. Existing staged product details may be updated. Rejected rows make no product changes and remain in the journal and original source. Each request processes a bounded batch; resume until complete.</p>
-      <div className="st-actions"><button disabled={busy || (!canApply && !resume)} onClick={() => void act(apply)}>{resume ? 'Resume apply' : applied?.state === 'completed' ? 'Import completed' : 'Apply reviewed import'}</button></div>
+      <div className="st-actions"><button disabled={busy || (shopifyPrices && !confirmedUSD) || (!canApply && !resume)} onClick={() => void act(apply)}>{resume ? 'Resume apply' : applied?.state === 'completed' ? 'Import completed' : 'Apply reviewed import'}</button></div>
       </>}
     </div>
     <div className="st-heading-row"><h2>History</h2><button className="st-secondary" disabled={busy} onClick={() => void act(list)}>Refresh journal</button></div>

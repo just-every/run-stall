@@ -15,7 +15,10 @@ export async function consentHistory(env:Bindings,a:Actor) {
  const email=a.email.toLowerCase(),history=(await env.DB.prepare('SELECT id,channel,subscribed,source,policy_version AS policyVersion,proof_json,created_at AS createdAt FROM st_customer_consents WHERE email=? ORDER BY seq DESC').bind(email).all<any>()).results.map(({proof_json,...r})=>({...r,subscribed:!!r.subscribed,...(proof_json?{proof:JSON.parse(proof_json)}:{})}))
  const suppressed=(await env.DB.prepare('SELECT channel FROM st_customer_suppressions WHERE email_hash=?').bind(await digest(email)).all<{channel:string}>()).results.map(r=>r.channel)
  await customerCommit(env,a)
- return {email,history,emailMarketing:!suppressed.includes('email')&&(history.find(r=>r.channel==='email')?.subscribed??false),smsMarketing:!suppressed.includes('sms')&&(history.find(r=>r.channel==='sms')?.subscribed??false),necessaryOrderNotices:'separate',downstreamSuppression:'not_connected'}
+ // Earlier Shopify CSV imports stored undated affirmative snapshots. Keep their
+ // source history visible while deriving authority only from admissible choices.
+ const effective=history.filter(row=>row.source!=='shopify_csv'||!row.subscribed)
+ return {email,history,emailMarketing:!suppressed.includes('email')&&(effective.find(r=>r.channel==='email')?.subscribed??false),smsMarketing:!suppressed.includes('sms')&&(effective.find(r=>r.channel==='sms')?.subscribed??false),necessaryOrderNotices:'separate',downstreamSuppression:'not_connected'}
 }
 function choices(p:any) {if(Object.keys(p).some(k=>!['emailMarketing','smsMarketing'].includes(k))||typeof p.emailMarketing!=='boolean'||typeof p.smsMarketing!=='boolean')fail('INPUT','Explicitly choose email and SMS marketing separately.',400)}
 async function capture(env:Bindings,a:Actor,p:any,source:string) {

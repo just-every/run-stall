@@ -55,7 +55,7 @@ export function ImportJournal({ jobs, journal, busy, onOpen, onUndo, onResume }:
       <RecordDetail value={journal.undoReport} label="Undo report" />
       {['queued', 'applying', 'failed'].includes(journal.job.state) && <>
         <p>Resume the next batch from this job’s retained CSV and reviewed fingerprint.</p>
-        <div className="st-actions"><button disabled={busy || !journal.originals.some(original => original.original.status === 'retained')} onClick={onResume}>Resume apply from retained source</button></div>
+        <div className="st-actions"><button disabled={busy || !journal.originals.some(original => original.original.status === 'retained')} onClick={onResume}>{journal.job.mappingVersion==='stall-shopify-admin-products-v1' ? 'Confirm Shopify prices are USD and resume apply' : 'Resume apply from retained source'}</button></div>
       </>}
       {!['undone', 'rolled_back'].includes(journal.job.state) && <>
         <p>Undo restores products only where later changes and commerce history permit it. Review the undo report for anything preserved.</p>
