@@ -4,6 +4,9 @@ import { catalogTargets } from './native-targets';
 import { wooCommerceMapping } from './woocommerce';
 import { squarespaceMapping } from './squarespace';
 import { importError, validateProductValue } from './validation';
+import { shopifyProductsMapping } from './shopify-products';
+import { handleOf } from '../listing-checks';
+import type { ProductValue } from '../model';
 const sql = (sql: string, ...params: unknown[]): D1Sql => ({ sql, params });
 export const orderDependencySQL = "EXISTS(SELECT 1 FROM st_orders o,json_each(o.value_json,'$.lines') l WHERE json_extract(l.value,'$.sku')=?)";
 function checkScope(destination: string, kind = 'product') {
@@ -85,12 +88,17 @@ const variantOwnerSQL = `EXISTS(
 
 export function productTargets(reversing = false, review?: { plan: ImportPlan; jobId: string }, preserveUndo = false, preserveCatalogLinks = false): D1TargetAdapter {
   const squarespaceApply = review?.plan.mappingVersion === squarespaceMapping;
-  const incumbentApply = squarespaceApply || review?.plan.mappingVersion === wooCommerceMapping;
+  const shopifyApply = review?.plan.mappingVersion === shopifyProductsMapping;
+  const incumbentApply = squarespaceApply || shopifyApply || review?.plan.mappingVersion === wooCommerceMapping;
+  const reviewedProducts = new Map<string, ProductValue>();
   const beforeImages = new Map<string, TargetRow | null>();
   for (const entry of review?.plan.entries ?? []) {
     if (entry.erased) continue;
     const effect = entry.effects.find(effect => effect.targetKind === 'product');
-    if (effect) beforeImages.set(effect.targetId, (entry.source.payload as unknown as { previous: TargetRow | null }).previous);
+    if (effect) {
+      beforeImages.set(effect.targetId, (entry.source.payload as unknown as { previous: TargetRow | null }).previous);
+      if (shopifyApply) reviewedProducts.set(effect.targetId, effect.value as unknown as ProductValue);
+    }
   }
   return {
     async read(db, destination, kind, id) {
@@ -123,13 +131,24 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
       // Forward imports and legacy strict undo retain their existing safeguards.
       const allowed = `(${snapshot.sql}) AND NOT EXISTS(SELECT 1 FROM st_products WHERE id=? AND json_extract(value_json,'$.active') IS NOT 0) AND NOT ${orderDependencySQL}`;
       const params = [...(snapshot.params ?? []), id, id];
+      const product = reviewedProducts.get(id);
+      if (product) {
+        const claims = JSON.stringify([id, ...(product.details?.variants?.map(variant => variant.sku) ?? [])]);
+        return sql(`${allowed} AND NOT EXISTS (
+          SELECT 1 FROM st_products p, json_each(json_array(json(p.value_json),json_extract(p.value_json,'$.draft'))) listing
+          WHERE p.id<>? AND listing.value IS NOT NULL AND (
+            p.id IN (SELECT value FROM json_each(?)) OR
+            EXISTS(SELECT 1 FROM json_each(listing.value,'$.details.variants') variant WHERE json_extract(variant.value,'$.sku') IN (SELECT value FROM json_each(?))) OR
+            json_extract(listing.value,'$.details.handle')=?)
+        )`, ...params, id, claims, claims, handleOf(product));
+      }
       return squarespaceApply ? sql(`${allowed} AND NOT ${variantOwnerSQL}`, ...params, id, id, id, id) : sql(allowed, ...params);
     },
     write(row) {
       checkScope(row.destination, row.targetKind);
       // Reversal restores the complete original draft, including native fields.
       // Forward writes accept only the supported, validated catalog facts.
-      if (!reversing) validateProductValue(row.value, true);
+      if (!reversing) validateProductValue(row.value, true, shopifyApply);
       return [sql('INSERT INTO st_products(id,value_json,revision) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET value_json=excluded.value_json,revision=excluded.revision', row.targetId, JSON.stringify(row.value), row.revision)];
     },
     remove(destination, kind, id) {

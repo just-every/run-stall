@@ -1,7 +1,7 @@
-# Move products into Stall
+# Move data into Stall
 
 Stall accepts BigCommerce, Squarespace Commerce and WooCommerce product exports,
-the legacy Shopify subset below, and complete native catalog files.
+Shopify Products, Customers and Orders admin exports, and complete native catalog files.
 Use **Edit complete catalog fields** in the bulk editor to change
 existing products and collections together, or use the native file format.
 
@@ -37,14 +37,80 @@ job and run a new dry run with a new source namespace. A sample is in
 
 ## Move in from Shopify
 
-The first move-in kit imports listing metadata from a deliberately small Shopify
-product CSV subset. It uses Base import-kit for a read-only dry-run, exact reviewed
-fingerprint, retained source bytes, resumable journal and protected partial undo. It never
-imports inventory, customers, cards, orders, images, options, tax calculations or
-fulfillment settings, and never writes to Pier.
+Export **Products**, **Customers** and **Orders** from Shopify admin as UTF-8
+CSV. Keep the downloaded files private. An owner or administrator can hand the
+original files to the script below. Each file has its own preview and receipt.
+Create a [restore point](BACKUP-RESTORE.md) before applying to a populated shop.
 
-Start with two products while keeping your existing shop open. The importer takes
-listing metadata only; it does not migrate your Shopify shop as a whole.
+- **Products** carries the Shopify handle, title, plain-text description,
+  tags, category/type, SEO, archive status, variant options, SKUs and prices,
+  and supported cost and weight fields. Variant and image continuation rows
+  are grouped under their original handle. Existing Stall listings, duplicated
+  SKUs and rows with incompatible product values are reported. The original
+  product CSV stays in the reversible move-in journal. Active listings still
+  need product approval against matching stock in Pier. Image URL references,
+  rich formatting, inventory balances, and unsupported columns are reported.
+- **Customers** carries profiles by Shopify ID when supplied, otherwise by
+  mailbox, with name, tags, notes, US/CA default addresses, and recorded
+  yes/no email and SMS subscription choices. An affirmative CSV choice records
+  a source subscription snapshot. The export supplies neither an opt-in
+  timestamp nor the original confirmation record. A current Stall choice or
+  suppression takes precedence. Unidentified, duplicate, conflicting and
+  erased customers are reported. WhatsApp, phone, tax exemptions and source
+  totals are reported. Stall derives totals from orders. Import creates no
+  sign-in, invitation, password, or message. Existing independently verified
+  Stall sessions can immediately see their own imported history and preferences.
+  Shopify credentials and account and staff access states are outside these CSVs.
+- **Orders** groups additional line rows and carries original USD totals,
+  discounts, dates and timezone offsets as UTC instants, financial and
+  fulfillment status, and a compatible shipping address. Missing SKUs on
+  retired lines stay blank. A matching verified account sees its orders.
+  Unattached historical sales remain viewable in the owner's **Customers →
+  Historical orders**. A source order refund is an aggregate amount and a
+  complete fulfillment is a dated historical observation. Individual refunds,
+  captured payments, shipment tracking and partial-fulfillment breakdowns
+  need supplemental exports. Orders and refunds remain history and have no
+  payment, stock, dispatch, or notification authority.
+
+The Products CSV can also be uploaded in **Move in**. The agent script handles
+all three files from the checkout with the owner or administrator's delegated
+native session. Supply a private mode-0600 JSON file containing the session's
+`origin` and HTTP `cookie` for that same origin. Keep the `--source` value stable
+for the Shopify shop. Use a single review file, then explicitly apply it. A
+repeat preview of the same files shows already-carried records. A reviewed
+product job can resume or undo through **Move in → History**. Customer and order
+uploads keep only mapped business facts and use the installation restore point
+for rollback. A failed later file leaves previously completed files in place.
+The script writes its receipt after each completed file.
+
+```sh
+node scripts/move-shopify.mjs --origin http://127.0.0.1:8787 \
+  --session-file /private/stall-session.json --source my-shop.myshopify.com \
+  --products products_export_1.csv --customers customers_export_1.csv \
+  --orders orders_export_1.csv --output /private/shopify-review.json
+
+node scripts/move-shopify.mjs --origin http://127.0.0.1:8787 \
+  --session-file /private/stall-session.json --source my-shop.myshopify.com \
+  --products products_export_1.csv --customers customers_export_1.csv \
+  --orders orders_export_1.csv --apply-reviewed /private/shopify-review.json \
+  --output /private/shopify-receipt.json
+```
+
+Products accepts up to 2,000 CSV rows and 256 KiB. Customers accepts up to
+10,000 rows and Orders up to 20,000 rows, each in a request of up to 12 MiB.
+Customer and order routes are `POST /api/stall/customers/shopify/{customers,orders}/{preview,apply}`.
+Pass `{csv,source}` to preview. Apply adds the returned `fingerprint` and
+`confirmed:true` to acknowledge its dispositions. The response lists counts
+and CSV line numbers with display-safe source IDs and reasons. See Shopify's
+[product CSV](https://help.shopify.com/en/manual/products/import-export/using-csv),
+[customer export](https://help.shopify.com/en/manual/customers/import-export-customers)
+and [order export](https://help.shopify.com/en/manual/fulfillment/managing-orders/exporting-orders).
+
+### Legacy six-column product files
+
+The original reversible six-column listing import and its retained jobs are
+available for sources prepared in the legacy format. Use these steps for that
+format.
 
 1. Keep your original Shopify export. Prepare a private copy containing only the
    six columns documented below, optionally followed by `Stall Details`, with one row per unique handle and SKU. Use USD
@@ -144,9 +210,7 @@ Shopify documents product CSVs, their columns, decimal prices and legacy-column
 compatibility in [Using CSV files to import and export products](https://help.shopify.com/en/manual/products/import-export/using-csv).
 The legacy headers used here are also listed in Shopify's
 [CSV import troubleshooting guide](https://help.shopify.com/en/manual/products/import-export/common-import-issues).
-This kit accepts the six legacy headers below, optionally followed by `Stall Details`. It does not implement every
-Shopify import feature or accept arbitrary full exports. Prepare a private copy
-with only these supported columns; do not replace your original Shopify export.
+For a legacy file, use the six headers below, optionally followed by `Stall Details`. Full Shopify exports use the admin import above.
 
 ```csv
 Handle,Title,Body (HTML),Variant SKU,Variant Price,Published

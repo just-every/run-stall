@@ -1,0 +1,2002 @@
+Customer ID,First Name,Last Name,Email,Accepts Email Marketing,Default Address Company,Default Address Address1,Default Address Address2,Default Address City,Default Address Province Code,Default Address Country Code,Default Address Zip,Default Address Phone,Phone,Accepts SMS Marketing,Accepts WhatsApp Marketing,Total Spent,Total Orders,Note,Tax Exempt,Tags
+8600000000001,Zoë,林–Díaz,buyer-0001@example.com,yes,Invented Atelier,17 Imaginary Lane,Étage 2,Montréal,QC,CA,H2Y 1C6,,+12025550101,yes,yes,99.25,3,"Gift wrap, “no receipt”.
+Prefers paper packing.",no,"retail, returning"
+8600000000002,Avery,Buyer 0002,buyer-0002@example.com,no,,17 Imaginary Lane,Étage 2,Montréal,QC,CA,H2Y 1C6,,,no,,61.50,2,,no,retail
+8600000000003,Avery,Buyer 0003,buyer-0003@example.com,no,,17 Imaginary Lane,Étage 2,Montréal,AUK,NZ,1010,,,no,,61.50,2,,no,retail
+8600000000004,Avery,Buyer 0004,buyer-0004@example.com,yes,,17 Imaginary Lane,Étage 2,Montréal,QC,CA,H2Y 1C6,,,no,,98.75,3,A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. A very long note. ,no,retail
+8600000000005,Avery,Buyer 0005,buyer-0005@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000006,Avery,Buyer 0006,buyer-0006@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000007,Avery,Buyer 0007,buyer-0007@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000008,Avery,Buyer 0008,buyer-0008@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000009,Avery,Buyer 0009,buyer-0009@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000010,Avery,Buyer 0010,buyer-0010@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000011,Avery,Buyer 0011,buyer-0011@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000012,Avery,Buyer 0012,buyer-0012@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000013,Avery,Buyer 0013,buyer-0013@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000014,Avery,Buyer 0014,buyer-0014@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000015,Avery,Buyer 0015,buyer-0015@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000016,Avery,Buyer 0016,buyer-0016@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000017,Avery,Buyer 0017,buyer-0017@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000018,Avery,Buyer 0018,buyer-0018@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000019,Avery,Buyer 0019,buyer-0019@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000020,Avery,Buyer 0020,buyer-0020@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000021,Avery,Buyer 0021,buyer-0021@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000022,Avery,Buyer 0022,buyer-0022@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000023,Avery,Buyer 0023,buyer-0023@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000024,Avery,Buyer 0024,buyer-0024@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000025,Avery,Buyer 0025,buyer-0025@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000026,Avery,Buyer 0026,buyer-0026@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000027,Avery,Buyer 0027,buyer-0027@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000028,Avery,Buyer 0028,buyer-0028@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000029,Avery,Buyer 0029,buyer-0029@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000030,Avery,Buyer 0030,buyer-0030@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000031,Avery,Buyer 0031,buyer-0031@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000032,Avery,Buyer 0032,buyer-0032@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000033,Avery,Buyer 0033,buyer-0033@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000034,Avery,Buyer 0034,buyer-0034@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000035,Avery,Buyer 0035,buyer-0035@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000036,Avery,Buyer 0036,buyer-0036@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000037,Avery,Buyer 0037,buyer-0037@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000038,Avery,Buyer 0038,buyer-0038@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000039,Avery,Buyer 0039,buyer-0039@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000040,Avery,Buyer 0040,buyer-0040@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000041,Avery,Buyer 0041,buyer-0041@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000042,Avery,Buyer 0042,buyer-0042@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000043,Avery,Buyer 0043,buyer-0043@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000044,Avery,Buyer 0044,buyer-0044@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000045,Avery,Buyer 0045,buyer-0045@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000046,Avery,Buyer 0046,buyer-0046@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000047,Avery,Buyer 0047,buyer-0047@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000048,Avery,Buyer 0048,buyer-0048@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000049,Avery,Buyer 0049,buyer-0049@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000050,Avery,Buyer 0050,buyer-0050@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000051,Avery,Buyer 0051,buyer-0051@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000052,Avery,Buyer 0052,buyer-0052@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000053,Avery,Buyer 0053,buyer-0053@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000054,Avery,Buyer 0054,buyer-0054@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000055,Avery,Buyer 0055,buyer-0055@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000056,Avery,Buyer 0056,buyer-0056@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000057,Avery,Buyer 0057,buyer-0057@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000058,Avery,Buyer 0058,buyer-0058@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000059,Avery,Buyer 0059,buyer-0059@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000060,Avery,Buyer 0060,buyer-0060@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000061,Avery,Buyer 0061,buyer-0061@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000062,Avery,Buyer 0062,buyer-0062@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000063,Avery,Buyer 0063,buyer-0063@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000064,Avery,Buyer 0064,buyer-0064@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000065,Avery,Buyer 0065,buyer-0065@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000066,Avery,Buyer 0066,buyer-0066@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000067,Avery,Buyer 0067,buyer-0067@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000068,Avery,Buyer 0068,buyer-0068@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000069,Avery,Buyer 0069,buyer-0069@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000070,Avery,Buyer 0070,buyer-0070@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000071,Avery,Buyer 0071,buyer-0071@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000072,Avery,Buyer 0072,buyer-0072@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000073,Avery,Buyer 0073,buyer-0073@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000074,Avery,Buyer 0074,buyer-0074@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000075,Avery,Buyer 0075,buyer-0075@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000076,Avery,Buyer 0076,buyer-0076@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000077,Avery,Buyer 0077,buyer-0077@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000078,Avery,Buyer 0078,buyer-0078@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000079,Avery,Buyer 0079,buyer-0079@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000080,Avery,Buyer 0080,buyer-0080@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000081,Avery,Buyer 0081,buyer-0081@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000082,Avery,Buyer 0082,buyer-0082@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000083,Avery,Buyer 0083,buyer-0083@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000084,Avery,Buyer 0084,buyer-0084@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000085,Avery,Buyer 0085,buyer-0085@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000086,Avery,Buyer 0086,buyer-0086@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000087,Avery,Buyer 0087,buyer-0087@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000088,Avery,Buyer 0088,buyer-0088@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000089,Avery,Buyer 0089,buyer-0089@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000090,Avery,Buyer 0090,buyer-0090@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000091,Avery,Buyer 0091,buyer-0091@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000092,Avery,Buyer 0092,buyer-0092@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000093,Avery,Buyer 0093,buyer-0093@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000094,Avery,Buyer 0094,buyer-0094@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000095,Avery,Buyer 0095,buyer-0095@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000096,Avery,Buyer 0096,buyer-0096@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000097,Avery,Buyer 0097,buyer-0097@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000098,Avery,Buyer 0098,buyer-0098@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000099,Avery,Buyer 0099,buyer-0099@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000100,Avery,Buyer 0100,buyer-0100@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000101,Avery,Buyer 0101,buyer-0101@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000102,Avery,Buyer 0102,buyer-0102@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000103,Avery,Buyer 0103,buyer-0103@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000104,Avery,Buyer 0104,buyer-0104@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000105,Avery,Buyer 0105,buyer-0105@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000106,Avery,Buyer 0106,buyer-0106@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000107,Avery,Buyer 0107,buyer-0107@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000108,Avery,Buyer 0108,buyer-0108@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000109,Avery,Buyer 0109,buyer-0109@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000110,Avery,Buyer 0110,buyer-0110@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000111,Avery,Buyer 0111,buyer-0111@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000112,Avery,Buyer 0112,buyer-0112@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000113,Avery,Buyer 0113,buyer-0113@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000114,Avery,Buyer 0114,buyer-0114@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000115,Avery,Buyer 0115,buyer-0115@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000116,Avery,Buyer 0116,buyer-0116@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000117,Avery,Buyer 0117,buyer-0117@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000118,Avery,Buyer 0118,buyer-0118@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000119,Avery,Buyer 0119,buyer-0119@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000120,Avery,Buyer 0120,buyer-0120@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000121,Avery,Buyer 0121,buyer-0121@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000122,Avery,Buyer 0122,buyer-0122@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000123,Avery,Buyer 0123,buyer-0123@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000124,Avery,Buyer 0124,buyer-0124@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000125,Avery,Buyer 0125,buyer-0125@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000126,Avery,Buyer 0126,buyer-0126@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000127,Avery,Buyer 0127,buyer-0127@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000128,Avery,Buyer 0128,buyer-0128@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000129,Avery,Buyer 0129,buyer-0129@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000130,Avery,Buyer 0130,buyer-0130@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000131,Avery,Buyer 0131,buyer-0131@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000132,Avery,Buyer 0132,buyer-0132@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000133,Avery,Buyer 0133,buyer-0133@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000134,Avery,Buyer 0134,buyer-0134@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000135,Avery,Buyer 0135,buyer-0135@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000136,Avery,Buyer 0136,buyer-0136@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000137,Avery,Buyer 0137,buyer-0137@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000138,Avery,Buyer 0138,buyer-0138@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000139,Avery,Buyer 0139,buyer-0139@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000140,Avery,Buyer 0140,buyer-0140@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000141,Avery,Buyer 0141,buyer-0141@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000142,Avery,Buyer 0142,buyer-0142@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000143,Avery,Buyer 0143,buyer-0143@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000144,Avery,Buyer 0144,buyer-0144@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000145,Avery,Buyer 0145,buyer-0145@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000146,Avery,Buyer 0146,buyer-0146@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000147,Avery,Buyer 0147,buyer-0147@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000148,Avery,Buyer 0148,buyer-0148@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000149,Avery,Buyer 0149,buyer-0149@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000150,Avery,Buyer 0150,buyer-0150@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000151,Avery,Buyer 0151,buyer-0151@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000152,Avery,Buyer 0152,buyer-0152@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000153,Avery,Buyer 0153,buyer-0153@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000154,Avery,Buyer 0154,buyer-0154@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000155,Avery,Buyer 0155,buyer-0155@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000156,Avery,Buyer 0156,buyer-0156@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000157,Avery,Buyer 0157,buyer-0157@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000158,Avery,Buyer 0158,buyer-0158@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000159,Avery,Buyer 0159,buyer-0159@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000160,Avery,Buyer 0160,buyer-0160@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000161,Avery,Buyer 0161,buyer-0161@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000162,Avery,Buyer 0162,buyer-0162@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000163,Avery,Buyer 0163,buyer-0163@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000164,Avery,Buyer 0164,buyer-0164@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000165,Avery,Buyer 0165,buyer-0165@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000166,Avery,Buyer 0166,buyer-0166@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000167,Avery,Buyer 0167,buyer-0167@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000168,Avery,Buyer 0168,buyer-0168@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000169,Avery,Buyer 0169,buyer-0169@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000170,Avery,Buyer 0170,buyer-0170@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000171,Avery,Buyer 0171,buyer-0171@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000172,Avery,Buyer 0172,buyer-0172@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000173,Avery,Buyer 0173,buyer-0173@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000174,Avery,Buyer 0174,buyer-0174@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000175,Avery,Buyer 0175,buyer-0175@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000176,Avery,Buyer 0176,buyer-0176@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000177,Avery,Buyer 0177,buyer-0177@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000178,Avery,Buyer 0178,buyer-0178@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000179,Avery,Buyer 0179,buyer-0179@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000180,Avery,Buyer 0180,buyer-0180@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000181,Avery,Buyer 0181,buyer-0181@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000182,Avery,Buyer 0182,buyer-0182@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000183,Avery,Buyer 0183,buyer-0183@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000184,Avery,Buyer 0184,buyer-0184@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000185,Avery,Buyer 0185,buyer-0185@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000186,Avery,Buyer 0186,buyer-0186@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000187,Avery,Buyer 0187,buyer-0187@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000188,Avery,Buyer 0188,buyer-0188@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000189,Avery,Buyer 0189,buyer-0189@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000190,Avery,Buyer 0190,buyer-0190@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000191,Avery,Buyer 0191,buyer-0191@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000192,Avery,Buyer 0192,buyer-0192@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000193,Avery,Buyer 0193,buyer-0193@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000194,Avery,Buyer 0194,buyer-0194@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000195,Avery,Buyer 0195,buyer-0195@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000196,Avery,Buyer 0196,buyer-0196@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000197,Avery,Buyer 0197,buyer-0197@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000198,Avery,Buyer 0198,buyer-0198@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000199,Avery,Buyer 0199,buyer-0199@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000200,Avery,Buyer 0200,buyer-0200@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000201,Avery,Buyer 0201,buyer-0201@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000202,Avery,Buyer 0202,buyer-0202@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000203,Avery,Buyer 0203,buyer-0203@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000204,Avery,Buyer 0204,buyer-0204@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000205,Avery,Buyer 0205,buyer-0205@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000206,Avery,Buyer 0206,buyer-0206@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000207,Avery,Buyer 0207,buyer-0207@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000208,Avery,Buyer 0208,buyer-0208@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000209,Avery,Buyer 0209,buyer-0209@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000210,Avery,Buyer 0210,buyer-0210@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000211,Avery,Buyer 0211,buyer-0211@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000212,Avery,Buyer 0212,buyer-0212@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000213,Avery,Buyer 0213,buyer-0213@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000214,Avery,Buyer 0214,buyer-0214@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000215,Avery,Buyer 0215,buyer-0215@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000216,Avery,Buyer 0216,buyer-0216@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000217,Avery,Buyer 0217,buyer-0217@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000218,Avery,Buyer 0218,buyer-0218@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000219,Avery,Buyer 0219,buyer-0219@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000220,Avery,Buyer 0220,buyer-0220@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000221,Avery,Buyer 0221,buyer-0221@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000222,Avery,Buyer 0222,buyer-0222@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000223,Avery,Buyer 0223,buyer-0223@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000224,Avery,Buyer 0224,buyer-0224@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000225,Avery,Buyer 0225,buyer-0225@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000226,Avery,Buyer 0226,buyer-0226@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000227,Avery,Buyer 0227,buyer-0227@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000228,Avery,Buyer 0228,buyer-0228@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000229,Avery,Buyer 0229,buyer-0229@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000230,Avery,Buyer 0230,buyer-0230@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000231,Avery,Buyer 0231,buyer-0231@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000232,Avery,Buyer 0232,buyer-0232@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000233,Avery,Buyer 0233,buyer-0233@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000234,Avery,Buyer 0234,buyer-0234@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000235,Avery,Buyer 0235,buyer-0235@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000236,Avery,Buyer 0236,buyer-0236@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000237,Avery,Buyer 0237,buyer-0237@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000238,Avery,Buyer 0238,buyer-0238@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000239,Avery,Buyer 0239,buyer-0239@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000240,Avery,Buyer 0240,buyer-0240@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000241,Avery,Buyer 0241,buyer-0241@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000242,Avery,Buyer 0242,buyer-0242@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000243,Avery,Buyer 0243,buyer-0243@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000244,Avery,Buyer 0244,buyer-0244@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000245,Avery,Buyer 0245,buyer-0245@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000246,Avery,Buyer 0246,buyer-0246@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000247,Avery,Buyer 0247,buyer-0247@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000248,Avery,Buyer 0248,buyer-0248@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000249,Avery,Buyer 0249,buyer-0249@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000250,Avery,Buyer 0250,buyer-0250@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000251,Avery,Buyer 0251,buyer-0251@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000252,Avery,Buyer 0252,buyer-0252@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000253,Avery,Buyer 0253,buyer-0253@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000254,Avery,Buyer 0254,buyer-0254@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000255,Avery,Buyer 0255,buyer-0255@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000256,Avery,Buyer 0256,buyer-0256@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000257,Avery,Buyer 0257,buyer-0257@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000258,Avery,Buyer 0258,buyer-0258@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000259,Avery,Buyer 0259,buyer-0259@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000260,Avery,Buyer 0260,buyer-0260@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000261,Avery,Buyer 0261,buyer-0261@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000262,Avery,Buyer 0262,buyer-0262@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000263,Avery,Buyer 0263,buyer-0263@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000264,Avery,Buyer 0264,buyer-0264@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000265,Avery,Buyer 0265,buyer-0265@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000266,Avery,Buyer 0266,buyer-0266@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000267,Avery,Buyer 0267,buyer-0267@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000268,Avery,Buyer 0268,buyer-0268@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000269,Avery,Buyer 0269,buyer-0269@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000270,Avery,Buyer 0270,buyer-0270@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000271,Avery,Buyer 0271,buyer-0271@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000272,Avery,Buyer 0272,buyer-0272@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000273,Avery,Buyer 0273,buyer-0273@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000274,Avery,Buyer 0274,buyer-0274@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000275,Avery,Buyer 0275,buyer-0275@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000276,Avery,Buyer 0276,buyer-0276@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000277,Avery,Buyer 0277,buyer-0277@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000278,Avery,Buyer 0278,buyer-0278@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000279,Avery,Buyer 0279,buyer-0279@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000280,Avery,Buyer 0280,buyer-0280@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000281,Avery,Buyer 0281,buyer-0281@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000282,Avery,Buyer 0282,buyer-0282@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000283,Avery,Buyer 0283,buyer-0283@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000284,Avery,Buyer 0284,buyer-0284@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000285,Avery,Buyer 0285,buyer-0285@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000286,Avery,Buyer 0286,buyer-0286@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000287,Avery,Buyer 0287,buyer-0287@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000288,Avery,Buyer 0288,buyer-0288@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000289,Avery,Buyer 0289,buyer-0289@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000290,Avery,Buyer 0290,buyer-0290@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000291,Avery,Buyer 0291,buyer-0291@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000292,Avery,Buyer 0292,buyer-0292@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000293,Avery,Buyer 0293,buyer-0293@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000294,Avery,Buyer 0294,buyer-0294@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000295,Avery,Buyer 0295,buyer-0295@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000296,Avery,Buyer 0296,buyer-0296@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000297,Avery,Buyer 0297,buyer-0297@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000298,Avery,Buyer 0298,buyer-0298@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000299,Avery,Buyer 0299,buyer-0299@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000300,Avery,Buyer 0300,buyer-0300@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000301,Avery,Buyer 0301,buyer-0301@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000302,Avery,Buyer 0302,buyer-0302@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000303,Avery,Buyer 0303,buyer-0303@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000304,Avery,Buyer 0304,buyer-0304@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000305,Avery,Buyer 0305,buyer-0305@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000306,Avery,Buyer 0306,buyer-0306@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000307,Avery,Buyer 0307,buyer-0307@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000308,Avery,Buyer 0308,buyer-0308@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000309,Avery,Buyer 0309,buyer-0309@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000310,Avery,Buyer 0310,buyer-0310@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000311,Avery,Buyer 0311,buyer-0311@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000312,Avery,Buyer 0312,buyer-0312@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000313,Avery,Buyer 0313,buyer-0313@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000314,Avery,Buyer 0314,buyer-0314@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000315,Avery,Buyer 0315,buyer-0315@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000316,Avery,Buyer 0316,buyer-0316@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000317,Avery,Buyer 0317,buyer-0317@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000318,Avery,Buyer 0318,buyer-0318@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000319,Avery,Buyer 0319,buyer-0319@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000320,Avery,Buyer 0320,buyer-0320@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000321,Avery,Buyer 0321,buyer-0321@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000322,Avery,Buyer 0322,buyer-0322@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000323,Avery,Buyer 0323,buyer-0323@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000324,Avery,Buyer 0324,buyer-0324@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000325,Avery,Buyer 0325,buyer-0325@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000326,Avery,Buyer 0326,buyer-0326@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000327,Avery,Buyer 0327,buyer-0327@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000328,Avery,Buyer 0328,buyer-0328@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000329,Avery,Buyer 0329,buyer-0329@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000330,Avery,Buyer 0330,buyer-0330@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000331,Avery,Buyer 0331,buyer-0331@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000332,Avery,Buyer 0332,buyer-0332@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000333,Avery,Buyer 0333,buyer-0333@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000334,Avery,Buyer 0334,buyer-0334@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000335,Avery,Buyer 0335,buyer-0335@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000336,Avery,Buyer 0336,buyer-0336@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000337,Avery,Buyer 0337,buyer-0337@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000338,Avery,Buyer 0338,buyer-0338@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000339,Avery,Buyer 0339,buyer-0339@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000340,Avery,Buyer 0340,buyer-0340@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000341,Avery,Buyer 0341,buyer-0341@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000342,Avery,Buyer 0342,buyer-0342@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000343,Avery,Buyer 0343,buyer-0343@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000344,Avery,Buyer 0344,buyer-0344@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000345,Avery,Buyer 0345,buyer-0345@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000346,Avery,Buyer 0346,buyer-0346@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000347,Avery,Buyer 0347,buyer-0347@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000348,Avery,Buyer 0348,buyer-0348@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000349,Avery,Buyer 0349,buyer-0349@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000350,Avery,Buyer 0350,buyer-0350@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000351,Avery,Buyer 0351,buyer-0351@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000352,Avery,Buyer 0352,buyer-0352@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000353,Avery,Buyer 0353,buyer-0353@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000354,Avery,Buyer 0354,buyer-0354@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000355,Avery,Buyer 0355,buyer-0355@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000356,Avery,Buyer 0356,buyer-0356@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000357,Avery,Buyer 0357,buyer-0357@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000358,Avery,Buyer 0358,buyer-0358@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000359,Avery,Buyer 0359,buyer-0359@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000360,Avery,Buyer 0360,buyer-0360@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000361,Avery,Buyer 0361,buyer-0361@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000362,Avery,Buyer 0362,buyer-0362@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000363,Avery,Buyer 0363,buyer-0363@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000364,Avery,Buyer 0364,buyer-0364@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000365,Avery,Buyer 0365,buyer-0365@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000366,Avery,Buyer 0366,buyer-0366@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000367,Avery,Buyer 0367,buyer-0367@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000368,Avery,Buyer 0368,buyer-0368@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000369,Avery,Buyer 0369,buyer-0369@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000370,Avery,Buyer 0370,buyer-0370@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000371,Avery,Buyer 0371,buyer-0371@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000372,Avery,Buyer 0372,buyer-0372@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000373,Avery,Buyer 0373,buyer-0373@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000374,Avery,Buyer 0374,buyer-0374@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000375,Avery,Buyer 0375,buyer-0375@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000376,Avery,Buyer 0376,buyer-0376@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000377,Avery,Buyer 0377,buyer-0377@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000378,Avery,Buyer 0378,buyer-0378@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000379,Avery,Buyer 0379,buyer-0379@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000380,Avery,Buyer 0380,buyer-0380@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000381,Avery,Buyer 0381,buyer-0381@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000382,Avery,Buyer 0382,buyer-0382@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000383,Avery,Buyer 0383,buyer-0383@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000384,Avery,Buyer 0384,buyer-0384@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000385,Avery,Buyer 0385,buyer-0385@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000386,Avery,Buyer 0386,buyer-0386@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000387,Avery,Buyer 0387,buyer-0387@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000388,Avery,Buyer 0388,buyer-0388@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000389,Avery,Buyer 0389,buyer-0389@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000390,Avery,Buyer 0390,buyer-0390@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000391,Avery,Buyer 0391,buyer-0391@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000392,Avery,Buyer 0392,buyer-0392@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000393,Avery,Buyer 0393,buyer-0393@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000394,Avery,Buyer 0394,buyer-0394@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000395,Avery,Buyer 0395,buyer-0395@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000396,Avery,Buyer 0396,buyer-0396@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000397,Avery,Buyer 0397,buyer-0397@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000398,Avery,Buyer 0398,buyer-0398@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000399,Avery,Buyer 0399,buyer-0399@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000400,Avery,Buyer 0400,buyer-0400@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000401,Avery,Buyer 0401,buyer-0401@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000402,Avery,Buyer 0402,buyer-0402@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000403,Avery,Buyer 0403,buyer-0403@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000404,Avery,Buyer 0404,buyer-0404@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000405,Avery,Buyer 0405,buyer-0405@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000406,Avery,Buyer 0406,buyer-0406@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000407,Avery,Buyer 0407,buyer-0407@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000408,Avery,Buyer 0408,buyer-0408@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000409,Avery,Buyer 0409,buyer-0409@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000410,Avery,Buyer 0410,buyer-0410@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000411,Avery,Buyer 0411,buyer-0411@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000412,Avery,Buyer 0412,buyer-0412@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000413,Avery,Buyer 0413,buyer-0413@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000414,Avery,Buyer 0414,buyer-0414@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000415,Avery,Buyer 0415,buyer-0415@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000416,Avery,Buyer 0416,buyer-0416@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000417,Avery,Buyer 0417,buyer-0417@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000418,Avery,Buyer 0418,buyer-0418@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000419,Avery,Buyer 0419,buyer-0419@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000420,Avery,Buyer 0420,buyer-0420@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000421,Avery,Buyer 0421,buyer-0421@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000422,Avery,Buyer 0422,buyer-0422@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000423,Avery,Buyer 0423,buyer-0423@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000424,Avery,Buyer 0424,buyer-0424@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000425,Avery,Buyer 0425,buyer-0425@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000426,Avery,Buyer 0426,buyer-0426@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000427,Avery,Buyer 0427,buyer-0427@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000428,Avery,Buyer 0428,buyer-0428@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000429,Avery,Buyer 0429,buyer-0429@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000430,Avery,Buyer 0430,buyer-0430@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000431,Avery,Buyer 0431,buyer-0431@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000432,Avery,Buyer 0432,buyer-0432@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000433,Avery,Buyer 0433,buyer-0433@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000434,Avery,Buyer 0434,buyer-0434@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000435,Avery,Buyer 0435,buyer-0435@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000436,Avery,Buyer 0436,buyer-0436@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000437,Avery,Buyer 0437,buyer-0437@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000438,Avery,Buyer 0438,buyer-0438@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000439,Avery,Buyer 0439,buyer-0439@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000440,Avery,Buyer 0440,buyer-0440@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000441,Avery,Buyer 0441,buyer-0441@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000442,Avery,Buyer 0442,buyer-0442@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000443,Avery,Buyer 0443,buyer-0443@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000444,Avery,Buyer 0444,buyer-0444@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000445,Avery,Buyer 0445,buyer-0445@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000446,Avery,Buyer 0446,buyer-0446@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000447,Avery,Buyer 0447,buyer-0447@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000448,Avery,Buyer 0448,buyer-0448@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000449,Avery,Buyer 0449,buyer-0449@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000450,Avery,Buyer 0450,buyer-0450@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000451,Avery,Buyer 0451,buyer-0451@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000452,Avery,Buyer 0452,buyer-0452@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000453,Avery,Buyer 0453,buyer-0453@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000454,Avery,Buyer 0454,buyer-0454@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000455,Avery,Buyer 0455,buyer-0455@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000456,Avery,Buyer 0456,buyer-0456@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000457,Avery,Buyer 0457,buyer-0457@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000458,Avery,Buyer 0458,buyer-0458@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000459,Avery,Buyer 0459,buyer-0459@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000460,Avery,Buyer 0460,buyer-0460@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000461,Avery,Buyer 0461,buyer-0461@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000462,Avery,Buyer 0462,buyer-0462@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000463,Avery,Buyer 0463,buyer-0463@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000464,Avery,Buyer 0464,buyer-0464@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000465,Avery,Buyer 0465,buyer-0465@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000466,Avery,Buyer 0466,buyer-0466@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000467,Avery,Buyer 0467,buyer-0467@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000468,Avery,Buyer 0468,buyer-0468@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000469,Avery,Buyer 0469,buyer-0469@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000470,Avery,Buyer 0470,buyer-0470@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000471,Avery,Buyer 0471,buyer-0471@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000472,Avery,Buyer 0472,buyer-0472@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000473,Avery,Buyer 0473,buyer-0473@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000474,Avery,Buyer 0474,buyer-0474@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000475,Avery,Buyer 0475,buyer-0475@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000476,Avery,Buyer 0476,buyer-0476@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000477,Avery,Buyer 0477,buyer-0477@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000478,Avery,Buyer 0478,buyer-0478@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000479,Avery,Buyer 0479,buyer-0479@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000480,Avery,Buyer 0480,buyer-0480@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000481,Avery,Buyer 0481,buyer-0481@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000482,Avery,Buyer 0482,buyer-0482@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000483,Avery,Buyer 0483,buyer-0483@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000484,Avery,Buyer 0484,buyer-0484@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000485,Avery,Buyer 0485,buyer-0485@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000486,Avery,Buyer 0486,buyer-0486@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000487,Avery,Buyer 0487,buyer-0487@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000488,Avery,Buyer 0488,buyer-0488@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000489,Avery,Buyer 0489,buyer-0489@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000490,Avery,Buyer 0490,buyer-0490@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000491,Avery,Buyer 0491,buyer-0491@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000492,Avery,Buyer 0492,buyer-0492@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000493,Avery,Buyer 0493,buyer-0493@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000494,Avery,Buyer 0494,buyer-0494@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000495,Avery,Buyer 0495,buyer-0495@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000496,Avery,Buyer 0496,buyer-0496@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000497,Avery,Buyer 0497,buyer-0497@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000498,Avery,Buyer 0498,buyer-0498@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000499,Avery,Buyer 0499,buyer-0499@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000500,Avery,Buyer 0500,buyer-0500@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000501,Avery,Buyer 0501,buyer-0501@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000502,Avery,Buyer 0502,buyer-0502@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000503,Avery,Buyer 0503,buyer-0503@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000504,Avery,Buyer 0504,buyer-0504@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000505,Avery,Buyer 0505,buyer-0505@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000506,Avery,Buyer 0506,buyer-0506@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000507,Avery,Buyer 0507,buyer-0507@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000508,Avery,Buyer 0508,buyer-0508@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000509,Avery,Buyer 0509,buyer-0509@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000510,Avery,Buyer 0510,buyer-0510@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000511,Avery,Buyer 0511,buyer-0511@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000512,Avery,Buyer 0512,buyer-0512@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000513,Avery,Buyer 0513,buyer-0513@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000514,Avery,Buyer 0514,buyer-0514@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000515,Avery,Buyer 0515,buyer-0515@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000516,Avery,Buyer 0516,buyer-0516@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000517,Avery,Buyer 0517,buyer-0517@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000518,Avery,Buyer 0518,buyer-0518@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000519,Avery,Buyer 0519,buyer-0519@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000520,Avery,Buyer 0520,buyer-0520@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000521,Avery,Buyer 0521,buyer-0521@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000522,Avery,Buyer 0522,buyer-0522@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000523,Avery,Buyer 0523,buyer-0523@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000524,Avery,Buyer 0524,buyer-0524@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000525,Avery,Buyer 0525,buyer-0525@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000526,Avery,Buyer 0526,buyer-0526@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000527,Avery,Buyer 0527,buyer-0527@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000528,Avery,Buyer 0528,buyer-0528@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000529,Avery,Buyer 0529,buyer-0529@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000530,Avery,Buyer 0530,buyer-0530@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000531,Avery,Buyer 0531,buyer-0531@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000532,Avery,Buyer 0532,buyer-0532@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000533,Avery,Buyer 0533,buyer-0533@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000534,Avery,Buyer 0534,buyer-0534@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000535,Avery,Buyer 0535,buyer-0535@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000536,Avery,Buyer 0536,buyer-0536@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000537,Avery,Buyer 0537,buyer-0537@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000538,Avery,Buyer 0538,buyer-0538@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000539,Avery,Buyer 0539,buyer-0539@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000540,Avery,Buyer 0540,buyer-0540@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000541,Avery,Buyer 0541,buyer-0541@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000542,Avery,Buyer 0542,buyer-0542@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000543,Avery,Buyer 0543,buyer-0543@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000544,Avery,Buyer 0544,buyer-0544@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000545,Avery,Buyer 0545,buyer-0545@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000546,Avery,Buyer 0546,buyer-0546@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000547,Avery,Buyer 0547,buyer-0547@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000548,Avery,Buyer 0548,buyer-0548@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000549,Avery,Buyer 0549,buyer-0549@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000550,Avery,Buyer 0550,buyer-0550@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000551,Avery,Buyer 0551,buyer-0551@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000552,Avery,Buyer 0552,buyer-0552@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000553,Avery,Buyer 0553,buyer-0553@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000554,Avery,Buyer 0554,buyer-0554@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000555,Avery,Buyer 0555,buyer-0555@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000556,Avery,Buyer 0556,buyer-0556@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000557,Avery,Buyer 0557,buyer-0557@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000558,Avery,Buyer 0558,buyer-0558@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000559,Avery,Buyer 0559,buyer-0559@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000560,Avery,Buyer 0560,buyer-0560@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000561,Avery,Buyer 0561,buyer-0561@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000562,Avery,Buyer 0562,buyer-0562@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000563,Avery,Buyer 0563,buyer-0563@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000564,Avery,Buyer 0564,buyer-0564@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000565,Avery,Buyer 0565,buyer-0565@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000566,Avery,Buyer 0566,buyer-0566@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000567,Avery,Buyer 0567,buyer-0567@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000568,Avery,Buyer 0568,buyer-0568@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000569,Avery,Buyer 0569,buyer-0569@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000570,Avery,Buyer 0570,buyer-0570@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000571,Avery,Buyer 0571,buyer-0571@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000572,Avery,Buyer 0572,buyer-0572@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000573,Avery,Buyer 0573,buyer-0573@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000574,Avery,Buyer 0574,buyer-0574@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000575,Avery,Buyer 0575,buyer-0575@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000576,Avery,Buyer 0576,buyer-0576@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000577,Avery,Buyer 0577,buyer-0577@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000578,Avery,Buyer 0578,buyer-0578@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000579,Avery,Buyer 0579,buyer-0579@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000580,Avery,Buyer 0580,buyer-0580@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000581,Avery,Buyer 0581,buyer-0581@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000582,Avery,Buyer 0582,buyer-0582@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000583,Avery,Buyer 0583,buyer-0583@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000584,Avery,Buyer 0584,buyer-0584@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000585,Avery,Buyer 0585,buyer-0585@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000586,Avery,Buyer 0586,buyer-0586@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000587,Avery,Buyer 0587,buyer-0587@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000588,Avery,Buyer 0588,buyer-0588@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000589,Avery,Buyer 0589,buyer-0589@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000590,Avery,Buyer 0590,buyer-0590@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000591,Avery,Buyer 0591,buyer-0591@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000592,Avery,Buyer 0592,buyer-0592@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000593,Avery,Buyer 0593,buyer-0593@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000594,Avery,Buyer 0594,buyer-0594@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000595,Avery,Buyer 0595,buyer-0595@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000596,Avery,Buyer 0596,buyer-0596@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000597,Avery,Buyer 0597,buyer-0597@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000598,Avery,Buyer 0598,buyer-0598@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000599,Avery,Buyer 0599,buyer-0599@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000600,Avery,Buyer 0600,buyer-0600@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000601,Avery,Buyer 0601,buyer-0601@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000602,Avery,Buyer 0602,buyer-0602@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000603,Avery,Buyer 0603,buyer-0603@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000604,Avery,Buyer 0604,buyer-0604@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000605,Avery,Buyer 0605,buyer-0605@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000606,Avery,Buyer 0606,buyer-0606@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000607,Avery,Buyer 0607,buyer-0607@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000608,Avery,Buyer 0608,buyer-0608@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000609,Avery,Buyer 0609,buyer-0609@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000610,Avery,Buyer 0610,buyer-0610@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000611,Avery,Buyer 0611,buyer-0611@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000612,Avery,Buyer 0612,buyer-0612@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000613,Avery,Buyer 0613,buyer-0613@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000614,Avery,Buyer 0614,buyer-0614@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000615,Avery,Buyer 0615,buyer-0615@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000616,Avery,Buyer 0616,buyer-0616@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000617,Avery,Buyer 0617,buyer-0617@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000618,Avery,Buyer 0618,buyer-0618@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000619,Avery,Buyer 0619,buyer-0619@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000620,Avery,Buyer 0620,buyer-0620@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000621,Avery,Buyer 0621,buyer-0621@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000622,Avery,Buyer 0622,buyer-0622@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000623,Avery,Buyer 0623,buyer-0623@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000624,Avery,Buyer 0624,buyer-0624@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000625,Avery,Buyer 0625,buyer-0625@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000626,Avery,Buyer 0626,buyer-0626@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000627,Avery,Buyer 0627,buyer-0627@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000628,Avery,Buyer 0628,buyer-0628@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000629,Avery,Buyer 0629,buyer-0629@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000630,Avery,Buyer 0630,buyer-0630@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000631,Avery,Buyer 0631,buyer-0631@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000632,Avery,Buyer 0632,buyer-0632@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000633,Avery,Buyer 0633,buyer-0633@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000634,Avery,Buyer 0634,buyer-0634@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000635,Avery,Buyer 0635,buyer-0635@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000636,Avery,Buyer 0636,buyer-0636@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000637,Avery,Buyer 0637,buyer-0637@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000638,Avery,Buyer 0638,buyer-0638@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000639,Avery,Buyer 0639,buyer-0639@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000640,Avery,Buyer 0640,buyer-0640@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000641,Avery,Buyer 0641,buyer-0641@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000642,Avery,Buyer 0642,buyer-0642@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000643,Avery,Buyer 0643,buyer-0643@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000644,Avery,Buyer 0644,buyer-0644@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000645,Avery,Buyer 0645,buyer-0645@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000646,Avery,Buyer 0646,buyer-0646@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000647,Avery,Buyer 0647,buyer-0647@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000648,Avery,Buyer 0648,buyer-0648@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000649,Avery,Buyer 0649,buyer-0649@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000650,Avery,Buyer 0650,buyer-0650@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000651,Avery,Buyer 0651,buyer-0651@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000652,Avery,Buyer 0652,buyer-0652@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000653,Avery,Buyer 0653,buyer-0653@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000654,Avery,Buyer 0654,buyer-0654@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000655,Avery,Buyer 0655,buyer-0655@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000656,Avery,Buyer 0656,buyer-0656@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000657,Avery,Buyer 0657,buyer-0657@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000658,Avery,Buyer 0658,buyer-0658@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000659,Avery,Buyer 0659,buyer-0659@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000660,Avery,Buyer 0660,buyer-0660@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000661,Avery,Buyer 0661,buyer-0661@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000662,Avery,Buyer 0662,buyer-0662@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000663,Avery,Buyer 0663,buyer-0663@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000664,Avery,Buyer 0664,buyer-0664@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000665,Avery,Buyer 0665,buyer-0665@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000666,Avery,Buyer 0666,buyer-0666@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000667,Avery,Buyer 0667,buyer-0667@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000668,Avery,Buyer 0668,buyer-0668@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000669,Avery,Buyer 0669,buyer-0669@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000670,Avery,Buyer 0670,buyer-0670@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000671,Avery,Buyer 0671,buyer-0671@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000672,Avery,Buyer 0672,buyer-0672@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000673,Avery,Buyer 0673,buyer-0673@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000674,Avery,Buyer 0674,buyer-0674@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000675,Avery,Buyer 0675,buyer-0675@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000676,Avery,Buyer 0676,buyer-0676@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000677,Avery,Buyer 0677,buyer-0677@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000678,Avery,Buyer 0678,buyer-0678@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000679,Avery,Buyer 0679,buyer-0679@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000680,Avery,Buyer 0680,buyer-0680@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000681,Avery,Buyer 0681,buyer-0681@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000682,Avery,Buyer 0682,buyer-0682@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000683,Avery,Buyer 0683,buyer-0683@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000684,Avery,Buyer 0684,buyer-0684@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000685,Avery,Buyer 0685,buyer-0685@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000686,Avery,Buyer 0686,buyer-0686@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000687,Avery,Buyer 0687,buyer-0687@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000688,Avery,Buyer 0688,buyer-0688@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000689,Avery,Buyer 0689,buyer-0689@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000690,Avery,Buyer 0690,buyer-0690@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000691,Avery,Buyer 0691,buyer-0691@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000692,Avery,Buyer 0692,buyer-0692@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000693,Avery,Buyer 0693,buyer-0693@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000694,Avery,Buyer 0694,buyer-0694@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000695,Avery,Buyer 0695,buyer-0695@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000696,Avery,Buyer 0696,buyer-0696@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000697,Avery,Buyer 0697,buyer-0697@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000698,Avery,Buyer 0698,buyer-0698@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000699,Avery,Buyer 0699,buyer-0699@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000700,Avery,Buyer 0700,buyer-0700@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000701,Avery,Buyer 0701,buyer-0701@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000702,Avery,Buyer 0702,buyer-0702@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000703,Avery,Buyer 0703,buyer-0703@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000704,Avery,Buyer 0704,buyer-0704@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000705,Avery,Buyer 0705,buyer-0705@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000706,Avery,Buyer 0706,buyer-0706@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000707,Avery,Buyer 0707,buyer-0707@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000708,Avery,Buyer 0708,buyer-0708@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000709,Avery,Buyer 0709,buyer-0709@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000710,Avery,Buyer 0710,buyer-0710@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000711,Avery,Buyer 0711,buyer-0711@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000712,Avery,Buyer 0712,buyer-0712@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000713,Avery,Buyer 0713,buyer-0713@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000714,Avery,Buyer 0714,buyer-0714@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000715,Avery,Buyer 0715,buyer-0715@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000716,Avery,Buyer 0716,buyer-0716@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000717,Avery,Buyer 0717,buyer-0717@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000718,Avery,Buyer 0718,buyer-0718@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000719,Avery,Buyer 0719,buyer-0719@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000720,Avery,Buyer 0720,buyer-0720@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000721,Avery,Buyer 0721,buyer-0721@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000722,Avery,Buyer 0722,buyer-0722@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000723,Avery,Buyer 0723,buyer-0723@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000724,Avery,Buyer 0724,buyer-0724@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000725,Avery,Buyer 0725,buyer-0725@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000726,Avery,Buyer 0726,buyer-0726@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000727,Avery,Buyer 0727,buyer-0727@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000728,Avery,Buyer 0728,buyer-0728@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000729,Avery,Buyer 0729,buyer-0729@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000730,Avery,Buyer 0730,buyer-0730@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000731,Avery,Buyer 0731,buyer-0731@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000732,Avery,Buyer 0732,buyer-0732@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000733,Avery,Buyer 0733,buyer-0733@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000734,Avery,Buyer 0734,buyer-0734@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000735,Avery,Buyer 0735,buyer-0735@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000736,Avery,Buyer 0736,buyer-0736@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000737,Avery,Buyer 0737,buyer-0737@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000738,Avery,Buyer 0738,buyer-0738@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000739,Avery,Buyer 0739,buyer-0739@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000740,Avery,Buyer 0740,buyer-0740@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000741,Avery,Buyer 0741,buyer-0741@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000742,Avery,Buyer 0742,buyer-0742@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000743,Avery,Buyer 0743,buyer-0743@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000744,Avery,Buyer 0744,buyer-0744@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000745,Avery,Buyer 0745,buyer-0745@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000746,Avery,Buyer 0746,buyer-0746@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000747,Avery,Buyer 0747,buyer-0747@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000748,Avery,Buyer 0748,buyer-0748@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000749,Avery,Buyer 0749,buyer-0749@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000750,Avery,Buyer 0750,buyer-0750@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000751,Avery,Buyer 0751,buyer-0751@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000752,Avery,Buyer 0752,buyer-0752@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000753,Avery,Buyer 0753,buyer-0753@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000754,Avery,Buyer 0754,buyer-0754@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000755,Avery,Buyer 0755,buyer-0755@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000756,Avery,Buyer 0756,buyer-0756@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000757,Avery,Buyer 0757,buyer-0757@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000758,Avery,Buyer 0758,buyer-0758@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000759,Avery,Buyer 0759,buyer-0759@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000760,Avery,Buyer 0760,buyer-0760@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000761,Avery,Buyer 0761,buyer-0761@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000762,Avery,Buyer 0762,buyer-0762@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000763,Avery,Buyer 0763,buyer-0763@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000764,Avery,Buyer 0764,buyer-0764@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000765,Avery,Buyer 0765,buyer-0765@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000766,Avery,Buyer 0766,buyer-0766@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000767,Avery,Buyer 0767,buyer-0767@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000768,Avery,Buyer 0768,buyer-0768@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000769,Avery,Buyer 0769,buyer-0769@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000770,Avery,Buyer 0770,buyer-0770@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000771,Avery,Buyer 0771,buyer-0771@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000772,Avery,Buyer 0772,buyer-0772@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000773,Avery,Buyer 0773,buyer-0773@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000774,Avery,Buyer 0774,buyer-0774@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000775,Avery,Buyer 0775,buyer-0775@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000776,Avery,Buyer 0776,buyer-0776@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000777,Avery,Buyer 0777,buyer-0777@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000778,Avery,Buyer 0778,buyer-0778@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000779,Avery,Buyer 0779,buyer-0779@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000780,Avery,Buyer 0780,buyer-0780@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000781,Avery,Buyer 0781,buyer-0781@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000782,Avery,Buyer 0782,buyer-0782@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000783,Avery,Buyer 0783,buyer-0783@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000784,Avery,Buyer 0784,buyer-0784@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000785,Avery,Buyer 0785,buyer-0785@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000786,Avery,Buyer 0786,buyer-0786@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000787,Avery,Buyer 0787,buyer-0787@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000788,Avery,Buyer 0788,buyer-0788@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000789,Avery,Buyer 0789,buyer-0789@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000790,Avery,Buyer 0790,buyer-0790@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000791,Avery,Buyer 0791,buyer-0791@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000792,Avery,Buyer 0792,buyer-0792@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000793,Avery,Buyer 0793,buyer-0793@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000794,Avery,Buyer 0794,buyer-0794@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000795,Avery,Buyer 0795,buyer-0795@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000796,Avery,Buyer 0796,buyer-0796@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000797,Avery,Buyer 0797,buyer-0797@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000798,Avery,Buyer 0798,buyer-0798@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000799,Avery,Buyer 0799,buyer-0799@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000800,Avery,Buyer 0800,buyer-0800@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000801,Avery,Buyer 0801,buyer-0801@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000802,Avery,Buyer 0802,buyer-0802@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000803,Avery,Buyer 0803,buyer-0803@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000804,Avery,Buyer 0804,buyer-0804@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000805,Avery,Buyer 0805,buyer-0805@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000806,Avery,Buyer 0806,buyer-0806@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000807,Avery,Buyer 0807,buyer-0807@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000808,Avery,Buyer 0808,buyer-0808@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000809,Avery,Buyer 0809,buyer-0809@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000810,Avery,Buyer 0810,buyer-0810@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000811,Avery,Buyer 0811,buyer-0811@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000812,Avery,Buyer 0812,buyer-0812@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000813,Avery,Buyer 0813,buyer-0813@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000814,Avery,Buyer 0814,buyer-0814@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000815,Avery,Buyer 0815,buyer-0815@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000816,Avery,Buyer 0816,buyer-0816@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000817,Avery,Buyer 0817,buyer-0817@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000818,Avery,Buyer 0818,buyer-0818@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000819,Avery,Buyer 0819,buyer-0819@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000820,Avery,Buyer 0820,buyer-0820@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000821,Avery,Buyer 0821,buyer-0821@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000822,Avery,Buyer 0822,buyer-0822@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000823,Avery,Buyer 0823,buyer-0823@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000824,Avery,Buyer 0824,buyer-0824@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000825,Avery,Buyer 0825,buyer-0825@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000826,Avery,Buyer 0826,buyer-0826@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000827,Avery,Buyer 0827,buyer-0827@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000828,Avery,Buyer 0828,buyer-0828@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000829,Avery,Buyer 0829,buyer-0829@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000830,Avery,Buyer 0830,buyer-0830@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000831,Avery,Buyer 0831,buyer-0831@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000832,Avery,Buyer 0832,buyer-0832@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000833,Avery,Buyer 0833,buyer-0833@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000834,Avery,Buyer 0834,buyer-0834@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000835,Avery,Buyer 0835,buyer-0835@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000836,Avery,Buyer 0836,buyer-0836@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000837,Avery,Buyer 0837,buyer-0837@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000838,Avery,Buyer 0838,buyer-0838@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000839,Avery,Buyer 0839,buyer-0839@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000840,Avery,Buyer 0840,buyer-0840@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000841,Avery,Buyer 0841,buyer-0841@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000842,Avery,Buyer 0842,buyer-0842@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000843,Avery,Buyer 0843,buyer-0843@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000844,Avery,Buyer 0844,buyer-0844@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000845,Avery,Buyer 0845,buyer-0845@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000846,Avery,Buyer 0846,buyer-0846@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000847,Avery,Buyer 0847,buyer-0847@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000848,Avery,Buyer 0848,buyer-0848@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000849,Avery,Buyer 0849,buyer-0849@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000850,Avery,Buyer 0850,buyer-0850@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000851,Avery,Buyer 0851,buyer-0851@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000852,Avery,Buyer 0852,buyer-0852@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000853,Avery,Buyer 0853,buyer-0853@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000854,Avery,Buyer 0854,buyer-0854@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000855,Avery,Buyer 0855,buyer-0855@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000856,Avery,Buyer 0856,buyer-0856@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000857,Avery,Buyer 0857,buyer-0857@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000858,Avery,Buyer 0858,buyer-0858@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000859,Avery,Buyer 0859,buyer-0859@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000860,Avery,Buyer 0860,buyer-0860@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000861,Avery,Buyer 0861,buyer-0861@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000862,Avery,Buyer 0862,buyer-0862@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000863,Avery,Buyer 0863,buyer-0863@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000864,Avery,Buyer 0864,buyer-0864@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000865,Avery,Buyer 0865,buyer-0865@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000866,Avery,Buyer 0866,buyer-0866@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000867,Avery,Buyer 0867,buyer-0867@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000868,Avery,Buyer 0868,buyer-0868@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000869,Avery,Buyer 0869,buyer-0869@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000870,Avery,Buyer 0870,buyer-0870@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000871,Avery,Buyer 0871,buyer-0871@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000872,Avery,Buyer 0872,buyer-0872@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000873,Avery,Buyer 0873,buyer-0873@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000874,Avery,Buyer 0874,buyer-0874@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000875,Avery,Buyer 0875,buyer-0875@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000876,Avery,Buyer 0876,buyer-0876@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000877,Avery,Buyer 0877,buyer-0877@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000878,Avery,Buyer 0878,buyer-0878@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000879,Avery,Buyer 0879,buyer-0879@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000880,Avery,Buyer 0880,buyer-0880@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000881,Avery,Buyer 0881,buyer-0881@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000882,Avery,Buyer 0882,buyer-0882@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000883,Avery,Buyer 0883,buyer-0883@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000884,Avery,Buyer 0884,buyer-0884@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000885,Avery,Buyer 0885,buyer-0885@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000886,Avery,Buyer 0886,buyer-0886@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000887,Avery,Buyer 0887,buyer-0887@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000888,Avery,Buyer 0888,buyer-0888@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000889,Avery,Buyer 0889,buyer-0889@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000890,Avery,Buyer 0890,buyer-0890@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000891,Avery,Buyer 0891,buyer-0891@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000892,Avery,Buyer 0892,buyer-0892@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000893,Avery,Buyer 0893,buyer-0893@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000894,Avery,Buyer 0894,buyer-0894@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000895,Avery,Buyer 0895,buyer-0895@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000896,Avery,Buyer 0896,buyer-0896@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000897,Avery,Buyer 0897,buyer-0897@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000898,Avery,Buyer 0898,buyer-0898@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000899,Avery,Buyer 0899,buyer-0899@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000900,Avery,Buyer 0900,buyer-0900@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000901,Avery,Buyer 0901,buyer-0901@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000902,Avery,Buyer 0902,buyer-0902@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000903,Avery,Buyer 0903,buyer-0903@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000904,Avery,Buyer 0904,buyer-0904@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000905,Avery,Buyer 0905,buyer-0905@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000906,Avery,Buyer 0906,buyer-0906@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000907,Avery,Buyer 0907,buyer-0907@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000908,Avery,Buyer 0908,buyer-0908@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000000909,Avery,Buyer 0909,buyer-0909@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000910,Avery,Buyer 0910,buyer-0910@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000911,Avery,Buyer 0911,buyer-0911@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000912,Avery,Buyer 0912,buyer-0912@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000913,Avery,Buyer 0913,buyer-0913@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000914,Avery,Buyer 0914,buyer-0914@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000915,Avery,Buyer 0915,buyer-0915@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000916,Avery,Buyer 0916,buyer-0916@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000917,Avery,Buyer 0917,buyer-0917@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000918,Avery,Buyer 0918,buyer-0918@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000919,Avery,Buyer 0919,buyer-0919@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000920,Avery,Buyer 0920,buyer-0920@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000921,Avery,Buyer 0921,buyer-0921@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000922,Avery,Buyer 0922,buyer-0922@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000923,Avery,Buyer 0923,buyer-0923@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000924,Avery,Buyer 0924,buyer-0924@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000925,Avery,Buyer 0925,buyer-0925@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000926,Avery,Buyer 0926,buyer-0926@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000927,Avery,Buyer 0927,buyer-0927@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000928,Avery,Buyer 0928,buyer-0928@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000929,Avery,Buyer 0929,buyer-0929@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000930,Avery,Buyer 0930,buyer-0930@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000931,Avery,Buyer 0931,buyer-0931@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000932,Avery,Buyer 0932,buyer-0932@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000933,Avery,Buyer 0933,buyer-0933@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000934,Avery,Buyer 0934,buyer-0934@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000935,Avery,Buyer 0935,buyer-0935@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000936,Avery,Buyer 0936,buyer-0936@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000937,Avery,Buyer 0937,buyer-0937@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000938,Avery,Buyer 0938,buyer-0938@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000939,Avery,Buyer 0939,buyer-0939@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000940,Avery,Buyer 0940,buyer-0940@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000941,Avery,Buyer 0941,buyer-0941@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000942,Avery,Buyer 0942,buyer-0942@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000943,Avery,Buyer 0943,buyer-0943@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000944,Avery,Buyer 0944,buyer-0944@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000945,Avery,Buyer 0945,buyer-0945@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000946,Avery,Buyer 0946,buyer-0946@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000947,Avery,Buyer 0947,buyer-0947@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000948,Avery,Buyer 0948,buyer-0948@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000949,Avery,Buyer 0949,buyer-0949@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000950,Avery,Buyer 0950,buyer-0950@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000951,Avery,Buyer 0951,buyer-0951@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000952,Avery,Buyer 0952,buyer-0952@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000953,Avery,Buyer 0953,buyer-0953@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000954,Avery,Buyer 0954,buyer-0954@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000955,Avery,Buyer 0955,buyer-0955@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000956,Avery,Buyer 0956,buyer-0956@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000957,Avery,Buyer 0957,buyer-0957@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000958,Avery,Buyer 0958,buyer-0958@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000959,Avery,Buyer 0959,buyer-0959@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000960,Avery,Buyer 0960,buyer-0960@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000961,Avery,Buyer 0961,buyer-0961@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000962,Avery,Buyer 0962,buyer-0962@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000963,Avery,Buyer 0963,buyer-0963@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000964,Avery,Buyer 0964,buyer-0964@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000965,Avery,Buyer 0965,buyer-0965@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000966,Avery,Buyer 0966,buyer-0966@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000967,Avery,Buyer 0967,buyer-0967@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000968,Avery,Buyer 0968,buyer-0968@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000969,Avery,Buyer 0969,buyer-0969@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000970,Avery,Buyer 0970,buyer-0970@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000971,Avery,Buyer 0971,buyer-0971@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000972,Avery,Buyer 0972,buyer-0972@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000973,Avery,Buyer 0973,buyer-0973@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000974,Avery,Buyer 0974,buyer-0974@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000975,Avery,Buyer 0975,buyer-0975@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000976,Avery,Buyer 0976,buyer-0976@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000977,Avery,Buyer 0977,buyer-0977@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000978,Avery,Buyer 0978,buyer-0978@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000979,Avery,Buyer 0979,buyer-0979@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000980,Avery,Buyer 0980,buyer-0980@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000981,Avery,Buyer 0981,buyer-0981@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000982,Avery,Buyer 0982,buyer-0982@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000983,Avery,Buyer 0983,buyer-0983@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000984,Avery,Buyer 0984,buyer-0984@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000985,Avery,Buyer 0985,buyer-0985@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000986,Avery,Buyer 0986,buyer-0986@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000987,Avery,Buyer 0987,buyer-0987@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000988,Avery,Buyer 0988,buyer-0988@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000989,Avery,Buyer 0989,buyer-0989@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000990,Avery,Buyer 0990,buyer-0990@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000991,Avery,Buyer 0991,buyer-0991@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000992,Avery,Buyer 0992,buyer-0992@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000993,Avery,Buyer 0993,buyer-0993@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000994,Avery,Buyer 0994,buyer-0994@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000995,Avery,Buyer 0995,buyer-0995@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000996,Avery,Buyer 0996,buyer-0996@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000997,Avery,Buyer 0997,buyer-0997@example.com,yes,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000000998,Avery,Buyer 0998,buyer-0998@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000000999,Avery,Buyer 0999,buyer-0999@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000001000,Avery,Buyer 1000,buyer-1000@example.com,yes,,,,,,,,,,no,,98.75,3,,no,retail
+8600000001001,Avery,Buyer 1001,buyer-1001@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000001002,Avery,Buyer 1002,buyer-1002@example.com,no,,,,,,,,,,no,,92.25,3,,no,retail
+8600000001003,Avery,Buyer 1003,buyer-1003@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000001004,Avery,Buyer 1004,buyer-1004@example.com,no,,,,,,,,,,no,,98.75,3,,no,retail
+8600000001005,Avery,Buyer 1005,buyer-1005@example.com,no,,,,,,,,,,no,,92.25,3,,no,"retail, returning"
+8600000001006,Avery,Buyer 1006,buyer-1006@example.com,yes,,,,,,,,,,no,,92.25,3,,no,retail
+8600000001007,Avery,Buyer 1007,buyer-1007@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001008,Avery,Buyer 1008,buyer-1008@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001009,Avery,Buyer 1009,buyer-1009@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001010,Avery,Buyer 1010,buyer-1010@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001011,Avery,Buyer 1011,buyer-1011@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001012,Avery,Buyer 1012,buyer-1012@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001013,Avery,Buyer 1013,buyer-1013@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001014,Avery,Buyer 1014,buyer-1014@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001015,Avery,Buyer 1015,buyer-1015@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001016,Avery,Buyer 1016,buyer-1016@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001017,Avery,Buyer 1017,buyer-1017@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001018,Avery,Buyer 1018,buyer-1018@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001019,Avery,Buyer 1019,buyer-1019@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001020,Avery,Buyer 1020,buyer-1020@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001021,Avery,Buyer 1021,buyer-1021@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001022,Avery,Buyer 1022,buyer-1022@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001023,Avery,Buyer 1023,buyer-1023@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001024,Avery,Buyer 1024,buyer-1024@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001025,Avery,Buyer 1025,buyer-1025@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001026,Avery,Buyer 1026,buyer-1026@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001027,Avery,Buyer 1027,buyer-1027@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001028,Avery,Buyer 1028,buyer-1028@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001029,Avery,Buyer 1029,buyer-1029@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001030,Avery,Buyer 1030,buyer-1030@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001031,Avery,Buyer 1031,buyer-1031@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001032,Avery,Buyer 1032,buyer-1032@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001033,Avery,Buyer 1033,buyer-1033@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001034,Avery,Buyer 1034,buyer-1034@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001035,Avery,Buyer 1035,buyer-1035@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001036,Avery,Buyer 1036,buyer-1036@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001037,Avery,Buyer 1037,buyer-1037@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001038,Avery,Buyer 1038,buyer-1038@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001039,Avery,Buyer 1039,buyer-1039@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001040,Avery,Buyer 1040,buyer-1040@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001041,Avery,Buyer 1041,buyer-1041@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001042,Avery,Buyer 1042,buyer-1042@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001043,Avery,Buyer 1043,buyer-1043@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001044,Avery,Buyer 1044,buyer-1044@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001045,Avery,Buyer 1045,buyer-1045@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001046,Avery,Buyer 1046,buyer-1046@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001047,Avery,Buyer 1047,buyer-1047@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001048,Avery,Buyer 1048,buyer-1048@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001049,Avery,Buyer 1049,buyer-1049@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001050,Avery,Buyer 1050,buyer-1050@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001051,Avery,Buyer 1051,buyer-1051@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001052,Avery,Buyer 1052,buyer-1052@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001053,Avery,Buyer 1053,buyer-1053@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001054,Avery,Buyer 1054,buyer-1054@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001055,Avery,Buyer 1055,buyer-1055@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001056,Avery,Buyer 1056,buyer-1056@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001057,Avery,Buyer 1057,buyer-1057@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001058,Avery,Buyer 1058,buyer-1058@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001059,Avery,Buyer 1059,buyer-1059@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001060,Avery,Buyer 1060,buyer-1060@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001061,Avery,Buyer 1061,buyer-1061@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001062,Avery,Buyer 1062,buyer-1062@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001063,Avery,Buyer 1063,buyer-1063@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001064,Avery,Buyer 1064,buyer-1064@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001065,Avery,Buyer 1065,buyer-1065@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001066,Avery,Buyer 1066,buyer-1066@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001067,Avery,Buyer 1067,buyer-1067@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001068,Avery,Buyer 1068,buyer-1068@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001069,Avery,Buyer 1069,buyer-1069@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001070,Avery,Buyer 1070,buyer-1070@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001071,Avery,Buyer 1071,buyer-1071@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001072,Avery,Buyer 1072,buyer-1072@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001073,Avery,Buyer 1073,buyer-1073@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001074,Avery,Buyer 1074,buyer-1074@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001075,Avery,Buyer 1075,buyer-1075@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001076,Avery,Buyer 1076,buyer-1076@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001077,Avery,Buyer 1077,buyer-1077@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001078,Avery,Buyer 1078,buyer-1078@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001079,Avery,Buyer 1079,buyer-1079@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001080,Avery,Buyer 1080,buyer-1080@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001081,Avery,Buyer 1081,buyer-1081@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001082,Avery,Buyer 1082,buyer-1082@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001083,Avery,Buyer 1083,buyer-1083@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001084,Avery,Buyer 1084,buyer-1084@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001085,Avery,Buyer 1085,buyer-1085@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001086,Avery,Buyer 1086,buyer-1086@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001087,Avery,Buyer 1087,buyer-1087@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001088,Avery,Buyer 1088,buyer-1088@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001089,Avery,Buyer 1089,buyer-1089@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001090,Avery,Buyer 1090,buyer-1090@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001091,Avery,Buyer 1091,buyer-1091@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001092,Avery,Buyer 1092,buyer-1092@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001093,Avery,Buyer 1093,buyer-1093@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001094,Avery,Buyer 1094,buyer-1094@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001095,Avery,Buyer 1095,buyer-1095@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001096,Avery,Buyer 1096,buyer-1096@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001097,Avery,Buyer 1097,buyer-1097@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001098,Avery,Buyer 1098,buyer-1098@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001099,Avery,Buyer 1099,buyer-1099@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001100,Avery,Buyer 1100,buyer-1100@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001101,Avery,Buyer 1101,buyer-1101@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001102,Avery,Buyer 1102,buyer-1102@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001103,Avery,Buyer 1103,buyer-1103@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001104,Avery,Buyer 1104,buyer-1104@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001105,Avery,Buyer 1105,buyer-1105@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001106,Avery,Buyer 1106,buyer-1106@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001107,Avery,Buyer 1107,buyer-1107@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001108,Avery,Buyer 1108,buyer-1108@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001109,Avery,Buyer 1109,buyer-1109@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001110,Avery,Buyer 1110,buyer-1110@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001111,Avery,Buyer 1111,buyer-1111@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001112,Avery,Buyer 1112,buyer-1112@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001113,Avery,Buyer 1113,buyer-1113@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001114,Avery,Buyer 1114,buyer-1114@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001115,Avery,Buyer 1115,buyer-1115@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001116,Avery,Buyer 1116,buyer-1116@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001117,Avery,Buyer 1117,buyer-1117@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001118,Avery,Buyer 1118,buyer-1118@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001119,Avery,Buyer 1119,buyer-1119@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001120,Avery,Buyer 1120,buyer-1120@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001121,Avery,Buyer 1121,buyer-1121@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001122,Avery,Buyer 1122,buyer-1122@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001123,Avery,Buyer 1123,buyer-1123@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001124,Avery,Buyer 1124,buyer-1124@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001125,Avery,Buyer 1125,buyer-1125@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001126,Avery,Buyer 1126,buyer-1126@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001127,Avery,Buyer 1127,buyer-1127@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001128,Avery,Buyer 1128,buyer-1128@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001129,Avery,Buyer 1129,buyer-1129@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001130,Avery,Buyer 1130,buyer-1130@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001131,Avery,Buyer 1131,buyer-1131@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001132,Avery,Buyer 1132,buyer-1132@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001133,Avery,Buyer 1133,buyer-1133@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001134,Avery,Buyer 1134,buyer-1134@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001135,Avery,Buyer 1135,buyer-1135@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001136,Avery,Buyer 1136,buyer-1136@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001137,Avery,Buyer 1137,buyer-1137@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001138,Avery,Buyer 1138,buyer-1138@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001139,Avery,Buyer 1139,buyer-1139@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001140,Avery,Buyer 1140,buyer-1140@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001141,Avery,Buyer 1141,buyer-1141@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001142,Avery,Buyer 1142,buyer-1142@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001143,Avery,Buyer 1143,buyer-1143@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001144,Avery,Buyer 1144,buyer-1144@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001145,Avery,Buyer 1145,buyer-1145@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001146,Avery,Buyer 1146,buyer-1146@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001147,Avery,Buyer 1147,buyer-1147@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001148,Avery,Buyer 1148,buyer-1148@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001149,Avery,Buyer 1149,buyer-1149@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001150,Avery,Buyer 1150,buyer-1150@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001151,Avery,Buyer 1151,buyer-1151@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001152,Avery,Buyer 1152,buyer-1152@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001153,Avery,Buyer 1153,buyer-1153@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001154,Avery,Buyer 1154,buyer-1154@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001155,Avery,Buyer 1155,buyer-1155@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001156,Avery,Buyer 1156,buyer-1156@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001157,Avery,Buyer 1157,buyer-1157@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001158,Avery,Buyer 1158,buyer-1158@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001159,Avery,Buyer 1159,buyer-1159@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001160,Avery,Buyer 1160,buyer-1160@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001161,Avery,Buyer 1161,buyer-1161@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001162,Avery,Buyer 1162,buyer-1162@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001163,Avery,Buyer 1163,buyer-1163@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001164,Avery,Buyer 1164,buyer-1164@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001165,Avery,Buyer 1165,buyer-1165@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001166,Avery,Buyer 1166,buyer-1166@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001167,Avery,Buyer 1167,buyer-1167@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001168,Avery,Buyer 1168,buyer-1168@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001169,Avery,Buyer 1169,buyer-1169@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001170,Avery,Buyer 1170,buyer-1170@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001171,Avery,Buyer 1171,buyer-1171@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001172,Avery,Buyer 1172,buyer-1172@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001173,Avery,Buyer 1173,buyer-1173@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001174,Avery,Buyer 1174,buyer-1174@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001175,Avery,Buyer 1175,buyer-1175@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001176,Avery,Buyer 1176,buyer-1176@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001177,Avery,Buyer 1177,buyer-1177@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001178,Avery,Buyer 1178,buyer-1178@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001179,Avery,Buyer 1179,buyer-1179@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001180,Avery,Buyer 1180,buyer-1180@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001181,Avery,Buyer 1181,buyer-1181@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001182,Avery,Buyer 1182,buyer-1182@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001183,Avery,Buyer 1183,buyer-1183@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001184,Avery,Buyer 1184,buyer-1184@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001185,Avery,Buyer 1185,buyer-1185@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001186,Avery,Buyer 1186,buyer-1186@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001187,Avery,Buyer 1187,buyer-1187@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001188,Avery,Buyer 1188,buyer-1188@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001189,Avery,Buyer 1189,buyer-1189@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001190,Avery,Buyer 1190,buyer-1190@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001191,Avery,Buyer 1191,buyer-1191@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001192,Avery,Buyer 1192,buyer-1192@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001193,Avery,Buyer 1193,buyer-1193@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001194,Avery,Buyer 1194,buyer-1194@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001195,Avery,Buyer 1195,buyer-1195@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001196,Avery,Buyer 1196,buyer-1196@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001197,Avery,Buyer 1197,buyer-1197@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001198,Avery,Buyer 1198,buyer-1198@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001199,Avery,Buyer 1199,buyer-1199@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001200,Avery,Buyer 1200,buyer-1200@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001201,Avery,Buyer 1201,buyer-1201@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001202,Avery,Buyer 1202,buyer-1202@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001203,Avery,Buyer 1203,buyer-1203@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001204,Avery,Buyer 1204,buyer-1204@example.com,yes,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001205,Avery,Buyer 1205,buyer-1205@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001206,Avery,Buyer 1206,buyer-1206@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001207,Avery,Buyer 1207,buyer-1207@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001208,Avery,Buyer 1208,buyer-1208@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001209,Avery,Buyer 1209,buyer-1209@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001210,Avery,Buyer 1210,buyer-1210@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001211,Avery,Buyer 1211,buyer-1211@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001212,Avery,Buyer 1212,buyer-1212@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001213,Avery,Buyer 1213,buyer-1213@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001214,Avery,Buyer 1214,buyer-1214@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001215,Avery,Buyer 1215,buyer-1215@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001216,Avery,Buyer 1216,buyer-1216@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001217,Avery,Buyer 1217,buyer-1217@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001218,Avery,Buyer 1218,buyer-1218@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001219,Avery,Buyer 1219,buyer-1219@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001220,Avery,Buyer 1220,buyer-1220@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001221,Avery,Buyer 1221,buyer-1221@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001222,Avery,Buyer 1222,buyer-1222@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001223,Avery,Buyer 1223,buyer-1223@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001224,Avery,Buyer 1224,buyer-1224@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001225,Avery,Buyer 1225,buyer-1225@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001226,Avery,Buyer 1226,buyer-1226@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001227,Avery,Buyer 1227,buyer-1227@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001228,Avery,Buyer 1228,buyer-1228@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001229,Avery,Buyer 1229,buyer-1229@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001230,Avery,Buyer 1230,buyer-1230@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001231,Avery,Buyer 1231,buyer-1231@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001232,Avery,Buyer 1232,buyer-1232@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001233,Avery,Buyer 1233,buyer-1233@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001234,Avery,Buyer 1234,buyer-1234@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001235,Avery,Buyer 1235,buyer-1235@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001236,Avery,Buyer 1236,buyer-1236@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001237,Avery,Buyer 1237,buyer-1237@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001238,Avery,Buyer 1238,buyer-1238@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001239,Avery,Buyer 1239,buyer-1239@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001240,Avery,Buyer 1240,buyer-1240@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001241,Avery,Buyer 1241,buyer-1241@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001242,Avery,Buyer 1242,buyer-1242@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001243,Avery,Buyer 1243,buyer-1243@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001244,Avery,Buyer 1244,buyer-1244@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001245,Avery,Buyer 1245,buyer-1245@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001246,Avery,Buyer 1246,buyer-1246@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001247,Avery,Buyer 1247,buyer-1247@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001248,Avery,Buyer 1248,buyer-1248@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001249,Avery,Buyer 1249,buyer-1249@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001250,Avery,Buyer 1250,buyer-1250@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001251,Avery,Buyer 1251,buyer-1251@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001252,Avery,Buyer 1252,buyer-1252@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001253,Avery,Buyer 1253,buyer-1253@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001254,Avery,Buyer 1254,buyer-1254@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001255,Avery,Buyer 1255,buyer-1255@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001256,Avery,Buyer 1256,buyer-1256@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001257,Avery,Buyer 1257,buyer-1257@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001258,Avery,Buyer 1258,buyer-1258@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001259,Avery,Buyer 1259,buyer-1259@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001260,Avery,Buyer 1260,buyer-1260@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001261,Avery,Buyer 1261,buyer-1261@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001262,Avery,Buyer 1262,buyer-1262@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001263,Avery,Buyer 1263,buyer-1263@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001264,Avery,Buyer 1264,buyer-1264@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001265,Avery,Buyer 1265,buyer-1265@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001266,Avery,Buyer 1266,buyer-1266@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001267,Avery,Buyer 1267,buyer-1267@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001268,Avery,Buyer 1268,buyer-1268@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001269,Avery,Buyer 1269,buyer-1269@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001270,Avery,Buyer 1270,buyer-1270@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001271,Avery,Buyer 1271,buyer-1271@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001272,Avery,Buyer 1272,buyer-1272@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001273,Avery,Buyer 1273,buyer-1273@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001274,Avery,Buyer 1274,buyer-1274@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001275,Avery,Buyer 1275,buyer-1275@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001276,Avery,Buyer 1276,buyer-1276@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001277,Avery,Buyer 1277,buyer-1277@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001278,Avery,Buyer 1278,buyer-1278@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001279,Avery,Buyer 1279,buyer-1279@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001280,Avery,Buyer 1280,buyer-1280@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001281,Avery,Buyer 1281,buyer-1281@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001282,Avery,Buyer 1282,buyer-1282@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001283,Avery,Buyer 1283,buyer-1283@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001284,Avery,Buyer 1284,buyer-1284@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001285,Avery,Buyer 1285,buyer-1285@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001286,Avery,Buyer 1286,buyer-1286@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001287,Avery,Buyer 1287,buyer-1287@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001288,Avery,Buyer 1288,buyer-1288@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001289,Avery,Buyer 1289,buyer-1289@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001290,Avery,Buyer 1290,buyer-1290@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001291,Avery,Buyer 1291,buyer-1291@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001292,Avery,Buyer 1292,buyer-1292@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001293,Avery,Buyer 1293,buyer-1293@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001294,Avery,Buyer 1294,buyer-1294@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001295,Avery,Buyer 1295,buyer-1295@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001296,Avery,Buyer 1296,buyer-1296@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001297,Avery,Buyer 1297,buyer-1297@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001298,Avery,Buyer 1298,buyer-1298@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001299,Avery,Buyer 1299,buyer-1299@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001300,Avery,Buyer 1300,buyer-1300@example.com,yes,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001301,Avery,Buyer 1301,buyer-1301@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001302,Avery,Buyer 1302,buyer-1302@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001303,Avery,Buyer 1303,buyer-1303@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001304,Avery,Buyer 1304,buyer-1304@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001305,Avery,Buyer 1305,buyer-1305@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001306,Avery,Buyer 1306,buyer-1306@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001307,Avery,Buyer 1307,buyer-1307@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001308,Avery,Buyer 1308,buyer-1308@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001309,Avery,Buyer 1309,buyer-1309@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001310,Avery,Buyer 1310,buyer-1310@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001311,Avery,Buyer 1311,buyer-1311@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001312,Avery,Buyer 1312,buyer-1312@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001313,Avery,Buyer 1313,buyer-1313@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001314,Avery,Buyer 1314,buyer-1314@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001315,Avery,Buyer 1315,buyer-1315@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001316,Avery,Buyer 1316,buyer-1316@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001317,Avery,Buyer 1317,buyer-1317@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001318,Avery,Buyer 1318,buyer-1318@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001319,Avery,Buyer 1319,buyer-1319@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001320,Avery,Buyer 1320,buyer-1320@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001321,Avery,Buyer 1321,buyer-1321@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001322,Avery,Buyer 1322,buyer-1322@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001323,Avery,Buyer 1323,buyer-1323@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001324,Avery,Buyer 1324,buyer-1324@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001325,Avery,Buyer 1325,buyer-1325@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001326,Avery,Buyer 1326,buyer-1326@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001327,Avery,Buyer 1327,buyer-1327@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001328,Avery,Buyer 1328,buyer-1328@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001329,Avery,Buyer 1329,buyer-1329@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001330,Avery,Buyer 1330,buyer-1330@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001331,Avery,Buyer 1331,buyer-1331@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001332,Avery,Buyer 1332,buyer-1332@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001333,Avery,Buyer 1333,buyer-1333@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001334,Avery,Buyer 1334,buyer-1334@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001335,Avery,Buyer 1335,buyer-1335@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001336,Avery,Buyer 1336,buyer-1336@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001337,Avery,Buyer 1337,buyer-1337@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001338,Avery,Buyer 1338,buyer-1338@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001339,Avery,Buyer 1339,buyer-1339@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001340,Avery,Buyer 1340,buyer-1340@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001341,Avery,Buyer 1341,buyer-1341@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001342,Avery,Buyer 1342,buyer-1342@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001343,Avery,Buyer 1343,buyer-1343@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001344,Avery,Buyer 1344,buyer-1344@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001345,Avery,Buyer 1345,buyer-1345@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001346,Avery,Buyer 1346,buyer-1346@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001347,Avery,Buyer 1347,buyer-1347@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001348,Avery,Buyer 1348,buyer-1348@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001349,Avery,Buyer 1349,buyer-1349@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001350,Avery,Buyer 1350,buyer-1350@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001351,Avery,Buyer 1351,buyer-1351@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001352,Avery,Buyer 1352,buyer-1352@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001353,Avery,Buyer 1353,buyer-1353@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001354,Avery,Buyer 1354,buyer-1354@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001355,Avery,Buyer 1355,buyer-1355@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001356,Avery,Buyer 1356,buyer-1356@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001357,Avery,Buyer 1357,buyer-1357@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001358,Avery,Buyer 1358,buyer-1358@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001359,Avery,Buyer 1359,buyer-1359@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001360,Avery,Buyer 1360,buyer-1360@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001361,Avery,Buyer 1361,buyer-1361@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001362,Avery,Buyer 1362,buyer-1362@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001363,Avery,Buyer 1363,buyer-1363@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001364,Avery,Buyer 1364,buyer-1364@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001365,Avery,Buyer 1365,buyer-1365@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001366,Avery,Buyer 1366,buyer-1366@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001367,Avery,Buyer 1367,buyer-1367@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001368,Avery,Buyer 1368,buyer-1368@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001369,Avery,Buyer 1369,buyer-1369@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001370,Avery,Buyer 1370,buyer-1370@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001371,Avery,Buyer 1371,buyer-1371@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001372,Avery,Buyer 1372,buyer-1372@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001373,Avery,Buyer 1373,buyer-1373@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001374,Avery,Buyer 1374,buyer-1374@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001375,Avery,Buyer 1375,buyer-1375@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001376,Avery,Buyer 1376,buyer-1376@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001377,Avery,Buyer 1377,buyer-1377@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001378,Avery,Buyer 1378,buyer-1378@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001379,Avery,Buyer 1379,buyer-1379@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001380,Avery,Buyer 1380,buyer-1380@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001381,Avery,Buyer 1381,buyer-1381@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001382,Avery,Buyer 1382,buyer-1382@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001383,Avery,Buyer 1383,buyer-1383@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001384,Avery,Buyer 1384,buyer-1384@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001385,Avery,Buyer 1385,buyer-1385@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001386,Avery,Buyer 1386,buyer-1386@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001387,Avery,Buyer 1387,buyer-1387@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001388,Avery,Buyer 1388,buyer-1388@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001389,Avery,Buyer 1389,buyer-1389@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001390,Avery,Buyer 1390,buyer-1390@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001391,Avery,Buyer 1391,buyer-1391@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001392,Avery,Buyer 1392,buyer-1392@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001393,Avery,Buyer 1393,buyer-1393@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001394,Avery,Buyer 1394,buyer-1394@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001395,Avery,Buyer 1395,buyer-1395@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001396,Avery,Buyer 1396,buyer-1396@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001397,Avery,Buyer 1397,buyer-1397@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001398,Avery,Buyer 1398,buyer-1398@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001399,Avery,Buyer 1399,buyer-1399@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001400,Avery,Buyer 1400,buyer-1400@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001401,Avery,Buyer 1401,buyer-1401@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001402,Avery,Buyer 1402,buyer-1402@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001403,Avery,Buyer 1403,buyer-1403@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001404,Avery,Buyer 1404,buyer-1404@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001405,Avery,Buyer 1405,buyer-1405@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001406,Avery,Buyer 1406,buyer-1406@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001407,Avery,Buyer 1407,buyer-1407@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001408,Avery,Buyer 1408,buyer-1408@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001409,Avery,Buyer 1409,buyer-1409@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001410,Avery,Buyer 1410,buyer-1410@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001411,Avery,Buyer 1411,buyer-1411@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001412,Avery,Buyer 1412,buyer-1412@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001413,Avery,Buyer 1413,buyer-1413@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001414,Avery,Buyer 1414,buyer-1414@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001415,Avery,Buyer 1415,buyer-1415@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001416,Avery,Buyer 1416,buyer-1416@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001417,Avery,Buyer 1417,buyer-1417@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001418,Avery,Buyer 1418,buyer-1418@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001419,Avery,Buyer 1419,buyer-1419@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001420,Avery,Buyer 1420,buyer-1420@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001421,Avery,Buyer 1421,buyer-1421@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001422,Avery,Buyer 1422,buyer-1422@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001423,Avery,Buyer 1423,buyer-1423@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001424,Avery,Buyer 1424,buyer-1424@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001425,Avery,Buyer 1425,buyer-1425@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001426,Avery,Buyer 1426,buyer-1426@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001427,Avery,Buyer 1427,buyer-1427@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001428,Avery,Buyer 1428,buyer-1428@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001429,Avery,Buyer 1429,buyer-1429@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001430,Avery,Buyer 1430,buyer-1430@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001431,Avery,Buyer 1431,buyer-1431@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001432,Avery,Buyer 1432,buyer-1432@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001433,Avery,Buyer 1433,buyer-1433@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001434,Avery,Buyer 1434,buyer-1434@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001435,Avery,Buyer 1435,buyer-1435@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001436,Avery,Buyer 1436,buyer-1436@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001437,Avery,Buyer 1437,buyer-1437@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001438,Avery,Buyer 1438,buyer-1438@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001439,Avery,Buyer 1439,buyer-1439@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001440,Avery,Buyer 1440,buyer-1440@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001441,Avery,Buyer 1441,buyer-1441@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001442,Avery,Buyer 1442,buyer-1442@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001443,Avery,Buyer 1443,buyer-1443@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001444,Avery,Buyer 1444,buyer-1444@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001445,Avery,Buyer 1445,buyer-1445@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001446,Avery,Buyer 1446,buyer-1446@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001447,Avery,Buyer 1447,buyer-1447@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001448,Avery,Buyer 1448,buyer-1448@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001449,Avery,Buyer 1449,buyer-1449@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001450,Avery,Buyer 1450,buyer-1450@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001451,Avery,Buyer 1451,buyer-1451@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001452,Avery,Buyer 1452,buyer-1452@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001453,Avery,Buyer 1453,buyer-1453@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001454,Avery,Buyer 1454,buyer-1454@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001455,Avery,Buyer 1455,buyer-1455@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001456,Avery,Buyer 1456,buyer-1456@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001457,Avery,Buyer 1457,buyer-1457@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001458,Avery,Buyer 1458,buyer-1458@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001459,Avery,Buyer 1459,buyer-1459@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001460,Avery,Buyer 1460,buyer-1460@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001461,Avery,Buyer 1461,buyer-1461@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001462,Avery,Buyer 1462,buyer-1462@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001463,Avery,Buyer 1463,buyer-1463@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001464,Avery,Buyer 1464,buyer-1464@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001465,Avery,Buyer 1465,buyer-1465@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001466,Avery,Buyer 1466,buyer-1466@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001467,Avery,Buyer 1467,buyer-1467@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001468,Avery,Buyer 1468,buyer-1468@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001469,Avery,Buyer 1469,buyer-1469@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001470,Avery,Buyer 1470,buyer-1470@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001471,Avery,Buyer 1471,buyer-1471@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001472,Avery,Buyer 1472,buyer-1472@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001473,Avery,Buyer 1473,buyer-1473@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001474,Avery,Buyer 1474,buyer-1474@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001475,Avery,Buyer 1475,buyer-1475@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001476,Avery,Buyer 1476,buyer-1476@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001477,Avery,Buyer 1477,buyer-1477@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001478,Avery,Buyer 1478,buyer-1478@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001479,Avery,Buyer 1479,buyer-1479@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001480,Avery,Buyer 1480,buyer-1480@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001481,Avery,Buyer 1481,buyer-1481@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001482,Avery,Buyer 1482,buyer-1482@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001483,Avery,Buyer 1483,buyer-1483@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001484,Avery,Buyer 1484,buyer-1484@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001485,Avery,Buyer 1485,buyer-1485@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001486,Avery,Buyer 1486,buyer-1486@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001487,Avery,Buyer 1487,buyer-1487@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001488,Avery,Buyer 1488,buyer-1488@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001489,Avery,Buyer 1489,buyer-1489@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001490,Avery,Buyer 1490,buyer-1490@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001491,Avery,Buyer 1491,buyer-1491@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001492,Avery,Buyer 1492,buyer-1492@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001493,Avery,Buyer 1493,buyer-1493@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001494,Avery,Buyer 1494,buyer-1494@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001495,Avery,Buyer 1495,buyer-1495@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001496,Avery,Buyer 1496,buyer-1496@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001497,Avery,Buyer 1497,buyer-1497@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001498,Avery,Buyer 1498,buyer-1498@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001499,Avery,Buyer 1499,buyer-1499@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001500,Avery,Buyer 1500,buyer-1500@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001501,Avery,Buyer 1501,buyer-1501@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001502,Avery,Buyer 1502,buyer-1502@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001503,Avery,Buyer 1503,buyer-1503@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001504,Avery,Buyer 1504,buyer-1504@example.com,yes,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001505,Avery,Buyer 1505,buyer-1505@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001506,Avery,Buyer 1506,buyer-1506@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001507,Avery,Buyer 1507,buyer-1507@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001508,Avery,Buyer 1508,buyer-1508@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001509,Avery,Buyer 1509,buyer-1509@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001510,Avery,Buyer 1510,buyer-1510@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001511,Avery,Buyer 1511,buyer-1511@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001512,Avery,Buyer 1512,buyer-1512@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001513,Avery,Buyer 1513,buyer-1513@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001514,Avery,Buyer 1514,buyer-1514@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001515,Avery,Buyer 1515,buyer-1515@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001516,Avery,Buyer 1516,buyer-1516@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001517,Avery,Buyer 1517,buyer-1517@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001518,Avery,Buyer 1518,buyer-1518@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001519,Avery,Buyer 1519,buyer-1519@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001520,Avery,Buyer 1520,buyer-1520@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001521,Avery,Buyer 1521,buyer-1521@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001522,Avery,Buyer 1522,buyer-1522@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001523,Avery,Buyer 1523,buyer-1523@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001524,Avery,Buyer 1524,buyer-1524@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001525,Avery,Buyer 1525,buyer-1525@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001526,Avery,Buyer 1526,buyer-1526@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001527,Avery,Buyer 1527,buyer-1527@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001528,Avery,Buyer 1528,buyer-1528@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001529,Avery,Buyer 1529,buyer-1529@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001530,Avery,Buyer 1530,buyer-1530@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001531,Avery,Buyer 1531,buyer-1531@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001532,Avery,Buyer 1532,buyer-1532@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001533,Avery,Buyer 1533,buyer-1533@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001534,Avery,Buyer 1534,buyer-1534@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001535,Avery,Buyer 1535,buyer-1535@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001536,Avery,Buyer 1536,buyer-1536@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001537,Avery,Buyer 1537,buyer-1537@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001538,Avery,Buyer 1538,buyer-1538@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001539,Avery,Buyer 1539,buyer-1539@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001540,Avery,Buyer 1540,buyer-1540@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001541,Avery,Buyer 1541,buyer-1541@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001542,Avery,Buyer 1542,buyer-1542@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001543,Avery,Buyer 1543,buyer-1543@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001544,Avery,Buyer 1544,buyer-1544@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001545,Avery,Buyer 1545,buyer-1545@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001546,Avery,Buyer 1546,buyer-1546@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001547,Avery,Buyer 1547,buyer-1547@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001548,Avery,Buyer 1548,buyer-1548@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001549,Avery,Buyer 1549,buyer-1549@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001550,Avery,Buyer 1550,buyer-1550@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001551,Avery,Buyer 1551,buyer-1551@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001552,Avery,Buyer 1552,buyer-1552@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001553,Avery,Buyer 1553,buyer-1553@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001554,Avery,Buyer 1554,buyer-1554@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001555,Avery,Buyer 1555,buyer-1555@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001556,Avery,Buyer 1556,buyer-1556@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001557,Avery,Buyer 1557,buyer-1557@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001558,Avery,Buyer 1558,buyer-1558@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001559,Avery,Buyer 1559,buyer-1559@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001560,Avery,Buyer 1560,buyer-1560@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001561,Avery,Buyer 1561,buyer-1561@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001562,Avery,Buyer 1562,buyer-1562@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001563,Avery,Buyer 1563,buyer-1563@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001564,Avery,Buyer 1564,buyer-1564@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001565,Avery,Buyer 1565,buyer-1565@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001566,Avery,Buyer 1566,buyer-1566@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001567,Avery,Buyer 1567,buyer-1567@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001568,Avery,Buyer 1568,buyer-1568@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001569,Avery,Buyer 1569,buyer-1569@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001570,Avery,Buyer 1570,buyer-1570@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001571,Avery,Buyer 1571,buyer-1571@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001572,Avery,Buyer 1572,buyer-1572@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001573,Avery,Buyer 1573,buyer-1573@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001574,Avery,Buyer 1574,buyer-1574@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001575,Avery,Buyer 1575,buyer-1575@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001576,Avery,Buyer 1576,buyer-1576@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001577,Avery,Buyer 1577,buyer-1577@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001578,Avery,Buyer 1578,buyer-1578@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001579,Avery,Buyer 1579,buyer-1579@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001580,Avery,Buyer 1580,buyer-1580@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001581,Avery,Buyer 1581,buyer-1581@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001582,Avery,Buyer 1582,buyer-1582@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001583,Avery,Buyer 1583,buyer-1583@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001584,Avery,Buyer 1584,buyer-1584@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001585,Avery,Buyer 1585,buyer-1585@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001586,Avery,Buyer 1586,buyer-1586@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001587,Avery,Buyer 1587,buyer-1587@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001588,Avery,Buyer 1588,buyer-1588@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001589,Avery,Buyer 1589,buyer-1589@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001590,Avery,Buyer 1590,buyer-1590@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001591,Avery,Buyer 1591,buyer-1591@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001592,Avery,Buyer 1592,buyer-1592@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001593,Avery,Buyer 1593,buyer-1593@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001594,Avery,Buyer 1594,buyer-1594@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001595,Avery,Buyer 1595,buyer-1595@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001596,Avery,Buyer 1596,buyer-1596@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001597,Avery,Buyer 1597,buyer-1597@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001598,Avery,Buyer 1598,buyer-1598@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001599,Avery,Buyer 1599,buyer-1599@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001600,Avery,Buyer 1600,buyer-1600@example.com,yes,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001601,Avery,Buyer 1601,buyer-1601@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001602,Avery,Buyer 1602,buyer-1602@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001603,Avery,Buyer 1603,buyer-1603@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001604,Avery,Buyer 1604,buyer-1604@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001605,Avery,Buyer 1605,buyer-1605@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001606,Avery,Buyer 1606,buyer-1606@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001607,Avery,Buyer 1607,buyer-1607@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001608,Avery,Buyer 1608,buyer-1608@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001609,Avery,Buyer 1609,buyer-1609@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001610,Avery,Buyer 1610,buyer-1610@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001611,Avery,Buyer 1611,buyer-1611@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001612,Avery,Buyer 1612,buyer-1612@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001613,Avery,Buyer 1613,buyer-1613@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001614,Avery,Buyer 1614,buyer-1614@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001615,Avery,Buyer 1615,buyer-1615@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001616,Avery,Buyer 1616,buyer-1616@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001617,Avery,Buyer 1617,buyer-1617@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001618,Avery,Buyer 1618,buyer-1618@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001619,Avery,Buyer 1619,buyer-1619@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001620,Avery,Buyer 1620,buyer-1620@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001621,Avery,Buyer 1621,buyer-1621@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001622,Avery,Buyer 1622,buyer-1622@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001623,Avery,Buyer 1623,buyer-1623@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001624,Avery,Buyer 1624,buyer-1624@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001625,Avery,Buyer 1625,buyer-1625@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001626,Avery,Buyer 1626,buyer-1626@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001627,Avery,Buyer 1627,buyer-1627@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001628,Avery,Buyer 1628,buyer-1628@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001629,Avery,Buyer 1629,buyer-1629@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001630,Avery,Buyer 1630,buyer-1630@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001631,Avery,Buyer 1631,buyer-1631@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001632,Avery,Buyer 1632,buyer-1632@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001633,Avery,Buyer 1633,buyer-1633@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001634,Avery,Buyer 1634,buyer-1634@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001635,Avery,Buyer 1635,buyer-1635@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001636,Avery,Buyer 1636,buyer-1636@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001637,Avery,Buyer 1637,buyer-1637@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001638,Avery,Buyer 1638,buyer-1638@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001639,Avery,Buyer 1639,buyer-1639@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001640,Avery,Buyer 1640,buyer-1640@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001641,Avery,Buyer 1641,buyer-1641@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001642,Avery,Buyer 1642,buyer-1642@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001643,Avery,Buyer 1643,buyer-1643@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001644,Avery,Buyer 1644,buyer-1644@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001645,Avery,Buyer 1645,buyer-1645@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001646,Avery,Buyer 1646,buyer-1646@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001647,Avery,Buyer 1647,buyer-1647@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001648,Avery,Buyer 1648,buyer-1648@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001649,Avery,Buyer 1649,buyer-1649@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001650,Avery,Buyer 1650,buyer-1650@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001651,Avery,Buyer 1651,buyer-1651@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001652,Avery,Buyer 1652,buyer-1652@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001653,Avery,Buyer 1653,buyer-1653@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001654,Avery,Buyer 1654,buyer-1654@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001655,Avery,Buyer 1655,buyer-1655@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001656,Avery,Buyer 1656,buyer-1656@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001657,Avery,Buyer 1657,buyer-1657@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001658,Avery,Buyer 1658,buyer-1658@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001659,Avery,Buyer 1659,buyer-1659@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001660,Avery,Buyer 1660,buyer-1660@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001661,Avery,Buyer 1661,buyer-1661@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001662,Avery,Buyer 1662,buyer-1662@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001663,Avery,Buyer 1663,buyer-1663@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001664,Avery,Buyer 1664,buyer-1664@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001665,Avery,Buyer 1665,buyer-1665@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001666,Avery,Buyer 1666,buyer-1666@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001667,Avery,Buyer 1667,buyer-1667@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001668,Avery,Buyer 1668,buyer-1668@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001669,Avery,Buyer 1669,buyer-1669@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001670,Avery,Buyer 1670,buyer-1670@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001671,Avery,Buyer 1671,buyer-1671@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001672,Avery,Buyer 1672,buyer-1672@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001673,Avery,Buyer 1673,buyer-1673@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001674,Avery,Buyer 1674,buyer-1674@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001675,Avery,Buyer 1675,buyer-1675@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001676,Avery,Buyer 1676,buyer-1676@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001677,Avery,Buyer 1677,buyer-1677@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001678,Avery,Buyer 1678,buyer-1678@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001679,Avery,Buyer 1679,buyer-1679@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001680,Avery,Buyer 1680,buyer-1680@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001681,Avery,Buyer 1681,buyer-1681@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001682,Avery,Buyer 1682,buyer-1682@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001683,Avery,Buyer 1683,buyer-1683@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001684,Avery,Buyer 1684,buyer-1684@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001685,Avery,Buyer 1685,buyer-1685@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001686,Avery,Buyer 1686,buyer-1686@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001687,Avery,Buyer 1687,buyer-1687@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001688,Avery,Buyer 1688,buyer-1688@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001689,Avery,Buyer 1689,buyer-1689@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001690,Avery,Buyer 1690,buyer-1690@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001691,Avery,Buyer 1691,buyer-1691@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001692,Avery,Buyer 1692,buyer-1692@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001693,Avery,Buyer 1693,buyer-1693@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001694,Avery,Buyer 1694,buyer-1694@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001695,Avery,Buyer 1695,buyer-1695@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001696,Avery,Buyer 1696,buyer-1696@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001697,Avery,Buyer 1697,buyer-1697@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001698,Avery,Buyer 1698,buyer-1698@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001699,Avery,Buyer 1699,buyer-1699@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001700,Avery,Buyer 1700,buyer-1700@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001701,Avery,Buyer 1701,buyer-1701@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001702,Avery,Buyer 1702,buyer-1702@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001703,Avery,Buyer 1703,buyer-1703@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001704,Avery,Buyer 1704,buyer-1704@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001705,Avery,Buyer 1705,buyer-1705@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001706,Avery,Buyer 1706,buyer-1706@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001707,Avery,Buyer 1707,buyer-1707@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001708,Avery,Buyer 1708,buyer-1708@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001709,Avery,Buyer 1709,buyer-1709@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001710,Avery,Buyer 1710,buyer-1710@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001711,Avery,Buyer 1711,buyer-1711@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001712,Avery,Buyer 1712,buyer-1712@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001713,Avery,Buyer 1713,buyer-1713@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001714,Avery,Buyer 1714,buyer-1714@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001715,Avery,Buyer 1715,buyer-1715@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001716,Avery,Buyer 1716,buyer-1716@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001717,Avery,Buyer 1717,buyer-1717@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001718,Avery,Buyer 1718,buyer-1718@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001719,Avery,Buyer 1719,buyer-1719@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001720,Avery,Buyer 1720,buyer-1720@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001721,Avery,Buyer 1721,buyer-1721@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001722,Avery,Buyer 1722,buyer-1722@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001723,Avery,Buyer 1723,buyer-1723@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001724,Avery,Buyer 1724,buyer-1724@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001725,Avery,Buyer 1725,buyer-1725@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001726,Avery,Buyer 1726,buyer-1726@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001727,Avery,Buyer 1727,buyer-1727@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001728,Avery,Buyer 1728,buyer-1728@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001729,Avery,Buyer 1729,buyer-1729@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001730,Avery,Buyer 1730,buyer-1730@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001731,Avery,Buyer 1731,buyer-1731@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001732,Avery,Buyer 1732,buyer-1732@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001733,Avery,Buyer 1733,buyer-1733@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001734,Avery,Buyer 1734,buyer-1734@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001735,Avery,Buyer 1735,buyer-1735@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001736,Avery,Buyer 1736,buyer-1736@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001737,Avery,Buyer 1737,buyer-1737@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001738,Avery,Buyer 1738,buyer-1738@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001739,Avery,Buyer 1739,buyer-1739@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001740,Avery,Buyer 1740,buyer-1740@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001741,Avery,Buyer 1741,buyer-1741@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001742,Avery,Buyer 1742,buyer-1742@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001743,Avery,Buyer 1743,buyer-1743@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001744,Avery,Buyer 1744,buyer-1744@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001745,Avery,Buyer 1745,buyer-1745@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001746,Avery,Buyer 1746,buyer-1746@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001747,Avery,Buyer 1747,buyer-1747@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001748,Avery,Buyer 1748,buyer-1748@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001749,Avery,Buyer 1749,buyer-1749@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001750,Avery,Buyer 1750,buyer-1750@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001751,Avery,Buyer 1751,buyer-1751@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001752,Avery,Buyer 1752,buyer-1752@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001753,Avery,Buyer 1753,buyer-1753@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001754,Avery,Buyer 1754,buyer-1754@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001755,Avery,Buyer 1755,buyer-1755@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001756,Avery,Buyer 1756,buyer-1756@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001757,Avery,Buyer 1757,buyer-1757@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001758,Avery,Buyer 1758,buyer-1758@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001759,Avery,Buyer 1759,buyer-1759@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001760,Avery,Buyer 1760,buyer-1760@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001761,Avery,Buyer 1761,buyer-1761@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001762,Avery,Buyer 1762,buyer-1762@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001763,Avery,Buyer 1763,buyer-1763@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001764,Avery,Buyer 1764,buyer-1764@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001765,Avery,Buyer 1765,buyer-1765@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001766,Avery,Buyer 1766,buyer-1766@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001767,Avery,Buyer 1767,buyer-1767@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001768,Avery,Buyer 1768,buyer-1768@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001769,Avery,Buyer 1769,buyer-1769@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001770,Avery,Buyer 1770,buyer-1770@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001771,Avery,Buyer 1771,buyer-1771@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001772,Avery,Buyer 1772,buyer-1772@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001773,Avery,Buyer 1773,buyer-1773@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001774,Avery,Buyer 1774,buyer-1774@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001775,Avery,Buyer 1775,buyer-1775@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001776,Avery,Buyer 1776,buyer-1776@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001777,Avery,Buyer 1777,buyer-1777@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001778,Avery,Buyer 1778,buyer-1778@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001779,Avery,Buyer 1779,buyer-1779@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001780,Avery,Buyer 1780,buyer-1780@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001781,Avery,Buyer 1781,buyer-1781@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001782,Avery,Buyer 1782,buyer-1782@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001783,Avery,Buyer 1783,buyer-1783@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001784,Avery,Buyer 1784,buyer-1784@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001785,Avery,Buyer 1785,buyer-1785@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001786,Avery,Buyer 1786,buyer-1786@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001787,Avery,Buyer 1787,buyer-1787@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001788,Avery,Buyer 1788,buyer-1788@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001789,Avery,Buyer 1789,buyer-1789@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001790,Avery,Buyer 1790,buyer-1790@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001791,Avery,Buyer 1791,buyer-1791@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001792,Avery,Buyer 1792,buyer-1792@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001793,Avery,Buyer 1793,buyer-1793@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001794,Avery,Buyer 1794,buyer-1794@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001795,Avery,Buyer 1795,buyer-1795@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001796,Avery,Buyer 1796,buyer-1796@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001797,Avery,Buyer 1797,buyer-1797@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001798,Avery,Buyer 1798,buyer-1798@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001799,Avery,Buyer 1799,buyer-1799@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001800,Avery,Buyer 1800,buyer-1800@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001801,Avery,Buyer 1801,buyer-1801@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001802,Avery,Buyer 1802,buyer-1802@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001803,Avery,Buyer 1803,buyer-1803@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001804,Avery,Buyer 1804,buyer-1804@example.com,yes,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001805,Avery,Buyer 1805,buyer-1805@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001806,Avery,Buyer 1806,buyer-1806@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001807,Avery,Buyer 1807,buyer-1807@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001808,Avery,Buyer 1808,buyer-1808@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001809,Avery,Buyer 1809,buyer-1809@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001810,Avery,Buyer 1810,buyer-1810@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001811,Avery,Buyer 1811,buyer-1811@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001812,Avery,Buyer 1812,buyer-1812@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001813,Avery,Buyer 1813,buyer-1813@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001814,Avery,Buyer 1814,buyer-1814@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001815,Avery,Buyer 1815,buyer-1815@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001816,Avery,Buyer 1816,buyer-1816@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001817,Avery,Buyer 1817,buyer-1817@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001818,Avery,Buyer 1818,buyer-1818@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001819,Avery,Buyer 1819,buyer-1819@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001820,Avery,Buyer 1820,buyer-1820@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001821,Avery,Buyer 1821,buyer-1821@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001822,Avery,Buyer 1822,buyer-1822@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001823,Avery,Buyer 1823,buyer-1823@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001824,Avery,Buyer 1824,buyer-1824@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001825,Avery,Buyer 1825,buyer-1825@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001826,Avery,Buyer 1826,buyer-1826@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001827,Avery,Buyer 1827,buyer-1827@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001828,Avery,Buyer 1828,buyer-1828@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001829,Avery,Buyer 1829,buyer-1829@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001830,Avery,Buyer 1830,buyer-1830@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001831,Avery,Buyer 1831,buyer-1831@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001832,Avery,Buyer 1832,buyer-1832@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001833,Avery,Buyer 1833,buyer-1833@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001834,Avery,Buyer 1834,buyer-1834@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001835,Avery,Buyer 1835,buyer-1835@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001836,Avery,Buyer 1836,buyer-1836@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001837,Avery,Buyer 1837,buyer-1837@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001838,Avery,Buyer 1838,buyer-1838@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001839,Avery,Buyer 1839,buyer-1839@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001840,Avery,Buyer 1840,buyer-1840@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001841,Avery,Buyer 1841,buyer-1841@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001842,Avery,Buyer 1842,buyer-1842@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001843,Avery,Buyer 1843,buyer-1843@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001844,Avery,Buyer 1844,buyer-1844@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001845,Avery,Buyer 1845,buyer-1845@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001846,Avery,Buyer 1846,buyer-1846@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001847,Avery,Buyer 1847,buyer-1847@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001848,Avery,Buyer 1848,buyer-1848@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001849,Avery,Buyer 1849,buyer-1849@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001850,Avery,Buyer 1850,buyer-1850@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001851,Avery,Buyer 1851,buyer-1851@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001852,Avery,Buyer 1852,buyer-1852@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001853,Avery,Buyer 1853,buyer-1853@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001854,Avery,Buyer 1854,buyer-1854@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001855,Avery,Buyer 1855,buyer-1855@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001856,Avery,Buyer 1856,buyer-1856@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001857,Avery,Buyer 1857,buyer-1857@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001858,Avery,Buyer 1858,buyer-1858@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001859,Avery,Buyer 1859,buyer-1859@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001860,Avery,Buyer 1860,buyer-1860@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001861,Avery,Buyer 1861,buyer-1861@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001862,Avery,Buyer 1862,buyer-1862@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001863,Avery,Buyer 1863,buyer-1863@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001864,Avery,Buyer 1864,buyer-1864@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001865,Avery,Buyer 1865,buyer-1865@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001866,Avery,Buyer 1866,buyer-1866@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001867,Avery,Buyer 1867,buyer-1867@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001868,Avery,Buyer 1868,buyer-1868@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001869,Avery,Buyer 1869,buyer-1869@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001870,Avery,Buyer 1870,buyer-1870@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001871,Avery,Buyer 1871,buyer-1871@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001872,Avery,Buyer 1872,buyer-1872@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001873,Avery,Buyer 1873,buyer-1873@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001874,Avery,Buyer 1874,buyer-1874@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001875,Avery,Buyer 1875,buyer-1875@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001876,Avery,Buyer 1876,buyer-1876@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001877,Avery,Buyer 1877,buyer-1877@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001878,Avery,Buyer 1878,buyer-1878@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001879,Avery,Buyer 1879,buyer-1879@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001880,Avery,Buyer 1880,buyer-1880@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001881,Avery,Buyer 1881,buyer-1881@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001882,Avery,Buyer 1882,buyer-1882@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001883,Avery,Buyer 1883,buyer-1883@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001884,Avery,Buyer 1884,buyer-1884@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001885,Avery,Buyer 1885,buyer-1885@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001886,Avery,Buyer 1886,buyer-1886@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001887,Avery,Buyer 1887,buyer-1887@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001888,Avery,Buyer 1888,buyer-1888@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001889,Avery,Buyer 1889,buyer-1889@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001890,Avery,Buyer 1890,buyer-1890@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001891,Avery,Buyer 1891,buyer-1891@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001892,Avery,Buyer 1892,buyer-1892@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001893,Avery,Buyer 1893,buyer-1893@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001894,Avery,Buyer 1894,buyer-1894@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001895,Avery,Buyer 1895,buyer-1895@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001896,Avery,Buyer 1896,buyer-1896@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001897,Avery,Buyer 1897,buyer-1897@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001898,Avery,Buyer 1898,buyer-1898@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001899,Avery,Buyer 1899,buyer-1899@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001900,Avery,Buyer 1900,buyer-1900@example.com,yes,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001901,Avery,Buyer 1901,buyer-1901@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001902,Avery,Buyer 1902,buyer-1902@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001903,Avery,Buyer 1903,buyer-1903@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001904,Avery,Buyer 1904,buyer-1904@example.com,no,,,,,,,,,,no,,68.00,2,,no,retail
+8600000001905,Avery,Buyer 1905,buyer-1905@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001906,Avery,Buyer 1906,buyer-1906@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001907,Avery,Buyer 1907,buyer-1907@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001908,Avery,Buyer 1908,buyer-1908@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001909,Avery,Buyer 1909,buyer-1909@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001910,Avery,Buyer 1910,buyer-1910@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001911,Avery,Buyer 1911,buyer-1911@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001912,Avery,Buyer 1912,buyer-1912@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001913,Avery,Buyer 1913,buyer-1913@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001914,Avery,Buyer 1914,buyer-1914@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001915,Avery,Buyer 1915,buyer-1915@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001916,Avery,Buyer 1916,buyer-1916@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001917,Avery,Buyer 1917,buyer-1917@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001918,Avery,Buyer 1918,buyer-1918@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001919,Avery,Buyer 1919,buyer-1919@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001920,Avery,Buyer 1920,buyer-1920@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001921,Avery,Buyer 1921,buyer-1921@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001922,Avery,Buyer 1922,buyer-1922@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001923,Avery,Buyer 1923,buyer-1923@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001924,Avery,Buyer 1924,buyer-1924@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001925,Avery,Buyer 1925,buyer-1925@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001926,Avery,Buyer 1926,buyer-1926@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001927,Avery,Buyer 1927,buyer-1927@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001928,Avery,Buyer 1928,buyer-1928@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001929,Avery,Buyer 1929,buyer-1929@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001930,Avery,Buyer 1930,buyer-1930@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001931,Avery,Buyer 1931,buyer-1931@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001932,Avery,Buyer 1932,buyer-1932@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001933,Avery,Buyer 1933,buyer-1933@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001934,Avery,Buyer 1934,buyer-1934@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001935,Avery,Buyer 1935,buyer-1935@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001936,Avery,Buyer 1936,buyer-1936@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001937,Avery,Buyer 1937,buyer-1937@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001938,Avery,Buyer 1938,buyer-1938@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001939,Avery,Buyer 1939,buyer-1939@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001940,Avery,Buyer 1940,buyer-1940@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001941,Avery,Buyer 1941,buyer-1941@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001942,Avery,Buyer 1942,buyer-1942@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001943,Avery,Buyer 1943,buyer-1943@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001944,Avery,Buyer 1944,buyer-1944@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001945,Avery,Buyer 1945,buyer-1945@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001946,Avery,Buyer 1946,buyer-1946@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001947,Avery,Buyer 1947,buyer-1947@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001948,Avery,Buyer 1948,buyer-1948@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001949,Avery,Buyer 1949,buyer-1949@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001950,Avery,Buyer 1950,buyer-1950@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001951,Avery,Buyer 1951,buyer-1951@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001952,Avery,Buyer 1952,buyer-1952@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001953,Avery,Buyer 1953,buyer-1953@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001954,Avery,Buyer 1954,buyer-1954@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001955,Avery,Buyer 1955,buyer-1955@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001956,Avery,Buyer 1956,buyer-1956@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001957,Avery,Buyer 1957,buyer-1957@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001958,Avery,Buyer 1958,buyer-1958@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001959,Avery,Buyer 1959,buyer-1959@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001960,Avery,Buyer 1960,buyer-1960@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001961,Avery,Buyer 1961,buyer-1961@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001962,Avery,Buyer 1962,buyer-1962@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001963,Avery,Buyer 1963,buyer-1963@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001964,Avery,Buyer 1964,buyer-1964@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001965,Avery,Buyer 1965,buyer-1965@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001966,Avery,Buyer 1966,buyer-1966@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001967,Avery,Buyer 1967,buyer-1967@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001968,Avery,Buyer 1968,buyer-1968@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001969,Avery,Buyer 1969,buyer-1969@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001970,Avery,Buyer 1970,buyer-1970@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001971,Avery,Buyer 1971,buyer-1971@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001972,Avery,Buyer 1972,buyer-1972@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001973,Avery,Buyer 1973,buyer-1973@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001974,Avery,Buyer 1974,buyer-1974@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001975,Avery,Buyer 1975,buyer-1975@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001976,Avery,Buyer 1976,buyer-1976@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001977,Avery,Buyer 1977,buyer-1977@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001978,Avery,Buyer 1978,buyer-1978@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001979,Avery,Buyer 1979,buyer-1979@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001980,Avery,Buyer 1980,buyer-1980@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001981,Avery,Buyer 1981,buyer-1981@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001982,Avery,Buyer 1982,buyer-1982@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001983,Avery,Buyer 1983,buyer-1983@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001984,Avery,Buyer 1984,buyer-1984@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001985,Avery,Buyer 1985,buyer-1985@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001986,Avery,Buyer 1986,buyer-1986@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001987,Avery,Buyer 1987,buyer-1987@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001988,Avery,Buyer 1988,buyer-1988@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001989,Avery,Buyer 1989,buyer-1989@example.com,no,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001990,Avery,Buyer 1990,buyer-1990@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001991,Avery,Buyer 1991,buyer-1991@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001992,Avery,Buyer 1992,buyer-1992@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001993,Avery,Buyer 1993,buyer-1993@example.com,yes,,,,,,,,,,no,,61.50,2,,no,"retail, returning"
+8600000001994,Avery,Buyer 1994,buyer-1994@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001995,Avery,Buyer 1995,buyer-1995@example.com,no,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001996,Avery,Buyer 1996,buyer-1996@example.com,yes,,,,,,,,,,no,,61.50,2,,no,retail
+8600000001997,Avery,Buyer 1997,buyer-1997@example.com,no,,,,,,,,,,no,,0.00,0,,no,"retail, returning"
+8600000001998,Avery,Buyer 1998,BUYER-1997@EXAMPLE.COM,no,,,,,,,,,,no,,0.00,0,,no,retail
+8600000001999,Avery,Buyer 1999,,yes,,,,,,,,,+12025550119,no,,0.00,0,,no,retail
+8600000002000,Avery,Buyer 2000,buyer-2000@example.com,no,,,,,,,,,,no,,0.00,0,,no,retail

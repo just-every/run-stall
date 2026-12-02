@@ -1,3 +1,4 @@
+import { shopifyMoveResponse } from '../imports/shopify-move'
 import { historyImportResponse,ownHistoricalOrder } from './order-history'
 import type { Bindings } from '../../auth.server'
 import { current,live } from '../access'
@@ -31,6 +32,7 @@ export async function customerResponse(request:Request,env:Bindings):Promise<Res
   const actor=await current(request,env);directoryAuthority(actor)
   if(request.method!=='GET'&&request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this installation’s customer desk.',403)
   await live(env,actor)
+  const shopify=await shopifyMoveResponse(request,env,actor,path);if(shopify)return shopify
   const historical=await historyImportResponse(request,env,actor);if(historical)return historical
   if(path==='/api/stall/customers'&&request.method==='GET')return json(await directory(env,actor))
   if(path==='/api/stall/customers/addresses'&&['POST','DELETE'].includes(request.method))return json(await merchantAddress(env,actor,await input(request),request.method==='DELETE'))

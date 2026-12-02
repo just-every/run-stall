@@ -1,4 +1,4 @@
-import { HistoricalOrderImport } from './customer-history-import'
+import { HistoricalOrderImport, MerchantHistoricalOrders } from './customer-history-import'
 import { MerchantCustomerBalances } from './customer-balances'
 import { RegistrationRequests } from './customer-registration'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -140,6 +140,7 @@ export function CustomerDirectory({ canManage, canReviewRegistration=false, quer
     <div className="st-view-head"><h1 id="customers-title">Customers</h1><button className="st-secondary" disabled={busy} onClick={() => void refresh()}>Refresh customers</button></div>
     <p>Manage customer profiles, merchant notes and live segments.</p>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
+    {canManage && <MerchantHistoricalOrders/>}
     {!data && !error && <p role="status">Loading customers…</p>}
     {data && <>
       {canReviewRegistration&&<RegistrationRequests/>}
@@ -160,7 +161,7 @@ export function CustomerDirectory({ canManage, canReviewRegistration=false, quer
         <dl className="st-definition"><div><dt>Paid orders</dt><dd>{customer.orderCount}</dd></div><div><dt>Paid total</dt><dd>{money(customer.paidCents)}</dd></div><div><dt>Succeeded refunds</dt><dd>{money(customer.refundedCents)}</dd></div><div><dt>Net lifetime value</dt><dd>{money(customer.lifetimeValueCents)}</dd></div></dl>
         <p>Observed states and provinces: {customer.states.join(', ') || 'None recorded'}</p>
         <div className="st-actions"><button className="st-secondary" disabled={busy} aria-expanded={selected === customer.id} onClick={() => setSelected(selected === customer.id ? '' : customer.id)}>{selected === customer.id ? 'Close customer details' : 'Manage customer'}</button></div>
-        {chosen?.id === customer.id && <div key={customer.revision} className="st-stack"><CustomerEditor customer={customer} busy={busy} save={apply} />{canManage && customer.addresses && <MerchantAddresses customer={customer} addresses={customer.addresses} busy={busy} save={(body, message, method) => apply(body, message, '/api/stall/customers/addresses', method)} />}{canManage && <MerchantCustomerBalances emails={customer.emails}/>} {canManage && <CustomerMerge source={customer} customers={data.customers} busy={busy} save={apply} />}</div>}
+        {chosen?.id === customer.id && <div key={customer.revision} className="st-stack"><CustomerEditor customer={customer} busy={busy} save={apply} />{canManage && customer.addresses && <MerchantAddresses customer={customer} addresses={customer.addresses} busy={busy} save={(body, message, method) => apply(body, message, '/api/stall/customers/addresses', method)} />}{canManage && <MerchantHistoricalOrders customerId={customer.id}/>} {canManage && <MerchantCustomerBalances emails={customer.emails}/>} {canManage && <CustomerMerge source={customer} customers={data.customers} busy={busy} save={apply} />}</div>}
       </article>)}</div>
     </>}
   </section></HydrationUnit>

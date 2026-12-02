@@ -63,3 +63,41 @@ export function HistoricalOrderImport({canManage,onImported}:{canManage:boolean;
   </section>}
  </details>
 }
+
+
+export function MerchantHistoricalOrders({customerId}:{customerId?:string}) {
+ const [data,setData]=useState<{orders:{email:string|null;order:HistoricalOrder}[];next:string|null}>()
+ const [busy,setBusy]=useState(false),[error,setError]=useState('')
+ async function load(before?:string) {
+  if (busy) return
+  setBusy(true);setError('')
+  try {
+   const query=new URLSearchParams()
+   if(customerId)query.set('customerId',customerId)
+   if(before)query.set('before',before)
+   const next=await request<NonNullable<typeof data>>('/api/stall/customers/history?'+query)
+   setData(before&&data?{...next,orders:[...data.orders,...next.orders]}:next)
+  } catch(error) {setError(errorMessage(error))}
+  finally{setBusy(false)}
+ }
+ return <details className="st-panel st-stack" onToggle={event=>{if(event.currentTarget.open&&!data)void load()}}>
+  <summary>Historical orders</summary>
+  {error&&<Notice error>{error}</Notice>}
+  {busy&&<p role="status">Reading historical orders…</p>}
+  {data&&!data.orders.length&&<p>No historical orders.</p>}
+  {data?.orders.map(({email,order})=><details key={order.id}>
+   <summary>{order.source.displayId??order.source.recordId} · <When at={order.createdAt}/> · {money(order.totalCents)}</summary>
+   <p>{email??'No customer mailbox'} · {order.status.replaceAll('_',' ')} · {order.paid?'Paid':'Unpaid'}</p>
+   <ul>{order.lines.map((line,index)=><li key={index}>{line.name} {line.sku&&<>· {line.sku}</>} · {line.quantity} × {money(line.unitCents)}</li>)}</ul>
+   <p>Shipping {money(order.shippingCents)} · Tax {money(order.taxCents)} · Discount {money(order.discountCents??0)}</p>
+   {order.shippingDetails&&<address>{order.shippingDetails.name}<br/>{order.shippingDetails.address.line1}<br/>
+    {order.shippingDetails.address.line2&&<>{order.shippingDetails.address.line2}<br/></>}
+    {order.shippingDetails.address.city}, {order.shippingDetails.address.state} {order.shippingDetails.address.postal_code} · {order.shippingDetails.address.country}
+   </address>}
+   {order.shipment?.dispatches.map((dispatch,index)=><p key={index}>{dispatch.deliveryStatus} · <When at={dispatch.shippedAt}/></p>)}
+   {order.refunds.map(refund=><p key={refund.id}>Refund {money(refund.amountCents)} · {refund.status}</p>)}
+  </details>)}
+  {data?.next&&<button className="st-secondary" disabled={busy} onClick={()=>void load(data.next!)}>Load more historical orders</button>}
+  {data&&<button className="st-secondary" disabled={busy} onClick={()=>void load()}>Refresh historical orders</button>}
+ </details>
+}

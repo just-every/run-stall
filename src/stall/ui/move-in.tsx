@@ -160,7 +160,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
     <div className="st-panel st-stack">
       <div className="st-heading-row"><h2><span className="st-step-number">1.</span> Add your CSV</h2></div>
-      <p className="st-small">Upload the WooCommerce Products export as downloaded, or prepare the six-column Shopify CSV described in the guide. Use USD prices and SKUs that match Pier. Both sources stage products for approval.</p>
+      <p className="st-small">Upload the original Shopify or WooCommerce products CSV. Use USD prices and SKUs that match Pier. Shopify archives stay archived. Other Shopify listings are staged for approval.</p>
       <p className="st-small">For Squarespace, upload the original Products CSV from <strong>Products → Export all</strong>. Physical products with one SKU are staged for approval.</p>
       <p className="st-small">For BigCommerce, use the downloaded Products CSV from the Modern export or the Legacy Bulk Edit template. Stall stages single-SKU physical products using the base USD price.</p>
       <label>Choose a CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {

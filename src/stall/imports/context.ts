@@ -7,6 +7,7 @@ import { productTargets } from './targets';
 import { squarespaceMapping } from './squarespace';
 import { importError } from './validation';
 import { wooCommerceMapping } from './woocommerce';
+import { shopifyProductsMapping } from './shopify-products';
 export const productImportPrincipal = 'grant:stall-product-administration';
 export function importAuthority(actor: Actor, human = false): D1Sql {
   if (!actor || !permits(actor,'bulk') || (human && actor.agent)) importError('FORBIDDEN', 'Current catalog bulk authority is required.');
@@ -23,7 +24,7 @@ export function productImportContext(db: D1Database, actor: Actor, namespace = d
     destination: productImportDestination, namespace, mappingVersion,
     ...(mappingVersion !== legacyProductMappingVersion ? { reversalPolicy: 'preserve-conflicts' as const } : {}),
     batchSize: 10, maxBatches: 1,
-    storage: { database: db, targets: productTargets(reversing, undefined, reversing && mappingVersion !== legacyProductMappingVersion, mappingVersion === wooCommerceMapping || mappingVersion === squarespaceMapping) },
+    storage: { database: db, targets: productTargets(reversing, undefined, reversing && mappingVersion !== legacyProductMappingVersion, mappingVersion === wooCommerceMapping || mappingVersion === squarespaceMapping || mappingVersion === shopifyProductsMapping) },
     authorization: { principalId: productImportPrincipal, predicate: action => importAuthority(actor, !['read', 'plan'].includes(action)) },
   };
 }

@@ -17,19 +17,23 @@ import { bigCommerceFile, bigCommerceMapping, bigCommerceSource } from './bigcom
 import { isSquarespaceProductCSV, squarespaceMapping, squarespaceProductSource } from './squarespace';
 import { wooCommerceCoverageCode, wooCommerceMapping, wooCommerceProductFile, wooCommerceProductSource } from './woocommerce';
 
+import { shopifyAdminProductSource, shopifyAdminProductsFile, shopifyProductsMapping } from './shopify-products';
+
 export type ProductImportInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[] };
 
-const productMappings: readonly string[] = [...supportedProductMappings, wooCommerceMapping, squarespaceMapping, bigCommerceMapping];
+const productMappings: readonly string[] = [...supportedProductMappings, wooCommerceMapping, squarespaceMapping, bigCommerceMapping, shopifyProductsMapping];
 const journalMappings = [...productMappings, catalogMapping];
 const journalMappingSlots = journalMappings.map(() => '?').join(',');
 
 function mappingFor(csv: string) {
   if (bigCommerceFile(csv)) return bigCommerceMapping;
   if (isSquarespaceProductCSV(csv)) return squarespaceMapping;
-  return wooCommerceProductFile(csv) ? wooCommerceMapping : productImportMappingVersion;
+  if (wooCommerceProductFile(csv)) return wooCommerceMapping;
+  return typeof csv === 'string' && shopifyAdminProductsFile(csv) ? shopifyProductsMapping : productImportMappingVersion;
 }
 
 function readSource(input: ProductImportInput, mapping: string) {
+  if (mapping === shopifyProductsMapping) return shopifyAdminProductSource(input.csv, input.namespace);
   if (mapping === bigCommerceMapping) return bigCommerceSource(input.csv, input.namespace);
   if (mapping === squarespaceMapping) return squarespaceProductSource(input.csv, input.namespace);
   return mapping === wooCommerceMapping
@@ -48,10 +52,10 @@ function findImport(db: D1Database, operationKey: string) {
     .first<{ id: string; namespace: string; mapping_version: string; fingerprint: string }>();
 }
 
-// One WooCommerce job owns these exact source bytes within this namespace.
+// Each supported admin export keeps one job for these source bytes and namespace.
 function sourceOperation(mapping: string, namespace: string) {
   if (mapping === wooCommerceMapping) return `stall-woocommerce-import:${namespace}`;
-  if (mapping === squarespaceMapping) return `stall-product-import:${namespace}`;
+  if (mapping === squarespaceMapping || mapping === shopifyProductsMapping) return `stall-product-import:${namespace}`;
   if (mapping === bigCommerceMapping) return `stall-product-import:bigcommerce:${sha256(namespace)}`;
 }
 
@@ -84,7 +88,7 @@ async function wooCommerceListingConflict(db: D1Database, product: ImportedProdu
   if (dependency) return 'An order refers to this SKU. Preserve its catalog reference.';
 }
 
-async function squarespaceListingConflict(db: D1Database, product: ImportedProduct, prior: ProductValue | undefined, products: Product[]) {
+async function stagedListingConflict(db: D1Database, product: ImportedProduct, prior: ProductValue | undefined, products: Product[]) {
   if (prior && prior.active !== false) return 'Unpublish this product through the native workflow before importing it.';
   if (prior?.draft || prior?.archived || prior?.publishAt || prior?.approval)
     return 'This SKU has work prepared or approved in Stall. Review it in Products before replacing it.';
@@ -103,18 +107,19 @@ async function squarespaceListingConflict(db: D1Database, product: ImportedProdu
 
 async function preparePlan(db: D1Database, source: ReturnType<typeof readSource>, context: ReturnType<typeof productImportContext>) {
   let installationScope: string | undefined;
-  if (context.mappingVersion === wooCommerceMapping) {
+  const shopify = context.mappingVersion === shopifyProductsMapping;
+  if (context.mappingVersion === wooCommerceMapping || shopify) {
     const installation = await db.prepare('SELECT claim_id FROM oa_bootstrap WHERE singleton=1').first<{ claim_id: string }>();
     if (!installation) importError('FORBIDDEN', 'Finish setting up this shop before importing products.');
     // Bind new reviews to this installation even when both shops have empty catalogs.
-    installationScope = sha256(canonicalJson(['stall-woocommerce-review', installation.claim_id]));
+    installationScope = sha256(canonicalJson([shopify ? shopifyProductsMapping : 'stall-woocommerce-review', installation.claim_id]));
   }
   const native = await context.storage.targets.list(db, context.destination);
   const existing = new Map(native.map(row => [row.targetId, row]));
   const squarespace = context.mappingVersion === squarespaceMapping;
   const products = installationScope || squarespace ? native.map(row => ({ id: row.targetId, value: row.value as unknown as ProductValue, revision: row.revision })) : [];
   const handles = new Map<string, number>();
-  if (installationScope) for (const record of source.records) {
+  if (installationScope && !shopify) for (const record of source.records) {
     if (record.kind !== 'woocommerce-product') continue;
     const handle = handleOf(record.payload as ImportedProduct);
     handles.set(handle, (handles.get(handle) ?? 0) + 1);
@@ -123,10 +128,20 @@ async function preparePlan(db: D1Database, source: ReturnType<typeof readSource>
   for (const record of source.records) {
     record.namespace = context.namespace;
     if (record.kind.endsWith('-rejected')) continue;
-    const product = validateProductValue(record.payload, true);
+    const shopifyPayload = shopify ? record.payload as { product: Json; coverage: Json } : null;
+    const product = validateProductValue(shopifyPayload ? shopifyPayload.product : record.payload, true, shopify);
     const previous = existing.get(product.sku);
     const priorValue = previous?.value as unknown as ProductValue | undefined;
-    if (installationScope) {
+    if (shopify) {
+      const rejection = previous ? 'This SKU is already present in Stall. Preserve the existing listing and reconcile it in Products.'
+        : await stagedListingConflict(db, product, undefined, products);
+      if (rejection) {
+        record.kind = 'shopify-admin-product-rejected';
+        record.payload = { rejection, coverage: shopifyPayload!.coverage, installationScope: installationScope! };
+        record.payloadHash = sha256(canonicalJson(record.payload));
+        continue;
+      }
+    } else if (installationScope) {
       const rejection = await wooCommerceListingConflict(db, product, priorValue, products, (handles.get(handleOf(product)) ?? 0) > 1);
       if (rejection) {
         record.kind = 'woocommerce-product-rejected';
@@ -135,7 +150,7 @@ async function preparePlan(db: D1Database, source: ReturnType<typeof readSource>
         continue;
       }
     } else if (squarespace) {
-      const rejection = await squarespaceListingConflict(db, product, priorValue, products);
+      const rejection = await stagedListingConflict(db, product, priorValue, products);
       if (rejection) {
         record.kind = 'squarespace-product-rejected';
         record.payload = { rejection: `${record.sourceId}: ${rejection}` };
@@ -152,18 +167,34 @@ async function preparePlan(db: D1Database, source: ReturnType<typeof readSource>
     }
     // Bind the complete before-image into the reviewed fingerprint, including
     // edits whose writer failed to change revision. The kit fences it on apply.
-    record.payload = { product, previous: (previous ?? null) as unknown as Json, ...(installationScope ? { installationScope } : {}) };
+    record.payload = { product, previous: (previous ?? null) as unknown as Json, ...(installationScope ? { installationScope } : {}), ...(shopifyPayload ? { coverage: shopifyPayload.coverage } : {}) };
     record.payloadHash = sha256(canonicalJson(record.payload));
   }
   return planD1Import(source, {
     version: context.mappingVersion,
     map(record) {
       if (record.kind.endsWith('-rejected')) return { effects: [], rejection: (record.payload as { rejection: string }).rejection };
-      const payload = record.payload as { product: { sku: string }; previous: { revision: string } | null };
+      const payload = record.payload as { product: { sku: string }; previous: { revision: string } | null; coverage?: { unmapped: ImportPlan['entries'][number]['unmapped'] } };
       return { effects: [{ targetKind: 'product', targetId: payload.product.sku, value: payload.product,
-        ...(payload.previous ? { expectedRevision: payload.previous.revision } : {}) }] };
+        ...(payload.previous ? { expectedRevision: payload.previous.revision } : {}) }], ...(payload.coverage ? { unmapped: payload.coverage.unmapped } : {}) };
     },
   }, context);
+}
+
+function shopifyReceipt(plan: ImportPlan, applied: boolean) {
+  const rows = plan.entries.map(entry => {
+    const { variants, images, published, unmapped } = (entry.source.payload as unknown as {
+      coverage: { variants: number; images: number; published: number; unmapped: ImportPlan['entries'][number]['unmapped'] };
+    }).coverage;
+    return { row: entry.source.location.row, id: entry.source.sourceId, variants, images, published, fields: unmapped, reason: entry.rejection ?? null };
+  });
+  const counts = Object.fromEntries((['products', 'variants', 'images', 'published'] as const).map(kind => {
+    const input = rows.reduce((total, row) => total + (kind === 'products' ? 1 : row[kind]), 0);
+    const eligible = kind === 'products' || kind === 'variants' ? rows.filter(row => !row.reason)
+      .reduce((total, row) => total + (kind === 'products' ? 1 : row.variants), 0) : 0;
+    return [kind, { input, eligible, carried: applied ? eligible : 0, reportedNotCarried: input - eligible }];
+  }));
+  return { counts, rows };
 }
 
 export async function dryRunProductImport(db: D1Database, actor: Actor, input: ProductImportInput) {
@@ -183,7 +214,7 @@ export async function dryRunProductImport(db: D1Database, actor: Actor, input: P
       { severity: 'warning' as const, code: 'IMPORT_REPLAY', message: 'This file and namespace already have a journal entry. Applying reopens that entry using its original review.' },
     ] };
   }
-  return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics, ...(retained ? { existingJob: retained.job } : {}) };
+  return { plan, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics, ...(retained ? { existingJob: retained.job } : {}), ...(mapping === shopifyProductsMapping ? { shopify: shopifyReceipt(plan, retained?.job.state === 'completed') } : {}) };
 }
 
 export async function applyProductImport(db: D1Database, actor: Actor, input: ProductImportInput & { fingerprint: string }) {
@@ -245,7 +276,7 @@ export async function getProductImport(db: D1Database, actor: Actor, id: string)
   const context = await jobContext(db, actor, id);
   const job = await readD1ImportJob(id, context);
   const originals = await readD1ImportOriginals(id, context);
-  const undoReport = await readD1ImportUndoReport(id, context, { limit: 200 });
+  const undoReport = await readD1ImportUndoReport(id, context, { limit: context.mappingVersion === shopifyProductsMapping ? 1000 : 200 });
   const retained = await stored(id, context);
   await authorizeProductImport(db, actor);
   return { job, originals, undoReport, rejectedRows: rejectedRows(retained.plan),
@@ -265,6 +296,7 @@ export async function getProductImport(db: D1Database, actor: Actor, id: string)
         };
       }),
     } : {}),
+    ...(context.mappingVersion === shopifyProductsMapping ? { shopify: shopifyReceipt(retained.plan, job.state === 'completed') } : {}),
     ...(context.mappingVersion === squarespaceMapping ? {
       sourceWarnings: retained.plan.source.diagnostics.filter(diagnostic => diagnostic.code.startsWith('IMPORT_SQUARESPACE_')),
     } : {}) };
