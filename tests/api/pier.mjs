@@ -1,12 +1,16 @@
 // Run real Pier with a real scoped Stall key; replace external network edges only.
-import { access, mkdir, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
 import { installation } from './harness.mjs'
 export const pierCommit = '7e60271bb15a905ff07acc56ff99f2a18c1c3ae0'
 export async function pierInstallation() {
  const source=resolve(process.env.PIER_SOURCE??'.cache/pier-source')
- if(!process.env.PIER_SOURCE) {
+ if(process.env.PIER_SOURCE) {
+  await access(source).catch(error=>{
+   throw new Error(`PIER_SOURCE does not provide the pinned Pier fixture (${pierCommit}) at ${source}`,{cause:error})
+  })
+ } else {
   try { await access(join(source,'.git')) }
   catch {
    await mkdir('.cache',{recursive:true})
@@ -14,12 +18,17 @@ export async function pierInstallation() {
   }
   execFileSync('git',['checkout','--detach',pierCommit],{cwd:source,stdio:'pipe'})
  }
- await mkdir('.cache',{recursive:true})
- const entry=resolve('.cache/pier-api-worker.ts')
- await writeFile(entry,`import {pierResponse} from ${JSON.stringify(join(source,'src/pier/api'))}; import {authResponse} from ${JSON.stringify(join(source,'src/auth.server'))}; export default {async fetch(r,e){return await pierResponse(r,e)??await authResponse(r,e)??new Response('Not found',{status:404})}}`)
- // The shop is not started yet. Its outbound connector names that network
- // unavailability; all inbound stock/dispatch/payment calls use the real Pier.
- const h=await installation({source,entry,base:'/api/pier',outboundService:async()=>new Response('Shop not connected yet',{status:503})})
+ const cache=resolve('.cache')
+ await mkdir(cache,{recursive:true})
+ // Each shard owns its entry point, so a concurrent fixture cannot truncate it during bundling.
+ const directory=await mkdtemp(join(cache,'pier-worker-'))
+ const entry=join(directory,'worker.ts')
+ let h
+ try {
+  await writeFile(entry,`import {pierResponse} from ${JSON.stringify(join(source,'src/pier/api'))}; import {authResponse} from ${JSON.stringify(join(source,'src/auth.server'))}; export default {async fetch(r,e){return await pierResponse(r,e)??await authResponse(r,e)??new Response('Not found',{status:404})}}`)
+  // The shop is not started yet. Inbound stock/dispatch/payment calls use real Pier.
+  h=await installation({source,entry,base:'/api/pier',outboundService:async()=>new Response('Shop not connected yet',{status:503})})
+ }finally{await rm(directory,{recursive:true,force:true})}
  try {
  const location=await h.command('location.save',{name:'Shelf A1',warehouse:'Brisbane',kind:'bin'})
  const supplier=await h.command('party.save',{name:'Clay and Cotton Supply',kind:'supplier'})

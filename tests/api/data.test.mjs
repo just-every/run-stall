@@ -745,7 +745,11 @@ test('AI-005: product-only proposal provenance travels without agent or approval
   const restored=await destination.api(`/api/stall/merchandising?sku=${merchSku}`)
   assert.equal(restored.proposals.length,2)
   assert.ok(restored.proposals.every(p=>p.status==='restored'&&!p.approval))
-  assert.deepEqual(restored.proposals.find(p=>p.id===proposal.id).sources,proposal.sources)
+  const feed=await destination.api('/api/stall/merchandising/google-shopping')
+  assert.deepEqual(feed.included,[])
+  assert.match(feed.excluded.find(item=>item.sku===merchVariant).reasons[0],/mapping needs merchant approval/)
+  const {approval:_approval,...publishedHistory}=published
+  assert.deepEqual(restored.proposals.find(p=>p.id===proposal.id),{...publishedHistory,status:'restored'})
   for(const p of restored.proposals) await destination.command('merch.approve',{id:p.id,revision:p.revision,selected:['1']},{status:409})
   assert.equal((await destination.api('/api/stall/agent-token')).grants.length,0)
   await destination.api(`/api/stall/merchandising?sku=${merchSku}`,undefined,{...f.agent,status:401})

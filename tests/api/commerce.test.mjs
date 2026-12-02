@@ -9,6 +9,263 @@ import { volumeStock } from './volume-stock.mjs';
 import { readCsv } from './csv-reader.mjs';
 const state=h=>h.api('/api/stall/state');
 const order=async(h,id)=>(await state(h)).orders.find(o=>o.id===id);
+test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain sends from replaying',async()=>{
+ const stock=volumeStock(['MUG-BLUE']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const started=Promise.withResolvers(),release=Promise.withResolvers();
+ const recipient='tracking@example.test',uncertainRecipient='tracking-uncertain@example.test';
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle,mailResponse:async message=>{
+  if(message.subject!=='Track your shipment') return;
+  if(message.to.includes(uncertainRecipient)) return new Response(null,{status:503});
+  if(message.text.includes('WAREHOUSE-TWO')) { started.resolve();await release.promise; }
+ }});
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
+  async function paid(email,quantity) {
+   const bought=await purchase(h,edge,{email,skus:['MUG-BLUE'],quantities:[quantity]});
+   assert.equal((await deliverWebhook(h,secret,edge.pay(bought.session.id))).response.status,200);
+   const value=await order(h,bought.orderId);
+   return {id:value.id,native:stock.orders.get(value.reservation.id)};
+  }
+  function dispatch(native,id,reference,tracking=[]) {
+   const line=native.lines[0];
+   const value={id,orderId:native.id,reference,tracking,lines:[{orderLineId:line.id,itemId:line.itemId,quantity:'1'}]};
+   stock.shipments.set(value.id,value);
+   return value;
+  }
+  const messages=()=>h.messages.filter(message=>message.subject==='Track your shipment');
+  const {id,native}=await paid(recipient,2);
+  const reconcile=()=>h.command('order.reconcile',{orderId:id});
+  const first=dispatch(native,'pier-dispatch-1','WAREHOUSE-ONE',[{carton:1,trackingCode:' ',trackingUrl:'javascript:alert(1)'}]);
+  let result=await reconcile();
+  assert.equal(result.shipment.status,'partial');
+  assert.equal(result.shipment.dispatches[0].trackingNotice,undefined);
+  assert.equal(messages().length,0);
+
+  first.tracking=[{carton:1,trackingCode:'TRACK-ONE',trackingUrl:'https://carrier.example.test/one?shipment=1&carton=1'},{carton:2,trackingCode:'TRACK-ONE-B',trackingUrl:'http://carrier.example.test/invalid'}];
+  result=await reconcile();
+  assert.equal(result.shipment.dispatches[0].trackingNotice.status,'submitted');
+  assert.equal(typeof result.shipment.dispatches[0].trackingNotice.providerMessageId,'string');
+  const second=dispatch(native,'pier-dispatch-2','WAREHOUSE-TWO',[{trackingCode:'TRACK-TWO',trackingUrl:'https://carrier.example.test/two'}]);
+  const refreshing=order(h,id);
+  await Promise.race([started.promise,refreshing.then(()=>assert.fail('Second shipment did not reach the mail capture'))]);
+  try {
+   result=await reconcile();
+   assert.equal(result.shipment.status,'shipped');
+   assert.equal(result.shipment.dispatches[1].trackingNotice.status,'uncertain');
+   assert.equal(messages().length,2);
+  } finally { release.resolve(); }
+  assert.equal((await refreshing).shipment.dispatches[1].trackingNotice.status,'submitted');
+  second.deliveryStatus='delivered';
+  await reconcile();
+  await order(h,id);
+  assert.deepEqual(messages().map(message=>message.to),[[recipient],[recipient]]);
+  assert.deepEqual(messages().map(message=>message.text),[
+   'Your shipment WAREHOUSE-ONE is on its way.\n\nCarton 1: TRACK-ONE — https://carrier.example.test/one?shipment=1&carton=1\nCarton 2: TRACK-ONE-B',
+   'Your shipment WAREHOUSE-TWO is on its way.\n\nTracking: TRACK-TWO — https://carrier.example.test/two',
+  ]);
+  assert.match(messages()[0].html,/href="https:\/\/carrier\.example\.test\/one\?shipment=1&#38;carton=1"/);
+  assert.doesNotMatch(messages()[0].html,/\/invalid/);
+
+  const another=await paid(uncertainRecipient,1);
+  dispatch(another.native,'pier-dispatch-3','WAREHOUSE-THREE',[{trackingCode:'TRACK-THREE'}]);
+  result=await order(h,another.id);
+  assert.equal(result.shipment.dispatches[0].trackingNotice.status,'uncertain');
+  await h.command('order.reconcile',{orderId:another.id});
+  assert.equal((await order(h,another.id)).shipment.dispatches[0].trackingNotice.status,'uncertain');
+  assert.equal(messages().filter(message=>message.to.includes(uncertainRecipient)).length,1);
+
+  const legacy=await paid('tracking-legacy@example.test',1);
+  const {id:legacyId,reference,tracking}=dispatch(legacy.native,'pier-dispatch-4','WAREHOUSE-FOUR',[{trackingCode:'TRACK-FOUR'}]);
+  // Pre-feature orders could already have tracking recorded without a notice.
+  const legacyShipment={id:legacyId,reference,status:'shipped',preparedBy:'pier',pierShipmentId:legacyId,dispatches:[{id:legacyId,reference,tracking}]};
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.status','shipped','$.shipment',json(?)) WHERE id=?").bind(JSON.stringify(legacyShipment),legacy.id).run();
+  assert.equal((await order(h,legacy.id)).shipment.dispatches[0].trackingNotice,undefined);
+  assert.equal(messages().length,3);
+ } finally { release.resolve();await h.close(); }
+});
+test('MAIL-001 restores tracking and notice history without granting mail authority',async()=>{
+ const stock=volumeStock(['MUG-BLUE']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const bindings={PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret};
+ const source=await installation({bindings:{...bindings,MAIL_PROVIDER:'none',MAIL_FROM:''},outboundService:edge.handle});
+ let destination;
+ try {
+  await publish(source,'MUG-BLUE','Blue ceramic mug',2450);
+  const recipient='tracking-restore@example.test';
+  const bought=await purchase(source,edge,{email:recipient,skus:['MUG-BLUE'],quantities:[2]});
+  assert.equal((await deliverWebhook(source,secret,edge.pay(bought.session.id))).response.status,200);
+  const {id,reservation}=await order(source,bought.orderId);
+  const native=stock.orders.get(reservation.id),line=native.lines[0];
+  const lines=[{orderLineId:line.id,itemId:line.itemId,quantity:'1'}];
+  const queuedDispatch={id:'pier-archive-1',orderId:native.id,reference:'FIRST PARCEL',tracking:[{trackingCode:'TRACK-ARCHIVE'}],lines};
+  const laterDispatch={id:'pier-archive-2',orderId:native.id,reference:'SECOND PARCEL',tracking:[],lines};
+  for(const dispatch of [queuedDispatch,laterDispatch]) stock.shipments.set(dispatch.id,dispatch);
+  const before=await order(source,id);
+  assert.equal(before.shipment.dispatches[0].trackingNotice.status,'queued');
+  assert.equal(before.shipment.dispatches[1].trackingNotice,undefined);
+  assert.deepEqual(source.messages,[]);
+  const saved=await archive(source);
+
+  laterDispatch.tracking=[{trackingUrl:'https://carrier.example.test/second-parcel'}];
+  destination=await installation({bindings,outboundService:edge.handle});
+  await restore(destination,saved);
+  const result=await destination.command('order.reconcile',{orderId:id});
+  assert.deepEqual(result.shipment.dispatches[0],before.shipment.dispatches[0]);
+  assert.deepEqual(result.shipment.dispatches[1].tracking,laterDispatch.tracking);
+  assert.equal(result.shipment.dispatches[1].trackingNotice,undefined);
+  await order(destination,id);
+  assert.deepEqual(destination.messages,[]);
+ } finally { await destination?.close();await source.close(); }
+});
+test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers one stock reservation',async()=>{
+ const sku='MUG-BLUE',stock=volumeStock([sku]);
+ const stripeRequests=[],pierCommands=[];
+ let loseReservationResponse=true;
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-boundary',PIER_CUSTOMER_ID:'shop'},outboundService:async request=>{
+  if(new URL(request.url).hostname==='api.stripe.com') {
+   stripeRequests.push(request.method);return Response.json({}, {status:503});
+  }
+  const command=request.method==='POST'?await request.clone().json():undefined;
+  if(command)pierCommands.push(command);
+  const result=await stock.forward(request);
+  if(command?.type==='order.create'&&loseReservationResponse) {
+   loseReservationResponse=false;return Response.json({}, {status:503});
+  }
+  return result;
+ }});
+ try {
+  await publish(h,sku,'Blue ceramic mug',2450);
+  await h.command('shipping.configure',{shippingCents:625});
+  const address={name:'Ana Ruiz',line1:'12 Cedar Lane',city:'Austin',state:'TX',postal_code:'78702',country:'US'};
+  const lines=[{sku,quantity:1}],input={idempotencyKey:randomUUID(),paymentMethod:'bank_transfer',lines,customerEmail:'bank-shopper@example.test',expectedTotalCents:3075,shopper:{address}};
+  const checkout=(value,status=200)=>h.api('/api/stall/checkout',value,{as:'',status});
+  const catalogue=()=>h.api('/api/stall/catalogue',undefined,{as:''});
+  assert.equal((await catalogue()).bankTransferAvailable,false);
+  assert.equal((await checkout(input,409)).error.code,'BANK_TRANSFER_UNAVAILABLE');
+  const configure=(value,options)=>h.command('payment.bank-transfer.configure',value,options);
+  const instructions='Synthetic test beneficiary\nUse the order reference as the memo.';
+  const enable={revision:null,enabled:true,instructions};
+  const member=await h.signIn('bank-member@example.test'),admin=await h.signIn('bank-admin@example.test','admin');
+  const grant=await h.api('/api/stall/agent-token',{}),agent={as:'',headers:{authorization:'Bearer '+grant.token},status:403};
+  for(const options of [{as:'',status:401},{as:member,status:403},{as:admin,status:403},agent]) await configure(enable,options);
+  await configure({...enable,instructions:' '},{status:400});
+  const settings=await configure(enable);
+  assert.equal((await catalogue()).bankTransferAvailable,true);
+  assert.equal((await catalogue()).checkoutReady,false);
+  assert.ok(!JSON.stringify(await catalogue()).includes('Synthetic test beneficiary'));
+  assert.equal((await checkout({...input,expectedTotalCents:3074},409)).error.code,'PRICE_CHANGED');
+  assert.equal((await checkout({...input,shopper:undefined},400)).error.code,'ADDRESS_REQUIRED');
+  assert.equal((await checkout({...input,shipping:{postalCode:'78701'}},409)).error.code,'DESTINATION_CHANGED');
+  const [first,second]=await Promise.all([checkout(input),checkout(input)]);
+  assert.equal(first.orderId,second.orderId);
+  assert.equal(first.status,'awaiting_payment');
+  assert.equal((await state(h)).orders.length,1);
+  assert.equal((await checkout({...input,paymentMethod:'stripe'},409)).error.code,'IDEMPOTENCY');
+  const url=new URL(first.url,h.origin),orderId=url.searchParams.get('orderId');
+  assert.equal(url.pathname,'/order');
+  assert.equal(url.searchParams.get('checkout'),'bank-transfer');
+  assert.equal(orderId,first.orderId);
+  const transferKey=new URLSearchParams(url.hash.slice(1)).get('transferKey');
+  const confirm=(value,status=200)=>h.api('/api/stall/checkout/confirm',{orderId,...value},{as:'',status});
+  await confirm({},404);
+  await confirm({transferKey:randomUUID()},404);
+  const waiting=await confirm({transferKey});
+  assert.equal(waiting.status,'awaiting_payment');
+  assert.equal(waiting.summary.totalCents,3075);
+  assert.deepEqual(waiting.bankTransfer,{instructions,reference:orderId});
+  assert.equal(waiting.summary.shippingCents,625);
+  assert.ok(!JSON.stringify(waiting).includes(address.line1));
+  const pending=await order(h,orderId);
+  assert.equal(pending.shippingDetails.address.postal_code,address.postal_code);
+  assert.equal(pending.payment,undefined);
+  assert.equal(pending.checkout,undefined);
+  await h.command('shipment.prepare',{orderId,revision:pending.revision,reference:'Test delivery'},{status:409});
+  assert.equal((await h.command('order.reconcile',{orderId})).status,'awaiting_payment');
+ const rotated=await configure({revision:settings.revision,enabled:true,instructions:'Different beneficiary for future orders'});
+ await configure({revision:settings.revision,enabled:false},{status:409});
+ await configure({revision:rotated.revision,enabled:false});
+  assert.equal((await catalogue()).bankTransferAvailable,false);
+  assert.equal((await checkout(input)).orderId,orderId);
+  assert.equal((await confirm({transferKey})).bankTransfer.instructions,instructions);
+
+  const finance=await h.signIn('bank-finance@example.test'),operator=(await h.api('/auth/session',undefined,{as:finance})).operator;
+  await h.command('staff.configure',{actorId:operator.id,staffRole:'finance',refundLimitCents:0});
+  const receivedOn=new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const receipt={orderId,revision:pending.revision,receivedOn,amountCents:3075,reference:'Synthetic statement reference'};
+  const receive=(value,options)=>h.command('order.bank-transfer.receive',value,options);
+ const otherShop=await installation();
+ try {
+  await otherShop.api('/api/stall/checkout/confirm',{orderId,transferKey},{as:'',status:404});
+  await otherShop.command('order.bank-transfer.receive',receipt,{status:404});
+ } finally {await otherShop.close()}
+  for(const options of [{as:'',status:401},{as:member,status:403},agent]) await receive(receipt,options);
+  await receive({orderId,revision:pending.revision},{as:finance,status:409});
+  assert.equal((await receive({...receipt,amountCents:3074},{as:finance,status:400})).error.code,'PAYMENT_AMOUNT');
+  await receive({...receipt,revision:randomUUID()},{as:finance,status:409});
+  assert.equal(stock.orders.size,0);
+  assert.equal(pierCommands.length,0);
+  await receive(receipt,{as:finance,status:503});
+  const recorded=await order(h,orderId);
+  assert.equal(recorded.status,'paid');
+  assert.equal(recorded.manualPayment.by,operator.id);
+  assert.equal(recorded.manualPayment.amountCents,3075);
+  assert.equal(recorded.confirmation.status,'sent');
+  assert.equal((await confirm({transferKey})).status,'paid');
+  assert.equal((await confirm({transferKey})).bankTransfer,undefined);
+  const financeOrder=(await h.api('/api/stall/state',undefined,{as:finance})).orders.find(o=>o.id===orderId);
+  assert.equal(financeOrder.manualPayment.reference,undefined);
+  const retry={orderId,revision:financeOrder.revision};
+  for(const options of [{as:'',status:401},{as:member,status:403},agent]) await receive(retry,options);
+  await receive({...retry,revision:pending.revision},{as:finance,status:409});
+  const reserved=await receive(retry,{as:finance});
+  assert.equal(reserved.status,'reserved');
+  assert.equal(reserved.payment.source,'staff');
+  assert.equal(reserved.manualPayment.method,'bank_transfer');
+  assert.equal(reserved.manualPayment.reference,undefined,'finance responses redact bank references');
+  assert.equal((await receive(receipt)).revision,reserved.revision);
+  await receive({...receipt,reference:'Different evidence'},{status:409});
+  assert.deepEqual(pierCommands.map(command=>command.type),['order.create','order.create']);
+  assert.equal(pierCommands[0].commandId,pierCommands[1].commandId);
+  assert.equal(stock.orders.size,1);
+  assert.equal(stock.orders.get(reserved.reservation.id).lines[0].reserved,'1');
+  assert.equal((await state(h)).audit.filter(event=>event.subject===orderId&&event.action==='payment.staff-recorded').length,1);
+  assert.equal(h.messages.filter(message=>message.subject==='Your order is confirmed').length,1);
+ assert.ok(!JSON.stringify(await archive(h)).includes('Different beneficiary for future orders'));
+ assert.equal((await h.command('shipment.prepare',{orderId,revision:reserved.revision,reference:'Test delivery'})).shipment.status,'draft');
+
+ const disabled=(await state(h)).bankTransferSettings;
+ await configure({revision:disabled.revision,enabled:true,instructions});
+ const promotionCode='BANK-TEST-SHIPPING';
+ const promotion=await h.api('/api/stall/promotions',{code:promotionCode,startsAt:new Date(Date.now()-3600000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString(),minimumBasketCents:0,maxUsesPerCustomer:1,maxTotalUses:2,maxShippingDiscountCents:1250});
+ const report=()=>h.api('/api/stall/promotions/report?promotionId='+promotion.id);
+ const discounted=await checkout({...input,idempotencyKey:randomUUID(),promotionCode,expectedTotalCents:2450});
+ const discountedPending=await order(h,discounted.orderId);
+ assert.equal((await report()).totals.reservedUses,1);
+ const snapshot=await archive(h), archiveText=JSON.stringify(snapshot);
+ assert.ok(!archiveText.includes(instructions));
+ const restoredShop=await installation();
+ try {
+  await restore(restoredShop,snapshot);
+  const restoredPaid=await order(restoredShop,orderId),restoredUnpaid=await order(restoredShop,discounted.orderId);
+  assert.deepEqual(restoredPaid.manualPayment,recorded.manualPayment);
+  assert.equal(restoredPaid.reservation.id,reserved.reservation.id);
+  assert.equal(restoredUnpaid.bankTransferArchived,true);
+  for(const field of ['shippingDetails','promotion','lines','totalCents','status','createdAt'])
+   assert.deepEqual(restoredUnpaid[field],discountedPending[field]);
+  const archivedReceipt=await restoredShop.command('order.bank-transfer.receive',{orderId:discounted.orderId,revision:restoredUnpaid.revision,receivedOn,amountCents:2450},{status:409});
+  assert.equal(archivedReceipt.error.code,'BANK_TRANSFER_ARCHIVED');
+  const discountedKey=new URLSearchParams(new URL(discounted.url,h.origin).hash.slice(1)).get('transferKey');
+  await restoredShop.api('/api/stall/checkout/confirm',{orderId:discounted.orderId,transferKey:discountedKey},{as:'',status:404});
+  assert.equal((await state(restoredShop)).bankTransferSettings.enabled,false);
+ } finally {await restoredShop.close()}
+ await receive({orderId:discounted.orderId,revision:discountedPending.revision,receivedOn,amountCents:2450});
+ assert.match(h.messages.filter(message=>message.subject==='Your order is confirmed').at(-1).text,/Shipping: \$6\.25\nDiscount: -\$6\.25\nTotal: \$24\.50/);
+ const usage=(await report()).totals;
+ assert.equal(usage.reservedUses,0);
+ assert.equal(usage.paidUses,1);
+ assert.equal(usage.grossPaidCents,2450);
+ assert.deepEqual(stripeRequests,[]);
+ } finally {await h.close()}
+});
 test('free shipping promotions reserve real checkout budgets atomically and redeem only verified paid orders',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex'),received=[];
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-801',STRIPE_WEBHOOK_SECRET:secret},outboundService:async request=>{
@@ -213,7 +470,7 @@ test('OPEN-001: an owned installation publishes 200 products, adds 10 staff and 
   for(const [i,item] of stock.items.entries()) await publish(h,item.sku,`Handmade piece ${i+1}`,1250+i);
   assert.equal((await h.api('/api/stall/catalogue',undefined,{as:''})).items.length,200);
   const expected=new Map();
-  for(let i=0;i<1000;i++) {
+  async function payOrder(i) {
    const index=i%stock.items.length,cents=1250+index;
    const bought=await purchase(h,edge,{skus:[stock.items[index].sku],quantities:[1],expectedTotalCents:cents});
    const paid=edge.pay(bought.session.id);
@@ -222,8 +479,15 @@ test('OPEN-001: an owned installation publishes 200 products, adds 10 staff and 
    assert.equal(delivered.response.status,200,JSON.stringify(delivered.value));
    assert.equal(delivered.value.status,'reserved');
    expected.set(bought.orderId,cents);
+   return bought.orderId;
   }
-  const oldest=expected.keys().next().value;
+  const oldest=await payOrder(0);
+  // The first order is completed on its own so the search assertion still
+  // checks the oldest record. Pipeline the independent remaining checkouts.
+  const orderCount=1000,batchSize=8;
+  for(let start=1;start<orderCount;start+=batchSize) {
+   await Promise.all(Array.from({length:Math.min(batchSize,orderCount-start)},(_,offset)=>payOrder(start+offset)));
+  }
   for(const query of ['customer=CUSTOMER@example.test','customer=TEST+CUSTOMER',`sku=${stock.items[0].sku.toLowerCase()}`]) {
    const found=await h.api('/api/stall/orders?'+query);
    const count=query.startsWith('sku=')?5:1000;
@@ -511,9 +775,13 @@ test('shop purchase, signed paid reservation, shipment and partial refund reconc
    await aged(7*86400000-3600000);assert.deepEqual(await overdue(),[]);
    await aged(7*86400000+3600000);assert.deepEqual(await overdue(),[value.id]);
    assert.deepEqual((await h.api('/api/stall/orders?overdue=partial&status=shipped')).orders,[]);
+   value=await order(h,value.id);
    const refused=await h.command('shipment.prepare',{orderId:value.id,revision:value.revision,reference:'DO-NOT-SHIP-TWICE'},{status:409});
    assert.equal(refused.error.code,'PART_ALREADY_SHIPPED');
+   const remaining=value.lines.find(line=>line.itemId===native.lines[1].itemId);
+   const draft=await h.command('shipment.prepare',{orderId:value.id,revision:value.revision,reference:'STALL PARCEL',lines:[{sku:remaining.sku,quantity:1}]});
    const second=await pier.command('dispatch.create',{orderId:native.id,shipmentReference:'WAREHOUSE-TWO',lines:[{orderLineId:native.lines[1].id,quantity:'1'}]});
+   assert.equal((await h.command('shipment.approve',{orderId:value.id,revision:draft.revision},{status:409})).error.code,'ALREADY_SHIPPED');
    value=await h.command('order.reconcile',{orderId:value.id});
    assert.equal(value.status,'shipped');
    assert.deepEqual(value.shipment.dispatches.map(s=>s.id).sort(),[first.id,second.id].sort());
@@ -536,6 +804,72 @@ test('shop purchase, signed paid reservation, shipment and partial refund reconc
    assert.ok(revoked.error.message.includes(provider.error.message));
   });
  }finally {if(h) await h.close();await pier.close();}
+});
+
+test('SHIP-003: the order desk approves two exact parcels and recovers a lost first dispatch',async()=>{
+ const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
+ const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
+  await publish(h,'TOWEL-NAT','Natural linen towel',1800);
+  const bought=await purchase(h,edge,{quantities:[2,1],expectedTotalCents:6700});
+  assert.equal((await deliverWebhook(h,secret,edge.pay(bought.session.id))).response.status,200);
+  let value=await order(h,bought.orderId);
+  const orderId=value.id,reservationId=value.reservation.id;
+  const mug=value.lines.find(line=>line.sku==='MUG-BLUE'),towel=value.lines.find(line=>line.sku==='TOWEL-NAT');
+  const mugId=value.reservation.lines.find(line=>line.itemId===mug.itemId).id,towelId=value.reservation.lines.find(line=>line.itemId===towel.itemId).id;
+  const dispatches=async()=>(await pier.api('/api/pier/state')).shipments.filter(dispatch=>dispatch.orderId===reservationId);
+  const commands=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
+  const mugParcel=[{sku:mug.sku,quantity:1}];
+  const original={orderId,revision:value.revision,reference:'USPS FIRST PARCEL'};
+  for(const lines of [[],[{sku:'MISSING',quantity:1}],[{sku:mug.sku,quantity:1.5}],[{sku:mug.sku,quantity:0}],[...mugParcel,...mugParcel]]) {
+   await h.command('shipment.prepare',{...original,lines},{status:400});
+  }
+  await h.command('shipment.prepare',{...original,lines:[{sku:mug.sku,quantity:3}]},{status:409});
+  const first=await h.command('shipment.prepare',{...original,lines:mugParcel});
+  const reviewed=await h.command('shipment.prepare',{...original,revision:first.revision,lines:mugParcel});
+  const firstApproval={orderId,revision:reviewed.revision};
+  await h.command('shipment.approve',{orderId,revision:first.revision},{status:409});
+  assert.deepEqual(reviewed.shipment.lines,[{orderLineId:mugId,itemId:mug.itemId,quantity:'1'}]);
+  assert.equal(commands().length,0);
+  edge.loseNextPierResponse('dispatch.create');
+  await h.command('shipment.approve',firstApproval,{status:503});
+  assert.equal((await dispatches()).length,1);
+
+  // Replay the exact approval before a desk refresh can recover it.
+  value=await h.command('shipment.approve',firstApproval);
+  assert.equal(value.status,'reserved');
+  assert.equal(value.shipment.status,'partial');
+  assert.equal(value.shipment.dispatches[0].parcel.approval.revision,firstApproval.revision);
+  assert.deepEqual(value.shipment.dispatches[0].lines,reviewed.shipment.lines);
+  assert.equal(commands().length,1);
+  const firstDispatchId=value.shipment.dispatches[0].id;
+  const second={orderId,revision:value.revision,reference:'USPS SECOND PARCEL'};
+  await h.command('shipment.prepare',{...second,lines:[{sku:mug.sku,quantity:2}]},{status:409});
+  await h.command('shipment.prepare',{...second,reference:original.reference,lines:mugParcel},{status:409});
+  value=await h.command('shipment.prepare',{...second,lines:[...mugParcel,{sku:towel.sku,quantity:1}]});
+  assert.equal(value.status,'reserved');
+  assert.equal(value.shipment.dispatches[0].id,firstDispatchId);
+  const secondApproval={orderId,revision:value.revision};
+  const replay=await h.command('shipment.approve',firstApproval);
+  assert.equal(replay.revision,value.revision);
+  assert.equal(replay.shipment.status,'draft');
+  assert.equal(commands().length,1);
+  value=await h.command('shipment.approve',secondApproval);
+  assert.equal(value.status,'shipped');
+  assert.equal(value.shipment.status,'shipped');
+  assert.equal((await h.command('shipment.approve',secondApproval)).revision,value.revision);
+  assert.equal((await h.command('shipment.approve',firstApproval)).revision,value.revision);
+
+  const stock=await dispatches();
+  assert.equal(stock.length,2);
+  assert.equal(stock.find(dispatch=>dispatch.reference===original.reference).id,firstDispatchId);
+  assert.deepEqual(stock.find(dispatch=>dispatch.reference===second.reference).lines.map(line=>[line.orderLineId,line.quantity]).sort(),[[mugId,'1'],[towelId,'1']].sort());
+  assert.equal(commands().length,2);
+  assert.equal(new Set(commands().map(call=>call.commandId)).size,2);
+  assert.deepEqual(value.shipment.dispatches.map(dispatch=>dispatch.parcel.approval.revision).sort(),[firstApproval.revision,secondApproval.revision].sort());
+  assert.equal((await order(h,orderId)).revision,value.revision);
+ } finally {await h.close();await pier.close();}
 });
 
 test('stock is reserved only for the delivery ZIP code the shopper was quoted',async()=>{
@@ -1415,6 +1749,145 @@ test('AI-005: an agent proposes cited merchandising and a human publishes only s
  } finally { await h.close() }
 });
 
+test('CHANNEL-001: Google Shopping downloads only reviewed public SKUs with current USD prices and Pier stock', async () => {
+ const { merchandisingFixture, merchSku, merchVariant } = await import('./merch-proposal-fixture.mjs');
+ const otherSku = 'synthetic-stall-910', archivedSku = 'synthetic-stall-911', stagedSku = 'synthetic-stall-912', newSku = 'synthetic-stall-913';
+ const stock = volumeStock([merchVariant, otherSku, newSku]);
+ let offline = false;
+ const h = await installation({
+  bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop' },
+  outboundService: request => offline ? Response.json({ error: { code: 'OFFLINE' } }, { status: 503 }) : stock.forward(request)
+ });
+ const path = '/api/stall/merchandising/google-shopping';
+ const selectedChannel = { field: 'channel', value: 'google_product', citations: ['sku'] };
+ const ids = xml => [...xml.matchAll(/<g:id>([^<]+)<\/g:id>/g)].map(match => match[1]);
+ async function download(options) {
+  const response = await h.request(path + '.xml', options);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="google-shopping.xml"');
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.match(response.headers.get('content-type'), /^application\/xml/);
+  return response.text();
+ }
+ try {
+  const f = await merchandisingFixture(h);
+  const prepare = (sku, extra = {}) => h.command('product.prepare', { sku, name: 'Test fixture', description: 'Synthetic listing', unitCents: 1200, active: true, ...extra });
+  const approve = draft => h.command('product.approve', { sku: draft.id, revision: draft.revision });
+  const propose = async sku => {
+   const { revision } = await h.api(`/api/stall/merchandising?sku=${sku}`, undefined, f.agent);
+   return h.command('merch.prepare', { sku, revision, changes: [selectedChannel] }, f.agent);
+  };
+  const review = proposal => h.command('merch.approve', { id: proposal.id, revision: proposal.revision, selected: [proposal.changes[0].id] });
+  const product = await approve(await prepare(merchSku, {
+   ...f.product.value, revision: f.product.revision, approval: undefined, description: 'Hand-thrown & fired <mug>',
+   details: { ...f.product.value.details, options: [{ name: 'Color', values: ['Clay', 'Ash'] }], variants: [
+    ...f.product.value.details.variants, { sku: archivedSku, options: { Color: 'Ash' }, archived: true }
+   ] }
+  }));
+  const proposal = await propose(merchSku);
+  await approve(await prepare(otherSku));
+  await propose(otherSku);
+  await prepare(stagedSku);
+  assert.deepEqual(ids(await download()), [], 'draft mappings grant no download eligibility');
+  const member = await h.signIn('synthetic-stall-914@example.test');
+  for (const suffix of ['', '.xml']) {
+   for (const [options, status] of [[{ as: '' }, 401], [{ as: member }, 403], [f.agent, 403]]) {
+    assert.equal((await h.request(path + suffix, options)).status, status);
+   }
+  }
+
+  await review(proposal);
+  const initial = await h.api(path);
+  const exclusions = Object.fromEntries(initial.excluded.map(entry => [entry.sku, entry.reasons.join(' ')]));
+  assert.match(exclusions[otherSku], /mapping needs merchant approval/);
+  assert.match(exclusions[archivedSku], /Variant is archived/);
+  assert.match(exclusions[stagedSku], /Product is awaiting approval/);
+  assert.ok(initial.observedAt);
+  assert.deepEqual(initial.included.map(({ id, price, availability }) => [id, price, availability]), [[merchVariant, '26.00 USD', 'in_stock']]);
+  const admin = await h.signIn('synthetic-stall-915@example.test', 'admin');
+  const xml = await download({ as: admin });
+  assert.deepEqual(ids(xml), [merchVariant]);
+  assert.match(xml, /xmlns:g="http:\/\/base.google.com\/ns\/1.0"/);
+  assert.ok(xml.includes(`<g:item_group_id>${merchSku}</g:item_group_id>`));
+  assert.ok(xml.includes(`<g:link>${h.origin}/shop/studio-mug?variant=${merchVariant}</g:link>`));
+  assert.ok(xml.includes(`<g:image_link>${h.origin}/api/stall/media/${f.media.id}</g:image_link>`));
+  assert.match(xml, /<g:description>Hand-thrown &amp; fired &lt;mug&gt;<\/g:description>/);
+  assert.match(xml, /<g:color>Clay<\/g:color>/);
+  assert.doesNotMatch(xml, /costCents|inventoryEvidence|Matte glaze|proposal/);
+
+  const { value, revision } = (await state(h)).products.find(row => row.id === product.id);
+  const change = await prepare(merchSku, { ...value, revision, approval: undefined, details: {
+   ...value.details, options: [{ name: 'Color', values: ['Clay', 'Ash', 'Sand'] }], variants: [
+    { ...value.details.variants[0], unitCents: 3155 }, value.details.variants[1], { sku: newSku, options: { Color: 'Sand' } }
+   ]
+  } });
+  assert.match(await download(), /<g:price>26\.00 USD<\/g:price>/, 'draft price stays private');
+  assert.match((await h.api(path)).excluded.find(item => item.sku === newSku).reasons[0], /awaiting product approval/);
+  await approve(change);
+  stock.setAvailable(merchVariant, '0');
+  const changed = await download();
+  assert.deepEqual(ids(changed), [merchVariant], 'new public variants still need mapping approval');
+  assert.match(changed, /<g:price>31\.55 USD<\/g:price>/);
+  assert.match(changed, /<g:availability>out_of_stock<\/g:availability>/);
+  assert.match((await h.api(path)).excluded.find(item => item.sku === newSku).reasons[0], /mapping needs merchant approval/);
+
+  stock.items.find(item => item.sku === merchVariant).archived = true;
+  assert.match((await h.api(path)).excluded.find(item => item.sku === merchVariant).reasons[0], /No current stock evidence/);
+  assert.deepEqual(ids(await download()), []);
+  stock.items.find(item => item.sku === merchVariant).archived = false;
+  offline = true;
+  assert.equal((await h.request(path + '.xml')).status, 503, 'a Pier outage never produces a replacement feed');
+  assert.equal((await h.api(path)).stockUnavailable, true);
+  offline = false;
+
+  const beforeOptionEdit = (await state(h)).products.find(row => row.id === merchSku);
+  await approve(await prepare(merchSku, { ...beforeOptionEdit.value, revision: beforeOptionEdit.revision, approval: undefined, details: {
+   ...beforeOptionEdit.value.details, options: [{ name: 'Color', values: ['Ochre', 'Ash', 'Sand'] }], variants: [
+    { ...beforeOptionEdit.value.details.variants[0], options: { Color: 'Ochre' } }, ...beforeOptionEdit.value.details.variants.slice(1)
+   ]
+  } }));
+  assert.deepEqual(ids(await download()), [], 'a changed option combination needs a fresh channel approval');
+  assert.match((await h.api(path)).excluded.find(item => item.sku === merchVariant).reasons[0], /Variant options changed/);
+  await review(await propose(merchSku));
+  assert.deepEqual(ids(await download()), [merchVariant, newSku]);
+
+  const current = (await state(h)).products.find(row => row.id === merchSku);
+  await approve(await prepare(merchSku, { ...current.value, revision: current.revision, active: false, approval: undefined }));
+  assert.deepEqual(ids(await download()), [], 'the next download removes an unpublished product');
+  assert.match((await h.api(path)).excluded.find(item => item.sku === merchVariant).reasons[0], /Product is unpublished/);
+ } finally { await h.close() }
+});
+
+test('CHANNEL-001: proposal preview and download report variants with ambiguous Google attributes', async () => {
+ const { merchandisingFixture, merchSku, merchVariant } = await import('./merch-proposal-fixture.mjs');
+ const otherSku = 'synthetic-stall-916';
+ const h = await installation({
+  bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop' },
+  outboundService: volumeStock([merchVariant, otherSku]).forward
+ });
+ try {
+  const { product, agent } = await merchandisingFixture(h);
+  const staged = await h.command('product.prepare', { ...product.value, revision: product.revision, approval: undefined, details: {
+   ...product.value.details, options: [{ name: 'Color', values: ['Clay'] }, { name: 'Finish', values: ['Matte', 'Gloss'] }], variants: [
+    { ...product.value.details.variants[0], options: { Color: 'Clay', Finish: 'Matte' } },
+    { sku: otherSku, options: { Color: 'Clay', Finish: 'Gloss' } }
+   ]
+  } });
+  const current = await h.command('product.approve', { sku: merchSku, revision: staged.revision });
+  const proposal = await h.command('merch.prepare', { sku: merchSku, revision: current.revision, changes: [{ field: 'channel', value: 'google_product', citations: ['sku'] }] }, agent);
+  const selection = { id: proposal.id, revision: proposal.revision, selected: [proposal.changes[0].id] };
+  const { feed } = await h.api('/api/stall/merchandising/preview', selection);
+  assert.equal(feed.valid, false);
+  for (const sku of [merchVariant, otherSku]) assert.ok(feed.errors.some(error => error.startsWith(`${sku}: Multiple variants share`)));
+  await h.command('merch.approve', selection);
+  const review = await h.api('/api/stall/merchandising/google-shopping');
+  assert.deepEqual(review.included, []);
+  assert.deepEqual(review.excluded.map(item => item.sku), [merchVariant, otherSku]);
+  for (const { reasons } of review.excluded) assert.match(reasons[0], /Multiple variants share these Google Shopping attributes/);
+  assert.doesNotMatch(await (await h.request('/api/stall/merchandising/google-shopping.xml')).text(), /<item>/);
+ } finally { await h.close() }
+});
+
 test('AI-005: unsupported claims, stale sources and revoked authority cannot publish merchandising', async () => {
  const { merchandisingFixture, merchSku, merchVariant } = await import('./merch-proposal-fixture.mjs');
  const stock=volumeStock([merchVariant]), h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'synthetic-stall-904',PIER_CUSTOMER_ID:'shop'},outboundService:stock.forward});
@@ -1882,3 +2355,129 @@ test('a shop with mail off (MAIL_PROVIDER=none) takes a paid order, records its 
   assert.deepEqual(h.messages,[]);
  } finally { await h.close(); await pier.close() }
 });
+
+test('RECOVERY-001 sends one consented reminder and restores a freshly reviewable basket after price and stock changes',async()=>{
+ const stock=volumeStock(['MUG-BLUE','TOWEL-NAT']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex')
+ const bindings={PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret}
+ const h=await installation({bindings,outboundService:edge.handle})
+ let destination
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450)
+  await publish(h,'TOWEL-NAT','Natural linen towel',1800)
+  await h.command('shipping.configure',{shippingCents:625})
+  const cartPath='/api/stall/cart',recovery=cartPath+'/recovery'
+  const address={name:'A Shopper',line1:'1 Maker Lane',city:'Austin',state:'TX',postal_code:'78702',country:'US'}
+  const mugs=[{sku:'MUG-BLUE',quantity:1}],lines=[...mugs,{sku:'TOWEL-NAT',quantity:2}]
+  const subscriber=async name=>({email:name+'@example.test',as:await h.signIn(name+'@example.test')})
+  const reminderMessages=()=>h.messages.filter(({subject})=>subject==='Your basket is waiting')
+  const minute=async now=>assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(now),cron:'* * * * *'})).outcome,'ok')
+  const abandoned=await subscriber('recovery-abandoned'),paid=await subscriber('recovery-paid')
+  const withdrawn=await subscriber('recovery-withdrawn'),erased=await subscriber('recovery-erased')
+  const expires=await subscriber('recovery-expires'),quiet=await subscriber('recovery-no-opt-in'),canceled=await subscriber('recovery-canceled')
+  const optIn=async (shopper,basket=mugs)=>{
+   const {reminder}=await h.api(recovery,undefined,{as:shopper.as})
+   assert.deepEqual(reminder,{email:shopper.email,policyVersion:'1',pending:false})
+   return (await h.api(cartPath,{storefront:true,customerEmail:shopper.email,lines:basket,reminderPolicyVersion:reminder.policyVersion},{as:shopper.as})).cart
+  }
+  const start=async (who,cart)=>{
+   const {cart:saved}=await h.api(cartPath,{storefront:true,lines:cart.value.lines,customerEmail:who.email},{as:who.as})
+   assert.equal(saved.id,cart.id,'a returning shopper reviews the same cart that carries their reminder')
+   const identity={cartId:saved.id,revision:saved.revision}
+   const quote=await h.api(cartPath+'/review',identity,{as:who.as})
+   const intent={...identity,reviewToken:quote.reviewToken}
+   const {orderId}=await h.api(cartPath+'/checkout',intent,{as:who.as})
+   const session=[...edge.sessions.values()].find(s=>s.client_reference_id===orderId)
+   return {intent,session}
+  }
+
+  assert.deepEqual(await h.api(recovery,undefined,{as:''}),{reminder:null,canSignIn:true})
+  await h.api(cartPath,{storefront:true,customerEmail:abandoned.email,lines,reminderPolicyVersion:'1'},{as:'',status:403})
+  await h.api(cartPath,{storefront:true,customerEmail:paid.email,lines,reminderPolicyVersion:'1'},{as:abandoned.as,status:403})
+  await h.api(cartPath,{storefront:true,customerEmail:quiet.email,lines:mugs},{as:quiet.as})
+  const first=await start(abandoned,await optIn(abandoned,lines))
+  const completed=await start(paid,await optIn(paid))
+  await optIn(withdrawn)
+  await h.api('/api/stall/account/consent',{emailMarketing:false,smsMarketing:false},{as:withdrawn.as})
+  await h.api('/api/stall/account/consent',{emailMarketing:true,smsMarketing:false},{as:withdrawn.as})
+  await optIn(erased)
+  await h.command('customer.erase',{email:erased.email,confirm:'ERASE'})
+  await optIn(expires)
+  await optIn(canceled)
+  assert.equal((await h.api(recovery,undefined,{as:canceled.as})).reminder.pending,true)
+  await h.api(recovery+'/cancel',{},{as:'',status:401})
+  assert.equal((await h.api(recovery+'/cancel',{},{as:canceled.as})).canceled,true)
+
+  // The minute job observes provider payment before attempting recovery.
+  edge.pay(completed.session.id)
+  const now=Date.now(),hour=3600000
+  await minute(now+23*hour)
+  assert.deepEqual(reminderMessages(),[])
+  await minute(now+25*hour)
+  assert.deepEqual(reminderMessages().map(m=>m.to[0]),[expires.email],'an open Stripe checkout cannot be replaced')
+  edge.expire(first.session.id)
+  await Promise.all([minute(now+26*hour),minute(now+26*hour)])
+  assert.deepEqual(reminderMessages().map(m=>m.to[0]),[expires.email,abandoned.email])
+  const mail=reminderMessages()[1]
+  const link=new URL(mail.text.match(/https:\/\/[^\s]+#restore-basket=[a-f0-9]{64}/)[0])
+  assert.equal(link.origin,h.origin)
+  assert.equal(link.pathname,'/shop')
+  assert.equal(link.search,'')
+  const token=new URLSearchParams(link.hash.slice(1)).get('restore-basket')
+  await h.api(recovery,{token},{as:'',headers:{origin:'https://another-shop.example.test'},status:403})
+
+  await reviseProduct(h,'MUG-BLUE','Blue ceramic mug',2900)
+  stock.setAvailable('TOWEL-NAT','1')
+  const opened=await h.request(recovery,{method:'POST',as:'',body:{token}})
+  assert.equal(opened.status,200)
+  const cookie=opened.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+  const {cart}=await opened.json()
+  const restoredLines=[...mugs,{sku:'TOWEL-NAT',quantity:1}]
+  assert.deepEqual(cart.value,{
+   customerEmail:'',lines:restoredLines,recovery:{
+    omissions:[],
+    quantityChanges:[{sku:'TOWEL-NAT',previousQuantity:2,currentQuantity:1}],
+    priceChanges:[{sku:'MUG-BLUE',previousUnitCents:2450,currentUnitCents:2900}],
+   },
+  })
+  assert.equal(cart.locked,false)
+  await h.api(recovery,{token},{as:'',status:404})
+  await h.api(cartPath+'?cartId='+cart.id,undefined,{as:'',status:404})
+  assert.equal((await h.api(cartPath+'/checkout',{cartId:cart.id,revision:cart.revision,reviewToken:null},{as:cookie,status:409})).error.code,'REVIEW_CHANGED')
+  await h.api(cartPath+'/checkout',first.intent,{as:abandoned.as,status:409})
+  assert.equal(edge.sessions.size,2)
+
+  const saved=(await h.api(cartPath,{cartId:cart.id,revision:cart.revision,lines:restoredLines,customerEmail:abandoned.email,shopper:{address}},{as:cookie})).cart
+  const identity={cartId:saved.id,revision:saved.revision}
+  const next=await h.api(cartPath+'/review',identity,{as:cookie})
+  assert.equal(next.review.totalCents,5325)
+  const result=await h.api(cartPath+'/checkout',{...identity,reviewToken:next.reviewToken},{as:cookie})
+  const session=[...edge.sessions.values()].find(s=>s.client_reference_id===result.orderId)
+  assert.equal(session.amount_total,5325)
+  assert.equal((await deliverWebhook(h,secret,edge.pay(session.id))).response.status,200)
+
+  const unsubscribe=new URL(mail.text.match(/https:\/\/[^\s]+#unsubscribe-reminders=[a-f0-9]{64}/)[0])
+  await optIn(abandoned)
+  const exported=await h.api('/api/stall/exports/records'),savedArchive=await archive(h)
+  const recoveryHashes=(await h.db.prepare('SELECT token_hash FROM st_cart_recovery WHERE token_hash IS NOT NULL').all()).results
+  for(const exportedCopy of [exported,savedArchive]){
+   const encoded=JSON.stringify(exportedCopy)
+   assert.ok(!encoded.includes(token),'the restore link stays local')
+   assert.ok(recoveryHashes.every(row=>!encoded.includes(row.token_hash)),'the archive and business export omit reminder authority')
+  }
+  destination=await installation({bindings,outboundService:edge.handle})
+  await restore(destination,savedArchive)
+  assert.deepEqual((await destination.api('/api/stall/exports/records')).nativeCart,exported.nativeCart)
+  assert.equal((await destination.db.prepare('SELECT COUNT(*) AS count FROM st_cart_recovery').first()).count,0)
+  await destination.api(recovery,{token},{as:'',status:404})
+  assert.equal((await (await destination.mf.getWorker()).scheduled({scheduledTime:new Date(now+27*hour),cron:'* * * * *'})).outcome,'ok')
+  assert.equal(destination.messages.length,0,'archive restore cannot send a source reminder')
+
+  assert.deepEqual(await h.api(recovery+'/unsubscribe',{token:new URLSearchParams(unsubscribe.hash.slice(1)).get('unsubscribe-reminders')},{as:''}),{unsubscribed:true})
+  assert.equal((await h.api('/api/stall/account/consent',undefined,{as:abandoned.as})).emailMarketing,false)
+  await minute(now+27*hour)
+  const expiresToken=reminderMessages()[0].text.match(/#restore-basket=([a-f0-9]{64})/)[1]
+  await minute(now+9*24*hour)
+  await h.api(recovery,{token:expiresToken},{as:'',status:404})
+  assert.equal(reminderMessages().length,2,'paid, withdrawn, erased, unsubscribed and duplicate jobs never send')
+ }finally{await destination?.close();await h.close()}
+})

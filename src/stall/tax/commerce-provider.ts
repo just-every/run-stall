@@ -1,3 +1,4 @@
+import type { Order } from '../model'
 import type { Bindings } from '../../auth.server'
 import { fail,integer,text } from '../model'
 import { taxStates,type TaxAddress } from './configuration'
@@ -49,6 +50,7 @@ export async function protectedTaxHash(env:Bindings,value:unknown) {
  return [...new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(JSON.stringify(value))))].map(x=>x.toString(16).padStart(2,'0')).join('')
 }
 export function taxDestinationHash(env:Bindings,address:any) {return protectedTaxHash(env,['line1','line2','city','state','postal_code','country'].map(key=>String(address?.[key]??'').trim().toLowerCase()))}
+export const paidTaxAddress=(order:Order)=>order.shipping?.service.kind==='digital'?order.taxBillingAddress:order.shippingDetails?.address
 export async function requireTaxDestination(env:Bindings,tax:TaxSnapshot,address:any) {
  if(tax.destinationHash!==await taxDestinationHash(env,address))fail('TAX_DESTINATION_CHANGED','The address paid in Stripe differs from the reviewed full tax address. Refund the original payment in Stripe and obtain a fresh quote before fulfillment.',409)
 }

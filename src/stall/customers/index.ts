@@ -1,24 +1,34 @@
 import { historyImportResponse,ownHistoricalOrder } from './order-history'
 import type { Bindings } from '../../auth.server'
 import { current,live } from '../access'
-import { fail,Problem } from '../model'
+import { fail,Problem,text } from '../model'
+import { acceptSubstitution } from '../substitutions'
 import { rawBody } from '../stripe'
 import { account,customerActor,customerOrder,ownOrder,saveAddress } from './account'
 import { directory,importCustomers,preview,customerCommand,directoryAuthority } from './directory'
 import { merchantAddress } from './merchant-address'
-const json=(value:unknown)=>Response.json(value,{headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
+import { submitPurchaseReview } from '../reviews/purchases'
+const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
 async function input(request:Request) {try{const p=JSON.parse(await rawBody(request,100000));if(!p||typeof p!=='object'||Array.isArray(p))fail('INPUT','Supply a JSON object.',400);return p}catch(error){if(error instanceof Problem)throw error;return fail('INPUT','Invalid JSON.',400)}}
 export async function customerResponse(request:Request,env:Bindings):Promise<Response|null> {
  const path=new URL(request.url).pathname
  if(path==='/api/stall/account'||path.startsWith('/api/stall/account/')) {
   const actor=await customerActor(request,env)
-  if(path==='/api/stall/account'&&request.method==='GET')return json(await account(env,actor))
+  const substitution=/^\/api\/stall\/account\/orders\/([^/]+)\/substitution$/.exec(path)
+  if(substitution) {
+   if(request.method!=='POST')fail('METHOD','Use POST.',405)
+   const order=await ownOrder(env,actor,decodeURIComponent(substitution[1]))
+   const offerId=text((await input(request)).offerId,'Replacement offer')
+   return json({order:customerOrder(await acceptSubstitution(env,actor,order,offerId))})
+  }
   const receipt = /^\/api\/stall\/account\/orders\/([^/]+)\/receipt\.pdf$/.exec(path)
   if (receipt && request.method === 'GET') {
    const order = await ownOrder(env, actor, decodeURIComponent(receipt[1]))
    const { receiptResponse } = await import('./receipt')
    return receiptResponse(env.DB, order)
   }
+  if(path==='/api/stall/account'&&request.method==='GET')return json(await account(env,actor,true))
+  if(path==='/api/stall/account/reviews'&&request.method==='POST')return json(await submitPurchaseReview(env,actor,await input(request)),201)
   if(path.startsWith('/api/stall/account/orders/')&&request.method==='GET'){const id=decodeURIComponent(path.slice('/api/stall/account/orders/'.length));return json({order:id.startsWith('history-')?(await ownHistoricalOrder(env,actor,id)).order:customerOrder(await ownOrder(env,actor,id))})}
   if(path==='/api/stall/account/addresses'&&['POST','DELETE'].includes(request.method))return json(await saveAddress(env,actor,await input(request),request.method==='DELETE'))
   return fail('NOT_FOUND','Unknown customer account door.',404)

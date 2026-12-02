@@ -1,0 +1,14 @@
+{
+  "name": "Next-shift bottle order review",
+  "trigger": "overdue_fulfillment",
+  "dueMinutes": 120,
+  "notifyStaff": true,
+  "action": "task",
+  "conditions": {
+    "overdueHours": 24
+  },
+  "quietHours": {
+    "start": "22:00",
+    "end": "10:00"
+  }
+}

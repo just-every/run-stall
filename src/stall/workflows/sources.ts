@@ -22,11 +22,13 @@ export async function matches(env:Bindings,value:RuleValue,zone:string,at:number
  }
  if(value.trigger==='low_stock') {
   const stock=await catalogue(env),out:Match[]=[]
-  for(const item of stock.items) {
+  for(const item of stock.items.filter(item=>!item.digital)) {
    if(c.sku&&c.sku!==item.sku) continue
    let eventKey=`stock:${item.sku}:${item.available}`
    if(observe) {
-    const row=await env.DB.prepare(`INSERT INTO st_workflow_sources(id,fingerprint,event_key,observed_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET fingerprint=excluded.fingerprint,event_key=CASE WHEN fingerprint=excluded.fingerprint THEN event_key ELSE excluded.event_key END,observed_at=excluded.observed_at RETURNING event_key`).bind('stock:'+item.sku,item.available,crypto.randomUUID(),stamp).first<{event_key:string}>()
+    const row=await env.DB.prepare(`INSERT INTO st_workflow_sources(id,fingerprint,event_key,observed_at) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET fingerprint=excluded.fingerprint,event_key=CASE WHEN fingerprint=excluded.fingerprint THEN event_key ELSE excluded.event_key END,
+      observed_at=excluded.observed_at
+      RETURNING event_key`).bind('stock:'+item.sku,item.available,crypto.randomUUID(),stamp).first<{event_key:string}>()
     eventKey='stock:'+row!.event_key
    } else {
     const previous=await env.DB.prepare('SELECT event_key FROM st_workflow_sources WHERE id=? AND fingerprint=?').bind('stock:'+item.sku,item.available).first<{event_key:string}>()
@@ -58,7 +60,7 @@ export async function matches(env:Bindings,value:RuleValue,zone:string,at:number
   if(o.erasedAt||(c.sku&&!o.lines.some(l=>l.sku===c.sku))||(c.status&&o.status!==c.status)||(c.minTotalCents!==undefined&&o.totalCents<c.minTotalCents)||(c.maxTotalCents!==undefined&&o.totalCents>c.maxTotalCents)) return []
   let eventKey=`order:${o.id}:${o.revision}`,explanation=`Current order revision ${o.revision}; status ${o.status}, total ${o.totalCents} USD cents.`
   if(value.trigger==='overdue_fulfillment') {
-   if(!o.payment||o.status==='shipped'||o.shipment?.status==='shipped') return []
+   if(!o.payment||!o.lines.some(line=>!line.digitalFile)||o.status==='shipped'||o.status==='picked_up'||o.shipment?.status==='shipped') return []
    const dates=(o.shipment?.dispatches??[]).flatMap(d=>d.shippedAt&&Number.isFinite(Date.parse(d.shippedAt))?[Date.parse(d.shippedAt)]:[])
    const base=dates.length?Math.max(...dates):Date.parse(o.payment.paidAt)
    if(!Number.isFinite(base)||at-base<=c.overdueHours!*3600000) return []

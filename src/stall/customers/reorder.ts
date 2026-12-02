@@ -23,7 +23,7 @@ export async function reorder(env:Bindings,ctx:CartContext,p:any) {
  for(const old of original.lines) {
   const product=catalog.items.find(item=>item.sku===old.sku)
   if(!product){omissions.push({sku:old.sku,reason:'This variant is archived, unpublished or no longer available.'});continue}
-  if(BigInt(old.quantity)*1000000n>decimal(product.available)){omissions.push({sku:old.sku,reason:'There is not enough stock for the original quantity.'});continue}
+  if(!product.digital&&BigInt(old.quantity)*1000000n>decimal(product.available)){omissions.push({sku:old.sku,reason:'There is not enough stock for the original quantity.'});continue}
   // A past file upload is order-bound private material, never a fresh upload
   // capability. Require the shopper to supply it again instead of copying it.
   const previousAnswers='personalization' in old?old.personalization:undefined

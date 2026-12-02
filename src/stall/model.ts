@@ -1,3 +1,4 @@
+import type { DigitalFile } from './listing'
 import type { TaxSnapshot } from './tax/commerce-provider'
 import type { TaxRefundAllocation } from './tax/transactions'
 import type { ShopperDetails } from './customers/checkout-details'
@@ -14,25 +15,47 @@ export type ProductValue={details?:ProductDetails;publishAt?:string;archived?:tr
 export type Product={id:string;value:ProductValue;revision:string}
 export type Approval={scopeRevision?:string;by:string;version:number;at:string;revision:string}
 export type Personalized={key:string;label:string;type:'text'|'choice'|'file';value:string;addOnCents:number;fileId?:string;fileName?:string}
-export type Line={productSku?:string;variant?:Record<string,string>;personalization?:Personalized[];addOnCents?:number;description?:string;sku:string;name:string;itemId:string;quantity:number;unitCents:number}
+export type Line={productSku?:string;variant?:Record<string,string>;personalization?:Personalized[];addOnCents?:number;description?:string;sku:string;name:string;quantity:number;unitCents:number} & ({itemId:string;digitalFile?:undefined}|{itemId?:undefined;digitalFile:DigitalFile})
+export const physicalLines=(lines:Line[])=>lines.filter(line=>!line.digitalFile)
 export type RefundKind='lines'|'shipping'|'goodwill'|'address_change'
-export type Refund={kind?:RefundKind;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff';label?:string}
-export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[]}
-export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;pierShipmentId?:string;dispatches?:PierDispatch[]}
+export type Refund={kind?:RefundKind;returnCaseId?:string;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff'|'store_credit';label?:string}
+export type TrackingNotice={status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}
+export type ShipmentLine={orderLineId:string;itemId:string;quantity:string}
+export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];trackingNotice?:TrackingNotice;lines?:ShipmentLine[];parcel?:{id:string;preparedBy:string;approval:Approval;batchId?:string}}
+export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;batchId?:string;pierShipmentId?:string;dispatches?:PierDispatch[];fulfilledSkus?:string[];lines?:ShipmentLine[]}
+export const shipmentStarted=(shipment?:Shipment)=>!!shipment&&(shipment.status!=='draft'||!!shipment.dispatches?.length)
 // The shop sells in US dollars and ships within the United States (Stripe's codes).
 export const shopCurrency='usd'
 export const shopCountry='US'
-export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'};postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
+export type DeliveryEstimate={earliest:string;latest:string}
+export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'|'digital'};postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];estimate?:DeliveryEstimate;place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
+export type OrderPickup={
+ ready:{by:string;at:string;notice:'pending'|'sent'|'failed'|'uncertain'|'off'}
+ collection?:Approval & {completedAt?:string;dispatchId?:string}
+}
 export type Assignment={id:string;assigneeId:string|null;by:string;at:string}
 export type OrderNote={id:string;text:string;by:string;at:string;redaction?:{by:string;at:string;reason:string}}
 export type ManualPayment={label:string;method:'cash'|'check'|'bank_transfer'|'other';amountCents:number;receivedOn:string;reference?:string;by:string;at:string}
-export type Payment={source?:'stripe';sessionId:string;intentId:string;paidAt:string}|{source:'staff';label:string;sessionId?:never;intentId?:never;paidAt:string}
-export type Order={analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off'};notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;currency:typeof shopCurrency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped';createdAt:string;shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin:string;pierCustomerId:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;refunds:Refund[]}
-// Imported history and staff-recorded sales carry no processor payment confirmation.
+export type Payment={source?:'stripe';sessionId:string;intentId:string;paidAt:string}|{source:'staff';label:string;sessionId?:never;intentId?:never;paidAt:string}|{source:'store_credit';remainingCreditCents:number;sessionId?:never;intentId?:never;paidAt:string}
+export type SubstitutionLine=Pick<Extract<Line, {itemId:string}>,'sku'|'itemId'|'name'|'quantity'|'unitCents'>
+export type SubstitutionChange={original:SubstitutionLine;replacement:SubstitutionLine}
+export type Substitution={
+ id:string;proposedBy:string;observedAt:string;changes:SubstitutionChange[];
+} & (
+ | {status:'proposed'}
+ | {status:'offered';approval:Approval}
+ | {status:'accepted';approval:Approval;acceptedAt:string;shipmentDraft:{id:string;offerId:string;lines:SubstitutionLine[];stockCheckedAt:string}}
+)
+export type Order={bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off'};trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:typeof shopCurrency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[]}
+// Imported history, staff-recorded sales and store-credit orders carry no processor payment confirmation.
 export function hasReceipt(order: Order): order is Order & { payment: Extract<Payment, { sessionId: string }> } {
- return !!order.payment && order.payment.source !== 'staff'
+ return !!order.payment && typeof order.payment.sessionId === 'string' && order.payment.source !== 'staff'
 }
 export const text=(v:unknown,name:string,limit=160):string=>typeof v==='string'&&v.trim()&&v.length<=limit?v.trim():fail('INPUT',`${name} is required (at most ${limit} characters).`,400)
+export function canOfferSubstitution(order:Pick<Order,'payment'|'customerEmail'|'erasedAt'|'shipment'|'refunds'|'lines'|'shipping'>&{status:string}) {
+ return !!order.payment&&order.shipping?.service.kind!=='pickup'&&physicalLines(order.lines).length>0&&!!order.customerEmail&&!order.erasedAt&&!order.shipment&&['paid','shortfall'].includes(order.status)
+  &&!order.refunds.some(refund=>['draft','pending','succeeded'].includes(refund.status))
+}
 export const integer=(v:unknown,name:string,min=0,max=100000000):number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max?v:fail('INPUT',`${name} must be a whole number between ${min} and ${max}.`,400)
 export const supplier=(a:Actor)=>['owner','admin'].includes(a.role)||!!a.staffRole
 export function requireSupplier(a:Actor) { if(!supplier(a)) fail('FORBIDDEN','Only an owner or administrator may manage the shop.',403) }

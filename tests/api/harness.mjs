@@ -3,34 +3,59 @@ import { unstable_splitSqlQuery } from 'wrangler';
 import { build } from 'esbuild';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { mkdtemp,readFile,readdir,rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
-export async function installation({bindings={},outboundService,source=resolve('.'),entry,base='/api/stall',origin:requestedOrigin,onProgress=()=>{}}={}) {
+export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,throughMigration,onProgress=()=>{}}={}) {
  const root=source;
- const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
  onProgress('bundle');
- const bundled=await build({entryPoints:[entry??join(root,'tests/api/worker.ts')],nodePaths:[resolve('node_modules')],bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'}});
+ const bundled=built?null:await build({entryPoints:[entry??join(root,'tests/api/worker.ts')],nodePaths:[resolve('node_modules')],bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'}});
  const setup=randomBytes(32).toString('hex'),key=randomBytes(32).toString('hex'),secret=randomBytes(32).toString('hex');
  const messages=[];
  // Fake only the external mail boundary; Pier remains the real pinned Worker.
  const mailEdge=async request=>{
   if(new URL(request.url).hostname==='api.resend.com') {
-   messages.push(await request.json());return Response.json({id:randomUUID()});
+   const message=await request.json();
+   messages.push(message);return await mailResponse?.(message)??Response.json({id:randomUUID()});
   }
   // Node fetch supplies its own framing when forwarding the workerd request.
   const headers=Object.fromEntries([...request.headers].filter(([name])=>!['connection','transfer-encoding','content-length','host','expect'].includes(name)));
   const response=await fetch(request.url,{method:request.method,headers,...(['GET','HEAD'].includes(request.method)?{}:{body:await request.arrayBuffer()})});
   return new Response(await response.arrayBuffer(),{status:response.status,headers:Object.fromEntries(response.headers)});
  };
- const origin=requestedOrigin??('https://stall-'+randomUUID()+'.test');
- const options=port=>({...convertV4MiniflareOptions({host:'127.0.0.1',port,upstream:origin,modules:true,script:bundled.outputFiles[0].text,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,SETUP_TOKEN:setup,MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...bindings},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}}),resourcePersistencePath:directory});
+ let port=requestedPort;
+ if(built&&!port) {
+  const socket=createServer();
+  await new Promise((resolve,reject)=>socket.once('error',reject).listen(0,'127.0.0.1',resolve));
+  port=socket.address().port;
+  await new Promise(resolve=>socket.close(resolve));
+ }
+ const origin=requestedOrigin??(built?`https://127.0.0.1:${port}`:'https://stall-'+randomUUID()+'.test');
+ const server=join(root,'dist/server');
+ const chunks=built?(await readdir(join(server,'assets'),{recursive:true})).filter(file=>file.endsWith('.js')):[];
+ const worker=built?{
+  modulesRoot:server,
+  modules:['index.js',...chunks.map(file=>join('assets',file))].map(file=>({type:'ESModule',path:join(server,file)})),
+  assets:{directory:join(root,'dist/client'),binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}},
+ }:{upstream:origin,script:bundled.outputFiles[0].text,...(assets?{assets:{directory:assets,binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}}}:{})};
+ const options=convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,SETUP_TOKEN:setup,MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...bindings},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}});
  
- const mf=new Miniflare(options(0));
+ const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
+ let mf;
  try {
+  mf=new Miniflare({...options,resourcePersistencePath:directory});
   await mf.ready;onProgress('runtime ready');
   const db=await mf.getD1Database('DB');
-  for(const file of (await readdir(join(root,'migrations/core'))).filter(f=>f.endsWith('.sql')).sort()) await db.batch(unstable_splitSqlQuery(await readFile(join(root,'migrations/core',file),'utf8')).map(sql=>db.prepare(sql)));
+  const migrations=(await readdir(join(root,'migrations/core'))).filter(file=>file.endsWith('.sql')).sort();
+  if(throughMigration) assert.ok(migrations.includes(throughMigration),'requested migration exists');
+  if(built) await db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)').run();
+  for(const file of migrations) {
+   const statements=unstable_splitSqlQuery(await readFile(join(root,'migrations/core',file),'utf8')).map(sql=>db.prepare(sql));
+   if(built) statements.push(db.prepare('INSERT INTO d1_migrations(name) VALUES(?)').bind(file));
+   await db.batch(statements);
+   if(file===throughMigration) break;
+  }
   onProgress('migrations ready');
   let cookie='';
   const request=(path,{method='GET',body,as=cookie,headers={}}={})=>mf.dispatchFetch(origin+path,{method,redirect:'manual',headers:{origin,host:new URL(origin).host,'content-type':'application/json',...(as?{cookie:as}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});
@@ -59,7 +84,7 @@ export async function installation({bindings={},outboundService,source=resolve('
   };
   const forward=async incoming=>{const url=new URL(incoming.url);return request(url.pathname+url.search,{method:incoming.method,as:incoming.headers.get('cookie')??'',headers:Object.fromEntries(incoming.headers),...(!['GET','HEAD'].includes(incoming.method)?{body:await incoming.json()}:{})})};
   return {mf,db,origin,cookie,messages,request,api,command,signIn,forward,async close(){await mf.dispose();await rm(directory,{recursive:true,force:true})}};
- }catch(error){await mf.dispose();await rm(directory,{recursive:true,force:true});throw error}
+ }catch(error){try{await mf?.dispose()}finally{await rm(directory,{recursive:true,force:true})}throw error}
 }
 export async function archive(h) {
  const {id}=await h.api('/api/stall/portability/exports',{});

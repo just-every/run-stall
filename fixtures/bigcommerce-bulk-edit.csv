@@ -1,0 +1,16 @@
+Item Type,Product ID,Product Name,Product Type,Product Code/SKU,Brand Name,Option Set,Product Description,Price,Retail Price,Sale Price,Product Weight,Product Visible?,Track Inventory,Current Stock Level,Category,Product Image File - 1,Product URL,Date Added,Date Modified
+Product,201,"Café press, ""Copper""",P,LW-PRESS,Bluff & Willow,,"<p>Brushed copper &amp; glass.</p>
+<p>Serves two.</p>",40.0000,,32.00,0.5,Y,by product,10,Homewares,press-copper.jpg,/cafe-press/,06/21/2024,11/02/2026
+Product,202,Thé des bois,P,LW-TEA,Bluff & Willow,,,11.20,,,0.5,N,by product,10,Homewares,,,06/21/2024,
+Product,203,Field tote,P,LW-TOTE,Bluff & Willow,Tote sizes,Waxed canvas.,28.50,,,0.5,Y,by option,10,Homewares,,,06/21/2024,11/02/2026
+SKU,203,[S]Size=Large,,LW-TOTE-L,,,,,,,,,,,,,,,
+Rule,203,[S]Size=Large,,,,,,[ADD]5,,,,,,,,,,,
+Product,204,Uncoded tea stand,P,,Bluff & Willow,,,18.00,,,0.5,Y,by product,10,Homewares,,,06/21/2024,11/02/2026
+
+Product,205,Field notes,P,LW-NOTES,Bluff & Willow,,"Hand-stitched binding, 48 pages.",18.00,,,0.5,Y,by product,10,Homewares,,,06/21/2024,11/02/2026
+Product,206,First duplicate SKU,P,LW-DUP,Bluff & Willow,,,18.00,,,0.5,Y,by product,10,Homewares,,,06/21/2024,11/02/2026
+Product,207,Second duplicate SKU,P,LW-DUP,Bluff & Willow,,,18.00,,,0.5,Y,by product,10,Homewares,,,06/21/2024,11/02/2026
+Product,208,Wool rug,P,LW-RUG,Bluff & Willow,,<p>Hand-woven.</p>,130.00,,,0.5,Y,by product,10,Homewares,,,06/21/2024,11/02/2026
+Product,209,Table loom,P,LW-LOOM,Bluff & Willow,,,215.50,,,0.5,Y,by product,10,Homewares,,,06/21/2024,11/02/2026
+Product,210,Market basket,P,LW-BASKET,Bluff & Willow,,Woven from willow.,42,,,0.5,Y,by product,10,Homewares,,,06/21/2024,11/02/2026
+Product,211,Weaving chart download,D,LW-CHART,Bluff & Willow,,,6.00,,,0.5,Y,by product,10,Homewares,,,06/21/2024,11/02/2026

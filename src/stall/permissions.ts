@@ -4,11 +4,15 @@ export type StaffRole=typeof staffRoles[number]
 export const commandPermission:Record<string,string>={
  'product.prepare':'catalog','product.approve':'catalog','collection.save':'catalog','collection.delete':'catalog',
  'menu.save':'marketing','search.synonyms':'marketing','search.pin':'marketing',
- 'shipment.prepare':'fulfillment','shipment.approve':'fulfillment','order.assign':'fulfillment',
+ 'shipment.prepare':'fulfillment','shipment.approve':'fulfillment','shipment.batch.review':'fulfillment','shipment.batch.approve':'fulfillment','order.assign':'fulfillment',
+ 'pickup.ready':'fulfillment','pickup.collect':'fulfillment',
+ 'order.claim.open':'support','order.claim.update':'support','order.claim.close':'support',
+ 'substitution.propose':'fulfillment','substitution.approve':'fulfillment',
  'order.note.add':'support','order.tag.add':'support','order.tag.remove':'support',
- 'order.manual':'finance','refund.prepare':'finance','refund.approve':'finance',
+ 'order.manual':'finance','order.draft.save':'finance','order.draft.invoice':'finance','order.draft.record':'finance','order.draft.reserve':'finance','order.bank-transfer.receive':'finance',
+ 'refund.prepare':'finance','refund.approve':'finance',
 }
-const rights:Record<StaffRole,string[]>={catalog:['catalog','bulk'],fulfillment:['fulfillment','orders','support'],customer_support:['orders','support'],marketing:['marketing'],finance:['finance','orders'],administrator:['catalog','bulk','fulfillment','orders','support','marketing','finance','admin']}
+const rights:Record<StaffRole,string[]>={catalog:['catalog','bulk'],fulfillment:['fulfillment','orders','support'],customer_support:['orders','support','reviews'],marketing:['marketing'],finance:['finance','orders'],administrator:['catalog','bulk','fulfillment','orders','support','marketing','finance','admin','reviews']}
 export function permits(actor:Pick<Actor,'role'|'agent'|'staffRole'>,right:string) {
  if(['owner','admin'].includes(actor.role)) return true
  return !actor.agent&&!!actor.staffRole&&rights[actor.staffRole].includes(right)

@@ -47,8 +47,8 @@ export async function applyReviews(env:Bindings,actor:Actor,input:ReviewInput) {
   env.DB.prepare('INSERT INTO st_review_imports VALUES(?,?,?,?,?,?,?)').bind(job.id,input.fingerprint,input.source,job.count,job.state,job.createdAt,hash),
  ]
  for(const {row,id,media} of files) {
-  const {rating,title,body,reviewerName,date,reply,sourceVerified,reviewerEmail}=row.review
-  const value={rating,title,body,reviewerName,date,reply,sourceVerified,verifiedPurchase:false,media:media.map(file=>({id:file.id,kind:file.kind,url:`/api/stall/review-media/${file.id}`}))}
+  const {rating,title,body,reviewerName,date,reply,sourceVerified,reviewerEmail,sourceModeration}=row.review
+  const value={rating,title,body,reviewerName,date,reply,sourceVerified,sourceModeration,verifiedPurchase:false,media:media.map(file=>({id:file.id,kind:file.kind,url:`/api/stall/review-media/${file.id}`}))}
   statements.push(env.DB.prepare('INSERT INTO st_reviews VALUES(?,?,?,?,?,?,?,?)').bind(id,row.productId,input.source,row.sourceId,reviewerEmail.toLowerCase(),row.emailHash,JSON.stringify(value),job.id))
   for(const file of media)statements.push(env.DB.prepare('INSERT INTO st_review_media VALUES(?,?,?,?,?)').bind(file.id,id,file.kind,file.mime,file.data))
   if(input.mappings?.[String(row.row)])for(const reference of row.references)statements.push(env.DB.prepare('INSERT INTO st_review_product_map VALUES(?,?,?) ON CONFLICT(source,source_ref) DO UPDATE SET product_id=excluded.product_id').bind(input.source,reference,row.productId))

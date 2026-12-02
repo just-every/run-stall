@@ -84,20 +84,18 @@ export const labels = [
 ]
 export const labelRun = { day: 'Sat, Oct\u00a017', count: 38, cents: 28165 }
 
-// 08 · Tuesday, Oct 20, 2:14 PM: Theo's Cobalt arrives broken. The agent offers
-// the Fog mug (Cobalt is sold out) and the $4.00 difference back.
+// Theo's carrier incident is referenced in the closing illustration.
 const theo = labels[4]
-export const reship = { order: nbId(`${theo.order}-R`), label: 725, refund: mugs.cobalt.price - mugs.fog.price, claim: mugs.cobalt.price }
+export const reship = { order: nbId(`${theo.order}-R`), label: 725, refund: mugs.cobalt.price - mugs.fog.price }
+export const substitutionOrder = { order: 4932, name: 'Lena P.' }
 // Each row is one line wherever the log is drawn at full size. Where a phone wraps a row, it breaks only between the
 // groups below: every "·" stays mid-line between its neighbours, and no amount, name or last word is left alone.
 export const agentLog = [
-  { time: '2:14 PM', text: `UPS exception: ${nb('damaged in transit')}`, kind: 'alert' },
-  { time: '2:15 PM', text: `Checked stock: Cobalt ${nb('sold out')}${SEP}${nb(`Fog ${heroMug.left} left`)}`, kind: 'step' },
-  { time: '2:16 PM', text: `Asked Theo: ${nb('a Fog mug')} today ${nb(`and ${usd(reship.refund)} back,`)} ${nb(`or a ${usd(mugs.cobalt.price)} refund?`)}`, kind: 'step' },
-  { time: '2:31 PM', text: nb('Theo: Fog please!'), kind: 'reply' },
-  { time: '2:32 PM', text: `You tapped ${nb('Ship it')}${SEP}replacement, ${nb(`${usd(reship.refund)} refund`)} ${nb('and claim')}`, kind: 'you' },
-  { time: '2:33 PM', text: `${nb(`Replacement #${reship.order}`)}${SEP}USPS ${nb(`label ${usd(reship.label)}`)}${SEP}shipped`, kind: 'done' },
-  { time: '2:34 PM', text: `UPS damage claim filed${SEP}${usd(reship.claim)}`, kind: 'done' },
+  { time: '2:14 PM', text: `Payment confirmed${SEP}${nb('Speckle mug sold out')}`, kind: 'alert' },
+  { time: '2:15 PM', text: `Proposed Fog mug${SEP}${nb(`${heroMug.left} in stock`)}${SEP}${dollars(mugs.fog.price)}, same price`, kind: 'step' },
+  { time: '2:16 PM', text: 'You approved the offer for Lena', kind: 'you' },
+  { time: '2:31 PM', text: 'Lena accepted on her private order page', kind: 'reply' },
+  { time: '2:32 PM', text: 'Stock rechecked and shipment draft prepared', kind: 'done' },
 ] as const
 export const theoOrder = { order: theo.order, name: 'Theo M.', city: 'Austin TX 78704' }
 

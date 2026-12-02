@@ -6,6 +6,7 @@ type Command =
  | { commandId:string; type:'order.create'; payload:{customerId:string;channel:'stall';currency:string;lines:{itemId:string;quantity:string;price:string}[]} }
  | { commandId:string; type:'order.channelPayment'; payload:{orderId:string;payment:{provider:'stripe';reference:string;amount:string;currency:string;paidAt:string;orderReference:string}} }
  | { commandId:string; type:'dispatch.create'; payload:{orderId:string;shipmentReference:string;lines:{orderLineId:string;quantity:string}[]} }
+export const originalReservationWork=(orderId:string)=>`stall-reserve-${orderId}`
 export type PierWork = {
  id:string; orderId:string; kind:Command['type']; intentHash:string;
  pierOrigin:string; pierCustomerId:string; providerCorrelation:string;
@@ -46,8 +47,10 @@ export async function pierWrite(env:Bindings,intent:{orderId:string;pierOrigin:s
   await observeBeforeReplay()
   // No network command runs until its attempt has committed. Response history
   // is monotonic even if a later attempt fails or concurrent replies overlap.
-  await env.DB.prepare("UPDATE st_pier_work SET status=CASE WHEN status='prepared' THEN 'uncertain' ELSE status END,attempts=attempts+1,attempted_at=?,error_code=NULL WHERE id=?")
+  const originalReservation=command.commandId===originalReservationWork(intent.orderId)
+  const claimed=await env.DB.prepare(`UPDATE st_pier_work SET status=CASE WHEN status='prepared' THEN 'uncertain' ELSE status END,attempts=attempts+1,attempted_at=?,error_code=NULL WHERE id=?${originalReservation?" AND NOT EXISTS(SELECT 1 FROM st_orders WHERE id=st_pier_work.order_id AND json_extract(value_json,'$.substitution.status')='accepted')":''}`)
    .bind(new Date().toISOString(),command.commandId).run()
+  if(!claimed.meta.changes) fail('SUBSTITUTION_ACCEPTED','The shopper accepted replacement goods. Review the replacement shipment draft.')
   const result=await send(command)
   if(typeof result?.id!=='string'||!/^[-A-Za-z0-9_]{1,160}$/.test(result.id)||(work.providerId!==null&&work.providerId!==result.id))
    fail('PIER_RESPONSE','Pier did not return the original command result. Reconcile the same operation.',502)
@@ -55,6 +58,7 @@ export async function pierWrite(env:Bindings,intent:{orderId:string;pierOrigin:s
    .bind(result.id,new Date().toISOString(),command.commandId,result.id).run()
   return result
  } catch(error) {
+  if(error instanceof Problem&&error.code==='SUBSTITUTION_ACCEPTED') throw error
   // Provider-supplied error codes and text are untrusted, even when uppercase.
   const code=error instanceof Problem&&['PIER_CREDENTIAL','PIER_RESPONSE','PIER_CHANGED','PIER_UNAVAILABLE','PIER_IDEMPOTENCY'].includes(error.code)?error.code:'PIER_COMMAND_UNCERTAIN'
   await env.DB.prepare('UPDATE st_pier_work SET error_code=? WHERE id=?').bind(code,command.commandId).run()

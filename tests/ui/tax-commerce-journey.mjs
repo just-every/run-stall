@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { addShopItem, fillShopAddress, routeStorefront } from './storefront-kit.mjs'
 import { taxCommerceInstallation,taxAddress } from '../api/tax-commerce.mjs'
 import { deliverWebhook } from '../api/network.mjs'
 import { startJourney } from './journey-kit.mjs'
@@ -20,21 +21,23 @@ try {
  await page.getByRole('button',{name:'Enable taxed sales',exact:true}).click()
  await page.getByText('Taxed sales · Enabled',{exact:true}).waitFor()
  await kit.capture('tax-sale-authority',page.getByText('Taxed sales · Enabled',{exact:true}).locator('..'))
+ await routeStorefront(page, h)
  await page.goto(kit.ready.url+'/shop')
- await page.getByRole('spinbutton',{name:'Quantity for Blue ceramic mug',exact:true}).fill('2')
- await page.getByRole('spinbutton',{name:'Quantity for Natural linen towel',exact:true}).fill('1')
+ await addShopItem(page, 'Blue ceramic mug', 2)
+ await addShopItem(page, 'Natural linen towel')
  await page.getByLabel('Email for your order',{exact:true}).fill('buyer@cedar.example.test')
  const quote=page.getByLabel('Sales tax quote'),disclosure=quote.getByRole('checkbox')
- for(const [label,value] of [['Street address',taxAddress.line1],['City','Austin'],['State','TX'],['ZIP code','78702']])await quote.getByLabel(label,{exact:true}).fill(value)
+ await fillShopAddress(page, { line1: taxAddress.line1 })
  await disclosure.check()
  await quote.getByRole('button',{name:'Calculate sales tax',exact:true}).click()
  await quote.getByText('Tax by jurisdiction',{exact:true}).waitFor()
  await quote.getByText(/Travis County/).waitFor()
+ await kit.capture('tax-jurisdictions-before-payment',quote.getByText('Tax by jurisdiction',{exact:true}).locator('..'))
  await page.getByRole('button',{name:'Review order',exact:true}).click()
  await page.getByRole('heading',{name:'Review your order',exact:true}).waitFor()
  await kit.capture('taxed-checkout-review',page.locator('.st-checkout'))
- await kit.capture('tax-jurisdictions-before-payment',quote.getByText('Tax by jurisdiction',{exact:true}).locator('..'))
- await quote.getByLabel('Street address',{exact:true}).fill('2 synthetic-stall-street')
+ await page.getByRole('button', {name:'Edit order',exact:true}).click()
+ await page.getByLabel('Address line 1',{exact:true}).fill('2 synthetic-stall-street')
  assert.equal(await disclosure.isChecked(),false)
  assert.equal(await page.getByRole('button',{name:'Review order',exact:true}).isDisabled(),true)
  await disclosure.check();await quote.getByRole('button',{name:'Calculate sales tax',exact:true}).click()

@@ -1,14 +1,14 @@
 import { netLineCents } from './promotions/paid-values'
 import type { Bindings } from '../auth.server'
-import { fail,type Line,type Order } from './model'
+import { fail,physicalLines,type Line,type Order,type ShipmentLine } from './model'
 import { products } from './store'
-import { listingState } from './listing'
+import { listingState,sellables } from './listing'
 import { listingEntries } from './listing-view'
 import { demoEffect } from '../modules/demo/index.mjs'
 import { demoPier } from './demo/providers'
 import { paymentsReady } from './stripe'
-import { pierWrite } from './pier-work'
-const SCALE=1000000n
+import { originalReservationWork,pierWrite } from './pier-work'
+export const SCALE=1000000n
 export function decimal(value:string):bigint {
  if(typeof value!=='string'||!/^\d{1,10}(\.\d{1,6})?$/.test(value)) fail('PIER_RESPONSE','Pier returned an invalid stock quantity.',502)
  const [whole,fraction='']=value.split('.');return BigInt(whole)*SCALE+BigInt(fraction.padEnd(6,'0'))
@@ -43,23 +43,59 @@ async function call(env:Bindings,path:string,body?:unknown):Promise<any> {
  return value
 }
 export const pierState=(env:Bindings)=>call(env,'/api/pier/state')
-export async function catalogue(env:Bindings) {
+export async function catalogue(env:Bindings,snapshot?:any) {
+ const found=await catalogueForPricing(env,undefined,snapshot)
+ return {...found,items:found.items.map(item=>{
+  const {digitalFile,available,itemId,...listing}=item
+  return digitalFile?{...listing,digital:true as const,quantityLimit:1000,available:undefined,itemId:undefined}
+   :{...listing,digital:undefined,available,itemId}
+ })}
+}
+export async function catalogueForPricing(env:Bindings,skus?:string[],snapshot?:any) {
  const now=Date.now(),listings=(await products(env.DB)).filter(p=>listingState(p.value,now)==='published')
  // An unpublished shop has no stock promises to ask Pier about.
  if(!listings.length) return {items:[],products:[],observedAt:new Date().toISOString(),checkoutReady:false}
- const state=await pierState(env)
- if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
- if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
- const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
- const stock=(sku:string)=>{
-  const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
-  if(!item) return null
-  return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
+ const entriesToPrice=listings.flatMap(({value})=>sellables(value)).filter(entry=>!skus||skus.includes(entry.sku))
+ let stock:(sku:string)=>{itemId:string;available:string}|null=()=>null
+ if(entriesToPrice.some(entry=>!entry.variant?.digitalFile)) {
+  const state=snapshot??await pierState(env)
+  if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
+  if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
+  const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
+  stock=(sku)=>{
+   const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
+   if(!item) return null
+   return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
+  }
  }
  const entries=listings.map(p=>listingEntries(p.value,stock)).filter(entry=>entry.items.length)
  return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env)}
 }
-export function assertOriginalPier(env:Bindings,order:Order) { if(pierOrigin(env)!==order.pierOrigin||env.PIER_CUSTOMER_ID!==order.pierCustomerId) fail('PIER_CHANGED','Reconnect the original Pier installation and shop customer before reconciling this order.') }
+export function assertOriginalPier(env:Bindings,order:Order):asserts order is Order & {pierOrigin:string;pierCustomerId:string} { if(pierOrigin(env)!==order.pierOrigin||env.PIER_CUSTOMER_ID!==order.pierCustomerId) fail('PIER_CHANGED','Reconnect the original Pier installation and shop customer before reconciling this order.') }
+export const originalReservationAttempted='EXISTS(SELECT 1 FROM st_pier_work WHERE id=? AND attempts>0)'
+
+/** Read the original reservation and replacement availability together. */
+export async function substitutionStock(env:Bindings,order:Order) {
+ assertOriginalPier(env,order)
+ const state=await pierState(env)
+ if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier order and shipment evidence is missing.',502)
+ if(!order.reservation) {
+  if(await env.DB.prepare(`SELECT 1 WHERE ${originalReservationAttempted}`).bind(originalReservationWork(order.id)).first()
+   ||state.orders.some((entry:any)=>entry.channelPayment?.orderReference===order.id))
+   fail('SUBSTITUTION_RESERVATION','Reconcile the original reservation attempt before offering a replacement.')
+ } else {
+  const original=state.orders.find((entry:any)=>entry.id===order.reservation?.id)
+  if(!original||(original.customerId!==undefined&&original.customerId!==order.pierCustomerId)
+   ||!Array.isArray(original.lines)||!original.lines.length||original.lines.length!==order.reservation.lines.length
+   ||!order.reservation.lines.every(saved=>original.lines.filter((line:any)=>line.id===saved.id&&line.itemId===saved.itemId&&decimal(line.quantity)===decimal(saved.quantity)).length===1))
+   fail('PIER_RESPONSE','Pier could not confirm the original order and its reservation lines.',502)
+  if(original.lines.some((line:any)=>decimal(line.reserved)>0n||decimal(line.dispatched)>0n||decimal(line.cancelled)>0n)
+   ||state.shipments.some((shipment:any)=>shipment.orderId===original.id))
+   fail('SUBSTITUTION_RESERVATION','The original order has stock or warehouse activity. Review it in Pier before offering a replacement.')
+ }
+ const stock=await catalogue(env,state)
+ return {...stock,items:stock.items.filter(item=>!item.digital)}
+}
 async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWrite>[2],providerCorrelation:string) {
  assertOriginalPier(env,o)
  return pierWrite(env,{orderId:o.id,pierOrigin:o.pierOrigin,pierCustomerId:o.pierCustomerId,providerCorrelation},command,
@@ -68,12 +104,13 @@ async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWr
 }
 export async function reserveOrder(env:Bindings,o:Order) {
  assertOriginalPier(env,o)
- const result=await commandWork(env,o,{commandId:`stall-reserve-${o.id}`,type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:o.lines.flatMap(l=>{const cents=netLineCents(o,l),unit=Math.floor(cents/l.quantity),extra=cents%l.quantity;return [{itemId:l.itemId,quantity:l.quantity-extra,price:unit},{itemId:l.itemId,quantity:extra,price:unit+1}].filter(b=>b.quantity>0).map(b=>({...b,quantity:String(b.quantity),price:(b.price/100).toFixed(2)}))})}},o.id)
+ const lines=physicalLines(o.lines)
+ const result=await commandWork(env,o,{commandId:originalReservationWork(o.id),type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:lines.flatMap(l=>{const cents=netLineCents(o,l),unit=Math.floor(cents/l.quantity),extra=cents%l.quantity;return [{itemId:l.itemId,quantity:l.quantity-extra,price:unit},{itemId:l.itemId,quantity:extra,price:unit+1}].filter(b=>b.quantity>0).map(b=>({...b,quantity:String(b.quantity),price:(b.price/100).toFixed(2)}))})}},o.id)
  if(typeof result?.id!=='string') fail('PIER_RESPONSE','Pier did not return the reserved order. Reconcile the same order to recover it.',502)
  // Pier's order contains merchandise only. Allocate that portion of the verified
  // charge to it; the separate shipping charge and gross payment remain in Stall.
- const merchandiseCents=o.lines.reduce((sum,line)=>sum+netLineCents(o,line),0)
- if(o.payment&&o.payment.source!=='staff') await commandWork(env,o,{commandId:`stall-payment-${o.id}`,type:'order.channelPayment',payload:{orderId:result.id,payment:{provider:'stripe',reference:o.payment.intentId,amount:(merchandiseCents/100).toFixed(2),currency:o.currency.toUpperCase(),paidAt:o.payment.paidAt,orderReference:o.id}}},o.payment.intentId)
+ const merchandiseCents=lines.reduce((sum,line)=>sum+netLineCents(o,line),0)
+ if(o.payment?.intentId) await commandWork(env,o,{commandId:`stall-payment-${o.id}`,type:'order.channelPayment',payload:{orderId:result.id,payment:{provider:'stripe',reference:o.payment.intentId,amount:(merchandiseCents/100).toFixed(2),currency:o.currency.toUpperCase(),paidAt:o.payment.paidAt,orderReference:o.id}}},o.payment.intentId)
  return result
 }
 /** An accepted exchange sets the replacement aside under its own deterministic Pier command; replay after a lost response returns the original reservation. */
@@ -83,7 +120,7 @@ export async function reserveExchange(env:Bindings,o:Order,caseId:string,lines:{
  const stock=await catalogue(env)
  const wanted=lines.map(line=>{
   const item=stock.items.find(entry=>entry.sku===line.sku)
-  if(!item||(!journaled&&BigInt(line.quantity)*SCALE>decimal(item.available))) fail('EXCHANGE_STOCK',`${line.sku} is no longer available in the requested quantity. Refuse the exchange or offer a return.`)
+  if(!item?.itemId||(!journaled&&BigInt(line.quantity)*SCALE>decimal(item.available))) fail('EXCHANGE_STOCK',`${line.sku} is no longer available in the requested quantity. Refuse the exchange or offer a return.`)
   return {itemId:item.itemId,quantity:line.quantity,unitCents:line.unitCents}
  })
  const result=await commandWork(env,o,{commandId,type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:wanted.map(l=>({itemId:l.itemId,quantity:String(l.quantity),price:(l.unitCents/100).toFixed(2)}))}},caseId)
@@ -96,12 +133,45 @@ export function fullyReserved(result:any,lines:Line[],splitLines=false) {
   return (splitLines?matches.length>=1&&matches.length<=2:matches.length===1)&&matches.reduce((n:bigint,x:any)=>n+decimal(x.quantity),0n)===BigInt(l.quantity)*SCALE&&matches.reduce((n:bigint,x:any)=>n+decimal(x.reserved),0n)===BigInt(l.quantity)*SCALE&&matches.every((x:any)=>decimal(x.quantity)>0n&&decimal(x.cancelled)===0n&&decimal(x.dispatched)===0n)
  })
 }
-export async function dispatchOrder(env:Bindings,o:Order) {
- assertOriginalPier(env,o)
- if(!o.reservation||!o.shipment) fail('RESERVATION','Reserve stock and prepare a shipment first.')
- const lines=o.reservation.lines.map(line=>{
-  if(typeof line?.id!=='string'||!o.lines.some(l=>l.itemId===line.itemId))fail('PIER_RESPONSE','Pier order line is missing. Reconcile this order first.',502)
-  return {orderLineId:line.id,quantity:String(line.quantity)}
+export function reservedShipmentLines(o:Order):ShipmentLine[] {
+ return (o.reservation?.lines??[]).map(line=>{
+  if(typeof line?.id!=='string'||!physicalLines(o.lines).some(l=>l.itemId===line.itemId))fail('PIER_RESPONSE','Pier order line is missing. Reconcile this order first.',502)
+  return {orderLineId:line.id,itemId:line.itemId,quantity:line.quantity}
  })
- return commandWork(env,o,{commandId:`stall-ship-${o.shipment.id}`,type:'dispatch.create',payload:{orderId:o.reservation.id,shipmentReference:o.shipment.reference,lines}},o.reservation.id)
+}
+export function remainingShipmentLines(o:Order):ShipmentLine[] {
+ const shipped=new Map<string,bigint>()
+ for(const dispatch of o.shipment?.dispatches??[]) for(const line of dispatch.lines??[])
+  shipped.set(line.orderLineId,(shipped.get(line.orderLineId)??0n)+decimal(line.quantity))
+ return reservedShipmentLines(o).flatMap(line=>{
+  const remaining=decimal(line.quantity)-(shipped.get(line.orderLineId)??0n)
+  return remaining>0n?[{...line,quantity:format(remaining)}]:[]
+ })
+}
+export function allocateShipment(o:Order,wanted:Map<string,bigint>):ShipmentLine[] {
+ const quantities=new Map(wanted)
+ const lines=remainingShipmentLines(o).flatMap(line=>{
+  const requested=quantities.get(line.itemId)??0n,available=decimal(line.quantity)
+  if(!requested) return []
+  const take=requested<available?requested:available
+  quantities.set(line.itemId,requested-take)
+  return [{...line,quantity:format(take)}]
+ })
+ if([...quantities.values()].some(quantity=>quantity>0n)) fail('SHIPMENT_QUANTITY','The parcel exceeds the quantities remaining to ship. Review its quantities.')
+ return lines
+}
+// Drafts made before parcel selection still approve the original whole reservation.
+export const approvedShipmentLines=(o:Order)=>o.shipment?.lines??reservedShipmentLines(o)
+export function matchesShipment(o:Order,result:any,reference=o.shipment?.reference,lines=approvedShipmentLines(o)) {
+ return typeof result?.id==='string'&&result.orderId===o.reservation?.id&&result.reference===reference&&Array.isArray(result.lines)&&result.lines.length===lines.length&&lines.every(line=>{
+  const matches=result.lines.filter((candidate:any)=>candidate.orderLineId===line.orderLineId&&candidate.itemId===line.itemId)
+  return matches.length===1&&decimal(matches[0].quantity)===decimal(line.quantity)
+ })
+}
+export async function dispatchOrder(env:Bindings,o:Order,pickup?:{commandId:string;reference:string}) {
+ assertOriginalPier(env,o)
+ const dispatch=pickup??(o.shipment&&{commandId:`stall-ship-${o.shipment.id}`,reference:o.shipment.reference})
+ if(!o.reservation||!dispatch) fail('RESERVATION','Reserve stock and approve dispatch first.')
+ const lines=(pickup?reservedShipmentLines(o):approvedShipmentLines(o)).map(({orderLineId,quantity})=>({orderLineId,quantity}))
+ return commandWork(env,o,{commandId:dispatch.commandId,type:'dispatch.create',payload:{orderId:o.reservation.id,shipmentReference:dispatch.reference,lines}},o.reservation.id)
 }

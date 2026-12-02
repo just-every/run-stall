@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { addShopItem, fillShopAddress, routeStorefront, updateShopQuantity } from './storefront-kit.mjs'
 import { readFile } from 'node:fs/promises'
 import { pierInstallation } from '../api/pier.mjs'
 import { startJourney } from './journey-kit.mjs'
@@ -9,6 +10,7 @@ let journey, journeyError
 try {
   journey = await startJourney({ name: 'promotions', skus: ['MUG-BLUE'], stock: await pierInstallation() })
   const { h, page, ready, edge, secret, capture } = journey
+  await routeStorefront(page, h)
   await publish(h, 'MUG-BLUE', 'Blue ceramic mug', 2450)
   await h.command('shipping.configure', { shippingCents: 625 })
   for (const width of [1440]) {
@@ -36,8 +38,9 @@ try {
     await page.getByRole('button', { name: 'Save promotion', exact: true }).click(); assert.ok((await updated).ok())
     await card.getByText('Minimum basket: $20.00', { exact: false }).waitFor()
     await page.goto(ready.url + '/shop')
-    await page.getByLabel('Quantity for Blue ceramic mug', { exact: true }).fill('1')
+    await addShopItem(page, 'Blue ceramic mug')
     await page.getByLabel('Email for your order', { exact: true }).fill(`synthetic-stall-${width}@example.test`)
+    await fillShopAddress(page)
     const codeInput = page.getByRole('textbox', { name: 'Promotion code', exact: true })
     await codeInput.fill('SYNTHETIC-STALL-UNKNOWN')
     await page.getByRole('button', { name: 'Apply code', exact: true }).click()
@@ -49,10 +52,10 @@ try {
     await page.getByText('Free shipping applies. Availability is reserved when you create checkout.', { exact: true }).waitFor()
     assert.equal((await h.api('/api/stall/promotions')).promotions.find(p => p.id === id).reservedUses, 0)
     // A changed quantity invalidates the old quote and prevents paying its total.
-    await page.getByLabel('Quantity for Blue ceramic mug', { exact: true }).fill('2')
+    await updateShopQuantity(page, 'Blue ceramic mug', 2)
     assert.ok(await page.getByRole('button', { name: 'Review order', exact: true }).isDisabled())
     assert.equal(await page.getByText('Promotion · free shipping', { exact: true }).count(), 0)
-    await page.getByLabel('Quantity for Blue ceramic mug', { exact: true }).fill('1')
+    await updateShopQuantity(page, 'Blue ceramic mug', 1)
     await page.getByRole('button', { name: 'Apply code', exact: true }).click()
     await page.getByText('Promotion · free shipping', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Review order', exact: true }).click()
@@ -65,7 +68,7 @@ try {
     await page.getByRole('alert').filter({ hasText: /Stripe/ }).waitFor()
     const before = edge.sessions.size
     await page.route('https://checkout.stripe.com/**', route => route.fulfill({ status: 200, body: 'Synthetic provider checkout' }))
-    await page.getByRole('button', { name: 'Pay $24.50 with Stripe', exact: true }).click()
+    await page.getByRole('button', { name: 'Continue to Stripe', exact: true }).click()
     await page.waitForURL('https://checkout.stripe.com/**')
     assert.equal(edge.sessions.size, before, 'UI retry reuses one provider checkout')
     const session = [...edge.sessions.values()].at(-1)
@@ -131,8 +134,10 @@ try {
   assert.ok(downloadedCode,'the merchant can retrieve a usable code from the downloaded CSV')
   await capture('PROMO-001-batch-codes',productCard)
   await page.goto(ready.url+'/shop')
-  await page.getByLabel('Quantity for Blue ceramic mug',{exact:true}).fill('1')
-  await page.getByLabel('Email for your order',{exact:true}).fill('synthetic-stall-4301'+'@'+'example.test')
+  await page.getByRole('button', { name: 'Start a new basket', exact: true }).click()
+  await addShopItem(page, 'Blue ceramic mug')
+  await page.getByLabel('Email for your order',{exact:true}).fill('synthetic-stall-4301@example.test')
+  await fillShopAddress(page)
   await page.getByText('Promotion discounts',{exact:true}).waitFor()
   await page.getByRole('textbox',{name:'Promotion code',exact:true}).fill(downloadedCode)
   await page.getByRole('button',{name:'Apply code',exact:true}).click()

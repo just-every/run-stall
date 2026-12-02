@@ -1,17 +1,47 @@
 # Move products into Stall
 
-Stall accepts a complete native catalog format as well as the legacy Shopify
-subset below. Use **Edit complete catalog fields** in the bulk editor to change
+Stall accepts BigCommerce, Squarespace Commerce and WooCommerce product exports,
+the legacy Shopify subset below, and complete native catalog files.
+Use **Edit complete catalog fields** in the bulk editor to change
 existing products and collections together, or use the native file format.
 
+## Move in from WooCommerce
+
+In WordPress, open **Products → All Products → Export** and choose **Generate
+CSV** with all columns and the default custom-meta setting. Upload the downloaded
+`wc-product-export-….csv` directly to **Shop desk → Move in** as an owner or
+administrator. Stall recognizes the English-language headers in the built-in
+export. Use up to 200 rows and 256 KiB per file. [WooCommerce's export guide](https://woocommerce.com/document/product-csv-importer-exporter/#export)
+
+Run a dry run, review the changes, explicitly exclude any rejected rows, and
+select **Apply reviewed import**. Use **Resume apply** until complete. Stall
+stages physical **simple** products with a positive USD **Regular price**, an
+existing or planned Pier **SKU**, a **Name**, and a plain-text **Description**
+(falling back to **Short description**). Product **ID** identifies the source row
+in the preview and journal. Rows with missing SKUs, duplicate IDs or SKUs, and
+unsupported types such as variable products and variations are reported by CSV
+line. Rows that conflict with a native listing, including a SKU or handle
+already in use, are listed for review so the rest of the file can be staged.
+Expand **WooCommerce field coverage** in the dry run to see every
+populated column kept only in the source, including extension columns, and
+which descriptions were converted to plain text. Customers and orders use separate exports.
+Review and approve staged listings in **Products** after confirming their SKUs
+in Pier.
+
+The journal retains the field coverage, row outcomes, and undo controls.
+Use **Download original WooCommerce CSV** to recover the exact uploaded file.
+Uploading the same file with the same namespace reopens the existing review and
+job. If a later product edit stops a partial apply, review undo for the existing
+job and run a new dry run with a new source namespace. A sample is in
+[fixtures/woocommerce-products.csv](../fixtures/woocommerce-products.csv).
+
+## Move in from Shopify
 
 The first move-in kit imports listing metadata from a deliberately small Shopify
 product CSV subset. It uses Base import-kit for a read-only dry-run, exact reviewed
 fingerprint, retained source bytes, resumable journal and protected partial undo. It never
 imports inventory, customers, cards, orders, images, options, tax calculations or
 fulfillment settings, and never writes to Pier.
-
-## Move in from the Shop desk
 
 Start with two products while keeping your existing shop open. The importer takes
 listing metadata only; it does not migrate your Shopify shop as a whole.
@@ -55,6 +85,58 @@ while keeping products changed by native edits, publication or orders.
 Older v1 jobs retain their original strict behavior: a conflict stops the whole
 undo. Existing jobs remain readable and resumable after an upgrade. Undo keeps
 the journal and retained source; it is not customer erasure.
+
+## BigCommerce Products CSV
+
+In BigCommerce, go to **Products → Export**, start the export and download the
+CSV. For stores using the Legacy experience, choose **Bulk Edit** and keep
+product options enabled so Stall can identify products with variants or rules.
+Upload the original UTF-8 file to **Shop desk → Move in**. Stall detects the
+format from its headers. Leave the optional namespace blank for
+`bigcommerce-products`, or keep the same namespace when resuming. The limit is
+200 CSV records and 256 KiB. For larger stores, export product selections in
+separate files so related rows stay together.
+
+Run a dry run, review the changes, explicitly exclude the listed CSV rows and
+apply. Eligible products are single-SKU physical listings with a positive base
+USD price. Stall uses the export ID as source evidence and the SKU as the Pier
+reference, converts the price to cents and strips description HTML. Duplicate
+product IDs or SKUs, variants and their parent products, rules, digital products,
+and image or video rows are reported by line. Other fields such as dates,
+categories, stock, sale prices, publication and media URLs stay in the retained
+CSV. To publish, first confirm the base price and active Pier SKU, then use the
+usual product approval. **History** can resume or undo the import. Uploading
+the same file in the same namespace returns its existing job.
+
+See the [Modern export instructions](https://support.bigcommerce.com/s/article/Modern-to-Modern-Product-Transfer?language=en_US)
+and [Legacy Bulk Edit instructions](https://support.bigcommerce.com/s/article/Updating-via-Import?language=en_US).
+Sample files are available for [Modern](../fixtures/bigcommerce-products.csv)
+and [Legacy](../fixtures/bigcommerce-bulk-edit.csv) exports.
+
+## Import Shopify product redirects
+
+1. Publish the destination products in Stall. Copy their current storefront
+   paths, such as `/shop/stoneware-mug`. A Shopify destination like
+   `/products/stoneware-mug` resolves when the published Stall handle matches
+   it. The six-column product import keeps the original Shopify handle in the
+   journal. Check the published URL because Stall can derive a different handle
+   from the SKU.
+2. In **Shop desk → Move in → Import Shopify redirects**, choose a UTF-8 Shopify
+   redirect file with the exact columns `Redirect from` and `Redirect to`.
+   Each file can hold up to 200 redirects and use up to 256 KiB.
+3. Select **Preview redirects**. Check the original values and the published
+   Stall URLs. Correct rejected rows and preview again, or check **Skip the
+   rejected rows and apply the valid redirects** to exclude those rows.
+4. Select **Apply reviewed redirects**. Open an accepted old path on the Stall
+   storefront to check that it goes directly to the product. Reapplying the
+   same mappings reports them as already applied.
+
+Use local URL paths without query strings or fragments. The import supports
+published product destinations. External URLs, redirect chains, and redirects
+to collections and content pages are reported in preview. Stall stores the
+normalized old path and the destination product ID. A later change to the
+product handle updates where the old path leads. The owner can download the
+mappings from Business exports or include them in an installation archive.
 
 ## Prepare the supported CSV
 
@@ -130,7 +212,8 @@ CSV/JSON exports and installation archives preserve the supported facts.
 
 1. A signed-in owner or admin, or their current Stall agent credential, submits
    `{csv, namespace?}` to `POST /api/stall/imports/preview`. Namespace defaults to
-   `shopify-products`; use a stable export-source label, not a customer identifier.
+   `shopify-products` for Shopify or `bigcommerce-products` for BigCommerce. Use a
+   stable export-source label.
    Preview changes no data. Review every mapped product and warning.
 2. A human owner or admin submits the same CSV and namespace with the preview's
    exact `fingerprint` to `POST /api/stall/imports/apply`. Agents cannot apply or
@@ -184,13 +267,49 @@ Publication and undo are separate human decisions. An agent can prepare and
 review a move-in, but cannot grant itself either decision.
 
 
+## Move in from Squarespace Commerce
+
+In Squarespace, open **Products → Physical → Export all**, or select a group of
+products and click **Export**. Upload the original Products CSV in Stall under
+**Shop desk → Move in**, then select **Run dry run**. Stall recognizes the
+Squarespace headers and uses `squarespace-products` as the default namespace.
+Confirm the source store used USD. The CSV has no currency column. Keep each
+file within 200 data rows and 256 KiB by exporting selected products in
+groups when needed. [Squarespace
+export instructions](https://support.squarespace.com/hc/en-us/articles/360000694948-Export-products-to-a-csv)
+
+Stall stages single-SKU physical products with their title, plain-text description
+and USD price. An active sale becomes the draft price, with the regular price
+retained in the CSV. The preview names populated columns kept only in the
+original, including source IDs, URLs, image links, visibility, categories,
+measurements and stock when present. It identifies unsupported variants,
+services, duplicate identities, invalid values and protected Stall listings by
+CSV line. Review the drafts and acknowledge the excluded rows before applying.
+When the matching SKUs exist in Pier, open the staged products in **Products**,
+prepare a revision with **Available for publication** checked, and approve it.
+Stall requires a positive price. [Example export](../fixtures/squarespace-products.csv)
+
+Uploading the same file with the same namespace reopens its job in **History**.
+History shows the coverage report and excluded rows. Use **Resume apply from
+retained source** for pending batches or **Review undo** to reverse untouched
+changes. Undo keeps later edits and published products, plus products needed
+by orders, collections or shipping assignments. The API uses the same preview
+and apply endpoints above. On replay, preview also returns `existingJob`.
+If a later edit blocks resume, review undo for the job and start a dry run
+with a new source namespace. The new preview reflects the current catalog.
+
+The source export omits additional product information, reviews, featured
+images, image alt text and variant images. Customer and order history, refunds,
+content, redirects and a full cutover need separate migration work.
+
 ## Complete native catalog files
 
 From **Move in**, choose **Export native catalog CSV**. This downloads current
 product and collection records with the headers `Kind,ID,Value`. Each `Value`
 cell is a complete JSON object; standard CSV quoting doubles embedded quotes.
-The file holds at most 200 records and 256 KiB. Original files and rejected
-physical row numbers remain in the same import journal as Shopify jobs.
+The importer accepts at most 200 records and 256 KiB per file. Use an
+installation archive to move a larger catalog intact. Original files and
+rejected physical row numbers remain in the same import journal as Shopify jobs.
 
 A `product` row's ID equals its `sku`. Its value includes `sku`, `name`,
 `description` (plain text), `unitCents` (USD integer cents), `stockMode` (`pier`),
@@ -203,6 +322,11 @@ clear them. Only the existing Pier-tracked mode is available; the file never
 changes stock quantities. Other stock modes and quantity changes remain the
 stock clauses' work. Tax categories and customs values are merchant facts,
 not provider tax calculation or customs verification.
+
+The CSV contains current listing records and media IDs. Use an installation
+archive to carry pending revisions, original approvals and media files. A
+native CSV import of a listing whose media is absent reports that missing
+reference during review.
 
 A `collection` row's ID equals its `handle`. Its value is the native collection
 record: `handle`, `title`, `description`, `kind` (`manual` or `rule`), `published`,

@@ -12,7 +12,7 @@ Customers select products at `/shop`, enter their email, select **Review order**
 | --- | --- |
 | **checkout pending** or **awaiting payment** | Payment is not confirmed. Use **Reconcile** to check the existing Stripe operation. |
 | **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. |
-| **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier, then reconcile this order. |
+| **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier and reconcile, or review a replacement offer when zero units were reserved. |
 | **reserved** | The paid order's stock is reserved in Pier. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping in Stall. |
 | **shipped** | Pier has confirmed dispatch. Review shipping or prepare a partial refund. |
 
@@ -20,20 +20,27 @@ Stall checks the verified payment's session, amount and currency before recordin
 
 ## Ship a reserved order
 
-Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, pick, pack and dispatch the order there. In Stall select **Refresh shop**: the order moves to **Shipped** once all purchased units have dispatched, with Pier's shipment references, dispatch times, carrier tracking links and delivery status when Pier supplies them. The open desk also checks every minute. A partial dispatch stays unfulfilled and says **Partly shipped**; finish the remaining lines in Pier. Stall never sends another dispatch just to refresh this information.
+Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, pick, pack and dispatch the parcel there, then select **Refresh shop** in Stall. The open desk also checks every minute. The order shows Pier's shipment references, dispatch times, carrier tracking links and delivery status when Pier supplies them. It stays **Partly shipped** until Pier confirms dispatch of all purchased quantities.
 
-Choose one place to dispatch each order. For delivery you arrange yourself, Stall offers this alternative:
+For delivery you arrange yourself, prepare each parcel in Stall.
 
 1. Check the purchased lines and **Delivery address**.
-2. Under **Prepare shipping**, enter a **Shipping reference**, such as your tracking reference, then select **Prepare shipping for approval**.
-3. Review the saved **Shipping · draft** reference and order lines. Select **Approve shipping · revision …**.
-4. Check for **shipped** and **Shipping has been confirmed by Pier.** If confirmation is pending, use **Reconcile**.
+2. Under **Shipping**, enter a distinct **Shipping reference** such as the tracking reference. Set the quantities for this parcel and use zero to leave a line for later. Select **Prepare shipping for approval**.
+3. Review the saved reference and quantities under **Parcel for approval**. Select **Approve shipping · revision …**.
+4. Check **Remaining to ship** before preparing the next parcel. If Pier confirmation is pending, use **Reconcile** to recover the original dispatch before preparing another parcel.
 
-To change a prepared shipping reference or refund before approval, select **Edit** beside the approve button and prepare it again; the new draft replaces the old one. **Needs action** lists drafts the shop agent prepared first, each with its **Agent note**.
+To change a prepared parcel or refund before approval, select **Edit** and prepare it again. **Needs action** lists drafts the shop agent prepared first, each with its **Agent note**.
 
-Approval dispatches the reserved lines through Pier. Stall prices shipping at checkout from your [shipping profiles](SHIPPING.md) and keeps the service, ZIP code and charge on the order; it does not book a courier, fetch live carrier rates or print labels, so arrange the physical delivery yourself.
+Approval dispatches the reviewed quantities through Pier. Stall prices shipping at checkout from your shipping profiles and keeps the service, ZIP code and charge on the order. Arrange physical delivery before approving each dispatch. [Shipping profiles](SHIPPING.md)
 
 Before preparing or approving, Stall checks Pier for an existing dispatch. An order already shipped there names its shipment instead of offering another shipment. A revoked or unrecognized connection key shows Pier's exact reason. After a Pier restore, create a new Stall key in **Pier → Channels**, then paste it into **Stall → Settings → Connect Pier**. If the restored Pier lacks an order or a dispatch Stall already recorded, restore its original business history before shipping again. When a refresh cannot check Pier, Orders shows the reason and clearly marks its shipment information as the last recorded state.
+
+## Offer a same-price replacement
+
+1. Select a paid order with no stock reserved. In **Stock substitution**, choose **Find same-price replacements**, or ask the shop agent to propose them.
+2. Review the original and replacement goods, quantities and price. Choose **Approve offer for shopper** to publish the offer to the shopper's private order page.
+3. The shopper signs in at `/order` with their verified order email and selects **Accept replacement**. If stock or price changed, review a new offer in the order desk.
+4. The **Replacement shipment draft** shows the goods the shopper accepted and when Pier stock was rechecked. Staff use this record to arrange reservation and fulfillment.
 
 ## Refund one line
 
@@ -46,6 +53,15 @@ Refunds require a paid order with confirmed shipping. The desk prepares a partia
 5. Check the refund state. **succeeded** confirms completion. Use reconciliation to retrieve a pending operation's latest result; resolve a pending refund before preparing another. For **failed** or **canceled**, inspect the existing operation in Stripe before deciding whether to prepare another refund.
 
 A refund changes money only. Handle a physical return and any restock separately in Pier. **Activity** and **Payment, stock reservation & provider details** retain actors and provider references.
+
+## Record a lost or damaged parcel claim
+
+On an order with a recorded parcel dispatch, open **Parcel claims → Open a parcel claim**. Choose the dispatch, select lost or damaged, assign a staff member and describe the evidence. Enter the carrier claim number or insurance reference when you have it. File and follow up with the carrier or insurer directly, then use **Edit claim** to update the case in Stall.
+
+To close the claim, record the decision and select a completed, approved refund from the original order or a separately approved, shipped order for the same customer. The claim links to the selected record. It leaves the original shipment, refund and replacement order intact. Owners, administrators, and staff with fulfillment or customer-support access can manage claims. Case actions appear in **Full order history**.
+
+If someone changes the claim while you edit, the desk keeps your draft. Review
+the latest details, choose **Use current claim revision**, then save the draft.
 
 ## Recover pending provider work
 
@@ -71,7 +87,21 @@ An owner or administrator selects **Record paid sale**, chooses published items 
 
 **Payment recorded by staff, not confirmed by a payment provider.** The recorded amount must equal the order total, and its received date cannot be in the future. Stall sends no confirmation or receipt and records `no_tax_recorded`. It reserves stock in Pier with the same recovery and shortfall handling as a storefront order. Pier receives the merchandise order and reservation, without Stripe payment evidence or your payment reference. The current Pier connector's Stripe feed excludes these staff records; the reservation and dispatch remain in Pier Orders.
 
-Shipment approval is unchanged. On a shipped manual order, prepare and approve item, shipping or goodwill refunds under the same purchased-quantity and remaining-value limits. **Refund recorded by staff; Stall moved no money.** No processor is contacted. Orders awaiting payment, custom lines, discounts and payable invoices remain unimplemented.
+Shipment approval is unchanged. On a shipped manual order, prepare and approve item, shipping or goodwill refunds under the same purchased-quantity and remaining-value limits. **Refund recorded by staff; Stall moved no money.** No processor is contacted.
+
+## Save a draft and share an invoice
+
+An owner, administrator or finance staff member opens **Orders → Draft orders → New draft order**, selects published catalog items, and enters the customer, US delivery address and shipping service. Review the USD total and save. To share the invoice, save payment instructions, choose **Get invoice link**, and send the link to the customer. Anyone with the link can read the items, amount and payment instructions for seven days. Saving an edit retires the previous link. The invoice gives the customer instructions for paying outside Stall.
+
+Once the shop receives the full amount, choose **Record payment** on the draft, enter the received date, method and optional reference, then confirm. Stall closes the invoice and creates one paid order with the saved prices and shipping charge. The order records no tax. If the Pier reservation result is unavailable after the receipt is saved, use **Retry stock reservation** on the paid draft to recover the original reservation.
+
+## Bank transfer checkout
+
+The owner can open **Settings → Bank transfer**, enable the payment method and save the instructions shoppers should use. The shop’s own storefront displays the exact USD amount, instructions and order reference after checkout. Save the order page URL to see the instructions again or check whether the shop recorded receipt. The method is available without Stripe Checkout and is withheld while Stripe Tax sales are enabled.
+
+In **Orders → Awaiting payment**, an owner, administrator or finance staff member can enter the actual USD amount, received date in the shop time zone and an optional statement reference. Stall accepts only the exact order total, then attempts to email a confirmation. Pier stock is reserved after receipt, and shipment preparation still requires a full reservation. If the receipt was saved and Pier confirmation is pending, open the order and select **Retry bank transfer reservation**. A reserved promotion use on an unpaid bank transfer stays attached to that order until payment is recorded, including if a shopper abandons the order.
+
+Changes to settings apply to new orders. Pending orders keep their original instructions on this installation. Archives carry order and receipt history. Transfer settings and instructions stay on the original installation, where staff continue to record any outstanding receipts.
 
 ## Internal notes and tags
 

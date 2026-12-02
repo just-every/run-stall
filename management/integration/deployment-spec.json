@@ -336,6 +336,84 @@
       "name": "0054_native_catalog.sql",
       "sha256": "43a6a68d9931124a1407e473001238c05577054128df624352a3b51e7d4c7b75",
       "sql": "-- Native catalog custody is independent of the legacy Shopify import's ownership.\nCREATE TABLE st_catalog_jobs (\n id TEXT PRIMARY KEY NOT NULL,\n fingerprint TEXT UNIQUE NOT NULL,\n namespace TEXT NOT NULL,\n plan_json TEXT NOT NULL CHECK(json_valid(plan_json)),\n plan_sha TEXT NOT NULL,\n job_json TEXT NOT NULL CHECK(json_valid(job_json)),\n report_json TEXT NOT NULL CHECK(json_valid(report_json)),\n created_at TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_bank_transfer.sql",
+      "sha256": "f65b2b5ec46d95e0281732c240a09d1a0772116c0669c277ef32f89beffae668",
+      "sql": "CREATE TABLE st_bank_transfer_settings (\n id INTEGER PRIMARY KEY CHECK(id=1),\n revision TEXT NOT NULL,\n enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),\n instructions TEXT NOT NULL\n);\n\nCREATE TABLE st_bank_transfer_instructions (\n order_id TEXT PRIMARY KEY NOT NULL REFERENCES st_orders(id) ON DELETE CASCADE,\n instructions TEXT NOT NULL\n);\n\n-- The original Stripe trigger still redeems card purchases. Only exact staff\n-- receipt on a bank transfer checkout can redeem without Stripe evidence.\nDROP TRIGGER st_promotion_allocation_update;\nCREATE TRIGGER st_promotion_allocation_update BEFORE UPDATE ON st_promotion_allocations BEGIN\n SELECT CASE WHEN NEW.order_id<>OLD.order_id OR NEW.promotion_id<>OLD.promotion_id OR NEW.promotion_revision<>OLD.promotion_revision\n  OR NEW.code_hash IS NOT OLD.code_hash OR NEW.discount_cents<>OLD.discount_cents OR NEW.reserved_at<>OLD.reserved_at\n  OR (NEW.customer_key<>OLD.customer_key AND (NEW.customer_key<>'erased:'||OLD.order_id OR NEW.status<>OLD.status OR NEW.used_at IS NOT OLD.used_at))\n  OR ((NEW.status<>OLD.status OR NEW.used_at IS NOT OLD.used_at) AND (\n   OLD.status<>'reserved' OR NEW.status<>'used' OR NEW.used_at IS NULL\n   OR NOT EXISTS(SELECT 1 FROM st_orders o WHERE o.id=NEW.order_id AND json_extract(o.value_json,'$.payment.paidAt')=NEW.used_at\n    AND ((json_extract(o.value_json,'$.payment.intentId') IS NOT NULL AND json_extract(o.value_json,'$.payment.sessionId') IS NOT NULL\n     AND COALESCE(json_extract(o.value_json,'$.payment.source'),'stripe')='stripe')\n    OR (json_extract(o.value_json,'$.bankTransfer')=1 AND json_extract(o.value_json,'$.payment.source')='staff'\n     AND json_extract(o.value_json,'$.manualPayment.method')='bank_transfer'\n     AND json_extract(o.value_json,'$.manualPayment.amountCents')=json_extract(o.value_json,'$.totalCents'))))))\n  THEN RAISE(ABORT,'ST_PROMOTION_ALLOCATION_IMMUTABLE') END;\nEND;\n\nCREATE TRIGGER st_promotion_bank_transfer_paid AFTER UPDATE ON st_orders\n WHEN json_extract(NEW.value_json,'$.promotion') IS NOT NULL\n AND json_extract(OLD.value_json,'$.payment') IS NULL\n AND json_extract(NEW.value_json,'$.bankTransfer')=1\n AND json_extract(NEW.value_json,'$.payment.source')='staff'\n BEGIN\n  UPDATE st_promotion_allocations SET status='used',used_at=json_extract(NEW.value_json,'$.payment.paidAt')\n  WHERE order_id=NEW.id AND status='reserved';\n END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_cart_recovery.sql",
+      "sha256": "123dfb4b0ec363dcb2682a30b47e49fd4ab863af29d8d6442c8e9450f2d8d211",
+      "sql": "CREATE TABLE st_cart_recovery (\n cart_id TEXT PRIMARY KEY NOT NULL REFERENCES st_shop_carts(id) ON DELETE CASCADE,\n cart_revision TEXT NOT NULL,\n email_hash TEXT NOT NULL,\n policy_version TEXT NOT NULL,\n snapshot_json TEXT NOT NULL CHECK(json_valid(snapshot_json)),\n due_at INTEGER NOT NULL,\n expires_at INTEGER NOT NULL,\n token_hash TEXT UNIQUE,\n used_at INTEGER\n);\nCREATE INDEX st_cart_recovery_due ON st_cart_recovery(due_at) WHERE token_hash IS NULL;\nCREATE INDEX st_cart_recovery_email ON st_cart_recovery(email_hash);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_order_drafts.sql",
+      "sha256": "659edf56c1cd8c82a2e3df64e3ecac4428d3e2d3bce90a3466e2d1588c7aaadf",
+      "sql": "CREATE TABLE st_order_drafts (\n id TEXT PRIMARY KEY NOT NULL,\n revision TEXT NOT NULL,\n value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n invoice_expires_at INTEGER,\n invoice_opened_at INTEGER,\n order_id TEXT UNIQUE REFERENCES st_orders(id)\n);\nCREATE INDEX st_order_drafts_email ON st_order_drafts(json_extract(value_json,'$.customerEmail'));\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_return_inspection.sql",
+      "sha256": "b292cd80ce9675ef9432168d0bf88d85898d2b40b842b2f3f4ae97fae8c98c8c",
+      "sql": "ALTER TABLE st_return_receipts ADD COLUMN inspection_json TEXT\n CHECK(inspection_json IS NULL OR json_valid(inspection_json));\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_shipping_batches.sql",
+      "sha256": "ca43e3079065267928e2c005a9d2e73d2760dda86f3c9e51cfd3ccdc921c1546",
+      "sql": "CREATE TABLE st_shipping_batches (\n id TEXT PRIMARY KEY NOT NULL,\n revision TEXT NOT NULL,\n value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n approval_json TEXT CHECK(approval_json IS NULL OR json_valid(approval_json))\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_shop_redirects.sql",
+      "sha256": "8d126d8b530ccfaa776d0a77d1b7526674e285518ccd08cd03a3c2f6aab263f4",
+      "sql": "CREATE TABLE st_shop_redirects (\n from_path TEXT PRIMARY KEY NOT NULL,\n product_id TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_store_credit.sql",
+      "sha256": "8f3bb5eed7f92a593aec5ab6138c6e9e8eca8624ac25c87322a37942d4e20f5b",
+      "sql": "-- Extend the append-only ledger without changing any existing entry.\nCREATE TABLE st_customer_balance_ledger_next (\n id TEXT PRIMARY KEY NOT NULL,\n account_id TEXT NOT NULL REFERENCES st_customer_balance_accounts(id),\n command_id TEXT NOT NULL UNIQUE,\n kind TEXT NOT NULL CHECK(kind IN ('gift','credit')),\n action TEXT NOT NULL CHECK(action IN ('issue','adjust') OR (kind='credit' AND action IN ('redeem','refund'))),\n amount_cents INTEGER NOT NULL CHECK(typeof(amount_cents)='integer' AND\n  ((action IN ('issue','refund') AND amount_cents>0) OR (action IN ('adjust','redeem') AND amount_cents<0))),\n currency TEXT NOT NULL CHECK(currency='usd'),\n previous_revision TEXT NOT NULL,\n revision TEXT NOT NULL UNIQUE,\n actor_id TEXT NOT NULL,\n created_at TEXT NOT NULL\n);\nCREATE TABLE st_customer_balance_details_next (\n entry_id TEXT PRIMARY KEY NOT NULL REFERENCES st_customer_balance_ledger_next(id),\n request_hash TEXT NOT NULL,\n reason TEXT NOT NULL\n);\nINSERT INTO st_customer_balance_ledger_next SELECT * FROM st_customer_balance_ledger;\nINSERT INTO st_customer_balance_details_next SELECT * FROM st_customer_balance_details;\nDROP TABLE st_customer_balance_details;\nDROP TABLE st_customer_balance_ledger;\nALTER TABLE st_customer_balance_ledger_next RENAME TO st_customer_balance_ledger;\nALTER TABLE st_customer_balance_details_next RENAME TO st_customer_balance_details;\nCREATE INDEX st_customer_balance_ledger_account ON st_customer_balance_ledger(account_id,created_at,id);\nCREATE TRIGGER st_customer_balance_ledger_no_update BEFORE UPDATE ON st_customer_balance_ledger\nBEGIN SELECT RAISE(ABORT,'Balance financial entries are append-only'); END;\nCREATE TRIGGER st_customer_balance_ledger_no_delete BEFORE DELETE ON st_customer_balance_ledger\nBEGIN SELECT RAISE(ABORT,'Balance financial entries are append-only'); END;\n\n-- A promoted credit checkout reserves the discount before marking the order\n-- paid, then consumes it against the verified debit in the same transaction.\nDROP TRIGGER st_promotion_allocation_update;\nCREATE TRIGGER st_promotion_allocation_update BEFORE UPDATE ON st_promotion_allocations BEGIN\n SELECT CASE WHEN NEW.order_id<>OLD.order_id OR NEW.promotion_id<>OLD.promotion_id OR NEW.promotion_revision<>OLD.promotion_revision\n  OR NEW.code_hash IS NOT OLD.code_hash OR NEW.discount_cents<>OLD.discount_cents OR NEW.reserved_at<>OLD.reserved_at\n  OR (NEW.customer_key<>OLD.customer_key AND (NEW.customer_key<>'erased:'||OLD.order_id OR NEW.status<>OLD.status OR NEW.used_at IS NOT OLD.used_at))\n  OR ((NEW.status<>OLD.status OR NEW.used_at IS NOT OLD.used_at) AND (\n   OLD.status<>'reserved' OR NEW.status<>'used' OR NEW.used_at IS NULL\n   OR NOT EXISTS(SELECT 1 FROM st_orders o WHERE o.id=NEW.order_id\n    AND json_extract(o.value_json,'$.payment.paidAt')=NEW.used_at\n    AND ((COALESCE(json_extract(o.value_json,'$.payment.source'),'stripe')='stripe'\n      AND json_extract(o.value_json,'$.payment.intentId') IS NOT NULL AND json_extract(o.value_json,'$.payment.sessionId') IS NOT NULL)\n     OR (json_extract(o.value_json,'$.payment.source')='store_credit'\n      AND EXISTS(SELECT 1 FROM st_customer_balance_ledger l WHERE l.command_id='checkout:'||o.id AND l.action='redeem'\n       AND l.amount_cents=-json_extract(o.value_json,'$.totalCents') AND l.created_at=NEW.used_at))))))\n  THEN RAISE(ABORT,'ST_PROMOTION_ALLOCATION_IMMUTABLE') END;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0055_storefront_themes.sql",
+      "sha256": "67b349e7d217b87e70ebb913e2a347e2e8e2dcbe542507ef1a12977a509b6524",
+      "sql": "CREATE TABLE st_theme_revisions (\n  id TEXT PRIMARY KEY NOT NULL,\n  value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n  published_at TEXT\n);\nCREATE TABLE st_theme_state (\n  id INTEGER PRIMARY KEY CHECK(id=1),\n  draft_id TEXT REFERENCES st_theme_revisions(id),\n  published_id TEXT REFERENCES st_theme_revisions(id)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0056_payment_promotion_evidence.sql",
+      "sha256": "2dfee3b690738973d498730cdf9662bf5554e062b16114fdf515fac46556befb",
+      "sql": "-- Preserve promotion reservations across card, bank transfer and store credit payments.\nDROP TRIGGER st_promotion_allocation_update;\nCREATE TRIGGER st_promotion_allocation_update BEFORE UPDATE ON st_promotion_allocations BEGIN\n SELECT CASE WHEN NEW.order_id<>OLD.order_id OR NEW.promotion_id<>OLD.promotion_id OR NEW.promotion_revision<>OLD.promotion_revision\n  OR NEW.code_hash IS NOT OLD.code_hash OR NEW.discount_cents<>OLD.discount_cents OR NEW.reserved_at<>OLD.reserved_at\n  OR (NEW.customer_key<>OLD.customer_key AND (NEW.customer_key<>'erased:'||OLD.order_id OR NEW.status<>OLD.status OR NEW.used_at IS NOT OLD.used_at))\n  OR ((NEW.status<>OLD.status OR NEW.used_at IS NOT OLD.used_at) AND (\n   OLD.status<>'reserved' OR NEW.status<>'used' OR NEW.used_at IS NULL\n   OR NOT EXISTS(SELECT 1 FROM st_orders o WHERE o.id=NEW.order_id\n    AND json_extract(o.value_json,'$.payment.paidAt')=NEW.used_at\n    AND ((COALESCE(json_extract(o.value_json,'$.payment.source'),'stripe')='stripe'\n      AND json_extract(o.value_json,'$.payment.intentId') IS NOT NULL AND json_extract(o.value_json,'$.payment.sessionId') IS NOT NULL)\n     OR (json_extract(o.value_json,'$.payment.source')='store_credit'\n      AND EXISTS(SELECT 1 FROM st_customer_balance_ledger l WHERE l.command_id='checkout:'||o.id AND l.action='redeem'\n       AND l.amount_cents=-json_extract(o.value_json,'$.totalCents') AND l.created_at=NEW.used_at))\n     OR (json_extract(o.value_json,'$.bankTransfer')=1 AND json_extract(o.value_json,'$.payment.source')='staff'\n      AND json_extract(o.value_json,'$.manualPayment.method')='bank_transfer'\n      AND json_extract(o.value_json,'$.manualPayment.amountCents')=json_extract(o.value_json,'$.totalCents'))))))\n  THEN RAISE(ABORT,'ST_PROMOTION_ALLOCATION_IMMUTABLE') END;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0056_storefront_contact.sql",
+      "sha256": "38a608197dbf83b3687c4d65babbaa1fbb524a920b00d32af568b7b710ffccce",
+      "sql": "CREATE TABLE st_contact_messages (\n  id TEXT PRIMARY KEY,\n  email TEXT NOT NULL,\n  order_reference TEXT,\n  message TEXT NOT NULL,\n  received_at INTEGER NOT NULL,\n  client_key TEXT,\n  review_reason TEXT CHECK (review_reason IN ('honeypot','sender_limit','client_limit')),\n  mail_status TEXT NOT NULL CHECK (mail_status IN ('held','forwarding','sent','failed','unavailable','suppressed'))\n);\nCREATE INDEX st_contact_messages_received ON st_contact_messages(received_at,id);\nCREATE INDEX st_contact_messages_sender ON st_contact_messages(email,received_at);\nCREATE INDEX st_contact_messages_client ON st_contact_messages(client_key,received_at);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0057_parcel_claims.sql",
+      "sha256": "bcbed835142802fe571a39522751828314605e6d6fa4762e337a39203ddb033e",
+      "sql": "CREATE TABLE st_parcel_claims (\n id TEXT PRIMARY KEY NOT NULL,\n order_id TEXT NOT NULL,\n dispatch_id TEXT NOT NULL,\n revision TEXT NOT NULL,\n value_json TEXT NOT NULL CHECK(json_valid(value_json)),\n UNIQUE(order_id,dispatch_id)\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0058_digital_downloads.sql",
+      "sha256": "108ffecb7ed9a9a3f4472c7a98ee5606e665685141713a0eb5bca36f4be5d107",
+      "sql": "-- Private merchant files travel with the business archive, like catalog media.\n-- Uploaded versions are immutable so past purchases keep the original bytes.\nCREATE TABLE st_digital_files (\n id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, size INTEGER NOT NULL,\n data TEXT NOT NULL, created_at TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0059_download_uses.sql",
+      "sha256": "d95c5af03674e8baa395d3c1566ff1f0f582d7bf02f1a7075a39f67346ef741b",
+      "sql": "-- Consumption belongs to the order line, including after a shop restore.\nCREATE TABLE st_download_uses (\n order_id TEXT NOT NULL REFERENCES st_orders(id), line_index INTEGER NOT NULL,\n used INTEGER NOT NULL CHECK(used > 0), PRIMARY KEY(order_id, line_index)\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

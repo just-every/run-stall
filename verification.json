@@ -5,6 +5,8 @@
       "browser": false,
       "hosted": false,
       "commands": [
+        "node scripts/check-test-budget.mjs",
+        "node --test tests/test-budget.test.mjs",
         "node scripts/contract-docs.mjs check",
         "pnpm run check --profile first-party",
         "pnpm run typecheck"
@@ -15,7 +17,7 @@
       "browser": false,
       "hosted": false,
       "commands": [
-        "pnpm exec node --test --test-concurrency=1 tests/api/commerce.test.mjs tests/api/data.test.mjs tests/api/dev-invitations.test.mjs tests/api/demo.test.mjs tests/api/operations.test.mjs tests/api/returns.test.mjs"
+        "pnpm exec node --test --test-concurrency=1 tests/api/commerce.test.mjs tests/api/data.test.mjs tests/api/dev-invitations.test.mjs tests/api/demo.test.mjs tests/api/operations.test.mjs tests/api/returns.test.mjs tests/api/storefront-theme.test.mjs tests/api/parcel-claims.test.mjs"
       ]
     },
     {
@@ -23,7 +25,15 @@
       "browser": false,
       "hosted": false,
       "commands": [
-        "pnpm exec node --test --test-concurrency=1 tests/api/pier-work.test.mjs tests/api/local-payments.test.mjs tests/api/shipping.test.mjs tests/api/customer-registration.test.mjs tests/api/customer-balances.test.mjs tests/api/customer-history.test.mjs tests/api/receipts.test.mjs"
+        "pnpm exec node --test --test-concurrency=1 tests/api/pier-work.test.mjs tests/api/order-drafts.test.mjs tests/api/local-payments.test.mjs tests/api/shipping.test.mjs tests/api/customer-registration.test.mjs tests/api/customer-balances.test.mjs tests/api/customer-history.test.mjs tests/api/contact.test.mjs tests/api/digital-downloads.test.mjs tests/api/substitutions.test.mjs tests/api/receipts.test.mjs"
+      ]
+    },
+    {
+      "name": "adaptation",
+      "browser": false,
+      "hosted": false,
+      "commands": [
+        "node --test tests/api/harbour-adaptation.test.mjs"
       ]
     },
     {
@@ -31,7 +41,7 @@
       "browser": false,
       "hosted": false,
       "commands": [
-        "pnpm exec node --test --test-concurrency=1 tests/api/imports.test.mjs"
+        "pnpm exec node --test --test-concurrency=1 tests/api/imports.test.mjs tests/api/bigcommerce-import.test.mjs"
       ]
     },
     {
@@ -40,7 +50,31 @@
       "hosted": true,
       "commands": [
         "pnpm run build",
-        "pnpm run test:runtime"
+        "pnpm run test:runtime",
+        "node tests/ui/theme-journey.mjs",
+        "node tests/ui/real-home.mjs tests/ui/order-drafts-journey.mjs",
+        "node tests/ui/real-home.mjs tests/ui/recovery-journey.mjs",
+        "node tests/ui/real-home.mjs tests/ui/store-credit-journey.mjs"
+      ]
+    },
+    {
+      "name": "parcel-claims-browser",
+      "browser": true,
+      "hosted": false,
+      "commands": [
+        "pnpm run build",
+        "node tests/ui/real-home.mjs tests/ui/parcel-claims-journey.mjs"
+      ]
+    },
+    {
+      "name": "storefront-cart-browser",
+      "browser": true,
+      "hosted": false,
+      "commands": [
+        "pnpm run build",
+        "node tests/ui/real-home.mjs tests/ui/storefront-cart-journey.mjs",
+        "node tests/ui/contact-journey.mjs",
+        "node tests/ui/substitution-journey.mjs"
       ]
     },
     {
@@ -62,6 +96,7 @@
       "hosted": false,
       "commands": [
         "node tests/ui/real-home.mjs tests/ui/buy-link-journey.mjs",
+        "pnpm run build && node tests/ui/real-home.mjs tests/ui/bank-transfer-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/promotion-journey.mjs"
       ]
     },
@@ -70,6 +105,7 @@
       "browser": true,
       "hosted": false,
       "commands": [
+        "pnpm exec node --test tests/api/reviews.test.mjs",
         "pnpm run build",
         "node tests/ui/real-home.mjs tests/ui/review-import-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/bulk-products-journey.mjs"
@@ -100,7 +136,7 @@
     },
     {
       "name": "readme-clone",
-      "browser": false,
+      "browser": true,
       "hosted": false,
       "commands": [
         "pnpm run test:clone"
@@ -111,7 +147,8 @@
       "browser": true,
       "hosted": false,
       "commands": [
-        "node tests/ui/shipping-journey.mjs"
+        "node tests/ui/shipping-journey.mjs",
+        "pnpm run build && node tests/ui/batch-packing-journey.mjs"
       ]
     },
     {

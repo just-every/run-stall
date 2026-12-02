@@ -1,3 +1,6 @@
-import type { MailSender } from './modules/operator-auth/index.mjs'
+import type { MailMessage, MailSender } from './modules/operator-auth/index.mjs'
 import type { Bindings } from './auth.server'
-export function operatorMail(env: Bindings): MailSender | undefined
+
+export function operatorMail(env: Bindings): {
+ send(message: Omit<MailMessage, 'html'> & { html?: string; replyTo?: string }): ReturnType<MailSender['send']>
+} | undefined

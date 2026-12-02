@@ -23,13 +23,16 @@ calculate shipping or tax.
 
 Add up to 20 custom fields with a unique lowercase key, a readable label and a
 text, number or yes/no value. For example, add a size chart as text or capacity
-as a number. Approved custom fields appear on the shop listing as plain text;
-cost and internal shipping/tax facts stay in the merchant desk. Review every
-fact in the prepared revision before publishing. Leaving an optional field blank
-clears it when that revision is approved. A failed prepare keeps the form input.
+as a number. Published custom fields appear on the listing as plain text and
+their labels and displayed values are searchable. Cost and internal shipping
+and tax facts stay in the merchant desk. Review every fact in the prepared
+revision before publishing. Leaving an optional field blank clears it when that
+revision is approved. A failed prepare keeps the form input.
 
-Product CSV/JSON business exports and installation archives include current and
-prepared details, variants, media files, personalization settings and each order line's variant and answers. The six-column Shopify import and staged bulk grid cannot carry
+Product CSV/JSON business exports include current and prepared details,
+variants, media references and personalization settings. Order exports include
+each line's variant and answers. Installation archives also carry the media
+files. The six-column Shopify import and staged bulk grid cannot carry
 these richer fields: they refuse a SKU with current or prepared metadata instead
 of dropping it. Edit that SKU through Products, or use the reviewed
 [Stall Details CSV extension](MOVE-IN.md#optional-stall-details-extension) to replace

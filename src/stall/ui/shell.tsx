@@ -15,6 +15,7 @@ export const deskViews = [
   { id: 'shipping', label: 'Shipping', icon: 'shipping' },
   { id: 'customers', label: 'Customers', icon: 'orders' },
   { id: 'requests', label: 'Customer requests', icon: 'orders' },
+  { id: 'reviews', label: 'Reviews', icon: 'activity' },
   { id: 'promotions', label: 'Promotions', icon: 'products' },
   { id: 'move-in', label: 'Move in', icon: 'moveIn' },
   { id: 'reports', label: 'Reports', icon: 'activity' },
@@ -23,7 +24,7 @@ export const deskViews = [
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[]
 export type DeskView = typeof deskViews[number]['id']
 /** Older links to a settings section open Settings at that section; #orders/<id> and #products/<sku> open that record. */
-export const viewOf = (hash: string): DeskView => ['connections', 'portability'].includes(hash) ? 'settings' : deskViews.find(view => view.id === hash.split('/')[0])?.id ?? 'orders'
+export const viewOf = (hash: string): DeskView => ['connections', 'portability', 'storefront-theme'].includes(hash) ? 'settings' : deskViews.find(view => view.id === hash.split('/')[0])?.id ?? 'orders'
 export const recordOf = (hash: string) => { const [, id] = hash.split('/'); return id ? decodeURIComponent(id) : undefined }
 
 function Account({ name, email, role }: { name: string; email: string; role: string }) {

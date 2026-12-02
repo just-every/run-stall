@@ -1,0 +1,70 @@
+# Adapt Stall to a shop
+
+Start by choosing which changes belong in source and which belong to the shop's
+data. Keep source changes in the shop's own Git history. Configure products,
+catalog categories, business time and workflows through the desk so they
+travel with the installation archive. [Harbour & Vine](../examples/harbour-and-vine/README.md)
+shows both using a local wine-shop rehearsal.
+
+## Set the customer-facing identity
+
+Set `name`, `primaryColor` and optional `storefront.heading` and
+`storefront.description` in `src/branding.json`. The name reaches the Lobby,
+sign-in, storefront, desk and order confirmations. The accent changes the shop
+and desk palette. Setup preserves the storefront copy when saving name or color.
+[Harbour & Vine's branding](../examples/harbour-and-vine/branding.json) shows
+the file format. To change artwork, replace the corresponding files in
+`public/brand`. Save the actual source revision with each installation backup.
+
+## Carry a catalog value through the shop
+
+| Use | Editor | Shop listing | Shop search | Business export |
+| --- | --- | --- | --- | --- |
+| Group shoppers can browse, such as wine style | Shop listing → Categories | Category above the product title | Category words match search and appear in the category filter | `details.categories` |
+| Named characteristic shoppers can filter, such as material | Shop listing → Attributes | Attribute on the product page | Attribute name and value match search and appear in filters | `details.attributes` |
+| Additional public fact, such as capacity | Optional product details → Custom fields | Field label and value on the listing | Field label and displayed value match search. Use an attribute when shoppers need a facet | `details.customFields` |
+
+Create the value while preparing the product draft. Review and approve the
+revision after the matching SKU is available in Pier, then verify on `/shop`.
+Customer results use approved, sellable listings. Pending changes are available
+to the owner through **Settings → Business exports**. See [Products](PRODUCTS.md)
+and [Collections, menus and search](SHOPFRONT.md).
+
+In the product CSV, `details` is a JSON cell, and `state` distinguishes the
+current row from the pending draft. In the all-records JSON, find current
+details at `products[].value.details` and pending details at
+`products[].value.draft.details`. Both formats are for inspection. Use
+[native catalog CSV](MOVE-IN.md#complete-native-catalog-files) to move current
+products and collections through a reviewed import, or an
+[installation archive](BACKUP-RESTORE.md) to restore pending revisions and
+other shop data as well.
+
+Under **Shop desk → Shipping**, configure the **General** profile for
+items without an explicit profile. Assign a custom profile when an item needs
+different delivery rates or restrictions. See [Shipping profiles](SHIPPING.md).
+
+## Adapt a staff workflow
+
+Open **Settings → Shop time zone** first. Workflows use it for daily
+schedules and quiet hours. Under **Workflows and follow-up**, create a rule
+with the trigger, named responsible staff account, time limits and internal
+action that fit the shop. **Dry-run rule** explains currently matching records
+and projected dispatch and due times. **Save workflow draft** records the
+policy. **Activate rule** grants local scheduling authority. **Run active
+workflows now** scans immediately. Staff grants, active assignees and local
+activation need review after a restore. [Workflow guide](WORKFLOWS.md)
+
+## Verify changes in a single checkout
+
+With dependencies installed, run the source and adaptation checks:
+
+```sh
+SEED_VERIFY_SHARD=source pnpm run verify:app
+node --test tests/api/harbour-adaptation.test.mjs
+```
+
+The adaptation test runs Stall's product, search, export, workflow and archive
+paths against a synthetic stock edge. The full verification plan also has
+integration tests that check out Pier automatically. Use the checks above when
+working with Stall alone. See [Backup and restore](BACKUP-RESTORE.md#rehearse-a-restore-and-upgrade)
+to test a change against data from your existing shop.

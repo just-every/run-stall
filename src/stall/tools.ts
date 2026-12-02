@@ -1,5 +1,6 @@
 import { runtimeBindings, type Bindings } from '../auth.server'
 import { createPortabilityHandler, boundedJson } from '@runeditrun/rer/modules/portability/http'
+import type { MigrationReplay } from '@runeditrun/rer/modules/portability'
 import { portabilityPolicy } from './portability-policy.mjs'
 import { authorize } from './permissions'
 import { audit, commit, current, live } from './access'
@@ -8,9 +9,10 @@ import { Problem, fail, requirePerson, requireSupplier } from './model'
 import { authorizeProductImport } from './imports/context'
 import { nativeCatalogFile, previewCatalog, applyCatalog, exportCatalog } from './imports/native-catalog'
 import { dryRunProductImport, applyProductImport, listProductImports, getProductImport, undoProductImport } from './imports'
+import { applyRedirects, previewRedirects } from './imports/redirects'
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
-export async function toolsResponse(request: Request, original: Bindings): Promise<Response | null> {
+export async function toolsResponse(request: Request, original: Bindings, migrations?: (db: D1Database) => Promise<MigrationReplay>): Promise<Response | null> {
  const path = new URL(request.url).pathname
  if (!path.startsWith('/api/stall/imports') && !path.startsWith('/api/stall/portability/') && !path.startsWith('/api/stall/exports/')) return null
  try {
@@ -30,7 +32,11 @@ export async function toolsResponse(request: Request, original: Bindings): Promi
   if (path.startsWith('/api/stall/portability/')) {
    requirePerson(actor)
    if (actor.role !== 'owner') fail('FORBIDDEN', 'Only the owner may export or restore the installation.', 403)
-   const response = await (await createPortabilityHandler({ db: env.DB, policy: portabilityPolicy, appOrigin: env.AUTH_ORIGIN, basePath: '/api/stall/portability', authorize: async () => { await live(env, actor); return actor.id } }))(request)
+   const response = await (await createPortabilityHandler({
+    db: env.DB, policy: portabilityPolicy, appOrigin: env.AUTH_ORIGIN, basePath: '/api/stall/portability',
+    migrations: migrations && (() => migrations(env.DB)),
+    authorize: async () => { await live(env, actor); return actor.id },
+   }))(request)
    if (response?.ok && path.endsWith('/download')) {
     const headers = new Headers(response.headers)
     headers.set('content-disposition', 'attachment; filename="stall.rer"')
@@ -38,6 +44,13 @@ export async function toolsResponse(request: Request, original: Bindings): Promi
     return new Response(response.body, { status: response.status, headers })
    }
    return response
+  }
+  if (request.method === 'POST' && (path === '/api/stall/imports/redirects/preview' || path === '/api/stall/imports/redirects/apply')) {
+   requirePerson(actor)
+   authorize(actor, 'admin')
+   await live(env, actor)
+   const input = await boundedJson(request, 1_000_000) as Parameters<typeof previewRedirects>[1]
+   return json(await (path.endsWith('/preview') ? previewRedirects(env.DB, input) : applyRedirects(env.DB, actor, input)))
   }
   authorize(actor,'bulk')
   if (path === '/api/stall/imports' && request.method === 'GET') return json({ jobs: await listProductImports(env.DB, actor) })
@@ -52,6 +65,7 @@ export async function toolsResponse(request: Request, original: Bindings): Promi
  } catch (error: any) {
   if (error instanceof Problem) return json({ error: { code: error.code, message: error.message } }, error.status)
   if (typeof error?.code === 'string' && /^(CATALOG_|PRODUCT_|IMPORT_|CSV_|FORBIDDEN|NATIVE_EDIT_CONFLICT)/.test(error.code)) return json({ error: { code: error.code, message: error.message } }, error.code === 'FORBIDDEN' ? 403 : 409)
+  if (path.startsWith('/api/stall/imports/redirects/')) return json({ error: { code: 'IMPORT_CONFLICT', message: 'The redirect import could not finish. Run a fresh preview and try again.' } }, 409)
   return json({ error: { code: 'IMPORT_CONFLICT', message: 'The import could not finish. Preserve native edits, refresh the journal and review a new dry run.' } }, 409)
  }
 }

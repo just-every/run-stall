@@ -6,7 +6,7 @@
 
 /* Sidebar. */
 .st-sidebar { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; height: 100vh; background: var(--surface); }
-.st-brand { display: inline-flex; align-items: center; gap: 10px; padding: 26px 22px 0 24px; color: var(--ink); font: 800 29px/1 var(--font-head); white-space: nowrap; letter-spacing: -.035em; text-decoration: none; }
+.st-brand { display: inline-flex; align-items: center; gap: 10px; padding: 26px 22px 0 24px; color: var(--ink); font: 800 29px/1.05 var(--font-head); min-width: 0; overflow-wrap: anywhere; letter-spacing: -.035em; text-decoration: none; }
 .st-brand img { width: 40px; height: 41px; flex: none; }
 .st-install { padding: 22px 26px 28px; }
 .st-install h2 { font: 700 20px/1.3 var(--font-head); letter-spacing: -.02em; }
@@ -72,6 +72,10 @@
 .st-flag { display: inline-block; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--tangerine); }
 .st-order-table td:first-child { padding-left: 14px; white-space: nowrap; }
 .st-order-table td:first-child .st-order-id:not(:has(.st-flag)) { padding-left: 17px; }
+.st-order-table.is-packing th:first-child { width: 92px; }
+.st-app .st-order-table .st-order-select { margin: 0 5px 0 0; vertical-align: middle; }
+.st-app .st-order-table.is-packing td:first-child .st-order-id { padding-left: 0; }
+.st-batch-packing { margin: 12px 0; overflow-wrap: anywhere; }
 .st-customer { line-height: 1.35; overflow-wrap: anywhere; }
 .st-customer small, .st-product-table small { margin-top: 2px; font-size: 13px; }
 .st-customer small, .st-customer-name { display: block; }
@@ -129,9 +133,14 @@
 .st-sums p:first-child { color: var(--ink); font-weight: 600; font-size: 16px; }
 .st-sums .st-money { flex-shrink: 0; white-space: nowrap; }
 .st-sums strong { font: 700 19px/1.2 var(--font-head); }
+.st-claim { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 0; overflow-wrap: anywhere; }
+.st-claim-evidence { white-space: pre-wrap; color: var(--body); }
+.st-parcel-claims select { min-width: 0; width: 100%; }
 .st-reference { font-weight: 500; overflow-wrap: anywhere; }
-.st-ship-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
-.st-ship-form .st-actions { flex-wrap: nowrap; }
+.st-ship-form fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.st-ship-form legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; }
+.st-ship-form fieldset label { grid-template-columns: minmax(0, 1fr) 80px; align-items: center; overflow-wrap: anywhere; }
+.st-parcel-lines { margin: 0; padding-left: 18px; }
 .st-note { display: flex; gap: 12px; margin: 16px -10px 12px; padding: 14px 14px 12px; border-radius: 12px; background: var(--tangerine-wash); }
 .st-note > .st-icon { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--tangerine); }
 .st-note h3 { margin-bottom: 4px; color: var(--tangerine-text); font-size: 15px; font-weight: 500; }
@@ -226,7 +235,7 @@
 @media (max-width: 900px) {
   .st-desk { display: block; }
   .st-workspace { border-left: 0; }
-  .st-sidebar { position: static; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .st-sidebar { position: static; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 35%); align-items: center; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .st-brand { padding: 14px 16px; font-size: 26px; gap: 9px; }
   .st-brand img { width: 34px; height: 35px; }
   .st-install { padding: 14px 16px; text-align: right; }
@@ -291,7 +300,7 @@
   .st-items li > .st-num:nth-of-type(1) { display: none; }
   .st-panel-customer { flex-direction: column; gap: 6px; }
   .st-ordered { text-align: left; }
-  .st-ship-form, .st-refund-grid, .st-editor-grid { grid-template-columns: 1fr; }
+  .st-refund-grid, .st-editor-grid { grid-template-columns: 1fr; }
   .st-note { margin-left: 0; margin-right: 0; }
   .st-panel-actions { margin: 0; }
 }
@@ -324,4 +333,12 @@
   #tax-reports .st-tax-table td::before { content: attr(data-label); color: var(--muted); font-size: 13px; }
   #tax-reports .st-tax-table td[colspan] { display: block; }
   #tax-reports .st-tax-table td[colspan]::before { content: none; }
+}
+
+.st-theme-fields { border: 0; padding: 0; margin: 0; }
+.st-theme-fields input[type=color] { max-width: 100px; padding: 4px; cursor: pointer; }
+.st-theme-history { padding: 0; margin: 12px 0 0; list-style: none; }
+.st-theme-history > li + li { padding-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 600px) {
+  .st-theme-fields .st-form-grid { grid-template-columns: minmax(0, 1fr); }
 }

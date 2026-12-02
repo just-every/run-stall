@@ -1,9 +1,12 @@
+import { pickupSummary } from '../pickup'
 import { historicalOrders } from './order-history'
 import { customerCases } from '../returns/cases'
 import type { Bindings } from '../../auth.server'
 import { current } from '../access'
-import { fail,hasReceipt,text,type Actor,type Order } from '../model'
+import { canOfferSubstitution,fail,hasReceipt,text,type Actor,type Order,type SubstitutionLine } from '../model'
 import { orders,readOrder } from '../store'
+import { accountReviewLines, needsReviewShipment } from '../reviews/purchase-store'
+import { refreshShipments } from '../shipment-sync'
 export async function customerActor(request:Request,env:Bindings) {
  if(request.headers.has('authorization')) fail('CUSTOMER_AUTH','Use your independently verified native customer session.',401)
  let actor:Actor
@@ -20,13 +23,27 @@ export async function requireProvenEmail(env:Bindings,sessionId:string,operatorI
 /** Customer authority is independent of merchant/staff permissions. Rechecked
  * in the write transaction, including native session expiry/revocation. */
 export async function customerCommit(env:Bindings,a:Actor,statements:D1PreparedStatement[]=[]) {
- await env.DB.batch([env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND lower(o.email)=? AND o.status='active' AND s.revoked_at IS NULL AND s.expires_at>?) THEN 1 ELSE 0 END`).bind(a.sessionId!,a.id,a.version,a.email.toLowerCase(),Date.now()),...statements,env.DB.prepare('DELETE FROM st_guard')])
+ await env.DB.batch([customerSessionGuard(env.DB,a),...statements,env.DB.prepare('DELETE FROM st_guard')])
+}
+export function customerSessionGuard(db:D1Database,a:Actor) {
+ return db.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(
+ SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=?
+ AND s.operator_version=o.version AND lower(o.email)=? AND o.status='active' AND s.revoked_at IS NULL AND s.expires_at>?
+ AND (NOT EXISTS(SELECT 1 FROM st_email_changes WHERE operator_id=o.id)
+      OR EXISTS(SELECT 1 FROM st_email_link_sessions WHERE session_id=s.id))
+ ) THEN 1 ELSE 0 END`).bind(a.sessionId!,a.id,a.version,a.email.toLowerCase(),Date.now())
+}
+function publicLine({sku,name,quantity,unitCents}:SubstitutionLine) { return {sku,name,quantity,unitCents} }
+function customerSubstitution(o:Order) {
+ const offer=o.substitution
+ if(!offer||offer.status==='proposed'||(offer.status==='offered'&&!canOfferSubstitution(o))) return undefined
+ return {id:offer.id,status:offer.status,observedAt:offer.observedAt,changes:offer.changes.map(({original,replacement})=>({original:publicLine(original),replacement:publicLine(replacement)}))}
 }
 export function customerOrder(o:Order) {
- return {receiptAvailable:hasReceipt(o),shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,
- lines:o.lines.map(({sku,name,quantity,unitCents,variant,personalization})=>({sku,name,quantity,unitCents,variant,personalization:personalization?.map(({fileId,fileName,...answer})=>answer)})),
- shipment:o.shipment?{status:o.shipment.status,dispatches:o.shipment.dispatches?.map(({shippedAt,deliveryStatus,tracking})=>({shippedAt,deliveryStatus,tracking}))}:null,
- refunds:o.refunds.map(({id,status,amountCents,lines})=>({id,status,amountCents,lines}))}
+ return {receiptAvailable:hasReceipt(o),shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,pickup:pickupSummary(o),
+ lines:o.lines.map(({sku,name,quantity,unitCents,variant,personalization,digitalFile})=>({sku,name,quantity,unitCents,variant,...(digitalFile?{digital:true}:{}),personalization:personalization?.map(({fileId,fileName,...answer})=>answer)})),
+ shipment:o.shipment?{status:o.shipment.status!=='shipped'&&o.shipment.dispatches?.length?'partial':o.shipment.status,dispatches:o.shipment.dispatches?.map(({shippedAt,deliveryStatus,tracking})=>({shippedAt,deliveryStatus,tracking}))}:null,
+ refunds:o.refunds.map(({id,status,amountCents,lines})=>({id,status,amountCents,lines})),substitution:customerSubstitution(o)}
 }
 export async function ownOrder(env:Bindings,a:Actor,id:string) {
  const o=await readOrder(env.DB,id)
@@ -34,14 +51,21 @@ export async function ownOrder(env:Bindings,a:Actor,id:string) {
  await customerCommit(env,a)
  return o
 }
-export async function account(env:Bindings,a:Actor) {
+export async function account(env:Bindings,a:Actor,refreshReviewFulfillment=false) {
  const email=a.email.toLowerCase()
- const history=(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail?.toLowerCase()===email).sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id))
+ const belongsToShopper=(o:Order)=>!o.erasedAt&&o.customerEmail?.toLowerCase()===email
+ let history=(await orders(env.DB)).filter(belongsToShopper)
+ if(refreshReviewFulfillment&&history.some(needsReviewShipment)) {
+  // Read the shopper's own dispatches and reconcile the local shipment records.
+  await refreshShipments(env,undefined,history,needsReviewShipment)
+  history=(await orders(env.DB)).filter(belongsToShopper)
+ }
  const addresses=(await env.DB.prepare('SELECT id,revision,value_json FROM st_customer_addresses WHERE email=? ORDER BY created_at,id').bind(email).all<any>()).results.map(({value_json,...r})=>({...r,address:JSON.parse(value_json)}))
  const requests=(await env.DB.prepare(`SELECT id,order_id AS orderId,kind,created_at AS createdAt,(SELECT created_at FROM st_return_receipts receipt WHERE receipt.request_id=st_workflow_requests.id) AS goodsReceivedAt FROM st_workflow_requests WHERE order_id IN(SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=? AND json_extract(value_json,'$.erasedAt') IS NULL) ORDER BY created_at DESC,id`).bind(email).all()).results
  const returnCases=await customerCases(env.DB,history.map(o=>o.id))
+ const reviewLines=await accountReviewLines(env.DB,email,history)
  await customerCommit(env,a)
- return {email,returnCases,orders:[...history.map(customerOrder),...await historicalOrders(env.DB,email)].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id)),addresses,requests,giftBalanceStatus:'recorded_ledger',authentication:'native_verified_email_invitation',registration:'individual_owner_review_required'}
+ return {email,returnCases,orders:[...history.map(order=>({...customerOrder(order),reviewLines:reviewLines.get(order.id)??[]})),...await historicalOrders(env.DB,email)].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id)),addresses,requests,giftBalanceStatus:'recorded_ledger',authentication:'native_verified_email_invitation',registration:'individual_owner_review_required'}
 }
 export function addressValue(p:any) {
  if(!p||typeof p!=='object'||Array.isArray(p)||!['US','CA'].includes(p.country)) fail('INPUT','Choose a US or Canadian address.',400)

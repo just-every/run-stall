@@ -4,7 +4,9 @@ import type { D1Database, D1ImportContext, D1Sql } from '../../modules/import-ki
 import type { Actor } from '../model';
 import { productImportDestination, productImportMappingVersion, defaultProductNamespace, legacyProductMappingVersion } from './csv';
 import { productTargets } from './targets';
+import { squarespaceMapping } from './squarespace';
 import { importError } from './validation';
+import { wooCommerceMapping } from './woocommerce';
 export const productImportPrincipal = 'grant:stall-product-administration';
 export function importAuthority(actor: Actor, human = false): D1Sql {
   if (!actor || !permits(actor,'bulk') || (human && actor.agent)) importError('FORBIDDEN', 'Current catalog bulk authority is required.');
@@ -21,7 +23,7 @@ export function productImportContext(db: D1Database, actor: Actor, namespace = d
     destination: productImportDestination, namespace, mappingVersion,
     ...(mappingVersion !== legacyProductMappingVersion ? { reversalPolicy: 'preserve-conflicts' as const } : {}),
     batchSize: 10, maxBatches: 1,
-    storage: { database: db, targets: productTargets(reversing, undefined, reversing && mappingVersion !== legacyProductMappingVersion) },
+    storage: { database: db, targets: productTargets(reversing, undefined, reversing && mappingVersion !== legacyProductMappingVersion, mappingVersion === wooCommerceMapping || mappingVersion === squarespaceMapping) },
     authorization: { principalId: productImportPrincipal, predicate: action => importAuthority(actor, !['read', 'plan'].includes(action)) },
   };
 }

@@ -7,6 +7,7 @@ import { body } from '../headless/common'
 import { fail,integer,text } from '../model'
 import { eligibility,type CaseLine,type CaseRow } from './eligibility'
 import { loadPolicy,policyView,reasons } from './policy'
+import { linkedRefund,parseInspection } from './inspection'
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff','x-robots-tag':'noindex, nofollow'}})
 type Row=CaseRow&{email:string;channel:string;revision:string;note:string|null;created_at:string;decided_at:string|null;decision_note:string|null;decided_by:string|null;reservation_json:string|null;policy_json:string}
@@ -16,12 +17,21 @@ export async function customerCases(db:D1Database,orderIds:string[]) {
  if(!orderIds.length) return []
  const ids=JSON.stringify(orderIds)
  const [rows,events,files]=await Promise.all([
-  db.prepare('SELECT c.*,(SELECT created_at FROM st_return_receipts r WHERE r.request_id=c.id) AS goods_received_at FROM st_return_cases c WHERE order_id IN (SELECT value FROM json_each(?)) ORDER BY created_at DESC,id').bind(ids).all<Row&{goods_received_at:string|null}>(),
+  db.prepare(`SELECT c.*,r.created_at AS goods_received_at,r.inspection_json,json_extract(o.value_json,'$.refunds') AS refunds_json
+   FROM st_return_cases c JOIN st_orders o ON o.id=c.order_id
+   LEFT JOIN st_return_receipts r ON r.request_id=c.id AND r.order_id=c.order_id
+   WHERE c.order_id IN (SELECT value FROM json_each(?)) AND json_extract(o.value_json,'$.erasedAt') IS NULL ORDER BY c.created_at DESC,c.id`)
+   .bind(ids).all<Row&{goods_received_at:string|null;inspection_json:string|null;refunds_json:string|null}>(),
   db.prepare('SELECT case_id,at,text FROM st_return_events WHERE case_id IN (SELECT id FROM st_return_cases WHERE order_id IN (SELECT value FROM json_each(?))) ORDER BY at,rowid').bind(ids).all<{case_id:string;at:string;text:string}>(),
   db.prepare('SELECT id,case_id,name,size FROM st_return_files WHERE case_id IN (SELECT id FROM st_return_cases WHERE order_id IN (SELECT value FROM json_each(?))) ORDER BY created_at,id').bind(ids).all<{id:string;case_id:string;name:string;size:number}>(),
  ])
- return rows.results.map(row=>({id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,decidedAt:row.decided_at,decision:row.decision_note,
-  replacementReserved:!!row.reservation_json,goodsReceivedAt:row.goods_received_at,attachments:files.results.filter(f=>f.case_id===row.id).map(({id,name,size})=>({id,name,size})),progress:events.results.filter(e=>e.case_id===row.id).map(({at,text})=>({at,text}))}))
+ return rows.results.map(row=>{
+  const inspection=parseInspection(row.inspection_json),refund=linkedRefund(row.refunds_json,row.id)
+  return {id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,decidedAt:row.decided_at,decision:row.decision_note,
+   replacementReserved:!!row.reservation_json,goodsReceivedAt:row.goods_received_at,inspectedAt:inspection?.at??null,
+   refund:refund?.status==='succeeded'?{status:refund.status,amountCents:refund.amountCents,source:refund.source,lines:refund.lines}:null,
+   attachments:files.results.filter(f=>f.case_id===row.id).map(({id,name,size})=>({id,name,size})),progress:events.results.filter(e=>e.case_id===row.id).map(({at,text})=>({at,text}))}
+ })
 }
 export async function subject(request:Request,env:Bindings,orderId:string,mutation:boolean) {
  await rate(env,'returns:'+await clientKey(env,request),120)

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { addShopItem, fillShopAddress, routeStorefront } from './storefront-kit.mjs'
 import { execFile } from 'node:child_process'
 import { startOwnedDev, finishCleanup } from '../owned-dev.mjs'
 import { promisify } from 'node:util'
-import { mkdir, readFile, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -13,6 +14,8 @@ import { stripeEdge, deliverWebhook } from '../api/network.mjs'
 import { orderDeskJourney } from './order-desk.mjs'
 import { readCsv } from '../api/csv-reader.mjs'
 const exec=promisify(execFile),rer=resolve('node_modules/@runeditrun/rer/global/rer.mjs')
+// The company name setup saved: the shop and desk print it, never the seed's own name.
+const companyName='Harbour & Sons Trading Company'
 const hostileDescription='Hand-thrown stoneware. <script>window.stallUnsafe=1</script><img src=https://unsafe.example.test/pixel onerror=alert(1)>';
 const evidence=resolve(process.env.STALL_SCREENSHOTS??'test-results/browser')
 await mkdir(evidence,{recursive:true})
@@ -36,6 +39,7 @@ const interrupted=()=>{void cleanup().then(()=>process.exit(1),()=>process.exit(
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,interrupted)
 try {
  await exec('git',['clone','--no-hardlinks',process.cwd(),checkout])
+ await writeFile(join(checkout,'src/branding.json'),JSON.stringify({name:companyName,primaryColor:'#FF6A13'}))
  dev=await startOwnedDev({launcher:rer,checkout,env:{...process.env,HOME:rerHome,RER_SERVER_JOURNEY:'1',RER_LOCAL_OPERATION:''}})
  const ready=await dev.ready
  await dev.assertRunning()
@@ -56,6 +60,7 @@ try {
   const response=await h.request(url.pathname+url.search,{method:req.method(),...(req.postData()?{body:JSON.parse(req.postData())}:{} )})
   await route.fulfill({status:response.status,headers:{'content-type':response.headers.get('content-type')??'application/json',...(response.headers.get('content-disposition')?{'content-disposition':response.headers.get('content-disposition')}:{})},body:Buffer.from(await response.arrayBuffer())})
  })
+ await routeStorefront(page, h)
  async function capture(name,selector) {
   if(process.env.STALL_PROOF==='ORDER-001a')return
   if(process.env.STALL_PROOF==='CATALOG-001'&&!name.startsWith('CATALOG-001'))return
@@ -108,6 +113,7 @@ try {
  }
  await page.getByRole('heading',{name:'Orders',exact:true,level:1}).waitFor()
  await page.getByText('No orders yet',{exact:true}).waitFor()
+ assert.ok((await page.locator('.st-sidebar .st-brand').textContent()).includes(companyName)&&(await page.title()).startsWith('Orders · '+companyName))
  await capture('empty')
  if(process.env.STALL_PROOF==='ORDER-001a') {
   await orderDeskJourney({page,h,edge,secret,origin,evidence});assert.deepEqual(errors,[]);await dev.assertRunning()
@@ -213,6 +219,7 @@ try {
  await page.getByRole('button',{name:'Stoneware mug',exact:true}).click()
  await capture('CATALOG-001-published','.st-order-panel')
  await page.goto(origin+'/shop')
+ assert.ok((await page.locator('.st-store-header .st-brand').textContent()).includes(companyName)&&(await page.title()).startsWith('Shop · '+companyName))
  // BASE-001: arbitrary product HTML stays visible plain text in the public shop.
  await page.getByText(hostileDescription,{exact:true}).waitFor()
  assert.equal(await page.locator('.st-product script,.st-product img').count(),0)
@@ -220,9 +227,10 @@ try {
  await page.getByText('Height 100 mm. <img src=x onerror=alert(1)>',{exact:true}).waitFor()
  assert.equal(await page.locator('.st-product dt').filter({hasText:'Cost price'}).count(),0)
  await capture('CATALOG-001-shop','.st-product-grid')
- await page.getByLabel('Quantity for Stoneware mug').fill('1')
- await page.getByLabel('Quantity for Linen towel').fill('1')
+ await addShopItem(page, 'Stoneware mug')
+ await addShopItem(page, 'Linen towel')
  await page.getByLabel('Email for your order').fill('customer@example.test')
+ await fillShopAddress(page)
  await page.getByRole('button',{name:'Review order',exact:true}).click()
  await page.getByRole('button',{name:'Pay $48.75 with Stripe',exact:true}).waitFor()
  await capture('shop-review')
@@ -284,12 +292,25 @@ try {
  await page.getByText('Payment confirmed',{exact:false}).waitFor()
  await capture('ORDER-001-history',page.locator('.st-order-panel details',{hasText:'Full order history'}))
  await page.getByLabel('Shipping reference').fill('USPS 9400 1000 0000 0000 0000 01')
+ await page.getByLabel('Linen towel (TOWEL-NAT)',{exact:true}).fill('0')
  await page.getByRole('button',{name:'Prepare shipping for approval',exact:true}).click()
  await page.getByRole('button',{name:/Approve shipping · revision/}).waitFor()
+ const orderPanel=page.locator('.st-order-panel')
+ await orderPanel.getByRole('heading',{name:'Parcel for approval',exact:true}).waitFor()
+ await orderPanel.getByText('MUG-BLUE × 1',{exact:true}).waitFor()
+ assert.equal(await orderPanel.getByText('TOWEL-NAT × 1',{exact:true}).count(),0)
  await capture('order')
  await capture('shipment-approval',page.getByRole('button',{name:/Approve shipping · revision/}))
  await page.getByRole('button',{name:/Approve shipping · revision/}).click()
+ await orderPanel.getByText('MUG-BLUE · 0 remaining',{exact:true}).waitFor()
+ await orderPanel.getByText('TOWEL-NAT · 1 remaining',{exact:true}).waitFor()
+ assert.equal(await orderPanel.getByLabel('Stoneware mug (MUG-BLUE)',{exact:true}).count(),0)
+ assert.equal(await orderPanel.getByLabel('Linen towel (TOWEL-NAT)',{exact:true}).inputValue(),'1')
+ await page.getByLabel('Shipping reference').fill('USPS 9400 1000 0000 0000 0000 02')
+ await page.getByRole('button',{name:'Prepare shipping for approval',exact:true}).click()
+ await page.getByRole('button',{name:/Approve shipping · revision/}).click()
  await page.getByText('Shipping has been confirmed by Pier.',{exact:true}).waitFor()
+ await orderPanel.getByText('TOWEL-NAT · 0 remaining',{exact:true}).waitFor()
  await page.getByText('More actions',{exact:true}).click()
  await page.getByText('Prepare a refund',{exact:true}).click()
  await page.getByLabel('Reason',{exact:true}).fill('One mug returned damaged; no restock')

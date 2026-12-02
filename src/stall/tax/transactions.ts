@@ -2,7 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { digest,live } from '../access'
 import { fail,integer,requirePerson,text,type Actor,type Order,type Refund } from '../model'
 import { readOrder,saveOrder } from '../store'
-import { commerceCall,taxTestMode,requireTaxDestination,taxDestinationHash,type TaxItem,type TaxJurisdiction } from './commerce-provider'
+import { commerceCall,taxTestMode,paidTaxAddress,requireTaxDestination,taxDestinationHash,type TaxItem,type TaxJurisdiction } from './commerce-provider'
 import { postGoodwillAdjustment,postTaxTransaction } from './transactions-postings'
 
 type Work={id:string;order_id:string;kind:string;intent_hash:string;status:string;provider_id:string|null;restored:number}
@@ -44,11 +44,11 @@ export async function ensureSaleTax(env:Bindings,order:Order,recoveredId?:string
  if(tax.transactionId&&!recoveredId)return order
  if(recoveredId&&tax.transactionId&&recoveredId!==tax.transactionId)fail('TAX_MISMATCH','Recover only the order’s original Tax transaction reference.')
  const restored=await env.DB.prepare('SELECT restored FROM st_tax_transactions WHERE id=?').bind('stall-tax-sale-'+order.id).first<{restored:number}>()
- if(!restored?.restored||!recoveredId)await requireTaxDestination(env,tax,order.shippingDetails?.address)
+ if(!restored?.restored||!recoveredId)await requireTaxDestination(env,tax,paidTaxAddress(order))
  const id='stall-tax-sale-'+order.id,form=new URLSearchParams({calculation:tax.calculationId,reference:id})
  const result=await transactionWrite(env,order,id,'sale',form,recoveredId)
  if(restored?.restored) {
-  const destinationHash=await taxDestinationHash(env,order.shippingDetails?.address)
+  const destinationHash=await taxDestinationHash(env,paidTaxAddress(order))
   await requireTaxDestination(env,{...tax,destinationHash},result.customer_details?.address)
   tax={...tax,destinationHash}
   order={...order,tax}

@@ -1,7 +1,7 @@
 {
   "id": "stall",
   "name": "Stall",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "maturity": "first-release-candidate",
   "category": "commerce",
   "spine": {
@@ -69,6 +69,8 @@
       "/signin",
       "/shop",
       "/order",
+      "/invoice",
+      "/api/stall/invoice",
       "/api/stall/catalogue",
       "/api/stall/checkout",
       "/api/stall/webhook"

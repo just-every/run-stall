@@ -1,5 +1,6 @@
+import { transferInstructions } from './bank-transfer'
 import { analyticsTestSession } from './analytics/test-mode'
-import { requireTaxDestination } from './tax/commerce-provider'
+import { paidTaxAddress,requireTaxDestination } from './tax/commerce-provider'
 import { ensureSaleTax } from './tax/transactions'
 import { riskEnabled,inspectRisk } from './risk'
 import type { Bindings } from '../auth.server'
@@ -11,7 +12,14 @@ import { startPaymentCheck,completePaymentCheck } from './operations'
 import { observeShipment } from './shipment-sync'
 import { observedStripeWork } from './integration-work'
 import { lineDetail,sendConfirmation } from './order-mail'
-import { fail,Problem,type Actor,type Order } from './model'
+import { pickupSummary } from './pickup'
+import { customerCommit } from './customers/account'
+import { fail,physicalLines,Problem,type Actor,type Order } from './model'
+export const paidCheckoutResult=(order:Order)=>({orderId:order.id,url:'/order?checkout=success&orderId='+encodeURIComponent(order.id),status:order.status})
+const addressFields=(address:any):NonNullable<Order['taxBillingAddress']>=>({
+ line1:address.line1??'',line2:address.line2??'',city:address.city??'',
+ state:address.state??'',postal_code:address.postal_code??'',country:address.country??''
+})
 export async function paidSession(env:Bindings,order:Order,id:string,actor?:Actor) {
  if(actor) await live(env,actor)
  const session=await checkoutSession(env,id)
@@ -19,9 +27,11 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
  await observedStripeWork(env.DB,`stall-checkout-${order.id}`,session.id)
  if(!order.payment) {
   // Store only the delivery fields the shop needs. Stripe holds the card and full payment record.
-  const details=session.collected_information?.shipping_details
-  const shippingDetails=details?.name&&details?.address?{name:String(details.name),address:{line1:details.address.line1??'',line2:details.address.line2??'',city:details.address.city??'',state:details.address.state??'',postal_code:details.address.postal_code??'',country:details.address.country??''}}:undefined
-  order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),...(shippingDetails?{shippingDetails}:{}),payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:new Date().toISOString()},status:'paid'},'payment.confirmed',actor,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]})
+  const digitalOnly=order.shipping?.service.kind==='digital'
+  const details=digitalOnly?undefined:session.collected_information?.shipping_details
+  const taxBillingAddress=digitalOnly&&order.tax?session.customer_details?.address:undefined
+  const shippingDetails=details?.name&&details?.address?{name:String(details.name),address:addressFields(details.address)}:undefined
+  order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),...(shippingDetails?{shippingDetails}:{}),...(taxBillingAddress?{taxBillingAddress:addressFields(taxBillingAddress)}:{}),payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:new Date().toISOString()},status:'paid'},'payment.confirmed',actor,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]})
  }
  await refreshRisk(env,order)
  order=await sendConfirmation(env,order)
@@ -29,15 +39,16 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
 }
 export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise<Order> {
  if(order.refunds.some(r=>r.kind==='address_change'&&['pending','succeeded'].includes(r.status)))return order
- if(order.tax)await requireTaxDestination(env,order.tax,order.shippingDetails?.address)
+ if(order.tax)await requireTaxDestination(env,order.tax,paidTaxAddress(order))
  order=await ensureSaleTax(env,order)
  if(!order.payment) fail('PAYMENT','The order has no verified payment.')
- if(order.shipment?.status==='shipped') return order
+ const physical=physicalLines(order.lines)
+ if(!physical.length||order.substitution?.status==='accepted'||order.shipment?.status==='shipped'||order.pickup) return order
  requireQuotedDestination(order)
  assertOriginalPier(env,order)
  if(actor) await live(env,actor)
  order=await observeShipment(env,actor,order)
- if(order.shipment?.status==='shipped'||order.shipment?.status==='partial') return order
+ if(order.shipment?.status==='shipped'||order.shipment?.status==='partial'||order.shipment?.dispatches?.length) return order
  let result:any
  if(order.reservation) {
   const state=await pierState(env)
@@ -45,7 +56,7 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
   result=state.orders.find((x:any)=>x.id===order.reservation!.id)
  } else result=await reserveOrder(env,order)
  if(typeof result?.id!=='string'||typeof result?.reference!=='string'||!Array.isArray(result?.lines)) fail('PIER_RESPONSE','Pier returned an incomplete reservation. Reconcile this order.',502)
- const full=fullyReserved(result,order.lines,!!order.promotion?.lineDiscounts?.some(l=>l.discountCents>0))
+ const full=fullyReserved(result,physical,!!order.promotion?.lineDiscounts?.some(l=>l.discountCents>0))
  const reservation={id:result.id,reference:result.reference,lines:result.lines},status=full?'reserved' as const:'shortfall' as const
  if(order.status===status&&JSON.stringify(order.reservation)===JSON.stringify(reservation)) return order
  return saveOrder(env,{...order,reservation,status},full?'stock.reserved':'stock.shortfall',actor)
@@ -101,17 +112,31 @@ export async function confirmFromStripe(env:Bindings,order:Order):Promise<Order>
  return session.payment_status==='paid'?paidSession(env,order,session.id):order
 }
 /** The customer's return from Stripe: confirm the payment by asking Stripe. */
-export async function confirmReturn(env:Bindings,orderId:string) {
+export async function confirmReturn(env:Bindings,orderId:string,customer?:()=>Promise<Actor>,transferKey?:unknown) {
  let order=await readOrder(env.DB,orderId)
- if(order.payment?.source==='staff') fail('NOT_FOUND','This is not a storefront checkout.',404)
- try { order=await confirmFromStripe(env,order) }
- catch(error) {
-  // Payment may be recorded while Pier is unreachable; the order then waits for Reconcile.
-  if(!(error instanceof Problem)) throw error
-  order=await readOrder(env.DB,orderId)
-  if(!order.payment) throw error
+ let instructions:string|undefined
+ if(order.bankTransfer) {
+  if(order.erasedAt||typeof transferKey!=='string'||transferKey.length!==36||await digest(transferKey)!==order.checkoutKey)
+   fail('NOT_FOUND','Bank transfer checkout not found.',404)
+  instructions=await transferInstructions(env.DB,orderId)
+  if(!instructions) fail('NOT_FOUND','Bank transfer checkout not found.',404)
+ } else {
+  if(order.payment?.source==='staff') fail('NOT_FOUND','This is not a storefront checkout.',404)
+  if(order.payment?.source==='store_credit') {
+   if(!customer||order.erasedAt)fail('NOT_FOUND','Order not found.',404)
+   const actor=await customer()
+   if(order.customerEmail!==actor.email.toLowerCase())fail('NOT_FOUND','Order not found.',404)
+   await customerCommit(env,actor)
+  }
+  try { order=await confirmFromStripe(env,order) }
+  catch(error) {
+   // Payment may be recorded while Pier is unreachable; the order then waits for Reconcile.
+   if(!(error instanceof Problem)) throw error
+   order=await readOrder(env.DB,orderId)
+   if(!order.payment) throw error
+  }
  }
- return {status:order.payment?'paid':'awaiting_payment',summary:{lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line)})),shippingCents:order.shippingCents??0,...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents}}
+ return {status:order.payment?'paid':'awaiting_payment',...(order.bankTransfer?{paymentMethod:'bank_transfer',...(!order.payment?{bankTransfer:{instructions,reference:order.id}}:{})}:{}),summary:{lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line),...(line.digitalFile?{digital:true}:{})})),shippingCents:(order.shippingCents??0)+(order.bankTransfer?(order.promotion?.shippingDiscountCents??0):0),...(order.bankTransfer&&order.promotion?{discountCents:order.promotion.discountCents}:{}),...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
 }
 /** The scheduled check (every minute, also under rer dev): orders still awaiting
  * payment from the last day, while their Checkout Sessions can still be paid. */
@@ -124,7 +149,7 @@ export async function checkAwaitingPayments(env:Bindings) {
  }
  try {
   const since=new Date(Date.now()-25*3600000).toISOString()
-  const rows=(await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.status')='awaiting_payment' AND json_extract(value_json,'$.createdAt')>? ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20").bind(since).all<{id:string}>()).results
+  const rows=(await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.status')='awaiting_payment' AND json_extract(value_json,'$.bankTransfer') IS NULL AND json_extract(value_json,'$.createdAt')>? ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20").bind(since).all<{id:string}>()).results
   for(const row of rows) {
    result.checked++
    try { if((await confirmFromStripe(env,await readOrder(env.DB,row.id))).payment) result.confirmed++ }

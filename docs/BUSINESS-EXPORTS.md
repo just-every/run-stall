@@ -12,17 +12,39 @@ Supported kinds:
 
 | Kind | Contents |
 | --- | --- |
-| `products` | Every product, including inactive products, with separate `current` and pending `draft` rows and their shared revision. |
+| `products` | Every product, including inactive products, with separate `current` and pending `draft` rows and their shared revision. Categories, attributes and custom fields are in the JSON `details` cell. |
 | `customers` | Contact email and order history derived from locally retained, unerased orders; order IDs, first/last order time and recorded paid/refunded totals. |
 | `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. |
 | `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity and prices. |
-| `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. |
-| `refunds` | Every refund including drafts, pending, failed and canceled attempts, with line quantities, refund kind, explicit tax treatment/accounting category and approval evidence. Shipping and goodwill refunds have empty line arrays. |
+| `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. Store credit uses source `store_credit` and records `remainingCreditCents` on the original receipt. |
+| `refunds` | Every refund including drafts, pending, failed and canceled attempts, with line quantities, refund kind, explicit tax treatment/accounting category and approval evidence. `returnCaseId` links inspection-based attempts to the case in `records`. Shipping and goodwill refunds have empty line arrays. Completed store credit refunds identify the original ledger source. |
 | `shipments` | Every locally recorded draft or shipment, including observed partial dispatches and retained tracking. |
+| `parcel-claims` | Each open or closed lost or damaged parcel claim, its order and dispatch, claim revision, staff assignment, evidence, carrier and insurance references, opening actor and time, and linked resolution with its decision, actor, time and reviewed revision. Dispatch and resolution are JSON cells. |
 | `reconciliation` | Per-order local payment/refund totals and checkout, intent, reservation and shipment references/status. |
 | `stripe-work` | Retained Stripe operation/order references, kind, claimed-write count, prepared/uncertain/response-observed status, timestamps, safe error code and observed provider ID. No intent hash or payload. |
 | `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. No intent fingerprint, payload or credential. |
+| `redirects` | Imported product redirects with the legacy `fromPath` and the Stall `productId`. Those mappings also appear under `redirects` in the JSON records and travel in the installation archive. |
 | `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` attempt/observation history; order lines/payments/refunds/shipments are nested under each order. |
+
+Complete JSON includes the same claim records under `parcelClaims`. Installation
+archives restore claim fields and order audit history. Staff IDs remain historical
+references. Reassign an open case to authorized staff at the receiving installation.
+Customer erasure removes the affected claims, including evidence and references.
+Order history retains the action, actor and time.
+
+The `storefrontTheme` object in `records` contains the current `draftId` and
+`publishedId`, with every retained revision's ID, theme fields and
+`publishedAt` (UTC or null). The built-in Classic baseline has ID
+`original`. Use the installation archive to restore the draft, published
+selection and rollback history. Restore validates the theme fields and
+revision links before applying the archive. Logo and hero image references
+are stored as URLs. Seed assets ship with the application and external
+images must remain available at their public HTTPS URLs.
+
+In the all-records JSON, product details are at `products[].value.details`
+and pending changes at `products[].value.draft.details`. The shop's IANA
+zone is `timeZone` and saved workflow rules are `workflows.rules`.
+Use an [installation archive](BACKUP-RESTORE.md) for restore.
 
 There is no row limit or pagination truncation. Export reads all current product
 and order rows using the store readers. It is a current local read, not a
@@ -72,7 +94,17 @@ and allocations. These are current partial capabilities, not full return,
 exchange or discount engines. Promotion codes/hashes, customer usage keys and
 local activation authority are excluded from this download. Archives retain
 business history with inert customer bindings and exclude local activation.
-Gift-card sale and redemption, redirect and saved-report records remain absent. Complete JSON includes native consent records, the customer directory, historical order facts and mailbox-bound gift and goodwill ledger records.
+Gift-card sale and redemption and saved-report records remain absent. Complete JSON includes native consent records, the customer directory, historical order facts and mailbox-bound gift and goodwill ledger records.
+
+
+`storefrontMessages` in the owner-only JSON contains the contact inbox records
+within the 30-day retention window. Each record includes the message ID,
+shopper email, optional order reference, message text, UTC receipt time, review
+reason and recorded mail status. Installation archives preserve those records
+and their original timestamps, omit the installation-specific network rate-limit
+key, and restore them without sending mail. Erasure removes the local inbox
+records for the shopper's email.
+
 Provider
 data not retained locally (including card details, fees, payouts, full provider
 customer/stock/delivery history and settlement status) is excluded. Nothing is
@@ -96,6 +128,8 @@ These are merchant facts with the editor's validation, not provider verification
 Purchased descriptions are retained for new checkouts; older orders may omit them.
 
 ORDER-001: orders include internal notes with their authors/UTC times and redaction evidence, tags, channel, manual-payment facts and explicit `no_tax_recorded`. CSV nested cells and complete JSON retain them. Staff payments and refunds carry their unverified/recorded labels; a succeeded recorded refund is a staff record, not processor settlement. Customer erasure retains note ID/author/time with “Erased with customer contact”, drops redaction text/reasons and tags, and removes manual payment references. Archives preserve the same result.
+
+ORDER-005: business JSON includes `orderDrafts` with the customer and delivery details, catalog and shipping snapshots, instructions, current invoice state and expiry, and the linked order ID when paid. Orders CSV and business JSON carry the order's draft ID. Installation archives retain draft and order records and clear invoice expiry and open state so staff must issue fresh links after restore. Signed invoice links are excluded from both downloads. Customer erasure removes the customer's drafts.
 
 The complete JSON also carries risk rules/observations/reviewer decisions and alerts; headless customer/cart and minimal event/delivery history; and workflow rules, requests, tasks and alerts. It excludes native identity bindings, app credentials, endpoint consent/signing keys, checkout fingerprints and local scheduling grants. The archive retains those business records with inert restored customer/checkout links and no app or workflow activation authority. Customer erasure removes attributable carts/requests and stops open follow-up, including after restore. See [staff permissions](STAFF-PERMISSIONS.md), [risk review](RISK-REVIEW.md), [headless API](HEADLESS-API.md) and [workflows](WORKFLOWS.md).
 

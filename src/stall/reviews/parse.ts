@@ -7,13 +7,14 @@ export type ParsedReview = {
   sourceId: string; productHandle?: string; productId?: string; sku?: string;
   rating: number; title: string; body: string; reviewerName: string; reviewerEmail: string;
   date: string; sourceVerified: boolean; reply: string; media: string[]; row: number;
+  sourceModeration?: { value: string; published: boolean };
 };
-type Field = 'id' | 'handle' | 'productId' | 'sku' | 'rating' | 'title' | 'body' | 'name' | 'email' | 'date' | 'verified' | 'reply' | 'publicReply' | 'images' | 'videos';
+type Field = 'id' | 'handle' | 'productId' | 'sku' | 'rating' | 'title' | 'body' | 'name' | 'email' | 'date' | 'verified' | 'reply' | 'publicReply' | 'images' | 'videos' | 'moderation';
 type Format = Partial<Record<Field, string[]>>;
 type CSVRow = { cells: string[]; row: number };
 
 // Headers are case insensitive; spaces, underscores and dashes are equivalent.
-// Required: rating and body. Other columns may be omitted. Unknown columns are ignored.
+// Required: rating and body. Other columns may be omitted. Unmapped columns are reported.
 // Judge.me: title, body, rating, review_date, reviewer_name, reviewer_email,
 // product_id, product_handle, picture_urls, reply; optional id and verified.
 // https://judge.me/help/en/articles/8236266-exporting-reviews
@@ -38,12 +39,12 @@ const common: Format = {
   date: ['created_at'], verified: ['verified'], reply: ['reply'], images: ['image_urls'],
 };
 const formats: Record<ReviewSource, Format> = {
-  'judge-me': { ...common, name: ['reviewer_name'], email: ['reviewer_email'], date: ['review_date'], images: ['picture_urls'] },
+  'judge-me': { ...common, name: ['reviewer_name'], email: ['reviewer_email'], date: ['review_date'], images: ['picture_urls'], moderation: ['curated'] },
   yotpo: {
     id: ['Review ID'], handle: ['Product Handle'], productId: ['Product ID'], sku: ['Product SKU'],
     rating: ['Review Score'], title: ['Review Title'], body: ['Review Content'], name: ['Reviewer Display Name'],
     email: ['Reviewer Email'], date: ['Review Creation Date'], verified: ['Reviewer Type'],
-    reply: ['Comment Content'], publicReply: ['Comment Public'],
+    reply: ['Comment Content'], publicReply: ['Comment Public'], moderation: ['Review Status'],
     images: ['Published Image URL', 'Published Image URLs'], videos: ['Published Video URL', 'Published Video URLs'],
   },
   okendo: {
@@ -156,7 +157,7 @@ function mediaURLs(value: string, row: number, source: ReviewSource): string[] {
  * Source verification is historical evidence only. It never proves a Stall purchase.
  * Unknown columns never imply verification. Private replies and unpublished media
  * are deliberately omitted because the result has no visibility metadata. */
-export function parseReviews(csv: string, source: ReviewSource): ParsedReview[] {
+export function parseReviews(csv: string, source: ReviewSource) {
   if (!Object.prototype.hasOwnProperty.call(formats, source)) importError('REVIEW_SOURCE', 'Choose a supported review source.');
   if (typeof csv !== 'string' || csv.length > 2 * 1024 * 1024) importError('REVIEW_SIZE', 'Supply UTF-8 CSV text of at most 2 MiB.');
   const bytes = Buffer.from(csv, 'utf8');
@@ -178,7 +179,10 @@ export function parseReviews(csv: string, source: ReviewSource): ParsedReview[] 
   }
   if (!rows.length) importError('REVIEW_EMPTY', 'Supply at least one review after the headers.');
   const ids = new Map<string, number>();
-  return rows.map(({ cells, row }) => {
+  const mappedColumns = new Set(columns.values());
+  const ignoredColumns = header.cells.filter((_, index) => !mappedColumns.has(index));
+  const omittedReplyRows: number[] = [];
+  const reviews = rows.map(({ cells, row }): ParsedReview => {
     if (cells.length !== headers.length) fail('COLUMNS', row, `Expected ${headers.length} columns; found ${cells.length}.`);
     const get = (field: Field, max: number, trim = true) => {
       const index = columns.get(field), raw = index === undefined ? '' : cells[index];
@@ -202,12 +206,16 @@ export function parseReviews(csv: string, source: ReviewSource): ParsedReview[] 
     } else sourceVerified = booleanValue(verified, row, 'Source verification');
     const publicReply = get('publicReply', 16), replyText = get('reply', 20000, false);
     const reply = columns.has('publicReply') && !booleanValue(publicReply, row, 'Reply visibility') ? '' : replyText;
+    if (reply !== replyText) omittedReplyRows.push(row);
+    const moderation = get('moderation', 100);
+    const sourceModeration = moderation ? { value: moderation, published: moderation.toLowerCase() === (source === 'judge-me' ? 'ok' : 'published') } : undefined;
     const media = [...mediaURLs(get('images', 45000), row, source), ...mediaURLs(get('videos', 45000), row, source)];
     if (media.length > 20) fail('MEDIA', row, 'Supply at most 20 media URLs per review.');
     const sourceId = get('id', 300) || `content-${sha256(JSON.stringify([source, productHandle, productId, sku, rating, title, body.replace(/\r\n?/g, '\n'), reviewerName, reviewerEmail.toLowerCase(), date]))}`;
     const first = ids.get(sourceId);
     if (first !== undefined) fail('DUPLICATE', row, `Duplicate source review identity; first seen on row ${first}.`);
     ids.set(sourceId, row);
-    return { sourceId, ...(productHandle ? { productHandle } : {}), ...(productId ? { productId } : {}), ...(sku ? { sku } : {}), rating, title, body, reviewerName, reviewerEmail, date, sourceVerified, reply, media, row };
+    return { sourceId, ...(productHandle ? { productHandle } : {}), ...(productId ? { productId } : {}), ...(sku ? { sku } : {}), rating, title, body, reviewerName, reviewerEmail, date, sourceVerified, reply, media, row, ...(sourceModeration ? { sourceModeration } : {}) };
   });
+  return { reviews, ignoredColumns, omittedReplyRows };
 }

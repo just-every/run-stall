@@ -3,8 +3,22 @@ import { audit,changed,commit } from './access'
 import { products } from './store'
 import { productDetails } from './product-details'
 import { pierState } from './pier'
-import { checkListing,liveSkus } from './listing-checks'
+import { checkListing } from './listing-checks'
+import { sellables } from './listing'
 import { approval,fail,integer,requirePerson,text,type Actor,type ProductValue } from './model'
+export function productFields(input: {name?: unknown; description?: unknown; unitCents?: unknown}) {
+ return {
+  name:text(input.name,'Product name'),
+  description:typeof input.description==='string'&&input.description.length<=4000?input.description:fail('INPUT','Description must be at most 4000 characters.',400),
+  unitCents:integer(input.unitCents,'Unit cents',1),
+ }
+}
+
+export function unpublishedProduct(draft: Omit<ProductValue,'draft'>): ProductValue {
+ const {publishAt:_when,archived:_gone,...unlisted}=draft
+ return {...unlisted,active:false,draft}
+}
+
 export async function productCommand(env:Bindings,actor:Actor,type:string,p:any) {
  const sku=text(p.sku,'SKU',100)
  const prior=(await products(env.DB)).find(p=>p.id===sku)
@@ -17,19 +31,22 @@ export async function productCommand(env:Bindings,actor:Actor,type:string,p:any)
   let publishAt=p.publishAt===undefined?before?.publishAt:undefined
   if(p.publishAt!==undefined&&p.publishAt!==null) { const time=Date.parse(typeof p.publishAt==='string'?p.publishAt:''); if(!Number.isFinite(time)) fail('INPUT','Scheduled publication needs a valid date and time.',400);publishAt=new Date(time).toISOString() }
   if(archived) publishAt=undefined
-  const draft:Omit<ProductValue,'draft'>={...(details&&Object.keys(details).length?{details}:{}),...(publishAt?{publishAt}:{}),...(archived?{archived:true as const}:{}),sku,name:text(p.name,'Product name'),description:typeof p.description==='string'&&p.description.length<=4000?p.description:fail('INPUT','Description must be at most 4000 characters.',400),unitCents:integer(p.unitCents,'Unit cents',1),active:archived?false:p.active===true}
+  const draft:Omit<ProductValue,'draft'>={...(details&&Object.keys(details).length?{details}:{}),...(publishAt?{publishAt}:{}),...(archived?{archived:true as const}:{}),sku,...productFields(p),active:archived?false:p.active===true}
   await checkListing(env.DB,draft,await products(env.DB))
-  const {publishAt:_when,archived:_gone,...unlisted}=draft
-  value=prior?{...prior.value,draft}:{...unlisted,active:false,draft}
+  value=prior?{...prior.value,draft}:unpublishedProduct(draft)
  } else {
   requirePerson(actor)
   if(!prior?.value.draft||p.revision!==prior.revision) fail('CHANGED','Approve the exact prepared product revision.')
   await checkListing(env.DB,prior.value.draft,await products(env.DB))
   if(prior.value.draft.active) {
-   const stock=await pierState(env),needed=liveSkus(prior.value.draft)
-   if(!needed.length) fail('LISTING_VARIANTS','Keep at least one variant that is not archived.',400)
-   const missing=needed.find(need=>!Array.isArray(stock.items)||!stock.items.some((item:any)=>item.sku===need&&!item.archived))
-   if(missing) fail('PIER_SKU',`${missing} must exist and be active in Pier before publication.`)
+   const live=sellables(prior.value.draft)
+   if(!live.length) fail('LISTING_VARIANTS','Keep at least one variant that is not archived.',400)
+   const physical=live.filter(entry=>!entry.variant?.digitalFile)
+   if(physical.length) {
+    const stock=await pierState(env)
+    const missing=physical.find(({sku})=>!Array.isArray(stock.items)||!stock.items.some((item:any)=>item.sku===sku&&!item.archived))
+    if(missing) fail('PIER_SKU',`${missing.sku} must exist and be active in Pier before publication.`)
+   }
   }
   value={...prior.value.draft,approval:approval(actor,prior.revision)}
  }

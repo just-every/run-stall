@@ -12,7 +12,7 @@ export const productDetailsHeader = 'Stall Details';
 export const supportedProductMappings = [legacyProductMappingVersion, preservedProductMappingVersion, rejectedProductMappingVersion, productImportMappingVersion] as const;
 export const productImportDestination = 'stall-products';
 type CSVRow = { cells: string[]; row: number };
-export function parseCSV(input: string, preserveEmptyFields = false): CSVRow[] {
+export function parseCSV(input: string, preserveEmptyFields = false, recordName = 'products'): CSVRow[] {
   const rows: CSVRow[] = [];
   let row: string[] = [], cell = '', quoted = false, closed = false;
   let line = 1, rowStart = 1;
@@ -22,7 +22,7 @@ export function parseCSV(input: string, preserveEmptyFields = false): CSVRow[] {
     finishCell();
     if (row.some(Boolean) || (preserveEmptyFields && explicitFields)) rows.push({ cells: row, row: rowStart });
     row = [];
-    if (rows.length > 201) importError('CSV_ROWS', 'Supply at most 200 products.');
+    if (rows.length > 201) importError('CSV_ROWS', `Supply at most 200 ${recordName}.`);
   };
   for (let n = input.startsWith('\uFEFF') ? 1 : 0; n < input.length; n++) {
     const ch = input[n];
@@ -41,11 +41,11 @@ export function parseCSV(input: string, preserveEmptyFields = false): CSVRow[] {
   if (cell || row.length || closed) finishRow();
   return rows;
 }
-function priceCents(value: string): number {
-  if (!/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/.test(value)) importError('CSV_PRICE', 'Variant Price must be a positive decimal with at most two decimal places and no currency symbol.');
+export function productPriceCents(value: string, column: string): number {
+  if (!/^(0|[1-9][0-9]*)(\.[0-9]{1,2})?$/.test(value)) importError('CSV_PRICE', `${column} must be a positive decimal with at most two decimal places and no currency symbol.`);
   const [whole, fraction = ''] = value.split('.');
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents) || cents < 1) importError('CSV_PRICE', 'Variant Price must be positive and fit safely in cents.');
+  if (!Number.isSafeInteger(cents) || cents < 1) importError('CSV_PRICE', `${column} must be positive and fit safely in cents.`);
   return cents;
 }
 // Ambiguous source identities refuse the entire file even when another value
@@ -63,13 +63,22 @@ function checkSourceIdentities(rows: CSVRow[], columns: number) {
   }
 }
 const rowValueErrors = new Set(['PRODUCT_FIELD', 'PRODUCT_ID', 'PRODUCT_VALUE', 'PRODUCT_DESCRIPTION', 'PRODUCT_PRICE', 'PRODUCT_PUBLICATION', 'CSV_HANDLE', 'CSV_PRICE', 'CSV_PUBLISHED', 'PRODUCT_DETAILS']);
+export function isProductCSVValueError(error: unknown): error is Error {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' && rowValueErrors.has(error.code);
+}
+
+export function productCSVBytes(csv: string) {
+  if (typeof csv !== 'string' || csv.length > 256 * 1024) importError('CSV_SIZE', 'CSV must be UTF-8 text of at most 256 KiB.');
+  const bytes = Buffer.from(csv, 'utf8');
+  if (bytes.length > 256 * 1024 || bytes.toString('utf8') !== csv) importError('CSV_SIZE', 'CSV must be valid UTF-8 text of at most 256 KiB.');
+  return bytes;
+}
+
 export function productImportSource(csv: string, namespace = defaultProductNamespace, mappingVersion: string = productImportMappingVersion): SourceBundle {
   stableId(namespace, 'namespace');
   if (!supportedProductMappings.some(version => version === mappingVersion)) importError('IMPORT_MAPPING', 'Unsupported product import mapping version.');
   const preserveRejected = mappingVersion === productImportMappingVersion || mappingVersion === rejectedProductMappingVersion;
-  if (typeof csv !== 'string' || csv.length > 256 * 1024) importError('CSV_SIZE', 'CSV must be UTF-8 text of at most 256 KiB.');
-  const bytes = Buffer.from(csv, 'utf8');
-  if (bytes.length > 256 * 1024 || bytes.toString('utf8') !== csv) importError('CSV_SIZE', 'CSV must be valid UTF-8 text of at most 256 KiB.');
+  const bytes = productCSVBytes(csv);
   const rows = parseCSV(csv, preserveRejected);
   const headers = rows.shift()?.cells;
   const withDetails = mappingVersion === productImportMappingVersion && headers?.length === 7 && headers[6] === productDetailsHeader;
@@ -94,10 +103,10 @@ export function productImportSource(csv: string, namespace = defaultProductNames
         try { details = JSON.parse(cells[6]); }
         catch { importError('PRODUCT_DETAILS', 'Stall Details must contain a JSON object; use {} to clear optional details.'); }
       }
-      const value = validateProductValue({ sku, name: title, description: plainDescription(description), unitCents: priceCents(price), active: false, ...(withDetails ? { details } : {}) }, withDetails);
+      const value = validateProductValue({ sku, name: title, description: plainDescription(description), unitCents: productPriceCents(price, 'Variant Price'), active: false, ...(withDetails ? { details } : {}) }, withDetails);
       return { namespace, kind: 'shopify-product', sourceId: sku, payload: value, payloadHash: sha256(canonicalJson(value)), artifactHash: hash, location: { artifact, row: sourceRow } };
     } catch (error) {
-      if (!preserveRejected || !(error instanceof Error) || !('code' in error) || typeof error.code !== 'string' || !rowValueErrors.has(error.code)) throw error;
+      if (!preserveRejected || !isProductCSVValueError(error)) throw error;
       const payload = { rejection: error.message, fields: cells };
       return { namespace, kind: 'shopify-product-rejected', sourceId: `csv-row-${sourceRow}`, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact, row: sourceRow } };
     }

@@ -3,9 +3,10 @@ import { costCents, countryOfOrigin, dimensionsMm, hsCode, strictObject, weightG
 
 export type Media = { id: string; kind: 'image' | 'video'; alt: string }
 export type Option = { name: string; values: string[] }
+export type DigitalFile = { id: string; name: string }
 export type Variant = {
  sku: string; options: Record<string, string>; unitCents?: number; compareAtCents?: number; costCents?: number; weightGrams?: number
- dimensionsMm?: { length: number; width: number; height: number }; hsCode?: string; countryOfOrigin?: string; customsDescription?: string; mediaId?: string; archived?: boolean
+ dimensionsMm?: { length: number; width: number; height: number }; hsCode?: string; countryOfOrigin?: string; customsDescription?: string; mediaId?: string; archived?: boolean; digitalFile?: DigitalFile
 }
 export const fileKinds = { png: 'image/png', jpg: 'image/jpeg', pdf: 'application/pdf' } as const
 export type FileKind = keyof typeof fileKinds
@@ -79,7 +80,7 @@ export function listingFields(value: Record<string, unknown>): Listing {
  if (value.variants !== undefined) {
   const options = result.options ?? [], skus = new Set<string>(), combinations = new Set<string>()
   const items = list(value.variants, 'Variants', 100).map((input): Variant => {
-   const entry = strictObject(input, ['sku', 'options', 'unitCents', 'compareAtCents', 'costCents', 'weightGrams', 'dimensionsMm', 'hsCode', 'countryOfOrigin', 'customsDescription', 'mediaId', 'archived'], 'Variant')
+   const entry = strictObject(input, ['sku', 'options', 'unitCents', 'compareAtCents', 'costCents', 'weightGrams', 'dimensionsMm', 'hsCode', 'countryOfOrigin', 'customsDescription', 'mediaId', 'archived', 'digitalFile'], 'Variant')
    const sku = text(entry.sku, 'Variant SKU', 100), chosen = strictObject(entry.options, options.map(option => option.name), 'Variant options')
    if (skus.has(sku)) fail('PRODUCT_DETAILS', 'Variant SKUs must be unique.', 400)
    skus.add(sku)
@@ -104,6 +105,12 @@ export function listingFields(value: Record<string, unknown>): Listing {
    if (entry.mediaId !== undefined) {
     variant.mediaId = text(entry.mediaId, 'Variant media', 40)
     if (!result.media?.some(media => media.id === variant.mediaId && media.kind === 'image')) fail('PRODUCT_DETAILS', `Variant ${sku} must show one of this product's images.`, 400)
+   }
+   if (entry.digitalFile !== undefined) {
+    const file = strictObject(entry.digitalFile, ['id', 'name'], 'Digital file')
+    const id = text(file.id, 'Digital file ID', 40)
+    if (!uuid.test(id)) fail('LISTING_FILE', 'Choose an uploaded digital file.', 400)
+    variant.digitalFile = { id, name: text(file.name, 'Digital file name', 100) }
    }
    if (entry.archived !== undefined) { if (typeof entry.archived !== 'boolean') fail('PRODUCT_DETAILS', 'Archived is true or false.', 400); if (entry.archived) variant.archived = true }
    return variant

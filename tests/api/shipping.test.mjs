@@ -1,13 +1,408 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { installation,archive,restore } from './harness.mjs';
-import { stripeEdge,deliverWebhook } from './network.mjs';
+import { stripeEdge,deliverWebhook,publish,purchase } from './network.mjs';
 import { volumeStock } from './volume-stock.mjs';
 const state=h=>h.api('/api/stall/state');
 const flat=cents=>({type:'flat',cents});
 const quote=(h,lines,postalCode,opts={})=>h.api('/api/stall/shipping/quote',{lines:lines.map(([sku,quantity=1])=>({sku,quantity})),...(postalCode?{postalCode}:{})},{as:'',...opts});
 const money=(result,code)=>result.services.find(service=>service.code===code)?.cents;
+
+test('SHIP-005: staff review skipped orders, print one packing batch and recover a lost dispatch response once per order',async()=>{
+ const stock=volumeStock(['MUG-BLUE']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const bindings={PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret};
+ const h=await installation({bindings,outboundService:edge.handle});
+ let anotherShop,restoredShop;
+ try {
+  await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
+  const buy=quantity=>purchase(h,edge,{skus:['MUG-BLUE'],quantities:[quantity]});
+  const pay=bought=>deliverWebhook(h,secret,edge.pay(bought.session.id));
+  const gift=await h.api('/api/stall/checkout',{customerEmail:'gift@example.test',lines:[{sku:'MUG-BLUE',quantity:2}],idempotencyKey:randomUUID(),
+   shopper:{note:'Use paper & tape',giftMessage:'Thank you <3',giftReceipt:true}},{as:''});
+  const first={...gift,session:[...edge.sessions.values()].find(session=>session.client_reference_id===gift.orderId)};
+  const second=await buy(3),alreadyShipped=await buy(1),unpaid=await buy(1),noStock=await buy(1);
+  for(const bought of [first,second,alreadyShipped]) assert.equal((await pay(bought)).response.status,200);
+  edge.loseNextPierResponse('order.create');
+  assert.equal((await pay(noStock)).response.status,503);
+
+  await h.command('shipping.place',{kind:'pickup',value:{name:'Studio',address:'1 Main St, Austin TX',hours:'Sat 10–4',instructions:'Ring the bell'}});
+  const pickup=await h.api('/api/stall/checkout',{customerEmail:'pickup@example.test',lines:[{sku:'MUG-BLUE',quantity:1}],shipping:{service:'pickup',postalCode:'78702'},idempotencyKey:randomUUID()},{as:''});
+  const pickupSession=[...edge.sessions.values()].find(session=>session.client_reference_id===pickup.orderId);
+  assert.equal((await pay({session:pickupSession})).response.status,200);
+
+  const getOrder=async id=>(await state(h)).orders.find(order=>order.id===id);
+  let shipment=await getOrder(alreadyShipped.orderId);
+  shipment=await h.command('shipment.prepare',{orderId:shipment.id,revision:shipment.revision,reference:'ALREADY-SHIPPED'});
+  await h.command('shipment.approve',{orderId:shipment.id,revision:shipment.revision});
+  const warehouseReference='UPS <PACK-002>';
+  const selection=[first,unpaid,second,alreadyShipped,noStock,pickup].map(bought=>({orderId:bought.orderId}));
+  const review=orders=>h.command('shipment.batch.review',{orders});
+  const unfinished=await review(selection);
+  assert.equal(unfinished.id,undefined,'a batch with missing references cannot be approved');
+  assert.deepEqual(unfinished.eligible.map(order=>order.orderId),[first.orderId,second.orderId]);
+  assert.deepEqual(unfinished.skipped.map(({orderId,code})=>[orderId,code]),[
+   [unpaid.orderId,'PAYMENT_REQUIRED'],[alreadyShipped.orderId,'ALREADY_SHIPPED'],
+   [noStock.orderId,'STOCK_NOT_RESERVED'],[pickup.orderId,'NO_SHIPPING'],
+  ]);
+  assert.deepEqual(unfinished.skipped.map(({reason})=>reason),[
+   'Payment has not been recorded or verified.','Already fulfilled.','Stock is not fully reserved.','This order is for pickup or local delivery.',
+  ]);
+
+  selection[0].reference='USPS PACK-001';
+  selection[2].reference=warehouseReference;
+  const approve=(batch,opts)=>h.command('shipment.batch.approve',{id:batch.id,revision:batch.revision},opts);
+  const stale=await review(selection);
+  const beforeNote=await getOrder(second.orderId);
+  await h.command('order.note.add',{orderId:beforeNote.id,revision:beforeNote.revision,text:'Check packing inserts'});
+  await approve(stale,{status:409});
+  assert.equal(stock.shipments.size,1,'a stale order stops approval of the whole batch');
+  assert.equal((await getOrder(first.orderId)).shipment,undefined);
+
+  const batch=await review(selection),document='/api/stall/packing-slip?batchId='+batch.id;
+  const historyPath='/api/stall/packing-batches',detailPath=historyPath+'?id='+batch.id;
+  const member=await h.signIn('staff-without-fulfillment@example.test');
+  const agent=await h.api('/api/stall/agent-token',{});
+  await approve(batch,{as:member,status:403});
+  await approve(batch,{headers:{authorization:'Bearer '+agent.token},status:403});
+  await approve({...batch,revision:randomUUID()},{status:409});
+  assert.equal((await h.request(document,{as:''})).status,401);
+  assert.equal((await h.request(document,{as:member})).status,403);
+  await h.api(historyPath,undefined,{as:'',status:401});
+  await h.api(detailPath,undefined,{as:member,status:403});
+  await h.api(detailPath,undefined,{status:404});
+  const operator=(await h.api('/auth/session',undefined,{as:member})).operator;
+  await h.command('staff.configure',{actorId:operator.id,staffRole:'fulfillment'});
+  anotherShop=await installation({bindings,outboundService:edge.handle});
+  assert.equal((await anotherShop.request(document)).status,404);
+  await anotherShop.api(detailPath,undefined,{status:404});
+  assert.deepEqual((await anotherShop.api(historyPath)).batches,[]);
+  const print=await h.request(document,{as:member});
+  assert.equal(print.status,200);
+  assert.equal(print.headers.get('cache-control'),'private, no-store');
+  const html=await print.text();
+  assert.match(html,/<h1>Batch pick list<\/h1>/);
+  assert.match(html,/<td>MUG-BLUE<\/td><td>Blue ceramic mug<\/td><td>5<\/td>/);
+  assert.equal([...html.matchAll(/<h2>Packing slip<\/h2>/g)].length,2);
+  assert.ok(html.indexOf(first.orderId)<html.indexOf(second.orderId),'the slips follow the reviewed order');
+  assert.ok(batch.skipped.every(order=>!html.includes(order.orderId)));
+  assert.ok(html.includes('UPS &#60;PACK-002&#62;')&&!html.includes(warehouseReference));
+  const [,giftSlip,regularSlip]=html.split('<h2>Packing slip</h2>');
+  assert.match(giftSlip,/Order note: Use paper &#38; tape/);
+  assert.match(giftSlip,/Gift message: Thank you &#60;3/);
+  assert.doesNotMatch(giftSlip,/Unit price|\$24\.50/);
+  assert.match(regularSlip,/\$24\.50/);
+  const single=await (await h.request('/api/stall/packing-slip?orderId='+first.orderId)).text();
+  assert.match(single,/Gift message: Thank you &#60;3/);
+  assert.doesNotMatch(single,/Unit price|\$24\.50/);
+  assert.equal(stock.shipments.size,1,'review and printing have no dispatch effect');
+
+  const dispatches=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
+  const previous=dispatches().length;
+  edge.loseNextPierResponse('dispatch.create');
+  const attempt=await approve(batch,{as:member});
+  assert.deepEqual(attempt.outcomes.map(({orderId,status})=>[orderId,status]),[[first.orderId,'pending'],[second.orderId,'shipped']]);
+  assert.match(attempt.outcomes[0].reason,/Pier returned HTTP 503/);
+  assert.equal(stock.shipments.size,3);
+  const pending=await h.api(detailPath,undefined,{as:member});
+  assert.equal(pending.approvedBy,operator.id);
+  assert.deepEqual(pending.skipped,batch.skipped);
+  assert.deepEqual(pending.outcomes,[{orderId:first.orderId,status:'pending'},{orderId:second.orderId,status:'shipped'}]);
+  assert.deepEqual((await h.api(historyPath,undefined,{as:member})).batches,[{id:batch.id,approvedAt:pending.approvedAt,orderCount:2}]);
+  assert.deepEqual((await h.api(historyPath+'?before='+batch.id)).batches,[]);
+  const expected=[first,second].map(order=>({orderId:order.orderId,status:'shipped'}));
+  assert.deepEqual((await approve(batch,{as:member})).outcomes,expected);
+  assert.deepEqual((await approve(batch)).outcomes,expected);
+  assert.equal(dispatches().length,previous+2,'recovery reads the original dispatch without sending another command');
+  assert.deepEqual([...stock.shipments.values()].slice(1).map(shipment=>shipment.reference),['USPS PACK-001',warehouseReference]);
+  assert.deepEqual([...stock.shipments.values()].slice(1).map(shipment=>shipment.lines[0].quantity),['2','3']);
+  const after=await state(h);
+  assert.equal(after.audit.filter(event=>event.subject===batch.id&&event.action==='shipment.batch.approved').length,1);
+  for(const entry of batch.eligible) {
+   const order=after.orders.find(order=>order.id===entry.orderId);
+   assert.equal(order.shipment.approval.revision,entry.revision);
+   assert.equal(order.shipment.approval.by,operator.id);
+   assert.equal(order.shipment.preparedBy,after.actor.id);
+   assert.equal(order.shipment.batchId,batch.id);
+  }
+  assert.equal(await (await h.request(document)).text(),html,'the combined document can be reprinted');
+
+  const records=app=>app.api('/api/stall/exports/records');
+  const exported=await records(h);
+  const batchRecord=exported.shipping.batches.find(record=>record.id===batch.id);
+  assert.deepEqual(batchRecord.eligible,batch.eligible);
+  assert.deepEqual(batchRecord.skipped,batch.skipped);
+  assert.equal(batchRecord.approval.by,operator.id);
+  assert.ok(exported.orders.filter(order=>order.shipment?.batchId===batch.id).length===2);
+  assert.match(await (await h.request('/api/stall/exports/shipments')).text(),new RegExp(batch.id));
+
+  restoredShop=await installation();
+  await restore(restoredShop,await archive(h));
+  assert.deepEqual((await records(restoredShop)).shipping.batches,exported.shipping.batches);
+  assert.deepEqual((await restoredShop.api(detailPath)).outcomes,expected);
+  assert.equal(await (await restoredShop.request(document)).text(),html);
+  assert.equal(dispatches().length,previous+2);
+ } finally {
+  await restoredShop?.close();
+  await anotherShop?.close();
+  await h.close();
+ }
+});
+
+test('SHIP-007: staff ready and collect paid pickups with one notice and one stock dispatch',async()=>{
+ const stock=volumeStock(['MUG']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');
+ const h=await installation({bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ let destination;
+ try {
+  await publish(h,'MUG','Ceramic mug',1500);
+  const place={name:'Studio',address:'1 Main St, New York NY',hours:'Sat 10–4',instructions:'Ring the bell'};
+  const saved=await h.command('shipping.place',{kind:'pickup',value:place});
+  const email='pickup@example.test';
+  const buy=async(service)=>h.api('/api/stall/checkout',{customerEmail:service==='pickup'?email:'shipping@example.test',lines:[{sku:'MUG',quantity:2}],shipping:{service,postalCode:'10001'},idempotencyKey:randomUUID()},{as:''});
+  const orderId=(await buy('pickup')).orderId,shipId=(await buy('standard')).orderId;
+  const order=async id=>(await state(h)).orders.find(entry=>entry.id===id);
+  const current=async()=>({orderId,revision:(await order(orderId)).revision});
+  const shopper=async()=>(await h.api('/api/stall/checkout/confirm',{orderId},{as:''})).summary.pickup;
+  const notices=()=>h.messages.filter(message=>message.subject==='Your order is ready for pickup');
+  const dispatchCalls=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
+  await h.command('pickup.ready',await current(),{status:409});
+  await h.command('pickup.ready',{orderId:shipId,revision:(await order(shipId)).revision},{status:409});
+  const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===orderId);
+  const paid=edge.pay(session.id,null);
+  assert.equal((await deliverWebhook(h,secret,paid)).value.status,'reserved');
+  assert.deepEqual(await shopper(),{status:'preparing',...place});
+  const reserved=(await order(orderId)).reservation;
+  const stockLine=stock.orders.get(reserved.id).lines[0];
+  const buyer=await h.signIn(email), other=await h.signIn('other@example.test');
+  assert.equal((await h.api('/api/stall/account',undefined,{as:other})).orders.length,0);
+  await h.command('return.policy.save',{revision:null,windowDays:30,condition:'Unused',feeCents:0,returnShipping:'Contact the shop',finalSaleSkus:[],exchanges:false});
+
+  // Editing the pickup place does not rewrite the order or its notice.
+  await h.command('shipping.place',{kind:'pickup',revision:saved.revision,value:{...place,name:'Other shop',address:'2 Main St'}});
+  const ready=await current();
+  await h.command('shipment.prepare',{...ready,reference:'Carrier reference'},{status:409});
+  await h.command('pickup.collect',ready,{status:409});
+  const staff=await h.signIn('pickup-staff@example.test');
+  await h.command('pickup.ready',ready,{as:staff,status:403});
+  const person=(await h.api('/auth/session',undefined,{as:staff})).operator;
+  await h.command('staff.configure',{actorId:person.id,staffRole:'fulfillment'});
+  await h.command('pickup.ready',ready,{as:'',status:401});
+  const agent=await h.api('/api/stall/agent-token',{});
+  await h.command('pickup.ready',ready,{as:'',headers:{authorization:'Bearer '+agent.token},status:403});
+  stockLine.reserved='1';
+  assert.equal((await h.command('pickup.ready',ready,{as:staff,status:409})).error.code,'PICKUP_STOCK');
+  assert.equal(notices().length,0);
+  assert.deepEqual(await shopper(),{status:'preparing',...place});
+  stockLine.reserved='2';
+  await Promise.all([h.command('pickup.ready',ready,{as:staff}),h.command('pickup.ready',ready,{as:staff})]);
+  assert.equal((await h.command('pickup.ready',ready,{as:staff})).pickup.ready.notice,'sent');
+  assert.equal(notices().length,1);
+  assert.deepEqual(notices()[0].to,[email]);
+  for(const detail of Object.values(place)) assert.ok(notices()[0].text.includes(detail));
+  assert.equal(dispatchCalls().length,0);
+  assert.deepEqual(stock.orders.get(reserved.id).lines.map(line=>[line.reserved,line.dispatched]),[['2','0']]);
+  assert.deepEqual(await shopper(),{status:'ready',...place});
+
+  const collect=await current();
+  await h.command('pickup.collect',{...collect,revision:ready.revision},{as:staff,status:409});
+  const cancellation=(await h.api('/api/stall/returns/requests',{orderId,kind:'cancellation'},{as:buyer,status:201})).case;
+  stockLine.reserved='1';
+  assert.equal((await h.command('pickup.collect',collect,{as:staff,status:409})).error.code,'PICKUP_STOCK');
+  assert.equal((await order(orderId)).pickup.collection,undefined);
+  assert.equal(dispatchCalls().length,0);
+  stockLine.reserved='2';
+  edge.loseNextPierResponse('dispatch.create');
+  await h.command('pickup.collect',collect,{as:staff,status:503});
+  assert.equal(stock.shipments.size,1,'the first collection consumed the reservation even though its response was lost');
+  assert.deepEqual(await shopper(),{status:'ready',...place},'the shopper sees collection after dispatch confirmation');
+  const cancellationRevision=(await h.api('/api/stall/returns')).cases.find(entry=>entry.id===cancellation.id).revision;
+  assert.equal((await h.command('return.decide',{caseId:cancellation.id,revision:cancellationRevision,decision:'accept',explanation:'Cancel as requested'},{status:409})).error.code,'FULFILLMENT_STARTED');
+  assert.equal((await h.command('customer.erase',{email,confirm:'ERASE'},{status:409})).error.code,'PENDING_EFFECT');
+  const collected=await h.command('pickup.collect',collect,{as:staff});
+  assert.equal(collected.status,'picked_up');
+  assert.equal(collected.shipment,undefined,'a pickup needs no carrier, shipment or tracking');
+  assert.deepEqual(await h.command('pickup.collect',collect,{as:staff}),collected);
+  assert.deepEqual(await h.command('pickup.ready',ready,{as:staff}),collected);
+  assert.equal(notices().length,1);
+  assert.deepEqual(dispatchCalls().map(call=>call.commandId),[`stall-pickup-${orderId}`],'recovery observes the original dispatch without another write');
+  assert.equal(stock.shipments.size,1);
+  assert.deepEqual(stock.orders.get(reserved.id).lines.map(line=>[line.reserved,line.dispatched]),[['0','2']]);
+  assert.deepEqual(await shopper(),{status:'picked_up',...place});
+  assert.deepEqual((await h.api('/api/stall/account',undefined,{as:buyer})).orders.find(entry=>entry.id===orderId).pickup,await shopper());
+  const guest=await h.api('/api/stall/account/guest-order-link',{orderId},{as:buyer});
+  assert.deepEqual((await h.api('/api/stall/guest-order',undefined,{as:'',headers:{'x-stall-order-token':guest.token}})).order.pickup,await shopper());
+  const {events,references}=await h.api('/api/stall/orders/history?orderId='+orderId,undefined,{as:staff});
+  assert.deepEqual(events.filter(event=>event.action==='pickup.ready'||event.action==='pickup.collected').map(event=>[event.action,event.actor]),[['pickup.ready',person.id],['pickup.collected',person.id]]);
+  assert.equal(references.pickupDispatch,collected.pickup.collection.dispatchId);
+  const eligibility=await h.api('/api/stall/returns/eligibility?orderId='+orderId,undefined,{as:buyer});
+  assert.equal(eligibility.cancellation.eligible,false);
+  assert.equal(eligibility.lines[0].eligible,true);
+  assert.equal(Date.parse(eligibility.returnsOpen.endsAt)-Date.parse(collected.pickup.collection.completedAt),30*86400000);
+  const returned=(await h.api('/api/stall/returns/requests',{orderId,kind:'return',lines:[{sku:'MUG',quantity:1,reason:'defective'}]},{as:buyer,status:201})).case;
+  await h.api('/api/stall/returns',{requestId:returned.id,orderRevision:collected.revision,lines:[{sku:'MUG',quantity:1}]},{status:201});
+  assert.ok((await h.api('/api/stall/account/privacy-requests',{kind:'erasure'},{as:buyer})).retainedFinancialOrderIds.includes(orderId));
+  await deliverWebhook(h,secret,paid);
+  assert.equal((await order(orderId)).status,'picked_up','a replayed payment leaves pickup complete');
+  const businessOrder=async shop=>(await shop.api('/api/stall/exports/records')).orders.find(entry=>entry.id===orderId);
+  const exported=await businessOrder(h);
+  assert.deepEqual(exported.pickup.ready,collected.pickup.ready);
+  assert.equal(exported.pickup.collection.dispatchId,collected.pickup.collection.dispatchId);
+  assert.equal(exported.pickup.collection.completedAt,collected.pickup.collection.completedAt);
+  const csv=await (await h.request('/api/stall/exports/orders')).text();
+  assert.ok(csv.split('\r\n')[0].includes('"pickup"')&&csv.includes(exported.pickup.collection.dispatchId));
+  destination=await installation();
+  await destination.api('/api/stall/orders/history?orderId='+orderId,undefined,{status:404});
+  await restore(destination,await archive(h));
+  assert.deepEqual((await state(destination)).orders.find(entry=>entry.id===orderId).pickup,collected.pickup);
+  assert.deepEqual((await businessOrder(destination)).pickup,exported.pickup);
+  await destination.command('customer.erase',{email,confirm:'ERASE'});
+  const erased=await businessOrder(destination);
+  assert.equal(erased.customerEmail,null);
+  assert.deepEqual(erased.pickup,exported.pickup);
+  assert.equal((await h.api('/api/stall/account',undefined,{as:buyer})).orders.find(entry=>entry.id===orderId).pickup.status,'picked_up');
+ } finally {await destination?.close();await h.close()}
+});
+
+test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment and later edits',async()=>{
+ let onStockRead,destination;
+ const stock=volumeStock(['TEE','DESK']),edge=stripeEdge({forward:async request=>{
+  if(request.method==='GET')await onStockRead?.();
+  return stock.forward(request);
+ }}),secret=randomBytes(32).toString('hex');
+ const setup={entry:fileURLToPath(new URL('./shipping-clock-worker.ts',import.meta.url)),bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle};
+ const h=await installation(setup);
+ try {
+  for(const [sku,name] of [['TEE','Linen tee'],['DESK','Oak desk']]) {
+   const draft=await h.command('product.prepare',{sku,name,description:'',unitCents:2500,active:true});
+   await h.command('product.approve',{sku,revision:draft.revision});
+  }
+  await h.command('shop.configure',{timeZone:'America/New_York'});
+  const calendar={cutoff:'14:00',handlingDays:1,businessDays:[1,2,3,4,5],holidays:['2026-05-25']};
+  const standard={code:'standard',name:'Domestic shipping',rate:flat(600),transit:{minDays:1,maxDays:2}};
+  const save=(value,revision,opts)=>h.command('shipping.profile.save',{id:'general',value,revision},opts);
+  const value={name:'General',calendar,services:[standard]};
+  for(const invalid of [{...calendar,businessDays:[]},{...calendar,businessDays:[1,1]},{...calendar,holidays:['2026-02-30']},{...calendar,cutoff:'24:00'}])
+   await save({...value,calendar:invalid},'unsaved',{status:400});
+  await save({...value,services:[{...standard,transit:{minDays:3,maxDays:1}}]},'unsaved',{status:400});
+  const member=await h.signIn('member@example.test');
+  await save(value,'unsaved',{as:member,status:403});
+  const original=await save(value,'unsaved');
+  const time=at=>({as:'',headers:{'x-test-shipping-time':at}});
+  const before=time('2026-05-22T17:59:59Z'),cutoff=time('2026-05-22T18:00:00Z'),after=time('2026-05-22T18:01:00Z');
+  const beforeService=(await quote(h,[['TEE']],'10001',before)).services[0];
+  const afterService=(await quote(h,[['TEE']],'10001',after)).services[0];
+  assert.deepEqual(beforeService.estimate,{earliest:'2026-05-27',latest:'2026-05-28'});
+  assert.deepEqual(afterService.estimate,{earliest:'2026-05-28',latest:'2026-05-29'});
+  assert.equal((await quote(h,[['TEE']],'10001',cutoff)).services[0].quote,afterService.quote);
+  assert.equal((await quote(h,[['TEE']],'10001',time('2026-05-25T15:00:00Z'))).services[0].quote,afterService.quote);
+  assert.equal(beforeService.cents,afterService.cents);
+  assert.notEqual(beforeService.quote,afterService.quote);
+
+  const purchase=service=>({customerEmail:'buyer@example.test',lines:[{sku:'TEE',quantity:1}],shipping:{service:service.code,postalCode:'10001',quote:service.quote},expectedTotalCents:3100,idempotencyKey:randomUUID()});
+  const stale=await h.api('/api/stall/checkout',purchase(beforeService),{...after,status:409});
+  assert.equal(stale.error.code,'QUOTE_CHANGED');
+  assert.equal(edge.sessions.size,0);
+
+  const opened=await h.request('/api/stall/cart',{as:''}),cookie=opened.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+  const cartBefore={...before,as:cookie},cartAfter={...after,as:cookie};
+  const shopper={address:{name:'Buyer',line1:'1 Main St',city:'New York',state:'NY',postal_code:'10001',country:'US'}};
+  const draft=purchase(beforeService);
+  const {cart}=await h.api('/api/stall/cart',{customerEmail:draft.customerEmail,lines:draft.lines,shopper,shipping:draft.shipping},cartBefore);
+  const cartRef={cartId:cart.id,revision:cart.revision};
+  const reviewed=await h.api('/api/stall/cart/review',cartRef,cartBefore);
+  assert.deepEqual(reviewed.review.shipping.estimate,beforeService.estimate);
+  const staleCart=await h.api('/api/stall/cart/checkout',{...cartRef,reviewToken:reviewed.reviewToken},{...cartAfter,status:409});
+  assert.equal(staleCart.error.code,'QUOTE_CHANGED');
+  assert.deepEqual((await h.api('/api/stall/cart?cartId='+cart.id,undefined,cartAfter)).cart,cart);
+  assert.equal(edge.sessions.size,0);
+
+  // The first stock read is cart revalidation. On the second the reviewed
+  // service disappears after the cart has locked and before an order exists.
+  let stockReads=0,alternate;
+  onStockRead=async()=>{
+   if(++stockReads!==2)return;
+   onStockRead=undefined;
+   alternate=await save({...value,services:[{...standard,code:'ground'}]},original.revision);
+  };
+  const removed=await h.api('/api/stall/cart/checkout',{...cartRef,reviewToken:reviewed.reviewToken},{...cartBefore,status:409});
+  assert.equal(removed.error.code,'QUOTE_CHANGED');
+  assert.ok(alternate,'the service disappeared during order preparation');
+  const reopened=(await h.api('/api/stall/cart?cartId='+cart.id,undefined,cartBefore)).cart;
+  assert.notEqual(reopened.revision,cart.revision,'releasing the cart lock invalidates the previous review');
+  assert.deepEqual({...reopened,revision:cart.revision},cart);
+  await h.api('/api/stall/cart/checkout',{...cartRef,reviewToken:reviewed.reviewToken},{...cartBefore,status:409});
+  assert.equal(edge.sessions.size,0);
+  const oldDirect=await h.api('/api/stall/checkout',purchase(beforeService),{...before,status:409});
+  assert.equal(oldDirect.error.code,'QUOTE_CHANGED');
+  await save(value,alternate.revision);
+  const freshBefore=(await quote(h,[['TEE']],'10001',before)).services[0];
+  const freshAfter=(await quote(h,[['TEE']],'10001',after)).services[0];
+
+  const orders=[];
+  const address={line1:'1 Main St',line2:null,city:'New York',state:'NY',postal_code:'10001',country:'US'};
+  for(const [service,at] of [[freshBefore,before],[freshAfter,after]]) {
+   const input=purchase(service),{orderId}=await h.api('/api/stall/checkout',input,at);
+   const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===orderId);
+   const delivered=await deliverWebhook(h,secret,edge.pay(session.id,address));
+   assert.equal(delivered.value.status,'reserved');
+   orders.push({orderId,input,estimate:service.estimate});
+  }
+
+  const slow=await h.command('shipping.profile.save',{id:'slow',value:{name:'Slow',calendar,services:[{...standard,transit:{minDays:2,maxDays:4}}]}});
+  const assignments=[{sku:'DESK',profile:'slow'}],review=await h.command('shipping.assign',{assignments});
+  await h.command('shipping.assign',{assignments,fingerprint:review.fingerprint});
+  assert.deepEqual((await quote(h,[['TEE'],['DESK']],'10001',before)).services[0].estimate,{earliest:'2026-05-28',latest:'2026-06-01'});
+  await h.command('shipping.profile.save',{id:'slow',revision:slow.revision,value:{...slow.value,calendar:undefined}});
+  assert.equal((await quote(h,[['TEE'],['DESK']],'10001',before)).services[0].estimate,undefined,'a partly configured basket carries no whole-order estimate');
+
+  await h.command('shipping.configure',{shippingCents:700});
+  assert.deepEqual((await quote(h,[['TEE']],'10001',before)).services[0].estimate,beforeService.estimate,'the simple rate editor preserves timing');
+  const latest=(await state(h)).shipping.profiles.find(profile=>profile.id==='general');
+  const updated=await save({...latest.value,calendar:{...calendar,handlingDays:3,holidays:[]},zones:[{name:'East',zipPrefixes:['1']}],services:[{...standard,transit:{minDays:4,maxDays:5}}]},latest.revision);
+  const updatedQuote=await quote(h,[['TEE']],'10001',before);
+  assert.notDeepEqual(updatedQuote.services[0].estimate,beforeService.estimate);
+  assert.equal((await quote(h,[['TEE']],undefined,before)).estimateNeedsPostalCode,true);
+  const recorded=(await state(h)).orders,exported=await h.api('/api/stall/exports/records');
+  assert.deepEqual(exported.shipping.profiles.find(profile=>profile.id==='general'),updated);
+  for(const {orderId,input,estimate} of orders) {
+   assert.deepEqual(recorded.find(order=>order.id===orderId).shipping.estimate,estimate);
+   assert.deepEqual(exported.orders.find(order=>order.id===orderId).shipping.estimate,estimate);
+   assert.equal((await h.api('/api/stall/checkout',input,after)).orderId,orderId,'retry recovers the original purchase after calendar edits');
+  }
+  assert.equal(edge.sessions.size,2);
+  destination=await installation(setup);
+  const foreignOwner=await destination.request('/api/stall/exports/records',{as:h.cookie});
+  assert.equal(foreignOwner.status,401);
+  await restore(destination,await archive(h));
+  const restored=await state(destination);
+  assert.deepEqual(restored.shipping.profiles,exported.shipping.profiles);
+  assert.equal(restored.timeZone,exported.timeZone);
+  for(const {orderId,estimate} of orders) assert.deepEqual(restored.orders.find(order=>order.id===orderId).shipping.estimate,estimate);
+  assert.deepEqual(await quote(destination,[['TEE']],'10001',before),updatedQuote);
+
+  await save({...value,services:[standard,{...standard,code:'express',transit:{minDays:0,maxDays:1}}]},updated.revision);
+  const customer=await h.signIn('headless-shopper@example.test'),origin='https://store.example.test';
+  const {token}=await h.api('/api/stall/v1/admin/apps',{label:'Storefront',origin,scopes:['cart:write','checkout:write']});
+  const headless=(path,body,at,opts={})=>h.api('/api/stall/v1'+path,body,{as:customer,...opts,headers:{...at.headers,origin,authorization:`Bearer ${token}`,...opts.headers}});
+  const headlessCart=await headless('/carts',{lines:draft.lines},before,{headers:{'idempotency-key':randomUUID()}});
+  const firstQuote=await headless(`/carts/${headlessCart.id}/quote`,{postalCode:'10001'},before);
+  assert.deepEqual(firstQuote.services.map(service=>service.code),['standard','express']);
+  assert.deepEqual(firstQuote.services[0].estimate,beforeService.estimate);
+  const checkoutInput=service=>({cartId:headlessCart.id,expectedTotalCents:3100,shipping:purchase(service).shipping});
+  const expiredKey={'idempotency-key':randomUUID()};
+  assert.equal((await headless('/checkout',checkoutInput(firstQuote.services[0]),after,{headers:expiredKey,status:409})).error.code,'QUOTE_CHANGED');
+  assert.equal((await headless(`/carts/${headlessCart.id}`,undefined,after)).locked,false);
+  assert.equal(edge.sessions.size,2);
+  const nextQuote=await headless(`/carts/${headlessCart.id}/quote`,{postalCode:'10001'},after);
+  assert.equal((await headless('/checkout',checkoutInput(nextQuote.services[0]),after,{headers:expiredKey,status:409})).error.code,'IDEMPOTENCY');
+  const freshKey={'idempotency-key':randomUUID()};
+  const purchased=await headless('/checkout',checkoutInput(nextQuote.services[0]),after,{headers:freshKey});
+  assert.equal((await headless('/checkout',checkoutInput(nextQuote.services[0]),after,{headers:freshKey})).orderId,purchased.orderId);
+  assert.deepEqual((await state(h)).orders.find(order=>order.id===purchased.orderId).shipping.estimate,afterService.estimate);
+  assert.equal(edge.sessions.size,3);
+ } finally { if(destination)await destination.close(); await h.close(); }
+});
 
 test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines before payment, and bulk reassignment invalidates open quotes while paid orders keep their profile revision and charge',async()=>{
  const stock=volumeStock(['TEE','DESK-A','DESK-B','STICKERS','CHAIR','MUG','BOOK']),edge=stripeEdge({forward:stock.forward}),secret=randomBytes(32).toString('hex');

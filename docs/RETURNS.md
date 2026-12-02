@@ -16,6 +16,14 @@ A signed-in account (the verified native email) or a private order link opens on
 
 `/app#requests` lists every case, newest decision needed first, whether or not a workflow rule exists. Only a native owner or administrator decides, never an agent credential, a score or a rule. Each decision needs an explanation the customer reads. Accepting a cancellation, a return or a refusal records the decision and moves no goods, money or order state. Accepting an exchange sets the replacement aside under one deterministic Pier reservation, checked against current stock; if stock is gone the acceptance is refused and the case can be refused with an explanation. A replacement is not shipped, priced or charged by this step, and a price difference is settled by staff separately.
 
+## Inspection and refund
+
+On an accepted return in `/app#requests`, enter the quantity received, condition and disposition for each group of units and mark which groups qualify for a refund. The owner or administrator records one final inspection per case. For a case with an existing receipt, match its recorded quantities. Dispositions are recorded for staff to carry out in their stock system.
+
+Prepare the return refund on the same case, then open the order and review and approve the draft. Stall calculates the original paid item value and allocated tax using only the approved units. Published return fees and shipping adjustments require separate handling. For a pending refund, return to the order and reconcile the original operation. If Stripe reports that the refund failed or was canceled, prepare a replacement from the case and approve it separately. Stall retains the earlier attempt and shows the confirmed amount on the shopper’s case after Stripe confirms it or after authorized staff record a refund of a staff-paid order.
+
+Preparing a return refund replaces any unapproved standalone refund draft on the order. A pending refund or an open draft linked to a return case must be handled first.
+
 ## Progress and custody
 
-The customer's account and private order page show each case with its timeline: requested, then the explained decision, then whether a replacement is set aside. Staff identity never appears. Cases, decisions and photo details are exported with the business (photo bytes travel only in the archive), and cases, decisions and photos are removed when the customer is erased. Goods received, restocking, refunds and any fee are separate (RETURN-002 and the refund workflow).
+The customer's account and private order page show each case with its timeline, the explained decision, receipt and inspection dates, any replacement reservation and the confirmed linked refund. Staff identities and inspection details stay in the staff view. Cases, decisions, inspection and refund records and photo details are exported with the business (photo bytes travel only in the archive). Erasure removes cases, decisions and photos.

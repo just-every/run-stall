@@ -1,9 +1,8 @@
 import { fail, text, type ProductValue } from '../model'
 import { strictObject } from '../facts'
 import { productDetails } from '../product-details'
-import { handleOf } from '../listing-checks'
-import { sellables } from '../listing'
-import type { Change, Feed, Source, Preview } from './model'
+import { channelFeed } from './feed'
+import type { Change, Source, Preview } from './model'
 
 export function proposalChanges(input: unknown, sources: Source[]): Change[] {
  if (!Array.isArray(input) || !input.length || input.length > 40) fail('INPUT', 'Propose between one and forty cited changes.', 400)
@@ -31,14 +30,6 @@ export function proposalChanges(input: unknown, sources: Source[]): Change[] {
   }
   return { id: String(index + 1), field: field as Change['field'], ...(target ? { target } : {}), value, citations: field === 'channel' ? [...new Set([...citations, ...sources.filter(source => ['sku', 'name', 'description', 'price', 'handle', 'media', 'variant'].includes(source.kind)).map(source => source.id)])] : citations }
  })
-}
-export function channelFeed(value: Omit<ProductValue, 'draft'>, origin: string): Feed {
- const details = value.details ?? {}, image = details.media?.find(entry => entry.kind === 'image'), errors = ['Availability needs current connected inventory evidence before channel submission.']
- if (!origin.startsWith('https://')) errors.push('Channel links require an HTTPS shop address.')
- if (!image) errors.push('A product image is required.')
- if (!value.description) errors.push('A product description is required.')
- const items = sellables(value).map(item => ({ id: item.sku, item_group_id: value.sku, title: value.name, description: value.description, price: `${(item.unitCents / 100).toFixed(2)} USD`, link: `${origin}/shop/${handleOf(value)}`, ...(image ? { image_link: `${origin}/api/stall/media/${item.variant?.mediaId ?? image.id}` } : {}), ...(item.variant ? { attributes: item.variant.options } : {}) }))
- return { channel: 'google_product', connected: false, valid: errors.length === 0, errors, warnings: ['Draft validation only. No channel is connected and nothing is submitted.'], items }
 }
 export function proposalPreview(value: ProductValue, changes: Change[], selected: unknown, origin: string): Preview {
  if (!Array.isArray(selected) || !selected.length || new Set(selected).size !== selected.length || selected.some(id => typeof id !== 'string' || !changes.some(change => change.id === id))) fail('SELECTION', 'Select existing proposed changes once each.', 400)

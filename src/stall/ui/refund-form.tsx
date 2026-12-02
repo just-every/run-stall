@@ -14,8 +14,10 @@ function cents(value: string): number {
  return /^\d+(\.\d{1,2})?$/.test(value) ? Number(value.split('.')[0]) * 100 + Number((value.split('.')[1] ?? '').padEnd(2, '0')) : NaN
 }
 export function RefundForm({ order, busy, run, initial, onCancel }: { order: Order; busy: boolean; run: Run; initial?: Refund; onCancel?: () => void }) {
+ const shipped = order.shipment?.status === 'shipped' || order.status === 'picked_up'
+ const refundableLines = shipped ? order.lines : order.lines.filter(line => line.digitalFile)
  const [kind, setKind] = useState<RefundKind>(initial?.kind ?? 'lines')
- const [sku, setSku] = useState(initial?.lines[0]?.sku ?? order.lines[0]?.sku ?? '')
+ const [sku, setSku] = useState(initial?.lines[0]?.sku ?? refundableLines[0]?.sku ?? '')
  const [quantity, setQuantity] = useState(String(initial?.lines[0]?.quantity ?? 1))
  const [amount, setAmount] = useState(initial && initial.kind !== 'lines' ? (initial.amountCents / 100).toFixed(2) : '')
  const [reason, setReason] = useState(initial?.reason ?? '')
@@ -23,7 +25,7 @@ export function RefundForm({ order, busy, run, initial, onCancel }: { order: Ord
  const committed = order.refunds.filter(refund => ['pending', 'succeeded'].includes(refund.status))
  const remaining = order.totalCents - committed.reduce((sum, refund) => sum + refund.amountCents, 0)
  const shippingRemaining = (order.shippingCents ?? 0) - committed.filter(refund => refund.kind === 'shipping').reduce((sum, refund) => sum + (refund.taxAllocation?.shippingCents??refund.amountCents), 0)
- const line = order.lines.find(item => item.sku === sku)
+ const line = refundableLines.find(item => item.sku === sku)
  const quantityLeft = (line?.quantity ?? 0) - committed.reduce((sum, refund) => sum + (refund.lines.find(item => item.sku === sku)?.quantity ?? 0), 0)
  const addressRemedy = !!order.tax && !order.tax.transactionId && !!order.payment && !order.reservation && order.shipment?.status !== 'shipped' && !committed.length
  const baseTotal = kind === 'lines' ? Number(quantity) * (line?.unitCents ?? 0) : kind === 'address_change' ? order.totalCents : cents(amount)
@@ -39,10 +41,11 @@ export function RefundForm({ order, busy, run, initial, onCancel }: { order: Ord
    ...(kind === 'lines' ? { lines: [{ sku, quantity: Number(quantity) }] } : kind === 'address_change' ? {} : { amountCents: baseTotal, ...(kind === 'goodwill' && order.tax ? { taxUnchanged: true } : {}) }) })) onCancel?.()
  }
  return <form className="st-stack" onSubmit={event => void prepare(event)}>
-  <p className="st-small">{order.payment?.source==='staff'?'A person approves the saved amount and reason. Refund recorded by staff; Stall moved no money.':'A person approves the saved amount and reason before Stripe is called.'} A refund does not record returned stock or restock items.</p>
-  <label>Refund type<select value={kind} disabled={busy} onChange={event => setKind(event.target.value as RefundKind)}><option value="lines">Purchased items</option><option value="shipping">Shipping only</option><option value="goodwill">Goodwill</option>{(addressRemedy || kind === 'address_change') && <option value="address_change">Paid to a different address</option>}</select></label>
-  {kind === 'address_change' ? <p>The customer paid for a different full address than the one whose tax was reviewed, so no sales tax was recorded and the order was never fulfilled. This refunds the whole payment, tax included, and cannot be undone; the customer can start a new checkout.</p> : kind === 'lines' ? <div className="st-refund-grid"><label>Order line<select value={sku} disabled={busy} onChange={event => setSku(event.target.value)}>{order.lines.map(item => <option value={item.sku} key={item.sku}>{item.name} ({item.sku})</option>)}</select></label><label>Refund quantity<input required type="number" min="1" max={quantityLeft} step="1" value={quantity} disabled={busy} onChange={event => setQuantity(event.target.value)} /></label></div>
+  <p className="st-small">{order.payment?.source==='staff'?'A person approves the saved amount and reason. Refund recorded by staff; Stall moved no money.':order.payment?.source==='store_credit'?'A person approves returning the saved amount to the original store credit balance.':'A person approves the saved amount and reason before Stripe is called.'} A refund does not record returned stock or restock items.</p>
+  <label>Refund type<select value={kind} disabled={busy} onChange={event => setKind(event.target.value as RefundKind)}><option value="lines">Purchased items</option>{shipped&&<><option value="shipping">Shipping only</option><option value="goodwill">Goodwill</option></>}{(addressRemedy || kind === 'address_change') && <option value="address_change">Paid to a different address</option>}</select></label>
+  {kind === 'address_change' ? <p>The customer paid for a different full address than the one whose tax was reviewed, so no sales tax was recorded and the order was never fulfilled. This refunds the whole payment, tax included, and cannot be undone; the customer can start a new checkout.</p> : kind === 'lines' ? <div className="st-refund-grid"><label>Order line<select value={sku} disabled={busy} onChange={event => setSku(event.target.value)}>{refundableLines.map(item => <option value={item.sku} key={item.sku}>{item.name} ({item.sku})</option>)}</select></label><label>Refund quantity<input required type="number" min="1" max={quantityLeft} step="1" value={quantity} disabled={busy} onChange={event => setQuantity(event.target.value)} /></label></div>
    : <label>Refund amount · USD<input required type="text" inputMode="decimal" value={amount} disabled={busy} placeholder="5.00" onChange={event => setAmount(event.target.value)} /></label>}
+  {kind === 'lines' && line?.digitalFile && <p className="st-small">A successful refund revokes all downloads for this order line.</p>}
   <p className="st-small">Refundable value: {money(remaining)}{kind === 'shipping' && <> · Shipping remaining: {money(shippingRemaining)}</>}. Pending refunds count against these limits.</p>
   <label>Reason<input required maxLength={500} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} /></label>
   {kind === 'goodwill' && order.tax && <label className="st-check"><input type="checkbox" checked={taxUnchanged} disabled={busy} onChange={event => setTaxUnchanged(event.target.checked)} /> This goodwill does not change the sales tax already recorded. Refund purchased items or shipping to reverse tax.</label>}

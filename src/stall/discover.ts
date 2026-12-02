@@ -1,8 +1,10 @@
 import { terms, type Merchandising } from './merchandising'
 import type { Collection } from './collections'
+import { customFieldValue, type CustomField } from './product-details'
+import { productPath } from './shop-paths'
 
-type Item = { sku: string; unitCents: number; available: string; variant?: { options: Record<string, string> } }
-type Product = { sku: string; handle: string; name: string; description?: string; listedAt?: string; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; skus: string[] }
+type Item = { sku: string; unitCents: number; available?: string; digital?: true; variant?: { options: Record<string, string> } }
+type Product = { sku: string; handle: string; name: string; description?: string; listedAt?: string; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; customFields?: CustomField[]; skus: string[] }
 export type Source = { products: Product[]; items: Item[]; collections: { value: Collection }[]; config: Merchandising }
 type Entry = { product: Product; items: { sku: string; cents: number; stocked: boolean; options: Record<string, string> }[]; words: Record<'name' | 'sku' | 'facet' | 'desc', string[]>; from: number; collections: Set<string> }
 export type Filters = { q: string; collection?: string; category: string[]; tag: string[]; attr: Record<string, string[]>; option: Record<string, string[]>; min?: number; max?: number; available: boolean; sort: string; page: number }
@@ -31,7 +33,11 @@ function relevance(entry: Entry, alternative: string, name: string): number {
  const tokens = alternative.split(' ')
  let total = 0
  for (const token of tokens) {
-  const score = Math.max(...Object.entries({ name: [10, 8], sku: [9, 7], facet: [5, 5], desc: [2, 2] }).map(([field, [exact, prefix]]) => Math.max(0, ...entry.words[field as keyof Entry['words']].map(word => word === token ? exact : word.startsWith(token) ? prefix : 0))))
+  const score = Math.max(...Object.entries({ name: [10, 8], sku: [9, 7], facet: [5, 5], desc: [2, 2] }).map(([field, [exact, prefix]]) => {
+   const candidates = entry.words[field as keyof Entry['words']]
+   if (exact > prefix && candidates.includes(token)) return exact
+   return candidates.some(word => word.startsWith(token)) ? prefix : 0
+  }))
   if (!score) return 0
   total += score
  }
@@ -72,15 +78,16 @@ function passes(entry: Entry, f: Filters, skip = ''): boolean {
 const tally = (values: string[]) => [...values.reduce((map, value) => map.set(value, (map.get(value) ?? 0) + 1), new Map<string, number>())].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
 export function discover(source: Source, f: Filters) {
  const published = source.collections.map(entry => entry.value).filter(entry => entry.published)
+ const alts = alternatives(f.q, source.config.synonyms), rule = source.config.pins.find(pin => alts.includes(pin.query))
  const entries: Entry[] = source.products.flatMap(product => {
-  const items = source.items.filter(item => product.skus.includes(item.sku)).map(item => ({ sku: item.sku, cents: item.unitCents, stocked: Number(item.available) > 0, options: item.variant?.options ?? {} }))
+  const items = source.items.filter(item => product.skus.includes(item.sku)).map(item => ({ sku: item.sku, cents: item.unitCents, stocked: item.digital === true || Number(item.available) > 0, options: item.variant?.options ?? {} }))
   if (!items.length) return []
   const facets = [...(product.categories ?? []), ...(product.tags ?? []), ...(product.attributes?.flatMap(attribute => [attribute.name, attribute.value]) ?? []), ...items.flatMap(item => Object.values(item.options))]
-  const entry: Entry = { product, items, words: { name: words(product.name), sku: words(product.sku, ...items.map(item => item.sku)), facet: words(...facets), desc: words(product.description) }, from: Math.min(...items.map(item => item.cents)), collections: new Set() }
+  const facts = alts.length ? product.customFields?.flatMap(field => [field.label, customFieldValue(field)]) ?? [] : []
+  const entry: Entry = { product, items, words: { name: words(product.name), sku: words(product.sku, ...items.map(item => item.sku)), facet: words(...facets), desc: words(product.description, ...facts) }, from: Math.min(...items.map(item => item.cents)), collections: new Set() }
   for (const collection of published) if (inCollection(entry, collection)) entry.collections.add(collection.handle)
   return [entry]
  })
- const alts = alternatives(f.q, source.config.synonyms), rule = source.config.pins.find(pin => alts.includes(pin.query))
  const scores = new Map<string, number>(), pinned = rule?.pinned ?? []
  for (const entry of entries) {
   const best = Math.max(0, ...alts.map(alt => relevance(entry, alt, terms(entry.product.name))))
@@ -124,7 +131,7 @@ export function suggest(source: Source, query: string) {
  if (!alts.length) return []
  const matches = (text: string) => { const w = words(text); return alts.some(alt => alt.split(' ').every(token => w.some(word => word.startsWith(token)))) }
  const listed = source.products.filter(product => source.items.some(item => product.skus.includes(item.sku)))
- const products = listed.filter(product => matches(product.name) || product.skus.some(sku => matches(sku))).slice(0, 5).map(product => ({ kind: 'product', label: product.name, href: `/shop/${product.handle}` }))
+ const products = listed.filter(product => matches(product.name) || product.skus.some(sku => matches(sku))).slice(0, 5).map(product => ({ kind: 'product', label: product.name, href: productPath(product.handle) }))
  const lists = source.collections.map(entry => entry.value).filter(entry => entry.published && matches(entry.title)).slice(0, 2).map(entry => ({ kind: 'collection', label: entry.title, href: `/shop?collection=${encodeURIComponent(entry.handle)}` }))
  const categories = [...new Set(listed.flatMap(product => product.categories ?? []))].filter(matches).slice(0, 2).map(label => ({ kind: 'category', label, href: `/shop?category=${encodeURIComponent(label)}` }))
  return [...products, ...lists, ...categories].slice(0, 8)

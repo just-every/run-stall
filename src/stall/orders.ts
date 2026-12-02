@@ -15,6 +15,7 @@ export async function reconcileOrder(env:Bindings,actor:Actor,p:any) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  await live(env,actor)
  order=await observeShipment(env,actor,order)
+ if(order.bankTransfer&&!order.payment) return order
  if(!order.payment) {
   const id=order.checkout?.id??(p.checkoutSessionId?text(p.checkoutSessionId,'Stripe session ID'):undefined)
   const session=id?await checkoutSession(env,id):await originalCheckout(env,order)

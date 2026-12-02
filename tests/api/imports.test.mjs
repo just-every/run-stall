@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { installation, archive, restore } from './harness.mjs';
 import { pierInstallation } from './pier.mjs';
 import { stripeEdge, deliverWebhook, purchase } from './network.mjs';
+import './squarespace-imports.mjs';
 const base = '/api/stall/imports';
 const csvFor = (sku, title = 'A product', published = 'TRUE') => `Handle,Title,Body (HTML),Variant SKU,Variant Price,Published\n${sku.toLowerCase()},${title},<p>Product description</p>,${sku},12.34,${published}\n`;
 const product = async (h, sku) => {
@@ -28,6 +29,188 @@ async function undo(h, job, { bounded = false } = {}) {
   assert.equal(result.state, 'undone');
   return (await h.api(`${base}/${job.id}`)).undoReport;
 }
+
+test('WooCommerce Products CSV move-in reviews, stages, replays and undoes within one installation', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const other = await installation({ bindings: { OWNER_EMAIL: 'other-shop@example.test' } });
+  t.after(() => other.close());
+  const csv = await readFile(new URL('../../fixtures/woocommerce-products.csv', import.meta.url), 'utf8');
+  const firstReview = await h.api(`${base}/preview`, { csv });
+  const otherReview = await other.api(`${base}/preview`, { csv });
+  assert.notEqual(firstReview.fingerprint, otherReview.fingerprint, 'identical empty catalogs issue different reviews');
+  const wrongShop = await other.api(`${base}/apply`, {
+    csv, fingerprint: firstReview.fingerprint,
+    excludedRows: firstReview.diagnostics.filter(item => item.code === 'REJECTED').map(item => item.location.row),
+  }, { status: 409 });
+  assert.equal(wrongShop.error.code, 'IMPORT_REVIEW_CHANGED');
+  assert.deepEqual((await other.api('/api/stall/state')).products, []);
+
+  const mug = {
+    sku: 'WC-MUG-ESP', name: 'Café mug, "Lagoon"', description: 'Glazed in teal & ivory.\n\nFired in Montréal, Québec.',
+    unitCents: 2695, active: false,
+  };
+  const scoop = { sku: 'WC-SCOOP', name: 'Stall scoop draft', description: '', unitCents: 1200, active: false };
+  await h.command('product.prepare', scoop);
+  const originalScoop = await product(h, scoop.sku);
+  await other.command('product.prepare', { ...mug, name: 'The other shop’s mug' });
+  const otherMug = await product(other, mug.sku);
+
+  await h.api(`${base}/preview`, { csv }, { as: other.cookie, status: 401 });
+  const preview = await h.api(`${base}/preview`, { csv });
+  assert.match(preview.plan.namespace, /^stall-woocommerce-products-v1:woocommerce-products:/);
+  assert.equal(preview.counts.input, 21);
+  assert.equal(preview.counts.mapped, 12);
+  assert.equal(preview.counts.rejected, 9);
+  const mappedMug = preview.plan.entries.find(entry => entry.source.sourceId === '4101');
+  assert.deepEqual(mappedMug.effects, [{ targetKind: 'product', targetId: mug.sku, value: mug }]);
+  const mappedScoop = preview.plan.entries.find(entry => entry.source.sourceId === '4112');
+  assert.deepEqual(mappedScoop.source.payload.previous.value, originalScoop.value);
+  const coverage = preview.diagnostics.filter(item => item.code === 'IMPORT_WOOCOMMERCE_FIELD');
+  for (const field of ['Date sale price starts', 'Date sale price ends', 'Sale price', 'Published', 'Stock', 'Categories',
+    'Visibility in catalog', 'MPN', 'Purchase note', 'Weight (lbs)', 'Images', 'Short description']) {
+    assert.ok(coverage.some(item => item.field === field && item.message.includes('stays in the original CSV')), field);
+  }
+  assert.ok(coverage.some(item => item.field === 'Description' && item.message.includes('converted to plain text')));
+  const rejected = preview.diagnostics.filter(item => item.code === 'REJECTED');
+  const rejectedRows = rejected.map(item => item.location.row);
+  assert.deepEqual(rejectedRows, [15, 16, 17, 18, 19, 20, 21, 22, 23]);
+  const reasons = [/duplicate.*ID/i, /duplicate.*ID/i, /duplicate.*SKU/i, /duplicate.*SKU/i, /SKU is required/i,
+    /variable/, /variation/, /downloadable/, /regular price/i];
+  for (const [index, item] of rejected.entries()) {
+    assert.match(item.message, reasons[index]);
+  }
+  assert.equal(await product(h, mug.sku), null);
+  assert.deepEqual((await h.api(base)).jobs, []);
+
+  const body = { csv, fingerprint: preview.fingerprint, excludedRows: rejectedRows };
+  await h.api(`${base}/apply`, { csv, fingerprint: preview.fingerprint }, { status: 409 });
+  await h.api(`${base}/apply`, { ...body, csv: csv.replace('Café mug', 'A new mug') }, { status: 409 });
+  await other.api(`${base}/apply`, body, { status: 409 });
+  const started = await h.api(`${base}/apply`, body);
+  assert.equal(started.state, 'applying');
+  assert.equal(started.checkpoint, 10);
+  const pending = await h.api(`${base}/${started.id}`);
+  assert.deepEqual(pending.sourceCoverage, coverage);
+  assert.deepEqual(pending.rows.find(row => row.sku === mug.sku), {
+    row: 2, sourceId: '4101', sku: mug.sku, outcome: 'applied', reviewedValue: mug,
+  });
+  assert.equal(pending.rows.find(row => row.sku === scoop.sku).outcome, 'pending');
+  const original = pending.originals.find(item => item.name === 'woocommerce-products.csv');
+  assert.equal(Buffer.from(original.original.base64, 'base64').toString('utf8'), csv);
+  const resumedBody = { ...body, csv: Buffer.from(original.original.base64, 'base64').toString('utf8') };
+  let job = started;
+  for (let request = 0; job.state === 'applying' && request < 3; request++) {
+    job = await h.api(`${base}/apply`, resumedBody);
+    assert.equal(job.id, started.id);
+  }
+  assert.equal(job.state, 'completed');
+  assert.deepEqual((await product(h, mug.sku)).value, mug);
+  assert.deepEqual((await product(h, 'WC-TOWEL-OAT')).value, {
+    sku: 'WC-TOWEL-OAT', name: 'Oat linen towel', description: 'Woven linen, sand & oat.', unitCents: 1800, active: false,
+  });
+  assert.equal((await product(h, 'WC-BOWL-INK')).value.description, '');
+  assert.equal((await product(h, 'WC-CANDLE-FIG')).value.name, '@Juniper fig & cedar candle');
+  assert.equal((await product(h, scoop.sku)).value.unitCents, 1310);
+  assert.equal(await product(h, 'WC-PLATE'), null);
+  assert.equal(await product(h, 'WC-APRON-BLUE'), null);
+  assert.equal((await h.api('/api/stall/state')).products.length, 12);
+  assert.deepEqual((await h.api(`${base}/${job.id}`)).rejectedRows.map(item => item.row), rejectedRows);
+
+  const applied = (await h.api('/api/stall/state')).products;
+  const repeat = await h.api(`${base}/preview`, { csv });
+  assert.equal(repeat.existingJob.id, job.id);
+  assert.equal(repeat.fingerprint, preview.fingerprint);
+  assert.deepEqual(await h.api(`${base}/apply`, { ...body, fingerprint: repeat.fingerprint }), job);
+  assert.deepEqual((await h.api('/api/stall/state')).products, applied);
+  assert.deepEqual((await h.api(base)).jobs.map(item => item.id), [job.id]);
+  assert.deepEqual((await other.api(base)).jobs, []);
+  const hiddenJob = await other.api(`${base}/${job.id}`, undefined, { status: 409 });
+  assert.equal(hiddenJob.error.code, 'IMPORT_JOB_NOT_FOUND');
+  const hiddenUndo = await other.api(`${base}/${job.id}/undo`, {}, { status: 409 });
+  assert.equal(hiddenUndo.error.code, 'IMPORT_JOB_NOT_FOUND');
+  assert.deepEqual(await product(other, mug.sku), otherMug);
+
+  await h.command('collection.save', { handle: 'imported-kitchen', title: 'Imported kitchen', description: '', kind: 'manual', skus: ['WC-TOWEL-OAT'] });
+  await h.command('shipping.profile.save', { id: 'imported-oversized', value: {
+    name: 'Imported oversized', services: [{ code: 'standard', name: 'Standard', rate: { type: 'flat', cents: 600 } }],
+  } });
+  const assignment = { assignments: [{ sku: 'WC-TRAY-ASH', profile: 'imported-oversized' }] };
+  const assignmentReview = await h.command('shipping.assign', assignment);
+  await h.command('shipping.assign', { ...assignment, fingerprint: assignmentReview.fingerprint });
+  const undoReport = await undo(h, job);
+  assert.ok(undoReport.dispositions.find(item => item.targetId === 'WC-TOWEL-OAT').protectedBy.some(edge => edge.cause.table === 'st_collections'));
+  assert.ok(undoReport.dispositions.find(item => item.targetId === 'WC-TRAY-ASH').protectedBy.some(edge => edge.cause.table === 'st_shipping_assignments'));
+  assert.ok(await product(h, 'WC-TOWEL-OAT'));
+  assert.ok(await product(h, 'WC-TRAY-ASH'));
+  assert.equal(await product(h, mug.sku), null);
+  const finalRows = (await h.api(`${base}/${job.id}`)).rows;
+  assert.equal(finalRows.find(row => row.sku === mug.sku).outcome, 'reversed');
+  assert.equal(finalRows.find(row => row.sku === 'WC-TOWEL-OAT').outcome, 'retained');
+  assert.equal(finalRows.find(row => row.row === 15).outcome, 'excluded');
+  assert.deepEqual(await product(h, scoop.sku), originalScoop);
+  assert.deepEqual(await product(other, mug.sku), otherMug);
+});
+
+test('WooCommerce Products CSV isolates bad rows and protects native listing claims', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const archived = await h.command('product.prepare', {
+    sku: 'KEEP', name: 'Keep as archived', description: '', unitCents: 1200, active: false, archived: true,
+  });
+  await h.command('product.prepare', {
+    sku: 'OTHER', name: 'Other product', description: '', unitCents: 1200, active: false, details: { handle: 'taken' },
+  });
+  const csv = [
+    'ID,Type,SKU,Name,Regular price,Meta: finish',
+    '1,simple,KEEP,Would replace archive,12,',
+    '2,simple,TAKEN,Would take a handle,14,',
+    '3,simple,SELF.ONE,First duplicate handle,9,',
+    '4,simple,SELF-ONE,Second duplicate handle,9,',
+    '5,simple,TRUNCATED,One field missing,12.50',
+    '6,simple,ZERO,Zero regular price,0,',
+    '7,simple,NEW,New product,12.50,glaze',
+  ].join('\r\n');
+  const preview = await h.api(`${base}/preview`, { csv });
+  const rejected = preview.diagnostics.filter(item => item.code === 'REJECTED');
+  assert.deepEqual(rejected.map(item => item.location.row), [2, 3, 4, 5, 6, 7]);
+  const reasons = [/publication settings/, /handle taken/, /same Stall product handle/, /same Stall product handle/,
+    /Expected 6 columns, found 5/, /Regular price must be positive/];
+  for (const [i, reason] of reasons.entries()) assert.match(rejected[i].message, reason);
+  assert.ok(preview.diagnostics.some(item => item.field === 'Meta: finish' && item.message.includes('stays in the original CSV')));
+  assert.equal(preview.counts.mapped, 1);
+  const body = { csv, fingerprint: preview.fingerprint, excludedRows: rejected.map(item => item.location.row) };
+  await h.api(`${base}/apply`, { ...body, excludedRows: body.excludedRows.slice(1) }, { status: 409 });
+  const job = await h.api(`${base}/apply`, body);
+  assert.equal(job.state, 'completed');
+  assert.deepEqual((await product(h, 'KEEP')).value, archived.value);
+  assert.equal((await product(h, 'NEW')).value.unitCents, 1250);
+  assert.equal(await product(h, 'TAKEN'), null);
+  const journal = await h.api(`${base}/${job.id}`);
+  assert.equal(journal.rejectedRows[0].sourceId, '1');
+});
+
+test('WooCommerce Products CSV resume preserves a same-revision native edit to a pending SKU', async t => {
+  const h = await installation();
+  t.after(() => h.close());
+  const sku = 'WC-SCOOP';
+  await h.command('product.prepare', { sku, name: 'Existing draft', description: '', unitCents: 1200, active: false });
+  const csv = await readFile(new URL('../../fixtures/woocommerce-products.csv', import.meta.url), 'utf8');
+  const preview = await h.api(`${base}/preview`, { csv });
+  const input = { csv, fingerprint: preview.fingerprint,
+    excludedRows: preview.diagnostics.filter(item => item.code === 'REJECTED').map(item => item.location.row) };
+  const job = await h.api(`${base}/apply`, input);
+  assert.equal(job.checkpoint, 10);
+  const reviewed = await product(h, sku);
+  await h.db.prepare("UPDATE st_products SET value_json=json_set(value_json,'$.name','Fresh edit') WHERE id=?").bind(sku).run();
+  const blocked = await h.api(`${base}/apply`, input, { status: 409 });
+  assert.equal(blocked.error.code, 'IMPORT_REVIEW_CHANGED');
+  assert.match(blocked.error.message, /new source namespace/);
+  assert.deepEqual(await product(h, sku), { ...reviewed, value: { ...reviewed.value, name: 'Fresh edit' } });
+  assert.equal(await product(h, 'WC-BOTTLE'), null, 'the refused batch writes no products');
+  assert.equal((await h.api(`${base}/${job.id}`)).job.checkpoint, 10);
+});
+
 test('Shopify move-in through the authenticated Stall API', async t => {
   const h = await installation();
   try {
@@ -632,6 +815,106 @@ test('CATALOG-002: reviewed metadata CSV survives resume and restore, exports ex
   } finally { await receiving?.close(); await h.close(); }
 });
 
+test('MIGRATE-001: Shopify redirect preview and replay preserve direct product links', async () => {
+  const { volumeStock } = await import('./volume-stock.mjs');
+  const stock = volumeStock(['REDIRECT-MUG', 'REDIRECT-BOWL', 'REDIRECT-PLATE']);
+  const h = await installation({
+    bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-edge', PIER_CUSTOMER_ID: 'shop' },
+    outboundService: stock.forward,
+  });
+  let receiving;
+  try {
+    for (const [sku, name] of [['REDIRECT-MUG', 'Studio mug'], ['REDIRECT-BOWL', 'Studio bowl']]) {
+      const draft = await h.command('product.prepare', { sku, name, description: 'Studio stoneware', unitCents: 2800, active: true });
+      await h.command('product.approve', { sku, revision: draft.revision });
+    }
+    const scheduled = await h.command('product.prepare', {
+      sku: 'REDIRECT-PLATE', name: 'Studio plate', description: '', unitCents: 2800, active: true,
+      publishAt: new Date(Date.now() + 86_400_000).toISOString(),
+    });
+    await h.command('product.approve', { sku: scheduled.id, revision: scheduled.revision });
+    const paths = ['/products/studio-mug', '/shop/retired-mug'];
+    const csv = [
+      '"Redirect from","Redirect to"',
+      '/products/%73tudio-mug/,/products/redirect-mug',
+      '/shop/retired-mug,/shop/redirect-mug',
+      '/shop/redirect-mug,/shop/redirect-bowl',
+      '/app,/shop/redirect-mug',
+      '//external.example/mug,/shop/redirect-mug',
+      '/external-target,https://external.example/mug',
+      '/missing-target,/shop/missing',
+      '/duplicate,/shop/redirect-mug',
+      '/duplicate/,/shop/redirect-bowl',
+      '/chain,/shop/retired-mug',
+      '/encoded%2Fslash,/shop/redirect-mug',
+      '/empty-destination,',
+      '/missing-column',
+      '/shop/redirect-plate,/shop/redirect-mug',
+      '/plate,/shop/redirect-plate',
+    ].join('\r\n');
+    const endpoint = base + '/redirects';
+    await h.api(endpoint + '/preview', { csv }, { as: '', status: 401 });
+    const member = await h.signIn('redirect-buyer@example.test');
+    await h.api(endpoint + '/preview', { csv }, { as: member, status: 403 });
+    await h.api(endpoint + '/apply', { csv }, { headers: { origin: 'https://different.example.test' }, status: 403 });
+    const preview = await h.api(endpoint + '/preview', { csv });
+    assert.deepEqual(preview.counts, { ready: 2, unchanged: 0, errors: 13 });
+    assert.deepEqual(preview.rows[0], {
+      row: 2, status: 'ready', from: '/products/%73tudio-mug/', to: '/products/redirect-mug',
+      source: paths[0], destination: '/shop/redirect-mug', productId: 'REDIRECT-MUG',
+    });
+    assert.deepEqual(preview.rows.filter(row => row.status === 'error').map(({ row, code }) => [row, code]), [
+      [4, 'SOURCE_CONFLICT'], [5, 'SOURCE_CONFLICT'], [6, 'UNSAFE_PATH'], [7, 'UNSAFE_PATH'],
+      [8, 'MISSING_DESTINATION'], [9, 'SOURCE_CONFLICT'], [10, 'SOURCE_CONFLICT'], [11, 'MISSING_DESTINATION'],
+      [12, 'UNSAFE_PATH'], [13, 'MISSING_DESTINATION'], [14, 'CSV_COLUMNS'], [15, 'SOURCE_CONFLICT'],
+      [16, 'MISSING_DESTINATION'],
+    ]);
+    assert.equal((await h.request(paths[0], { as: '' })).status, 404, 'preview does not publish redirects');
+    const reviewed = { csv, fingerprint: preview.fingerprint, excludedRows: preview.rows.filter(row => row.status === 'error').map(row => row.row) };
+    await h.api(endpoint + '/apply', { ...reviewed, excludedRows: [] }, { status: 409 });
+    await h.api(endpoint + '/apply', { ...reviewed, csv: csv.replace('/products/%73tudio-mug/,', '/products/edited,') }, { status: 409 });
+    assert.deepEqual(await h.api(endpoint + '/apply', reviewed), { added: 2, unchanged: 0, rejected: 13 });
+    assert.deepEqual(await h.api(endpoint + '/apply', reviewed), { added: 0, unchanged: 2, rejected: 13 });
+    for (const path of paths) {
+      const response = await h.request(path, { as: '' });
+      assert.equal(response.status, 301, path);
+      assert.equal(response.headers.get('location'), '/shop/redirect-mug');
+    }
+    const conflict = await h.api(endpoint + '/preview', { csv: 'Redirect from,Redirect to\n/products/studio-mug,/shop/redirect-bowl' });
+    assert.equal(conflict.rows[0].code, 'SOURCE_CONFLICT');
+    assert.equal((await h.request(paths[0] + '/?campaign=old', { method: 'HEAD', as: '' })).headers.get('location'), '/shop/redirect-mug');
+    assert.equal((await h.request(paths[0], { method: 'POST', body: {}, as: '' })).status, 404);
+    assert.equal((await h.request('/chain', { as: '' })).status, 404);
+
+    const mappings = paths.map(fromPath => ({ fromPath, productId: 'REDIRECT-MUG' }));
+    assert.deepEqual((await h.api('/api/stall/exports/records')).redirects, mappings);
+    const exported = await h.request('/api/stall/exports/redirects');
+    assert.equal(exported.status, 200);
+    assert.equal(await exported.text(), '"fromPath","productId"\r\n"/products/studio-mug","REDIRECT-MUG"\r\n"/shop/retired-mug","REDIRECT-MUG"\r\n');
+    receiving = await installation();
+    assert.equal((await receiving.request(paths[0], { as: '' })).status, 404, 'another shop has no redirect');
+    await restore(receiving, await archive(h));
+    assert.deepEqual((await receiving.api('/api/stall/exports/records')).redirects, mappings);
+    const restored = await receiving.request(paths[0], { as: '' });
+    assert.equal(restored.status, 301);
+    assert.equal(restored.headers.get('location'), '/shop/redirect-mug');
+
+    const bowl = (await h.api('/api/stall/state')).products.find(row => row.id === 'REDIRECT-BOWL');
+    const reclaimed = await h.command('product.prepare', { sku: bowl.id, revision: bowl.revision, name: bowl.value.name, description: bowl.value.description, unitCents: bowl.value.unitCents, active: true, details: { handle: 'retired-mug' } });
+    await h.command('product.approve', { sku: bowl.id, revision: reclaimed.revision });
+    assert.equal((await h.request(paths[1], { as: '' })).headers.get('location'), null, 'a later native listing takes precedence');
+    assert.equal((await h.api(endpoint + '/preview', { csv })).rows.find(row => row.from === paths[1]).code, 'SOURCE_CONFLICT');
+
+    const product = (await h.api('/api/stall/state')).products.find(row => row.id === 'REDIRECT-MUG');
+    const renamed = await h.command('product.prepare', { sku: product.id, revision: product.revision, name: product.value.name, description: product.value.description, unitCents: product.value.unitCents, active: true, details: { handle: 'new-mug' } });
+    const updated = await h.command('product.approve', { sku: product.id, revision: renamed.revision });
+    assert.equal((await h.request(paths[0], { as: '' })).headers.get('location'), '/shop/new-mug');
+    const retired = await h.command('product.prepare', { sku: product.id, revision: updated.revision, name: product.value.name, description: product.value.description, unitCents: product.value.unitCents, active: false, details: { handle: 'new-mug' } });
+    await h.command('product.approve', { sku: product.id, revision: retired.revision });
+    assert.equal((await h.request(paths[0], { as: '' })).status, 404, 'an unpublished product is never linked');
+  } finally { await receiving?.close(); await h.close(); }
+});
+
 test('Review move-in preserves source provenance, owned photos, exact mapping, replay and selective undo', async () => {
   const { volumeStock } = await import('./volume-stock.mjs');
   const { solidPng } = await import('./network.mjs');
@@ -660,6 +943,7 @@ test('Review move-in preserves source provenance, owned photos, exact mapping, r
       const input = { source, csv: enrichedCSV };
       const preview = await h.api('/api/stall/review-imports/preview', input);
       assert.deepEqual(preview.counts, { total: 3, mapped: 2, orphans: 1, duplicates: 0 });
+      assert.deepEqual(preview.ignoredColumns, source === 'yotpo' ? ['Review Type', 'Review Source'] : ['source', 'reply_date']);
       assert.equal(mediaReads, jobs.length, 'Dry run does not fetch external media');
       assert.equal((await h.api('/api/stall/review-imports')).jobs.length, jobs.length * 2);
       assert.equal(preview.rows[0].productId, 'synthetic-stall-1511');
@@ -716,7 +1000,9 @@ test('Review move-in preserves source provenance, owned photos, exact mapping, r
       const stored = exported.productReviews.reviews.find(row => row.id === review.id);
       assert.equal(stored.product_id, 'synthetic-stall-1511'); assert.equal(stored.source, review.source);
       const { id, source, imported, ...facts } = review;
-      assert.deepEqual(stored.value, facts);
+      const { sourceModeration, ...storedFacts } = stored.value;
+      assert.deepEqual(storedFacts, facts);
+      assert.deepEqual(sourceModeration, review.imported ? { value: review.source === 'judge-me' ? 'ok' : 'Published', published: true } : undefined);
       assert.equal(Boolean(stored.import_id), imported); assert.ok(stored.source_id);
     }
     assert.equal(exported.productReviews.reviews.find(row => row.id === yotpo.id).source_id, 'synthetic-stall-1');
@@ -754,6 +1040,22 @@ test('Review move-in preserves source provenance, owned photos, exact mapping, r
     await restore(receiving, await archive(h));
     assert.deepEqual((await receiving.api('/api/stall/state')).audit.filter(event => ['reviews.imported', 'reviews.import-undone'].includes(event.action)).sort((a, b) => a.id.localeCompare(b.id)), [...activity].sort((a, b) => a.id.localeCompare(b.id)), 'Attributable import and undo history travels unchanged');
     await receiving.api('/api/stall/review-imports/preview', { source: 'judge-me', csv: 'rating,body\n5,Test\n' }, { as: h.cookie, status: 401 });
+
+    retired = false;
+    const rejected = { source: 'yotpo', csv: 'Review ID,Review Score,Review Content,Product Handle,Review Status,Comment Content,Comment Public,Published Image URL\nrejected-review,1,Rejected source review,deleted-product,Rejected,Private merchant reply,FALSE,https://cdn.judge.me/rejected-review.png\n', mappings: { 2: 'synthetic-stall-1511' } };
+    const hiddenPreview = await h.api('/api/stall/review-imports/preview', rejected);
+    assert.equal(hiddenPreview.rows[0].status, 'ready');
+    assert.deepEqual(hiddenPreview.rows[0].sourceModeration, { value: 'Rejected', published: false });
+    assert.deepEqual(hiddenPreview.omittedReplyRows, [2]);
+    assert.ok(!JSON.stringify(hiddenPreview).includes('Private merchant reply'));
+    assert.equal((await h.api('/api/stall/review-imports/apply', { ...rejected, fingerprint: hiddenPreview.fingerprint })).count, 1);
+    assert.deepEqual(await h.api('/api/stall/reviews?handle=studio-mug', undefined, { as: '' }), remaining);
+    const hidden = (await h.api('/api/stall/exports/records')).productReviews.reviews.find(row => row.source_id === 'rejected-review');
+    assert.deepEqual(hidden.value.sourceModeration, { value: 'Rejected', published: false });
+    assert.equal(hidden.value.body, 'Rejected source review');
+    assert.equal(hidden.value.reply, '');
+    assert.equal(hidden.value.media.length, 1);
+    assert.equal((await h.request(hidden.value.media[0].url, { as: '' })).status, 404);
   } finally { await receiving?.close(); await h.close(); }
 });
 

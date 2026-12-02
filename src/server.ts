@@ -1,4 +1,7 @@
 import { withDemo } from './modules/demo/index.mjs'
+import { withFirstRun } from '@runeditrun/rer/modules/first-run'
+import { applyFirstRun } from './stall/first-run'
+import firstRun from './first-run.json'
 import { rejectedResponse } from './base/rejected-response'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
@@ -13,7 +16,8 @@ import { stallResponse, stallScheduled } from './stall/api'
 import { toolsResponse } from './stall/tools'
 import { databaseReadiness } from './stall/operations'
 import { seedDemo } from './demo'
-import { unknownProductPage } from './stall/shop-pages'
+import { shopRedirect, unknownProductPage } from './stall/shop-pages'
+import { portabilityPolicy } from './stall/portability-policy.mjs'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', async (context) => {
@@ -30,11 +34,19 @@ function noTransform(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
-export default withDemo<Bindings, ExportedHandler<Bindings>>({
+async function archiveMigrations(db: D1Database) {
+  const [{ default: evidence }, { workerMigrations }] = await Promise.all([
+    import('virtual:rer-legacy-migration-evidence'),
+    import('@runeditrun/rer/modules/portability/worker-history'),
+  ])
+  return workerMigrations(db, portabilityPolicy, evidence)
+}
+
+export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
-    const tools = await toolsResponse(request, env)
+    const tools = await toolsResponse(request, env, archiveMigrations)
     if (tools) return tools
     const stall = await stallResponse(request, env)
     if (stall) return stall
@@ -47,10 +59,13 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => {
+      const bindings = runtimeBindings(env)
+      const redirect = await shopRedirect(request, bindings)
+      if (redirect) return redirect
       const document = noTransform(await start.fetch(request))
-      return await unknownProductPage(request, runtimeBindings(env)) ? new Response(document.body, { status: 404, headers: document.headers }) : document
+      return await unknownProductPage(request, bindings) ? new Response(document.body, { status: 404, headers: document.headers }) : document
     }))
   },
-  // Every minute: confirm Checkout payments Stripe has taken but no webhook reported.
-  async scheduled(_event, env, execution) { execution.waitUntil(stallScheduled(env)) },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+  // Every minute: reconcile payments, then process due cart reminders and shop work.
+  async scheduled(event, env, execution) { execution.waitUntil(stallScheduled(env, event.scheduledTime)) },
+} satisfies ExportedHandler<Bindings>, { content: Reflect.get(firstRun, 'content'), apply: applyFirstRun }), { seed: seedDemo })

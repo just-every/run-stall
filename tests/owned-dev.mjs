@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { lstat, readFile, realpath } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
+
+const require = createRequire(import.meta.url)
+const requirePlaywrightTest = createRequire(require.resolve('@playwright/test'))
+const requirePlaywright = createRequire(requirePlaywrightTest.resolve('playwright'))
+const { registryDirectory } = requirePlaywright('playwright-core/lib/coreBundle').registry
 
 async function within(promise,ms) {
  let timer
@@ -51,7 +57,10 @@ export async function startOwnedDev({launcher,checkout,env}) {
   if(owners.size)throw Error('A live rer server already owns this test checkout; it was left running for inspection.')
  }catch(error){error.preserveCheckout=true;throw error}
  const grouped=process.platform!=='win32'
- const child=spawn(process.execPath,[launcher,'dev','--foreground','--json','--cwd',checkout],{env,detached:grouped,stdio:['ignore','pipe','ignore']})
+ // RER probes the owner page with Chromium before reporting ready. Keep the
+ // pinned browser cache available when the journey gives RER a private HOME.
+ const childEnv={PLAYWRIGHT_BROWSERS_PATH:registryDirectory,...env}
+ const child=spawn(process.execPath,[launcher,'dev','--foreground','--json','--cwd',checkout],{env:childEnv,detached:grouped,stdio:['ignore','pipe','ignore']})
  const output=createInterface({input:child.stdout})
  let resolveDone,resolveReady,rejectReady,timer,settled=false,problem='no structured code',stopping
  const done=new Promise(resolve=>{resolveDone=resolve})

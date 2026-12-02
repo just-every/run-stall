@@ -26,6 +26,8 @@ Stop the app with `rer dev --stop` or Ctrl-C. The [full local reference](../RUN-
 2. Follow [Pier and Stripe connections](CONNECTIONS.md) to connect Pier and your Stripe test key from **Settings → Provider connections**. A shop on this computer needs no webhook; an online shop adds its signed webhook. Keep credentials private.
 3. At **Settings → Provider connections**, check **Pier stock**, **Stripe checkout** and **Payment confirmations**. The **Configured** indicators show that configuration is present; confirm the connections by completing a test order.
 
+For bank transfer, connect Pier and turn on **Settings → Bank transfer**. Follow the [bank transfer checkout guide](ORDERS.md#bank-transfer-checkout) to place an unpaid test order and record receipt in the desk.
+
 Pier owns stock, reservations and dispatch. Stall owns listing names, descriptions and USD prices. Stall checks Pier at publication and checkout, and reserves stock after verified payment. Stock can change during payment, leaving a visible shortfall to resolve in Pier.
 
 ## Prepare two products

@@ -1,5 +1,19 @@
 # Changes
 
+## 0.1.3 — 2026-12-02
+
+Company setup writes unpublished products with the exact Pier SKUs supplied by the installer. The owner reviews the drafts and publishes through the usual Pier stock check.
+
+Pins `@runeditrun/rer` 0.2.179.
+
+## 0.1.2 (2 Dec 2026)
+
+- rer 0.2.177: setup finishes inside an agent sandbox that refuses ps
+
+## 0.1.1 — 2026-12-02
+
+- **Your shop's name, not Stall's.** The shop header, the page and browser titles and the signed-in shop desk print the company name from `src/branding.json` (the name `rer setup` saved, the one sign-in already shows). A Dev or Demo label still follows it, and a long name wraps at phone width.
+
 ## 0.1.0 — 2026-11-27
 
 The first release. Stall is an online shop for US makers and small shops whose stock lives in Pier, and it runs in your own Cloudflare account.

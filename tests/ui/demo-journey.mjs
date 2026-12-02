@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { addShopItem, fillShopAddress } from './storefront-kit.mjs'
 import assert from 'node:assert/strict'
 import { readFile, mkdir } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
@@ -88,8 +89,11 @@ test('DEMO-001: the built homepage opens the hosted demo; a hosted visitor buys 
   const catalogue=await api('/api/stall/catalogue'),item=catalogue.items.find(p=>Number(p.available)>=2)
   assert.ok(item&&catalogue.checkoutReady)
   await page.goto(origin+'/shop')
-  await page.getByLabel('Quantity for '+item.name,{exact:true}).fill('2')
-  await page.getByLabel('Email for your order',{exact:true}).fill('shopper@example.test')
+  const shopper = await api('/api/stall/cart?storefront=1')
+  await addShopItem(page, item.name, 2)
+  const email = page.getByLabel('Email for your order', { exact: true })
+  if (!shopper.accountEmail) await email.fill('shopper@example.test')
+  await fillShopAddress(page)
   await page.getByRole('button',{name:'Review order',exact:true}).click()
   const pay=page.getByRole('button',{name:/Pay \$[\d,.]+ with Stripe/})
   await pay.waitFor();await capture('shop-review',pay)
@@ -97,7 +101,7 @@ test('DEMO-001: the built homepage opens the hosted demo; a hosted visitor buys 
   const orderId=new URL(page.url()).searchParams.get('orderId')
   const bought=(await api('/api/stall/state')).orders.find(o=>o.id===orderId)
   assert.equal(bought.status,'reserved');assert.equal(bought.totalCents,2*item.unitCents)
-  assert.equal(bought.customerEmail,'shopper@example.test')
+  assert.equal(bought.customerEmail,shopper.accountEmail ?? 'shopper@example.test')
   assert.equal(Number((await api('/api/stall/catalogue')).items.find(p=>p.sku===item.sku).available),Number(item.available)-2)
   await capture('purchase-complete')
   step='invite without sending mail'

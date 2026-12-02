@@ -1,11 +1,13 @@
 import { digest } from './access'
-import { fail, type Line, type OrderShipping } from './model'
+import { fail, physicalLines, type DeliveryEstimate, type Line, type OrderShipping } from './model'
 import { products } from './store'
 import { sellables } from './listing'
-import { profileFor, shippingAssignments, shippingPlaces, shippingProfiles, type Delivery, type Pickup, type Profile, type Service } from './shipping-profiles'
+import { businessTimeZone } from './preferences'
+import { localInstant, localParts, minute, shiftDate } from './workflows/time'
+import { profileFor, shippingAssignments, shippingPlaces, shippingProfiles, type Delivery, type Pickup, type Profile, type Service, type ShippingCalendar } from './shipping-profiles'
 
-export type QuoteService = { code: string; name: string; kind: 'ship' | 'pickup' | 'delivery'; cents: number; quote: string; detail?: string; place?: Pickup | Delivery }
-export type Quote = { postalCode?: string; services: QuoteService[]; notes: string[]; unserved: { sku: string; name: string; profile: string }[]; needsPostalCode: boolean }
+export type QuoteService = { code: string; name: string; kind: OrderShipping['service']['kind']; cents: number; quote: string; detail?: string; place?: Pickup | Delivery; estimate?: DeliveryEstimate }
+export type Quote = { postalCode?: string; services: QuoteService[]; notes: string[]; unserved: { sku: string; name: string; profile: string }[]; needsPostalCode: boolean; estimateNeedsPostalCode?: true }
 type Group = { id: string; revision: string; profile: Profile; lines: Line[]; quantity: number; subtotalCents: number; grams: number | null }
 const usd = (cents: number) => '$' + (cents / 100).toFixed(2)
 const names = (lines: Line[]) => lines.map(line => line.name).join(', ')
@@ -35,8 +37,34 @@ function charge(service: Service, group: Group): number | string {
  return base + (service.handlingCents ?? 0) + (service.surchargeCents ?? 0) * group.quantity
 }
 
-/** The offered services for a basket: each shipped service must be allowed by every profile in it, priced as the sum of each profile's own charge. */
-export async function quoteShipping(db: D1Database, lines: Line[], postalCode?: string): Promise<Quote> {
+function shippingSchedule(calendar: ShippingCalendar, at: number, day: string, zone: string) {
+ const holidays = new Set(calendar.holidays)
+ const businessDay = (date: string) => calendar.businessDays.includes(new Date(`${date}T00:00:00Z`).getUTCDay()) && !holidays.has(date)
+ const advance = (date: string, days: number) => {
+  while (days > 0) {
+   date = shiftDate(date, 1)
+   if (businessDay(date)) days--
+  }
+  return date
+ }
+ const start = businessDay(day) && at < localInstant(day, minute(calendar.cutoff), zone) ? day : advance(day, 1)
+ const dispatch = advance(start, calendar.handlingDays)
+ return (service: Service): DeliveryEstimate | undefined => {
+  if (!service.transit) return undefined
+  const { minDays, maxDays } = service.transit
+  const earliest = advance(dispatch, minDays)
+  return { earliest, latest: advance(earliest, maxDays - minDays) }
+ }
+}
+
+/** Every profile must offer a shipped service. Its charge is summed and its estimate covers arrival of the whole basket. */
+async function shippingOptions(db: D1Database, lines: Line[], postalCode?: string) {
+ lines = physicalLines(lines)
+ if (!lines.length) {
+  const service: QuoteService = { code: 'digital', name: 'Digital download', kind: 'digital', cents: 0, quote: await digest('digital') }
+  return { quote: { services: [service], notes: [], unserved: [], needsPostalCode: false } as Quote, profiles: [] }
+ }
+ const at = Date.now()
  const [profiles, assigned, places, catalog] = await Promise.all([shippingProfiles(db), shippingAssignments(db), shippingPlaces(db), products(db)])
  const grams = new Map<string, number | undefined>()
  for (const product of catalog) for (const entry of sellables(product.value)) grams.set(entry.sku, entry.variant?.weightGrams ?? product.value.details?.weightGrams)
@@ -58,14 +86,25 @@ export async function quoteShipping(db: D1Database, lines: Line[], postalCode?: 
   if (postalCode) for (const group of outside) for (const line of group.lines) unserved.push({ sku: line.sku, name: line.name, profile: group.profile.name })
   notes.push(postalCode ? `${outside.map(group => names(group.lines)).join(', ')} cannot be shipped to ZIP ${postalCode}.` : 'Enter your ZIP code to see where these items ship.')
  }
- if (!blocked.length && !outside.length) {
+ if (all.length && !blocked.length && !outside.length) {
+  const zone = all.every(group => group.profile.calendar) ? await businessTimeZone(db) : undefined
+  const day = zone && localParts(at, zone).date
+  const schedules = zone && day ? all.map(group => shippingSchedule(group.profile.calendar!, at, day, zone)) : []
   const offered = all.map(group => new Map(group.profile.services.map(service => [service.code, { service, price: charge(service, group) }])))
   for (const [code, first] of offered[0]) {
-   const prices = offered.map(map => map.get(code)?.price)
-   if (prices.some(price => price === undefined)) continue
-   const failed = prices.find(price => typeof price === 'string')
-   if (failed) { notes.push(failed as string); continue }
-   services.push({ code, name: first.service.name, kind: 'ship', cents: (prices as number[]).reduce((sum, price) => sum + price, 0) })
+   const options = offered.flatMap(map => map.get(code) ?? [])
+   if (options.length !== all.length) continue
+   const failed = options.find(option => typeof option.price === 'string')
+   if (failed) { notes.push(String(failed.price)); continue }
+   const estimates = schedules.map((schedule, index) => schedule(options[index].service))
+   let estimate: DeliveryEstimate | undefined
+   if (estimates.length && estimates.every(range => range !== undefined)) {
+    estimate = estimates.reduce((latest, range) => ({
+     earliest: range.earliest > latest.earliest ? range.earliest : latest.earliest,
+     latest: range.latest > latest.latest ? range.latest : latest.latest,
+    }))
+   }
+   services.push({ code, name: first.service.name, kind: 'ship', cents: options.reduce((sum, option) => sum + Number(option.price), 0), ...(estimate ? { estimate } : {}) })
   }
  }
  // Pickup and local delivery.
@@ -83,25 +122,35 @@ export async function quoteShipping(db: D1Database, lines: Line[], postalCode?: 
   else if (postalCode) services.push({ code: 'local-delivery', name: 'Local delivery', kind: 'delivery', cents: area.feeCents, ...(area.instructions ? { detail: area.instructions } : {}), place: area })
  }
  const needsPostalCode = !postalCode && (all.some(group => group.profile.zones.length) || Boolean(places.pickup || places.delivery))
+ const estimateNeedsPostalCode = !postalCode && outside.length > 0 && all.every(group => group.profile.calendar)
+  && all[0].profile.services.some(service => all.every(group => group.profile.services.some(option => option.code === service.code && option.transit && typeof charge(option, group) === 'number')))
  const used = all.map(group => [group.id, group.revision, group.grams, group.subtotalCents, group.lines.map(line => [line.sku, line.quantity])])
  const quoted: QuoteService[] = []
  for (const service of services) quoted.push({ ...service, quote: await digest(JSON.stringify({ postalCode, service, used })) })
- return { ...(postalCode ? { postalCode } : {}), services: quoted, notes, unserved, needsPostalCode }
+ const quote: Quote = { ...(postalCode ? { postalCode } : {}), services: quoted, notes, unserved, needsPostalCode, ...(estimateNeedsPostalCode ? { estimateNeedsPostalCode: true } : {}) }
+ return { quote, profiles: all.map(group => ({ id: group.id, name: group.profile.name, revision: group.revision })) }
+}
+
+export async function quoteShipping(db: D1Database, lines: Line[], postalCode?: string): Promise<Quote> {
+ return (await shippingOptions(db, lines, postalCode)).quote
 }
 
 /** The shopper's chosen service, or the one unambiguous service; never a guess between several. */
 export async function chooseShipping(db: D1Database, lines: Line[], input: unknown): Promise<{ service: QuoteService; shipping: OrderShipping }> {
  const choice = input === undefined || input === null ? {} : typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : fail('INPUT', 'Shipping is a service code and a ZIP code.', 400)
  if (Object.keys(choice).some(key => !['service', 'postalCode', 'quote'].includes(key))) fail('INPUT', 'Shipping is a service code, a ZIP code and the quote you reviewed.', 400)
- const postalCode = postalCodeOf(choice.postalCode), quote = await quoteShipping(db, lines, postalCode)
+ const postalCode = postalCodeOf(choice.postalCode), { quote, profiles } = await shippingOptions(db, lines, postalCode)
  const unavailable = () => quote.unserved.length ? fail('SHIPPING_UNSERVED', quote.notes.join(' ') + ' Remove it from the basket or choose pickup or local delivery.', 409) : fail('SHIPPING_UNAVAILABLE', quote.notes.join(' ') || 'No delivery option is available for this basket.', 409)
+ const changed = (detail = '') => fail('QUOTE_CHANGED', `Shipping changed since this quote. ${detail ? detail + ' ' : ''}Review the new delivery option and total before paying.`, 409)
  let service: QuoteService | undefined
- if (choice.service !== undefined) service = quote.services.find(entry => entry.code === choice.service) ?? unavailable()
+ if (choice.service !== undefined) {
+  service = quote.services.find(entry => entry.code === choice.service)
+  if (!service && choice.quote !== undefined) changed(quote.notes.join(' '))
+  if (!service) unavailable()
+ }
  else if (quote.services.length === 1) service = quote.services[0]
  else if (!quote.services.length) unavailable()
  else fail('SHIPPING_CHOICE', `Choose a delivery option: ${quote.services.map(entry => entry.name).join(', ')}.`, 409)
- if (choice.quote !== undefined && choice.quote !== service!.quote) fail('QUOTE_CHANGED', 'The shipping rates, profiles or basket changed since this quote. Review the new shipping option and total before paying.', 409)
- const profiles = await shippingProfiles(db), assigned = await shippingAssignments(db)
- const used = [...new Set(lines.map(line => profileFor(assigned, line.sku, line.productSku ?? line.sku)))].map(id => profiles.find(entry => entry.id === id) ?? profiles[0])
- return { service: service!, shipping: { service: { code: service!.code, name: service!.name, kind: service!.kind }, ...(postalCode ? { postalCode } : {}), quote: service!.quote, profiles: used.map(entry => ({ id: entry.id, name: entry.value.name, revision: entry.revision })), ...(service!.place ? { place: service!.place } : {}) } }
+ if (choice.quote !== undefined && choice.quote !== service!.quote) changed()
+ return { service: service!, shipping: { service: { code: service!.code, name: service!.name, kind: service!.kind }, ...(postalCode && service!.kind !== 'digital' ? { postalCode } : {}), quote: service!.quote, profiles, ...(service!.place ? { place: service!.place } : {}), ...(service!.estimate ? { estimate: service!.estimate } : {}) } }
 }

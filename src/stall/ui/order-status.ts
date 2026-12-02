@@ -2,34 +2,52 @@
 // recorded state (src/stall/model.ts); nothing here changes an order.
 import type { Order } from './types'
 import { humanLabel } from './presentation'
+import { pickupLabels, pickupSummary } from '../pickup'
+
+export function unresolvedRefund(order: Order) {
+  return order.refunds.find(refund => refund.status === 'draft' || refund.status === 'pending')
+    ?? order.refunds.find(refund => refund.returnCaseId
+      ? (refund.status === 'failed' || refund.status === 'canceled') && refund === order.refunds.findLast(attempt => attempt.returnCaseId === refund.returnCaseId)
+      : refund.status === 'failed')
+}
+
+const digitalOnly = (order: Order) => !order.lines.some(line => !line.digitalFile)
+const digitalTaxPending = (order: Order) => digitalOnly(order) && order.status === 'paid' && !!order.tax && !order.tax.transactionId
+  && !order.refunds.some(refund => refund.kind === 'address_change' && refund.status === 'succeeded')
 
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
+  if (order.bankTransfer && !order.payment) return order.bankTransferArchived ? null : 'Awaiting bank transfer'
   if (order.shipment?.status === 'partial') return 'Partly shipped'
+  if (order.substitution?.status === 'accepted' && !order.shipment) return 'Replacement draft'
+  if (order.substitution?.status === 'proposed') return 'Review replacement'
   if (order.status === 'shortfall') return 'Shortfall'
-  if (order.shipment?.status === 'draft') return 'Shipping draft'
+  if (order.shipment?.status === 'draft' && order.shipping?.service.kind !== 'pickup') return 'Shipping draft'
   if (order.shipment?.status === 'pending') return 'Shipping pending'
-  const refund = order.refunds.find(refund => ['draft', 'pending', 'failed'].includes(refund.status))
+  if (order.pickup?.collection && !order.pickup.collection.completedAt) return 'Pickup dispatch pending'
+  const refund = unresolvedRefund(order)
   if (refund) return `Refund ${refund.status}`
-  if (order.status === 'paid') return 'Not reserved'
+  if (digitalTaxPending(order)) return 'Sales tax pending'
+  if (order.status === 'paid' && !digitalOnly(order)) return 'Not reserved'
   return null
 }
 
 /** The draft a person can approve now (shipping or a refund), with who prepared it. */
 export function draftOf(order: Order) {
-  const shipment = order.shipment?.status === 'draft' ? order.shipment : undefined
+  const shipment = order.shipment?.status === 'draft' && order.shipping?.service.kind !== 'pickup' ? order.shipment : undefined
   const refund = order.refunds.find(refund => refund.status === 'draft')
   return shipment ? { kind: 'shipment' as const, by: shipment.preparedBy } : refund ? { kind: 'refund' as const, by: refund.preparedBy, refund } : null
 }
-export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:')
+export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:') || (order.substitution?.status==='proposed'&&order.substitution.proposedBy.startsWith('agent:'))
 
 /** True when reconcile has work to retry: payment or stock not settled, or a provider result still pending. */
-export const pendingWork = (order: Order) => ['awaiting_payment', 'checkout_pending', 'paid', 'shortfall', 'reserved'].includes(order.status)
-  || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
+export const pendingWork = (order: Order) => order.substitution?.status !== 'accepted' && !(order.bankTransfer && !order.payment) && (['awaiting_payment', 'checkout_pending', 'shortfall'].includes(order.status) || (order.status === 'paid' && !digitalOnly(order)) || (order.status === 'reserved' && order.shipping?.service.kind !== 'pickup'))
+  || digitalTaxPending(order) || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
 
 export const orderTabs = [
   { id: 'needs', label: 'Needs action', counted: true, keep: (order: Order) => needs(order) !== null },
-  { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => ['paid', 'reserved', 'shortfall'].includes(order.status) },
+  { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => ['paid', 'reserved', 'shortfall'].includes(order.status) && !digitalOnly(order) },
+  { id: 'pickup', label: 'Pickup queue', counted: true, keep: (order: Order) => order.shipping?.service.kind === 'pickup' && ['paid', 'reserved', 'shortfall'].includes(order.status) && !['pending', 'partial', 'shipped'].includes(order.shipment?.status ?? '') },
   { id: 'shipped', label: 'Shipped', counted: false, keep: (order: Order) => order.status === 'shipped' },
   { id: 'refunds', label: 'Refunds', counted: false, keep: (order: Order) => order.refunds.length > 0 },
   { id: 'checkout', label: 'Awaiting payment', counted: false, keep: (order: Order) => ['awaiting_payment', 'checkout_pending'].includes(order.status) },
@@ -45,7 +63,9 @@ export function paymentPill(order: Order): [string, Tone] {
 }
 export function fulfilmentPill(order: Order): [string, Tone] {
   const need = needs(order)
-  if (need) return [need, need === 'Refund failed' ? 'bad' : 'need']
+  if (need) return [need, ['Refund failed', 'Refund canceled'].includes(need) ? 'bad' : 'need']
+  const pickup = pickupSummary(order)
+  if (pickup && order.payment) return [pickupLabels[pickup.status], pickup.status === 'picked_up' ? 'good' : undefined]
   return [order.payment ? humanLabel(order.status) : '—', undefined]
 }
 /** The carrier or service of a shipping reference ("USPS Ground Advantage 9400 …" gives "USPS Ground Advantage"). */
@@ -67,10 +87,21 @@ export function matches(order: Order, query: string) {
 }
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
-  return order.shipment?.status === 'partial' ? 'Pier shipped part of this order. Finish the remaining lines in Pier, then refresh Stall.'
+  if (digitalTaxPending(order)) return 'Payment received. Resolve the sales tax transaction before the buyer can download files.'
+  return order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'
+    : order.substitution?.status === 'accepted' && !order.shipment ? 'The shopper accepted replacement goods. Review the replacement shipment draft.'
+    : order.bankTransferArchived ? 'This restored order is historical. Record any outstanding receipt on the original installation.'
+    : order.bankTransfer && !order.payment ? 'Awaiting bank transfer. Record receipt of the exact total before reserving stock.'
+    : order.bankTransfer && order.status === 'paid' ? 'Receipt recorded. Retry the bank transfer reservation to confirm stock with Pier.'
+    : order.bankTransfer && order.status === 'shortfall' ? 'Receipt recorded. Resolve the shortfall in Pier, then retry the bank transfer reservation.'
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
     : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.'
+    : order.status === 'paid' && digitalOnly(order) ? 'Payment received. Downloads are delivered through the buyer’s order page.'
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'
+    : order.pickup?.collection?.completedAt ? 'The order has been collected.'
+    : order.pickup?.collection ? 'Collection recorded. Retry the dispatch if Pier has not confirmed it.'
+    : order.pickup ? 'The order is ready for the customer to collect.'
+    : order.shipping?.service.kind === 'pickup' && order.status === 'reserved' ? 'Stock reserved. Set the items aside and mark the order ready for pickup.'
     : order.status === 'reserved' ? 'Stock reserved. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping here for a person to review.'
     : order.status === 'shipped' ? 'Shipping has been confirmed by Pier.' : 'Review the recorded provider state below.'
 }

@@ -1,6 +1,6 @@
 # Backup, restore and customer details
 
-Stall archives contain business records and customer information. Store them privately. Products, orders, recorded approvals, provider references and import custody travel with an archive. Authentication records, sessions, sign-in links, agent credentials and private configuration do not. A destination keeps its own owner and authentication records.
+Stall archives contain business records and customer information. Store them privately. Products, orders, recorded approvals, provider references, import custody and product reviews with their moderation state travel with an archive. Authentication records, sessions, sign-in links, agent credentials and private configuration do not. A destination keeps its own owner and authentication records. For a customized shop, keep the source revision and private configuration alongside its data backup. See [Rehearse a restore and upgrade](#rehearse-a-restore-and-upgrade).
 
 ## Download a backup from the desk
 
@@ -12,7 +12,11 @@ Take another backup after changes you need to preserve. An archive does not back
 
 ## Restore through the desk
 
-Use an installation with no product or order data. Restore refuses a nonempty destination and verifies the archive before completing the transfer.
+Use an untouched installation. Restore checks the full business-data inventory, including settings and audit history. Even a business export writes an audit entry, so wait until after the restore to download one from the destination.
+
+An archive created before parcel claims were added can restore when its
+migration history matches the receiving build. Its orders and shipments are
+restored, and the new claims table starts empty.
 
 1. Sign in as the destination's owner and open **Settings → Your installation, your data → Restore an archive into this empty installation**.
 2. Select **Choose archive** and open your complete archive.
@@ -28,10 +32,12 @@ From your checkout, stop the app before a local CLI transfer:
 
 ```sh
 rer dev --stop
+umask 077
+mkdir -p exports
 rer export --output exports/stall.rer
 ```
 
-If preview is running, stop it with `rer preview --stop` too. Keep the archive in private storage. See [Run locally](../RUN-LOCALLY.md) for supported export paths.
+If preview is running, stop it with `rer preview --stop` too. Move the archive to private backup storage outside the checkout. The local `exports/` directory is ignored by Git. See [Run locally](../RUN-LOCALLY.md) for supported export paths.
 
 To restore into a fresh checkout of the same revision, before entering shop data:
 
@@ -45,6 +51,47 @@ rer dev
 Use setup's prompt to establish the destination owner and configuration. Re-enter provider credentials separately; they are excluded from the archive. Open the private `RER_OPEN` link and complete owner setup when required. These CLI transfers operate on local installation data; the maintained CLI does not support remote transfer.
 
 `rer reset --yes` destroys the local installation and settings. Restore needs an empty destination, but using a fresh checkout avoids resetting your working shop. Read the exact reset inventory and save any needed archive before choosing a reset.
+
+## Rehearse a restore and upgrade
+
+Keep these together as a recovery set:
+
+- **Source:** the exact Git commit and any separately applied brand, theme or
+  copy changes. Commit those changes in your shop's private repository or save
+  the patch privately. An archive cannot recreate source changes.
+- **Data:** the installation archive, plus the latest trusted erasure journal
+  if you may need to restore an older archive. Use [business exports](BUSINESS-EXPORTS.md)
+  to inspect and compare records in CSV or JSON. Only an installation archive
+  can be passed to `rer import`.
+- **Access:** the owner mailbox and private installation and provider
+  configuration from your secret store. Record which staff roles and workflow
+  assignees to recreate. Staff grants and workflow activation are local.
+  Workflow rule definitions, task history and the shop time zone travel.
+
+1. Pause writes and scheduled work while taking the archive and reference
+   business export. For a local archive, stop development and preview first.
+   Preserve the source commit and existing migration filenames and bytes.
+2. In a separate checkout of the saved source, restore before changing shop
+   settings or downloading business exports. Leave provider credentials unset
+   during the rehearsal. Apply the same branding before starting the destination.
+   Check Products, Shop time zone and Workflows, and compare relevant records
+   with the source export. Use test providers to check public catalog behavior.
+3. In that rehearsal checkout, integrate the new seed revision with your
+   customization. Keep the restored local state and apply the new revision's
+   dependencies and forward migrations with `rer install` and `rer setup`
+   using the same rehearsal owner and origin. Start it with `rer dev` and
+   repeat your checks. Resolve any source conflicts and failed migrations here
+   before updating the working shop.
+4. Keep the pre-upgrade archive and its source revision until you have checked
+   a new archive from the upgraded shop. If you need to recover, restore the
+   prior archive into the saved prior revision. A newer revision can refuse
+   an older archive when schema or data migrations differ. When this happens,
+   restore with the matching revision and then apply the upgrade to that data.
+
+Restore deliberately leaves workflows without local activation authority.
+Recreate any required accounts and grants, [review responsibility and activate
+the rules again](WORKFLOWS.md#restore-and-reassign-a-rule) when ready. Keep the
+rehearsal disconnected from live stock and payment accounts.
 
 ## Erase a customer's details
 
