@@ -20,3 +20,5 @@ rer-package/
 delivery-artifact/
 
 /exports/
+
+.rer-home/

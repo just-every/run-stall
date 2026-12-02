@@ -1,5 +1,9 @@
 # Changes
 
+## 0.1.2 (2 Dec 2026)
+
+- rer 0.2.175: setup finishes inside an agent sandbox that refuses ps
+
 ## 0.1.1 — 2026-12-02
 
 - **Your shop's name, not Stall's.** The shop header, the page and browser titles and the signed-in shop desk print the company name from `src/branding.json` (the name `rer setup` saved, the one sign-in already shows). A Dev or Demo label still follows it, and a long name wraps at phone width.
