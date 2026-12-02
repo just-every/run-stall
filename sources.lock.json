@@ -3476,7 +3476,7 @@
       "executable": false
     },
     "src/stall/model.ts": {
-      "sha256": "9183959208a36e322f3206e4f07b40a2eb4d4e6093815f4accc00f1a089c5a92",
+      "sha256": "bf035478b0a7fbb2ca09a40cebce3c1b2c4868e4e70ef0f37e1002d21f08e3a0",
       "executable": false
     },
     "src/stall/operations.ts": {
