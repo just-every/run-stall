@@ -4152,7 +4152,7 @@
       "executable": false
     },
     "src/stall/ui/refund-form.tsx": {
-      "sha256": "73d105e084100e6c0184367d47ce505154747c76ee32d9c47fb17d627d087a92",
+      "sha256": "50e6f51b9254b2d66601913dad239d8f544690ee644568452d5ecab3865591ca",
       "executable": false
     },
     "src/stall/ui/reorder-cart.tsx": {
