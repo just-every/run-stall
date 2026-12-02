@@ -184,7 +184,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "af25a5cf41f7b258eb47c2f3b928c2d0e3e37f365caec30e502cf15394226d0a",
+      "sha256": "fc91489f09936db10630caa5ac9bde6b3f9d6d1fe3a14d52b5cb982597b141d7",
       "executable": false
     },
     ".gitignore": {
@@ -4324,7 +4324,7 @@
       "executable": false
     },
     "src/stall/workflows/sources.ts": {
-      "sha256": "f3643c6ba85a962c20ee12637cb1079b76ef108f5c68e1f8163eacefc27c8296",
+      "sha256": "3abb9628ef1997f0fd66a16dfe2af217da5f95f79a5e687e36edb2091cd725ac",
       "executable": false
     },
     "src/stall/workflows/time.ts": {
