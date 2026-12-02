@@ -11,7 +11,7 @@ import { CustomFields } from './product-details'
 import { useEffect, useState } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import { request, errorMessage, money } from './api'
-import { Empty, Notice, ProviderLinks, Section } from './primitives'
+import { Empty, Notice, Section } from './primitives'
 import { useDiscovery } from './discovery'
 import { Facets, NoResults, Pager, ResultsBar, SearchBox } from './discovery-views'
 import { FooterMenu } from './menus'
@@ -118,11 +118,10 @@ function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: stri
         {browse.result && <><ResultsBar result={browse.result} params={browse.params} go={browse.go} /><details className="st-filters" open={typeof matchMedia === 'undefined' ? true : !matchMedia('(max-width: 900px)').matches}><summary>Filters</summary><Facets result={browse.result} params={browse.params} go={browse.go} /></details></>}</div>}
       <p role="status" hidden={!loading}>Checking product availability…</p>
       {error && <Notice error>{error}</Notice>}
-      {!loading && !catalogue && <Empty><h3>The shop is not ready for orders</h3><p>Live stock and payment connections need to be available before checkout can open. Please try again later.</p></Empty>}
-      {catalogue && !catalogue.checkoutReady && !catalogue.bankTransferAvailable && <Notice>Card payments are unavailable. The shop owner needs to connect Stripe checkout.</Notice>}
+      {!loading && !catalogue && <Empty><h3>Online ordering is currently unavailable</h3><p><a href="/shop/contact">Contact the shop</a> with questions about products or availability.</p></Empty>}
+      {catalogue && !!items.length && !catalogue.checkoutReady && !catalogue.bankTransferAvailable && <Notice>Online payments are currently unavailable.</Notice>}
       {catalogue && browse.result && browse.result.total === 0 && items.length > 0 && <NoResults preview={preview} result={browse.result} go={browse.go} />}
-      {catalogue && !items.length && <Empty><h3>No products available yet</h3><p>The owner is preparing the catalog. Check back soon.</p></Empty>}
-      {!loading && (!catalogue || (!catalogue.checkoutReady && !catalogue.bankTransferAvailable) || !items.length) && <ProviderLinks />}
+      {catalogue && !items.length && <Empty><h3>No products listed yet</h3><p><a href="/shop/contact">Contact the shop</a> with questions about products or availability.</p></Empty>}
       <div className="st-shop-layout">
         <div className="st-stack">
         {added && <p role="status">{added} <a href="#basket">View basket</a></p>}

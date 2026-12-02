@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "090a360c94f5e169f06d00b76dbd0ff15e6b6a788ccab077ab56c94191073fee",
+      "sha256": "6ad43e270dc8652630689349eae3c4b05de58c00addfc4e1853de28e3798f365",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "efbf0e43da1e35eda64a7ebd515f73be07baf6b38de3e29a36ffc2311cbfc100",
+      "sha256": "fd68e851a51d90da948c53875f82a9a65a34e245dcccf7515051fa04917f6839",
       "executable": false
     },
     "deploy-demo.json": {
@@ -684,7 +684,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "86a41ce4239cfe1e1557b794a3bde95f3c27082507c3b1fd80a8926daf4fef8a",
+      "sha256": "56eb669af55a2c4101fa4e081c96d4a3c16f953c786c95a06d5737990d8c311a",
       "executable": false
     },
     "packaging.json": {
@@ -692,7 +692,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "f9bf3efb7704018a7cdece15782eb8f7fe6ab8384445c108be4508f666e1944e",
+      "sha256": "0f6514851ef268ad832c78f210ce092ae9c34b717941fca7149d4939068b40f3",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -916,7 +916,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "e51339195e7438c653168349755c0c3e8dada728d5611e35b2ac6b421acd62a7",
+      "sha256": "a27932113e8f7c58b7beefa2767ee87138c13b32ce0fe44edbe76f369e16af02",
       "executable": false
     },
     "RELEASE.json": {
@@ -1249,6 +1249,10 @@
     },
     "src/family/commerce/README.md": {
       "sha256": "84abac66e4a87409fe44223296a73279af8284cc6921e072ad751f1b8927e4c8",
+      "executable": false
+    },
+    "src/first-run.json": {
+      "sha256": "e84cff9ba597c289c178f24a874a824aded3c3ff3ef18737f5a236f537928908",
       "executable": false
     },
     "src/identity.ts": {
@@ -2992,7 +2996,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "743e547d9e1c631ef6eeb79f85c52d73294b54cb81607766b94e4cee9681e539",
+      "sha256": "2dda6bbc0fe5f15dc3508f2496e8f76c75153bc23f9ce76594dd6418e6add1f4",
       "executable": false
     },
     "src/site/docs/DocsArticle.tsx": {
@@ -3148,7 +3152,7 @@
       "executable": false
     },
     "src/stall/access.ts": {
-      "sha256": "d45671debc24c38e204ccb3d2e0f012bde54967df8ef9c52779fd2db2aafb7d7",
+      "sha256": "467df255c1dc526efc42594282ec04b7e90bb2a50472d032dedb10e4d786bc94",
       "executable": false
     },
     "src/stall/analytics/capture-api.ts": {
@@ -3200,7 +3204,7 @@
       "executable": false
     },
     "src/stall/base-exports.d.ts": {
-      "sha256": "c7c2c432e9c464ea2141cb5e7ca3fcf75982ea33d4fe4fa6cacfb0487791eb65",
+      "sha256": "5bf5ebfcdc0c424afde012e2ba76330a6f33c173302d16dfcc246aab5fd35a4e",
       "executable": false
     },
     "src/stall/business-extensions.ts": {
@@ -3329,6 +3333,10 @@
     },
     "src/stall/files.ts": {
       "sha256": "ff0a1645c67712b2f0b158b187de1b8a459fc27404bbb408ab87bd24c2c6c518",
+      "executable": false
+    },
+    "src/stall/first-run.server.ts": {
+      "sha256": "1f79fcd7e5761ae290f7e6f6c325a23cab4a35bc845a93d31668510402dcce74",
       "executable": false
     },
     "src/stall/fulfilment.ts": {
@@ -3544,7 +3552,7 @@
       "executable": false
     },
     "src/stall/portability-policy.mjs": {
-      "sha256": "ff3310104c77a7e8d643d577e3ce4cf8d42feb3071249173980f57f84a0e34fd",
+      "sha256": "35afd8c403dc31c7c551bac47008339cc7933d92d8dea0ee6d425182c03ce12d",
       "executable": false
     },
     "src/stall/preferences.ts": {
@@ -3836,7 +3844,7 @@
       "executable": false
     },
     "src/stall/ui/activity.tsx": {
-      "sha256": "57bf4ef016297912e99a3ed7a482c887948466c36c5ee194b15c88f8ccd710ad",
+      "sha256": "dfefb55adbca3f82c89ba16f3e3131fd2c983312b4c0b7fe798dd5ddf6f15ee1",
       "executable": false
     },
     "src/stall/ui/address-book.tsx": {
@@ -4056,7 +4064,7 @@
       "executable": false
     },
     "src/stall/ui/orders.tsx": {
-      "sha256": "b5fc35433957ea5d8655c38c2cfe0d3e9ccb5aba69a5ed39b42aa75b72b8e4f4",
+      "sha256": "f7a2b280f1f915d8247a6f69b5069c7c6ffb588275cb56796cce0ee30b9d1c23",
       "executable": false
     },
     "src/stall/ui/parcel-claims.tsx": {
@@ -4084,7 +4092,7 @@
       "executable": false
     },
     "src/stall/ui/presentation.tsx": {
-      "sha256": "395d5ecd52bff78edfe12770fe619007d86de6e545b6c30fe135e5aa29d4c76c",
+      "sha256": "60484c412c1c63ae29fa6d1692e74a92a1506ab1f983d5b8d8710eb0a0f42cee",
       "executable": false
     },
     "src/stall/ui/primitives.tsx": {
@@ -4216,7 +4224,7 @@
       "executable": false
     },
     "src/stall/ui/shop.tsx": {
-      "sha256": "18fef790772cd2a03907661e7cba9dd61672779f79cfe30263859c7155994b39",
+      "sha256": "786e6a0f52afb0afdeac3bb36c5f32ca5e863bfdd526df0e8c9f3003caabbf24",
       "executable": false
     },
     "src/stall/ui/staff-access.tsx": {
@@ -4385,6 +4393,10 @@
     },
     "tests/api/digital-downloads.test.mjs": {
       "sha256": "d2e4f1c31932912cea6c0c6f81d83ea2802a7fb505288508b3b5f60f52432df5",
+      "executable": false
+    },
+    "tests/api/first-run.test.mjs": {
+      "sha256": "8f3db92ec90da1495f033fcbbf8886a960f8587727daa7733f5beb3fbb9c2fe7",
       "executable": false
     },
     "tests/api/harbour-adaptation.test.mjs": {
@@ -4656,7 +4668,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "9e2312035f8b7240815efc62e1c0e6d076359f452ac33171e7ad3ea0f45646d3",
+      "sha256": "f6f547d3f8421c43b8d392aadc1ff171f9b25b37c5fd49c6b1858db09603a6ae",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
@@ -4664,7 +4676,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "35d8575c1d310355f3b9d95d2a1365b79a5cfa94e3d385230737dc64777656ca",
+      "sha256": "a729b4b87697345ea9d9d1344118fcba5c9579900c9b6d400c5d486c799602d6",
       "executable": false
     },
     "wrangler.jsonc": {

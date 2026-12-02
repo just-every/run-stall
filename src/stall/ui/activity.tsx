@@ -17,7 +17,7 @@ export function Activity({ state, query }: { state: State; query: string }) {
   const { businessTime, clockTime } = useBusinessTime()
   const [shown, setShown] = useState(pageSize), [now, setNow] = useState(() => Date.now())
   useEffect(() => setNow(Date.now()), [state.audit])
-  const actor = (id: string) => state.people[id] ?? (id === 'stripe' ? 'Stripe' : id === 'pier' ? 'Pier' : id === 'customer' ? 'Customer' : id.startsWith('agent:') ? 'Shop agent' : 'Shop operator')
+  const actor = (id: string) => state.people[id] ?? (id === 'stripe' ? 'Stripe' : id === 'pier' ? 'Pier' : id === 'customer' ? 'Customer' : id === 'installer' ? 'Shop setup' : id.startsWith('agent:') ? 'Shop agent' : 'Shop operator')
   const record = (id: string) => {
     const product = state.products.find(product => product.id === id)
     if (product) return { label: product.value.name, href: `#products/${encodeURIComponent(id)}` }

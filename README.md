@@ -30,7 +30,11 @@ RER installs the pinned dependencies and Node 22.20.0, builds and migrates local
 
 To claim the install with your own mailbox, run `npx -y @runeditrun/rer setup just-every/run-stall --owner-email you@example.com` in place of the start line, then `cd run-stall && rer dev`. Development mail is suppressed. Use the private `RER_OPEN` owner entry locally; ordinary invitations require a hosted installation with configured mail. The owner may invite administrators or members through Base's `/auth/invite` API (see [commands](docs/COMMANDS.md)); only owners/admins manage shop records, and members cannot use the desk APIs.
 
-A fresh installation contains no invented stock, products, orders or payment provider. The desk shows which connections are missing. Your local app works without a domain or paid provider account; a purchase needs the real connections below. Tests exercise the whole purchase flow with fakes only at external network edges.
+A fresh installation contains no invented stock, products, orders or payment provider. The desk shows which connections are missing. Your local app works without a domain or paid provider account. A purchase needs the real connections below. Tests exercise the whole purchase flow with fakes only at external network edges.
+
+For an agent preparing a shop, include a `company` object alongside `OWNER_EMAIL` in the private answers file passed to `rer setup --answers`. Supply the shop name, a public `about` introduction and the business time zone. After the owner is claimed, the installed home opens the branded storefront and shoppers can send a message to the desk's **Customer requests** inbox. The opening introduction uses up to the first 300 characters and can be edited in the storefront theme editor.
+
+In a fresh catalog, offers with a name and a positive USD price in whole cents become unpublished product drafts. An offer can include a description and an existing Pier `sku`. When the SKU is omitted, Stall derives one from the offer name. Review the draft and confirm its SKU against Pier before approving it for sale. Timed services and offers without a supported price stay out of the draft catalog. The signed-in owner confirms their account once at `/setup` and can then choose **Review product drafts** in the desk. Setup records its writes in **Activity** and preserves existing themes, catalog records and time-zone settings.
 
 ## First shop journey
 

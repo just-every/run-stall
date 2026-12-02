@@ -6,7 +6,7 @@ CONTRACT.md is the acceptance and status source. The journeys, evidence and gaps
 
 ## Published clauses
 
-- **HTTP-001 — Real installed and published HTTP surfaces.** The emitted Worker serves health, real assets, the installed Lobby, shop documents and genuine HTTP and document 404s. The independent marketing homepage, /run and /docs remain the Markdown-derived run site; its Run actions lead to /run. The RER operations contract in SEED-COMMAND-CONTRACT.md remains binding. Build and deploy never run tests.
+- **HTTP-001 — Real installed and published HTTP surfaces.** The emitted Worker serves health, real assets, the installed Lobby or a claimed company's storefront entry, shop documents and genuine HTTP and document 404s. The independent marketing homepage, /run and /docs remain the Markdown-derived run site; its Run actions lead to /run. The RER operations contract in SEED-COMMAND-CONTRACT.md remains binding. Build and deploy never run tests.
 
   **Acceptance evidence:** Build and serve the emitted Worker; GET /health, /, /shop and built assets, then unknown document and API paths. Verify successful responses and real 404 status codes; build the run site and follow its public links.
 

@@ -1,4 +1,6 @@
 import { withDemo } from './modules/demo/index.mjs'
+import { withFirstRun } from '@runeditrun/rer/modules/first-run'
+import firstRun from 'virtual:stall-first-run'
 import { rejectedResponse } from './base/rejected-response'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
@@ -6,7 +8,7 @@ import { dispatch } from './base/dispatch'
 import { staticAssetResponse } from './base/static-assets'
 import { deploymentHealth } from './base/deployment-health'
 import { lobbyResponse } from './base/lobby'
-import { setupStateResponse } from './base/setup-state'
+import { admitted, baseOwnerClaim, setupStateResponse } from './base/setup-state'
 import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { stallResponse, stallScheduled } from './stall/api'
@@ -14,6 +16,9 @@ import { toolsResponse } from './stall/tools'
 import { databaseReadiness } from './stall/operations'
 import { seedDemo } from './demo'
 import { shopRedirect, unknownProductPage } from './stall/shop-pages'
+import { applyFirstRun } from './stall/first-run.server'
+
+const firstRunContent = firstRun.content
 import { portabilityPolicy } from './stall/portability-policy.mjs'
 
 const api = new Hono<{ Bindings: Bindings }>()
@@ -39,7 +44,7 @@ async function archiveMigrations(db: D1Database) {
   return workerMigrations(db, portabilityPolicy, evidence)
 }
 
-export default withDemo<Bindings, ExportedHandler<Bindings>>({
+const worker = {
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
@@ -49,14 +54,19 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     if (stall) return stall
     const auth = await authResponse(request, env)
     if (auth) return auth
-    // The installed variant: the Lobby at / and the public claim state it reads.
+    // Company setup opens the public shop once the installation has an owner.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
-    const state = await setupStateResponse(request, runtimeBindings(env))
+    const bindings = runtimeBindings(env)
+    const state = await setupStateResponse(request, bindings)
     if (state) return state
-    const lobby = await lobbyResponse(request, runtimeBindings(env), identity)
+    if (firstRunContent && env.RER_DEMO !== '1' && new URL(request.url).pathname === '/'
+      && (request.method === 'GET' || request.method === 'HEAD') && admitted(request, bindings.AUTH_ORIGIN)
+      && await baseOwnerClaim(env.DB)) {
+      return new Response(null, { status: 302, headers: { location: '/shop', 'cache-control': 'no-store' } })
+    }
+    const lobby = await lobbyResponse(request, bindings, identity)
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => {
-      const bindings = runtimeBindings(env)
       const redirect = await shopRedirect(request, bindings)
       if (redirect) return redirect
       const document = noTransform(await start.fetch(request))
@@ -65,4 +75,9 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   },
   // Every minute: reconcile payments, then process due cart reminders and shop work.
   async scheduled(event, env, execution) { execution.waitUntil(stallScheduled(env, event.scheduledTime)) },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+} satisfies ExportedHandler<Bindings>
+
+export default withDemo<Bindings, ExportedHandler<Bindings>>(
+  withFirstRun<Bindings, typeof worker>(worker, { content: firstRunContent, apply: applyFirstRun }),
+  { seed: seedDemo },
+)

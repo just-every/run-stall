@@ -28,5 +28,5 @@ export function admission(db:D1Database,a:Actor) {
 export async function commit(db:D1Database,a:Actor,statements:D1PreparedStatement[]) { await db.batch([admission(db,a),...statements,db.prepare('DELETE FROM st_guard')]) }
 export const changed=(db:D1Database)=>db.prepare('INSERT INTO st_guard(value) VALUES(changes())')
 export const audit=(db:D1Database,a:Actor,subject:string,action:string)=>systemAudit(db,subject,action,a.agent?`agent:${a.grantId}`:a.id)
-export const systemAudit=(db:D1Database,subject:string,action:string,actor='stripe')=>db.prepare('INSERT INTO st_audit VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),subject,actor,action,new Date().toISOString())
+export const systemAudit=(db:D1Database,subject:string,action:string,actor='stripe',whenChanged=false)=>db.prepare(`INSERT INTO st_audit SELECT ?,?,?,?,?${whenChanged ? ' WHERE changes() = 1' : ''}`).bind(crypto.randomUUID(),subject,actor,action,new Date().toISOString())
 export async function live(env:Bindings,actor:Actor) { await commit(env.DB,actor,[]) }

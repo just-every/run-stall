@@ -1,0 +1,7 @@
+{
+  "opens": "the storefront at /shop and the product drafts in the shop desk",
+  "takes": {
+    "about": { "label": "storefront introduction" },
+    "offers": { "label": "offers for unpublished product drafts (priced USD goods)" }
+  }
+}
