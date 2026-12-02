@@ -8,6 +8,9 @@ Your stall never closes. Stall is a free, open source online shop for US makers 
 
 **The run site is at https://run-stall.com**, with the run page at https://run-stall.com/run. To see it locally, run `rer dev` and open `/run` on the run-site address RER prints as `RER_SITE`; its port can differ from the app's `RER_READY` port. A domain purchase does not block running or deploying your own shop.
 
+Give `rer setup --answers` a `company.products` array with each product's exact Pier `sku`, `name` and `unitCents` in USD.
+Stall opens the Shop desk with drafts. The owner's publication action checks those SKUs against Pier.
+
 ## From clone to app
 
 Two lines, the same as [run-stall.com/run](https://run-stall.com/run), on macOS, Linux or Windows with WSL2, with git installed. First install rer, the tool that runs Stall. It brings its own Node if you have no Node 22 or later:

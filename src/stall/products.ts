@@ -6,6 +6,19 @@ import { pierState } from './pier'
 import { checkListing } from './listing-checks'
 import { sellables } from './listing'
 import { approval,fail,integer,requirePerson,text,type Actor,type ProductValue } from './model'
+export function productFields(input: {name?: unknown; description?: unknown; unitCents?: unknown}) {
+ return {
+  name:text(input.name,'Product name'),
+  description:typeof input.description==='string'&&input.description.length<=4000?input.description:fail('INPUT','Description must be at most 4000 characters.',400),
+  unitCents:integer(input.unitCents,'Unit cents',1),
+ }
+}
+
+export function unpublishedProduct(draft: Omit<ProductValue,'draft'>): ProductValue {
+ const {publishAt:_when,archived:_gone,...unlisted}=draft
+ return {...unlisted,active:false,draft}
+}
+
 export async function productCommand(env:Bindings,actor:Actor,type:string,p:any) {
  const sku=text(p.sku,'SKU',100)
  const prior=(await products(env.DB)).find(p=>p.id===sku)
@@ -18,10 +31,9 @@ export async function productCommand(env:Bindings,actor:Actor,type:string,p:any)
   let publishAt=p.publishAt===undefined?before?.publishAt:undefined
   if(p.publishAt!==undefined&&p.publishAt!==null) { const time=Date.parse(typeof p.publishAt==='string'?p.publishAt:''); if(!Number.isFinite(time)) fail('INPUT','Scheduled publication needs a valid date and time.',400);publishAt=new Date(time).toISOString() }
   if(archived) publishAt=undefined
-  const draft:Omit<ProductValue,'draft'>={...(details&&Object.keys(details).length?{details}:{}),...(publishAt?{publishAt}:{}),...(archived?{archived:true as const}:{}),sku,name:text(p.name,'Product name'),description:typeof p.description==='string'&&p.description.length<=4000?p.description:fail('INPUT','Description must be at most 4000 characters.',400),unitCents:integer(p.unitCents,'Unit cents',1),active:archived?false:p.active===true}
+  const draft:Omit<ProductValue,'draft'>={...(details&&Object.keys(details).length?{details}:{}),...(publishAt?{publishAt}:{}),...(archived?{archived:true as const}:{}),sku,...productFields(p),active:archived?false:p.active===true}
   await checkListing(env.DB,draft,await products(env.DB))
-  const {publishAt:_when,archived:_gone,...unlisted}=draft
-  value=prior?{...prior.value,draft}:{...unlisted,active:false,draft}
+  value=prior?{...prior.value,draft}:unpublishedProduct(draft)
  } else {
   requirePerson(actor)
   if(!prior?.value.draft||p.revision!==prior.revision) fail('CHANGED','Approve the exact prepared product revision.')

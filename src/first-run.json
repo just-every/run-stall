@@ -1,0 +1,6 @@
+{
+  "opens": "product drafts in the Shop desk at /app#products for the owner to review",
+  "takes": {
+    "products": { "label": "Pier product drafts", "optional": true, "default": [] }
+  }
+}

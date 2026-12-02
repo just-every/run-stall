@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.3 — 2026-12-02
+
+Company setup writes unpublished products with the exact Pier SKUs supplied by the installer. The owner reviews the drafts and publishes through the usual Pier stock check.
+
+Pins `@runeditrun/rer` 0.2.179.
+
 ## 0.1.2 (2 Dec 2026)
 
 - rer 0.2.177: setup finishes inside an agent sandbox that refuses ps

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { startOwnedDev, finishCleanup } from './owned-dev.mjs'
 import { promisify } from 'node:util'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 const exec=promisify(execFile),directory=await mkdtemp(join(tmpdir(),'stall-readme-'))
@@ -73,6 +73,12 @@ try {
  if(!source&&!revision)revision=(await exec('git',['rev-parse','HEAD'])).stdout.trim()
  await exec('git',['clone','--no-local',source??process.cwd(),checkout])
  if(revision)await exec('git',['checkout','--detach',revision],{cwd:checkout})
+ const answers=join(directory,'company.json')
+ const firstProduct={sku:'OPS-RESTORE-DRAFT',name:'Recovery drill product',description:'A product matched to its Pier stock code.',unitCents:1875}
+ await writeFile(answers,JSON.stringify({OWNER_EMAIL:'owner@stall.test',company:{
+  name:'Juniper & Clay',timeZone:'America/Chicago',products:[firstProduct],
+ }}),{mode:0o600})
+ await run(['setup','--answers',answers,'--non-interactive','--json'])
  dev=await startOwnedDev({launcher,checkout,env:environment})
  const event=await dev.ready,ready=event.url,site=event.siteUrl,open=event.openUrl
  assert.ok(ready&&site&&open,'Fresh README launch must produce app, automatic entry and local run-site origins')
@@ -83,10 +89,11 @@ try {
  assert.ok(plan.stdout.includes('deploy'))
  await dev.assertRunning()
  const cookie=await signIn(event),before=await state(ready,cookie)
- const response=await fetch(ready+'/api/stall/commands',{method:'POST',headers:{cookie,origin:ready,'content-type':'application/json'},body:JSON.stringify({type:'product.prepare',payload:{sku:'OPS-RESTORE-DRAFT',name:'Recovery drill product',description:'Unpublished real merchant draft retained through command lifecycle.',unitCents:1875,active:false}})})
- assert.equal(response.status,200,'The fresh owner must prepare a real draft without any stock provider')
- const draft=(await response.json()).result
- assert.ok(draft.id&&draft.revision&&draft.value.draft,'The command must persist a reviewable product draft')
+ const draft=before.products.find(product=>product.id===firstProduct.sku)
+ assert.equal(draft?.value.draft?.name,firstProduct.name,'Setup must prepare a reviewable draft against the supplied Pier SKU')
+ assert.equal(draft?.value.active,false)
+ assert.equal(draft?.value.approval,undefined)
+ assert.equal((await fetch(ready+'/shop/ops-restore-draft')).status,404,'The installer draft must stay out of the public shop')
  await dev.stop();dev=undefined
  const description=JSON.parse((await run(['describe','--json'])).stdout)
  assert.ok(description.local.prepared&&description.local.ownerSaved,'Bootstrap must durably save its owner and settings')

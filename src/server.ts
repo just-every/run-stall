@@ -1,4 +1,7 @@
 import { withDemo } from './modules/demo/index.mjs'
+import { withFirstRun } from '@runeditrun/rer/modules/first-run'
+import { applyFirstRun } from './stall/first-run'
+import firstRun from './first-run.json'
 import { rejectedResponse } from './base/rejected-response'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
@@ -39,7 +42,7 @@ async function archiveMigrations(db: D1Database) {
   return workerMigrations(db, portabilityPolicy, evidence)
 }
 
-export default withDemo<Bindings, ExportedHandler<Bindings>>({
+export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindings, ExportedHandler<Bindings>>({
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
@@ -65,4 +68,4 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
   },
   // Every minute: reconcile payments, then process due cart reminders and shop work.
   async scheduled(event, env, execution) { execution.waitUntil(stallScheduled(env, event.scheduledTime)) },
-} satisfies ExportedHandler<Bindings>, { seed: seedDemo })
+} satisfies ExportedHandler<Bindings>, { content: Reflect.get(firstRun, 'content'), apply: applyFirstRun }), { seed: seedDemo })
