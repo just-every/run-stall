@@ -81,16 +81,17 @@ export function shopifyAdminProductSource(csv: string, namespace = defaultProduc
  const bytes = productCSVBytes(csv), artifact = 'shopify-products.csv', hash = sha256(bytes)
  const rows = shopifyRows(csv, [aliases.handle, ['Title'], aliases.description, aliases.sku, aliases.price, ['Status']], 2000, 'products')
  if (!rows.length) importError('CSV_EMPTY', 'Supply at least one Shopify product.')
- const products = new Map<string, ShopifyRow[]>(), skus = new Map<string, number>()
+ const products = new Map<string, ShopifyRow[][]>(), skus = new Map<string, number>()
  for (const row of rows) {
   const handle = cell(row, ...aliases.handle) || `(missing handle at row ${row.row})`
-  const group = products.get(handle) ?? []
-  group.push(row)
-  products.set(handle, group)
+  const listings = products.get(handle) ?? []
+  if (!listings.length || cell(row,'Title')) listings.push([])
+  listings[listings.length-1].push(row)
+  products.set(handle,listings)
   const sku = cell(row, ...aliases.sku)
   if (sku) skus.set(sku, (skus.get(sku) ?? 0) + 1)
  }
- const records: SourceBundle['records'] = [...products].map(([handle, group]) => {
+ const records: SourceBundle['records'] = [...products].flatMap(([handle, listings]) => listings.map(group => {
   const row = group[0].row, variants = group.filter(isVariant)
   const populated = new Set(group.flatMap(item => [...item.values.keys()]))
   const unmapped = [...populated].filter(column => !mapped.has(column)).map(field => ({
@@ -105,6 +106,7 @@ export function shopifyAdminProductSource(csv: string, namespace = defaultProduc
   const coverage = { variants: variants.length, images: imageCount, published: Number(published), unmapped }
   let kind = 'shopify-admin-product', payload: Json
   try {
+   if (listings.length > 1) importError('CSV_PRODUCT','Multiple product headers use this Shopify handle. Resolve the duplicate in the source.')
    if (variants.some(item => (skus.get(cell(item, ...aliases.sku)) ?? 0) > 1))
     importError('CSV_SKU', 'A Shopify SKU appears on multiple variant rows. Resolve the duplicate SKU in Pier and Shopify.')
    payload = { product: productValue(handle, group, variants) as unknown as Json, coverage }
@@ -113,8 +115,8 @@ export function shopifyAdminProductSource(csv: string, namespace = defaultProduc
    kind += '-rejected'
    payload = { rejection: error.message, coverage }
   }
-  return { namespace, kind, sourceId: handle, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact, row } }
- })
+  return { namespace, kind, sourceId: listings.length > 1 ? `duplicate:${row}:${handle}` : handle, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact, row } }
+ }))
  return { records, diagnostics: [{ severity: 'warning', code: 'IMPORT_DRAFTS_ONLY', message: 'Active Shopify listings are staged. Archives stay archived. Pier stock and publication require a separate approval.' }], artifacts: [
   { name: artifact, sha256: hash, size: bytes.length, original: { status: 'available', base64: bytes.toString('base64') } },
  ] }

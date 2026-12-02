@@ -51,10 +51,11 @@ Create a [restore point](BACKUP-RESTORE.md) before applying to a populated shop.
   need product approval against matching stock in Pier. Image URL references,
   rich formatting, inventory balances, and unsupported columns are reported.
 - **Customers** carries profiles by Shopify ID when supplied, otherwise by
-  mailbox, with name, tags, notes, US/CA default addresses, and recorded
-  yes/no email and SMS subscription choices. An affirmative CSV choice records
-  a source subscription snapshot. The export supplies neither an opt-in
-  timestamp nor the original confirmation record. A current Stall choice or
+  mailbox, with name, tags, notes, US/CA default addresses, and email and SMS
+  withdrawals. An imported withdrawal suppresses that channel. Email
+  withdrawals also cancel pending cart reminders. The receipt identifies
+  every affirmative choice that needs dated source evidence. An owner can
+  use Stall’s existing consent import with that evidence. A current Stall choice or
   suppression takes precedence. Unidentified, duplicate, conflicting and
   erased customers are reported. WhatsApp, phone, tax exemptions and source
   totals are reported. Stall derives totals from orders. Import creates no
@@ -72,16 +73,18 @@ Create a [restore point](BACKUP-RESTORE.md) before applying to a populated shop.
   need supplemental exports. Orders and refunds remain history and have no
   payment, stock, dispatch, or notification authority.
 
-The Products CSV can also be uploaded in **Move in**. The agent script handles
-all three files from the checkout with the owner or administrator's delegated
-native session. Supply a private mode-0600 JSON file containing the session's
+The Products CSV can also be uploaded in **Move in**. Run the script for all three files in the owner or administrator’s
+own session. The private customer import and reviewed apply require this
+role. Stall’s scoped agent credential cannot perform these writes. Supply a private mode-0600 JSON file containing the session's
 `origin` and HTTP `cookie` for that same origin. Keep the `--source` value stable
 for the Shopify shop. Use a single review file, then explicitly apply it. A
 repeat preview of the same files shows already-carried records. A reviewed
 product job can resume or undo through **Move in → History**. Customer and order
 uploads keep only mapped business facts and use the installation restore point
 for rollback. A failed later file leaves previously completed files in place.
-The script writes its receipt after each completed file.
+The script writes a private receipt after each completed file. Before applying
+Products, check the base currency in Shopify settings. The export has no base
+currency column. Supply `--product-currency USD` only for a USD store.
 
 ```sh
 node scripts/move-shopify.mjs --origin http://127.0.0.1:8787 \
@@ -92,7 +95,7 @@ node scripts/move-shopify.mjs --origin http://127.0.0.1:8787 \
 node scripts/move-shopify.mjs --origin http://127.0.0.1:8787 \
   --session-file /private/stall-session.json --source my-shop.myshopify.com \
   --products products_export_1.csv --customers customers_export_1.csv \
-  --orders orders_export_1.csv --apply-reviewed /private/shopify-review.json \
+  --product-currency USD --orders orders_export_1.csv --apply-reviewed /private/shopify-review.json \
   --output /private/shopify-receipt.json
 ```
 

@@ -9,6 +9,19 @@ import { handleOf } from '../listing-checks';
 import type { ProductValue } from '../model';
 const sql = (sql: string, ...params: unknown[]): D1Sql => ({ sql, params });
 export const orderDependencySQL = "EXISTS(SELECT 1 FROM st_orders o,json_each(o.value_json,'$.lines') l WHERE json_extract(l.value,'$.sku')=?)";
+export const purchasedListingSQL = `EXISTS(
+  SELECT 1 FROM st_orders o,json_each(o.value_json,'$.lines') l
+  WHERE json_extract(l.value,'$.productSku')=? OR json_extract(l.value,'$.sku') IN (SELECT value FROM json_each(?))
+)`;
+export const listingSkus = (product: ProductValue) => JSON.stringify([product.sku,...(product.details?.variants?.map(v=>v.sku) ?? [])]);
+
+// An implicit handle is derived by the native handleOf function, including for drafts.
+// Fence the set of implicit owners so a new one cannot appear between the read and write.
+const implicitOwnersSQL = `SELECT json_group_array(id) AS ids FROM (
+  SELECT id FROM st_products WHERE json_extract(value_json,'$.details.handle') IS NULL OR
+  (json_type(value_json,'$.draft')='object' AND json_extract(value_json,'$.draft.details.handle') IS NULL)
+  ORDER BY id
+)`;
 function checkScope(destination: string, kind = 'product') {
   if (destination !== productImportDestination || kind !== 'product') importError('IMPORT_SCOPE', 'Unsupported import destination or target kind.');
 }
@@ -91,6 +104,8 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
   const shopifyApply = review?.plan.mappingVersion === shopifyProductsMapping;
   const incumbentApply = squarespaceApply || shopifyApply || review?.plan.mappingVersion === wooCommerceMapping;
   const reviewedProducts = new Map<string, ProductValue>();
+  let implicitOwners: string | undefined;
+  let implicitHandles: Set<string> | undefined;
   const beforeImages = new Map<string, TargetRow | null>();
   for (const entry of review?.plan.entries ?? []) {
     if (entry.erased) continue;
@@ -116,6 +131,16 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
             : 'A product changed after review. Preserve that edit and create a fresh dry-run.');
         }
       }
+      const product = reviewedProducts.get(id);
+      if (product) {
+        if (!implicitHandles) {
+          const snapshot = await db.prepare(implicitOwnersSQL).first<{ids:string}>();
+          if (snapshot === null) throw new Error('IMPORT_REVIEW_CHANGED');
+          implicitOwners = snapshot.ids;
+          implicitHandles = new Set((JSON.parse(snapshot.ids) as string[]).map(sku => handleOf({sku})));
+        }
+        if (implicitHandles.has(handleOf(product))) importError('IMPORT_REVIEW_CHANGED','An existing product now owns this handle.');
+      }
       if (squarespaceApply && await db.prepare(`SELECT 1 AS found WHERE ${variantOwnerSQL}`).bind(id, id, id, id).first())
         importError('IMPORT_REVIEW_CHANGED', 'A product now uses this SKU as a variant. Review undo for this job, then run a new dry run with a new source namespace.');
       return target;
@@ -133,14 +158,15 @@ export function productTargets(reversing = false, review?: { plan: ImportPlan; j
       const params = [...(snapshot.params ?? []), id, id];
       const product = reviewedProducts.get(id);
       if (product) {
-        const claims = JSON.stringify([id, ...(product.details?.variants?.map(variant => variant.sku) ?? [])]);
-        return sql(`${allowed} AND NOT EXISTS (
+        const claims = listingSkus(product);
+        if (implicitOwners === undefined) throw new Error('IMPORT_REVIEW_CHANGED');
+        return sql(`${allowed} AND (${implicitOwnersSQL})=? AND NOT ${purchasedListingSQL} AND NOT EXISTS (
           SELECT 1 FROM st_products p, json_each(json_array(json(p.value_json),json_extract(p.value_json,'$.draft'))) listing
           WHERE p.id<>? AND listing.value IS NOT NULL AND (
             p.id IN (SELECT value FROM json_each(?)) OR
             EXISTS(SELECT 1 FROM json_each(listing.value,'$.details.variants') variant WHERE json_extract(variant.value,'$.sku') IN (SELECT value FROM json_each(?))) OR
             json_extract(listing.value,'$.details.handle')=?)
-        )`, ...params, id, claims, claims, handleOf(product));
+        )`, ...params, implicitOwners, id, claims, id, claims, claims, handleOf(product));
       }
       return squarespaceApply ? sql(`${allowed} AND NOT ${variantOwnerSQL}`, ...params, id, id, id, id) : sql(allowed, ...params);
     },

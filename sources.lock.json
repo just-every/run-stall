@@ -200,7 +200,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2cab0257924d0cb46911a2e06dd1c1f7a88cae4dc209f3b9c9aa13393b359721",
+      "sha256": "2a52ea51d38b8be8101aa77e80b7bd59be1e7eac5a372bc228e020c8c53d24e9",
       "executable": false
     },
     "AGENTS.md": {
@@ -224,7 +224,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4504b20ab8c27c50e93a9f80dc5ab24fb1d2689debb56715a9659e8900ac036e",
+      "sha256": "3cdcb483c75a41b1617393763154da2ac7cbe8b2f6ee613568e70948889c1536",
       "executable": false
     },
     "deploy-demo.json": {
@@ -252,7 +252,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "fe0bd6420f24df874a3bce316f4f2fe6fb842595fa70a9a2952fd3a276599de2",
+      "sha256": "433693da84c23f2ce5ec77cc924caa44f75023126f7cdb1bdbf007dc3f78369d",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -284,7 +284,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "8cc2fc35c3fd78defa2de28bb6b956bc5519b4a28557c1a4176c45aed026a7b2",
+      "sha256": "96b1c98df77dad77439b5935e51907a8af2ca1202be3d321fc92281b3c18bb05",
       "executable": false
     },
     "docs/OPERATIONS.md": {
@@ -1124,7 +1124,7 @@
       "executable": false
     },
     "scripts/move-shopify.mjs": {
-      "sha256": "b6875815582ea0836b2ca435e0f2a024494247799f03ca392a4dafa715aebc57",
+      "sha256": "afd4546e11a1b6d62c80651c5d63a92f2ed0f13aef5efb3ed5ce5e0eb44867e6",
       "executable": false
     },
     "scripts/operations-config.mjs": {
@@ -3432,7 +3432,7 @@
       "executable": false
     },
     "src/stall/imports/service.ts": {
-      "sha256": "ec9e8c1a394ba129bc257fccac21865d91be41949fae07c07a0adba63a301fda",
+      "sha256": "e6a5246aaa714c638af2b8ec1afec4d74b236ad57a78f0d21ffb41acf46611b9",
       "executable": false
     },
     "src/stall/imports/shopify-csv.ts": {
@@ -3440,11 +3440,11 @@
       "executable": false
     },
     "src/stall/imports/shopify-customers.ts": {
-      "sha256": "d7709ab41550d836e8150526c180a143344aec282e9fb5bb12aa6482bf85071d",
+      "sha256": "bfb76d0a063cf87878fec8718a898f3878d9854b8653b902ecdbbf439db658a3",
       "executable": false
     },
     "src/stall/imports/shopify-history.ts": {
-      "sha256": "1c68410a983ef2fd2b607a107fa19b6659c9e4b773b62f9b67b1c5493b5c4ef2",
+      "sha256": "788b3fe7c0c5ff03eced772b3528f06b12c94d00dc150391bc987208fcee05a3",
       "executable": false
     },
     "src/stall/imports/shopify-move.ts": {
@@ -3452,7 +3452,7 @@
       "executable": false
     },
     "src/stall/imports/shopify-products.ts": {
-      "sha256": "c64643aa7edffbf987a851750d6f1c17d7311649a14a47de792656e9e6d14672",
+      "sha256": "6c491331255ee50036f4dcdc6641afb7d6d8b5bdd4c48a28e320b88ea17f91ed",
       "executable": false
     },
     "src/stall/imports/squarespace.ts": {
@@ -3460,7 +3460,7 @@
       "executable": false
     },
     "src/stall/imports/targets.ts": {
-      "sha256": "2d8d594dda7562a179203afc78d3a692f0c0d96621cc82a3d89912fa31ce68e7",
+      "sha256": "1a8c7e6589e9f1a15996bd75c0f6c5714b369971a11ec8fb588456f4391b7b71",
       "executable": false
     },
     "src/stall/imports/validation.ts": {
@@ -4052,7 +4052,7 @@
       "executable": false
     },
     "src/stall/ui/move-in.tsx": {
-      "sha256": "e8840ebf1c1207c64cee5542ca403079cc57936bf2aa8e45264527b9ae85fc1a",
+      "sha256": "1404d06ed9b8ed3429b04b94a07a23e70714f076bdb1ea87e0585ffe28e48a9f",
       "executable": false
     },
     "src/stall/ui/operations.tsx": {
@@ -4492,7 +4492,11 @@
       "executable": false
     },
     "tests/api/shopify-move.test.mjs": {
-      "sha256": "69c33ca39df7592d513bc4c842b029e9c3ec0e8be58dcde7b1c9badf31c84ba7",
+      "sha256": "54037c5a1afa839164832ae7b6f3160f2c240f806b6c20ace1505371fe5f25e7",
+      "executable": false
+    },
+    "tests/api/shopify-review.test.mjs": {
+      "sha256": "c8ae69c11d2b9eb9587c6ee4c2c6651a8fd4e11ce58b8df5913655a0b8c12a83",
       "executable": false
     },
     "tests/api/squarespace-imports.mjs": {
@@ -4700,7 +4704,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "7558302c95fd3d735df537398268a08606fb023dccc438c2e2784ef9de81a4f8",
+      "sha256": "019c2a54ce9f7cbc9a8d971b9bfb93ade727a1eb6711818630599effd3c75069",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

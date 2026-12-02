@@ -17,26 +17,22 @@ function timestamp(value: string) {
 
 export async function prepareShopifyOrders(csv: string, source: string) {
  const rows = shopifyRows(csv, ['Name','Id','Email','Financial Status','Fulfillment Status','Currency','Total','Created at',...lineColumns].map(name => [name]), 20000, 'orders')
- const groups = new Map<string, ShopifyRow[]>()
- const names = new Map<string, Set<string>>()
- let last = ''
+ const groups: ShopifyRow[][] = []
+ const idCounts = new Map<string,number>()
+ let group: ShopifyRow[] | undefined
  for (const row of rows) {
-  const name = cell(row, 'Name')
-  if (name) last = name
-  const key = name || last || `missing-name-row-${row.row}`
-  const group = groups.get(key) ?? []
-  group.push(row)
-  groups.set(key, group)
-  const id = cell(row, 'Id')
-  if (id) {
-   const orders = names.get(id) ?? new Set<string>()
-   orders.add(key)
-   names.set(id, orders)
+  const name = cell(row,'Name'), id = cell(row,'Id')
+  if (!group || cell(row,'Created at') || (id && id !== cell(group[0],'Id')) ||
+      (name && name !== cell(group[0],'Name'))) {
+   group = []
+   groups.push(group)
+   if (id) idCounts.set(id,(idCounts.get(id) ?? 0)+1)
   }
+  group.push(row)
  }
- return Promise.all([...groups].map(async ([name, group]) => {
-  const first = group[0], ids = [...new Set(group.map(row => cell(row, 'Id')).filter(Boolean))]
-  const id = ids[0] && /^\d{1,30}$/.test(ids[0]) ? ids[0] : `row-${first.row}`
+ return Promise.all(groups.map(async group => {
+  const first = group[0], name = cell(first,'Name'), nativeId = cell(first,'Id')
+  const id = /^\d{1,30}$/.test(nativeId) ? nativeId : `row-${first.row}`
   const items = group.filter(row => lineColumns.some(column => cell(row, column)))
   const refund = cell(first, 'Refunded Amount'), fulfilled = cell(first, 'Fulfilled at')
   const fulfillmentStatus = cell(first, 'Fulfillment Status').toLowerCase()
@@ -50,7 +46,7 @@ export async function prepareShopifyOrders(csv: string, source: string) {
   if (hasRefund) findings.push({ id, row: first.row, fields: ['refunded amount'], reason: 'The orders CSV has one aggregate refund total. Individual refund references, dates and line allocations need the transaction or Admin API export.' })
 
   try {
-   if (!cell(first, 'Name') || !/^\d{1,30}$/.test(ids[0] ?? '') || ids.length !== 1 || names.get(id)?.size !== 1 ||
+   if (!name || id !== nativeId || idCounts.get(id) !== 1 ||
        group.slice(1).some(row => primaryColumns.some(column => !['Name','Id'].includes(column) && cell(row, column) && cell(row, column) !== cell(first, column)) || !!cell(row, 'Created at')))
     fail('INPUT', 'Ambiguous order header or continuation. A Shopify ID needs exactly one complete order header.', 400)
    if (cell(first, 'Currency').toUpperCase() !== 'USD') fail('INPUT', 'Stall history requires USD. This order keeps its original currency in Shopify.', 400)
@@ -75,6 +71,9 @@ export async function prepareShopifyOrders(csv: string, source: string) {
    })
    const money = (field: string, optional = true) => shopifyCents(cell(first, field), field, optional)
    const totalCents = money('Total', false), discountCents = money('Discount Amount'), refundCents = money('Refunded Amount')
+   if ((financialStatus === 'refunded' && refundCents !== totalCents) ||
+       (financialStatus === 'partially_refunded' && (refundCents <= 0 || refundCents >= totalCents)))
+    fail('TOTAL_MISMATCH','The refunded amount does not reconcile with the Shopify financial status and order total.',400)
    const [recipient,line1,line2,city,state,postal_code,country] = addressColumns.map(column => cell(first, column))
    let address
    if (addressColumns.some(column => cell(first, column))) {

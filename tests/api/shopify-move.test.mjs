@@ -15,7 +15,7 @@ const allCustomerCounts={customers:[2000,1997,3],addresses:[4,3,1],emailConsent:
 const allOrderCounts={orders:[5000,4998,2],orderLines:[5050,5048,2],refundTotals:[1,1,0],fulfillments:[2,1,1]}
 
 async function products(h,csv) {
- const input={csv,namespace:shop}
+ const input={csv,namespace:shop,sourceCurrency:'USD'}
  const review=await h.api(base+'/preview',input)
  const excludedRows=review.shopify.rows.filter(row=>row.reason).map(row=>row.row)
  let job=review.existingJob

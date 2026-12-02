@@ -84,6 +84,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
   const [applied, setApplied] = useState<ImportJob | null>(null)
   const [jobs, setJobs] = useState<ImportJob[]>([])
   const [journal, setJournal] = useState<Journal | null>(null)
+  const [confirmedUSD, setConfirmedUSD] = useState(false)
   const [excludeRejected, setExcludeRejected] = useState(false)
   const [undoId, setUndoId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -99,7 +100,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     finally { lock.current = false; setBusy(false) }
   }
   const input = { csv, ...(namespace.trim() ? { namespace: namespace.trim() } : {}) }
-  function changed() { setPreview(null); setApplied(null); setExcludeRejected(false); setNotice('') }
+  function changed() { setConfirmedUSD(false); setPreview(null); setApplied(null); setExcludeRejected(false); setNotice('') }
   async function downloadCatalog() {
     const response = await fetch('/api/stall/imports/catalog.csv', { credentials: 'same-origin', cache: 'no-store' })
     if (!response.ok) {
@@ -125,7 +126,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
   }
   async function apply() {
     if (!preview) return
-    const job = await request<ImportJob>('/api/stall/imports/apply', { ...input, fingerprint: preview.fingerprint, reviewedAt: preview.reviewedAt, ...(excludeRejected ? { excludedRows } : {}) })
+    const job = await request<ImportJob>('/api/stall/imports/apply', { ...input, ...(confirmedUSD ? {sourceCurrency:'USD'} : {}), fingerprint: preview.fingerprint, reviewedAt: preview.reviewedAt, ...(excludeRejected ? { excludedRows } : {}) })
     setApplied(job)
     setNotice(job.state === 'completed' ? 'Import completed. Review the journal for the applied product and collection values.' : `Import is ${humanLabel(job.state)}: ${job.checkpoint} / ${job.total}. Use Resume apply to continue the next batch.`)
     await list(); await reload()
@@ -154,7 +155,8 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
   const excludedRows = preview?.plan.entries.filter(entry => entry.rejection).map(entry => entry.source.location.row!) ?? []
   const coverage = preview?.diagnostics.filter(item => item.code === 'IMPORT_WOOCOMMERCE_FIELD') ?? []
   const diagnostics = preview?.diagnostics.filter(item => item.code !== 'IMPORT_WOOCOMMERCE_FIELD') ?? []
-  const canApply = preview && preview.counts.mapped > 0 && (!excludedRows.length || excludeRejected) && !preview.diagnostics.some(diagnostic => diagnostic.severity === 'error' && diagnostic.code !== 'REJECTED') && !applied
+  const shopifyPrices = preview?.plan.mappingVersion === 'stall-shopify-admin-products-v1'
+  const canApply = preview && (!shopifyPrices || confirmedUSD) && preview.counts.mapped > 0 && (!excludedRows.length || excludeRejected) && !preview.diagnostics.some(diagnostic => diagnostic.severity === 'error' && diagnostic.code !== 'REJECTED') && !applied
   return <Section id="move-in" title="Move in">
     <p>Stage products from Shopify, WooCommerce, Squarespace Commerce or BigCommerce, or use a native catalog file for complete product and collection edits. Native catalog publication is approved by the exact reviewed apply after current Pier validation.</p><div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => void act(downloadCatalog)}>Export native catalog CSV</button><a href="/docs/move-in">Catalog file guide</a></div>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
@@ -187,6 +189,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
       {diagnostics.length ? <ul className="st-diagnostics">{diagnostics.map((diagnostic, index) => <li key={index}><strong>{humanLabel(diagnostic.severity)}: {humanLabel(diagnostic.code)}</strong><p>{diagnostic.message}</p>{diagnostic.location?.row && <small>CSV row {diagnostic.location.row}</small>}</li>)}</ul> : <p>No diagnostics reported.</p>}
       <SourceCoverage items={coverage} />
       {excludedRows.length > 0 && <label className="st-checkbox"><input type="checkbox" disabled={busy || !!applied} checked={excludeRejected} onChange={event => setExcludeRejected(event.target.checked)} />Exclude the {excludedRows.length} rejected CSV rows listed above; apply only the valid reviewed rows.</label>}
+      {shopifyPrices && !applied && <label className="st-checkbox"><input type="checkbox" checked={confirmedUSD} disabled={busy} onChange={event=>setConfirmedUSD(event.target.checked)} />I confirmed that the Shopify store uses USD for the prices in this export.</label>}
       <label>Reviewed fingerprint<input readOnly value={preview.fingerprint} className="st-mono" /></label>
       <RecordDetail value={preview.plan.entries.map(entry => ({ row: entry.source.location.row, sourceId: entry.source.sourceId, before: (entry.source.payload as { previous?: unknown }).previous, effects: entry.effects, unmapped: entry.unmapped, rejection: entry.rejection }))} label="Review planned product changes" />
       <p>Applying writes these product changes. Existing staged product details may be updated. Rejected rows make no product changes and remain in the journal and original source. Each request processes a bounded batch; resume until complete.</p>
