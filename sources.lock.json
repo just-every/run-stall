@@ -908,7 +908,7 @@
       "executable": false
     },
     "public/stall/desk.css": {
-      "sha256": "a062766297b472246dcf538ae4109c79150756930fe06b540cdc92d9b63131ba",
+      "sha256": "1355694f9352ffc3b0be8448ff2323b5b3654b8059f91417954f2aba5e0bd7f3",
       "executable": false
     },
     "public/stall/store.css": {
@@ -4564,7 +4564,7 @@
       "executable": false
     },
     "tests/ui/journey.mjs": {
-      "sha256": "1e7a7ff84096efff701bc453cb975c6f1ceff080df9f71611739022c6ac9289e",
+      "sha256": "0a2b35673d7986b876f90a9103f14a60bf3089c8952efa262eef038827938d29",
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {
