@@ -18,14 +18,16 @@ export function Activity({ state, query }: { state: State; query: string }) {
   const [shown, setShown] = useState(pageSize), [now, setNow] = useState(() => Date.now())
   useEffect(() => setNow(Date.now()), [state.audit])
   const actor = (id: string) => state.people[id] ?? (id === 'stripe' ? 'Stripe' : id === 'pier' ? 'Pier' : id === 'customer' ? 'Customer' : id === 'installer' ? 'Shop setup' : id.startsWith('agent:') ? 'Shop agent' : 'Shop operator')
-  const record = (id: string) => {
+  const record = ({ actor, action, subject: id }: State['audit'][number]): { label: string; detail?: string; href?: string } => {
+    if (actor === 'installer' && action === 'offers.skipped') return { label: 'Setup offers', detail: id }
+    if (actor === 'installer' && action === 'shop.time-zone-skipped') return { label: 'Business time zone', detail: 'Set a named IANA time zone in Settings.' }
     const product = state.products.find(product => product.id === id)
     if (product) return { label: product.value.name, href: `#products/${encodeURIComponent(id)}` }
     const order = state.orders.find(order => order.id === id)
     return order ? { label: `Order ${shortId(id)}`, detail: order.shippingDetails?.name, href: `#orders/${id}` } : { label: 'Shop record' }
   }
   const q = query.trim().toLowerCase()
-  const events = [...state.audit].sort((a, b) => b.at.localeCompare(a.at)).map(event => ({ ...event, party: partyOf(event.action, event.actor), record: record(event.subject) }))
+  const events = [...state.audit].sort((a, b) => b.at.localeCompare(a.at)).map(event => ({ ...event, party: partyOf(event.action, event.actor), record: record(event) }))
     .filter(event => !q || [humanLabel(event.action), event.record.label, event.record.detail, actor(event.party)].some(text => text?.toLowerCase().includes(q)))
   return <Section id="history" title="Activity & reconciliation" className="st-view-panel st-activity">
     <p className="st-small">Approval actors and provider reconciliation are recorded here. Use the order’s reconcile action to resolve pending work.</p>

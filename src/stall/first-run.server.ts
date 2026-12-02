@@ -3,7 +3,7 @@ import type { Bindings } from '../auth.server'
 import branding from '../branding.json'
 import { systemAudit } from './access'
 import { handleOf } from './listing-checks'
-import type { ProductValue } from './model'
+import { Problem, type ProductValue } from './model'
 import { canonicalTimeZone } from './preferences'
 import { defaultTheme } from './theme'
 import { validateTheme } from './theme-values.mjs'
@@ -12,8 +12,11 @@ function offerDrafts(content: FirstRunContent) {
   if (content.currency !== 'USD' || !Array.isArray(content.offers)) return []
   const drafts: Omit<ProductValue, 'draft'>[] = []
   const handles = new Set<string>()
-  for (const offer of content.offers) {
+  // A generated SKU must not displace a supplied stock identifier.
+  const offers = [...content.offers].sort((a, b) => Number(b?.sku !== undefined) - Number(a?.sku !== undefined))
+  for (const offer of offers) {
     if (!offer || typeof offer.name !== 'string' || !offer.name.trim() || offer.name.length > 160 || offer.minutes !== undefined) continue
+    if (offer.currency !== undefined && (typeof offer.currency !== 'string' || offer.currency.trim().toUpperCase() !== 'USD')) continue
     const price = offer.price
     if (typeof price !== 'number' || !/^\d+(\.\d{1,2})?$/.test(String(price)) || price <= 0 || price > 1000000) continue
     const name = offer.name.trim()
@@ -32,6 +35,9 @@ function offerDrafts(content: FirstRunContent) {
 export async function applyFirstRun({ DB: db }: Bindings, content: FirstRunContent) {
   const now = new Date().toISOString()
   const statements: D1PreparedStatement[] = []
+  // Restore and erasure both record a durable epoch. Do not seed any part of
+  // that shop, even after erasure removes the completed transfer jobs.
+  const noPortabilityHistory = 'NOT EXISTS (SELECT 1 FROM rer_portability_epochs)'
   const company = branding as typeof branding & { storefront?: { heading?: string; description?: string } }
   const theme = validateTheme({
     ...defaultTheme,
@@ -42,17 +48,35 @@ export async function applyFirstRun({ DB: db }: Bindings, content: FirstRunConte
   statements.push(
     db.prepare(`INSERT INTO st_theme_revisions(id,value_json,published_at)
       SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM st_theme_state)
-      AND NOT EXISTS (SELECT 1 FROM st_theme_revisions)`).bind(themeId, JSON.stringify(theme), now),
+      AND NOT EXISTS (SELECT 1 FROM st_theme_revisions) AND ${noPortabilityHistory}`).bind(themeId, JSON.stringify(theme), now),
     systemAudit(db, themeId, 'theme.published', 'installer', true),
     db.prepare('INSERT INTO st_theme_state(id,published_id) SELECT 1,id FROM st_theme_revisions WHERE id=?').bind(themeId),
   )
   if (typeof content.timeZone === 'string') {
-    statements.push(
-      db.prepare('INSERT INTO st_preferences(id,time_zone) VALUES(1,?) ON CONFLICT(id) DO NOTHING').bind(canonicalTimeZone(content.timeZone)),
-      systemAudit(db, 'shop', 'shop.configured', 'installer', true),
-    )
+    try {
+      statements.push(
+        db.prepare(`INSERT INTO st_preferences(id,time_zone) SELECT 1,? WHERE ${noPortabilityHistory} ON CONFLICT(id) DO NOTHING`).bind(canonicalTimeZone(content.timeZone)),
+        systemAudit(db, 'shop', 'shop.configured', 'installer', true),
+      )
+    } catch (error) {
+      // RER can accept fixed offsets. The shop scheduler needs a named zone.
+      if (!(error instanceof Problem) || !['INPUT', 'TIME_ZONE'].includes(error.code)) throw error
+      statements.push(db.prepare(`INSERT INTO st_audit(id,subject,actor,action,at)
+        SELECT ?,'shop','installer','shop.time-zone-skipped',? WHERE ${noPortabilityHistory}
+        AND NOT EXISTS (SELECT 1 FROM st_preferences)
+        AND NOT EXISTS (SELECT 1 FROM st_audit WHERE actor='installer' AND action='shop.time-zone-skipped')`).bind(crypto.randomUUID(), now))
+    }
   }
   const drafts = offerDrafts(content)
+  const offerCount = Array.isArray(content.offers) ? content.offers.length : 0
+  const untouchedCatalog = `NOT EXISTS (SELECT 1 FROM st_products) AND ${noPortabilityHistory}
+    AND NOT EXISTS (SELECT 1 FROM st_audit WHERE actor='installer' AND action='product.prepared')`
+  if (offerCount > drafts.length) {
+    const summary = `${drafts.length} of ${offerCount} offers staged. Drafts need distinct SKUs and positive USD prices in whole cents for goods.`
+    statements.push(db.prepare(`INSERT INTO st_audit(id,subject,actor,action,at)
+      SELECT ?,?,'installer','offers.skipped',? WHERE ${untouchedCatalog}
+      AND NOT EXISTS (SELECT 1 FROM st_audit WHERE actor='installer' AND action='offers.skipped' AND subject=?)`).bind(crypto.randomUUID(), summary, now, summary))
+  }
   if (drafts.length) {
     const rows = drafts.map(draft => ({
       id: draft.sku, revision: crypto.randomUUID(), auditId: crypto.randomUUID(),
@@ -64,8 +88,7 @@ export async function applyFirstRun({ DB: db }: Bindings, content: FirstRunConte
     statements.push(
       db.prepare(`INSERT INTO st_products(id,value_json,revision)
         SELECT value ->> '$.id',value -> '$.value',value ->> '$.revision' FROM json_each(?)
-        WHERE NOT EXISTS (SELECT 1 FROM st_products)
-          AND NOT EXISTS (SELECT 1 FROM st_audit WHERE actor='installer' AND action='product.prepared')`).bind(data),
+        WHERE ${untouchedCatalog}`).bind(data),
       db.prepare(`INSERT INTO st_audit(id,subject,actor,action,at)
         SELECT value ->> '$.auditId',p.id,'installer','product.prepared',?
         FROM json_each(?) JOIN st_products p ON p.revision=value ->> '$.revision'`).bind(now, data),

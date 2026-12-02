@@ -916,7 +916,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "a27932113e8f7c58b7beefa2767ee87138c13b32ce0fe44edbe76f369e16af02",
+      "sha256": "05f5b2b8dc543861528f4817a71f21c9b2062fe7a043b4e55ce6ae2e57fb0e29",
       "executable": false
     },
     "RELEASE.json": {
@@ -1252,7 +1252,7 @@
       "executable": false
     },
     "src/first-run.json": {
-      "sha256": "e84cff9ba597c289c178f24a874a824aded3c3ff3ef18737f5a236f537928908",
+      "sha256": "5d12a1dfbb543d26d3be31b5afbf2b8c41ff917a46ba85d6b3fd4ad13d71ac8e",
       "executable": false
     },
     "src/identity.ts": {
@@ -3336,7 +3336,7 @@
       "executable": false
     },
     "src/stall/first-run.server.ts": {
-      "sha256": "1f79fcd7e5761ae290f7e6f6c325a23cab4a35bc845a93d31668510402dcce74",
+      "sha256": "35c966ccd719f262e6870032061c0eda4dbe13708090293485d9721006711f26",
       "executable": false
     },
     "src/stall/fulfilment.ts": {
@@ -3844,7 +3844,7 @@
       "executable": false
     },
     "src/stall/ui/activity.tsx": {
-      "sha256": "dfefb55adbca3f82c89ba16f3e3131fd2c983312b4c0b7fe798dd5ddf6f15ee1",
+      "sha256": "8225dab2dc629f68d6a717c33a08bed599f6a59e1ade2b4cc49529c2bf669e71",
       "executable": false
     },
     "src/stall/ui/address-book.tsx": {
@@ -4396,7 +4396,7 @@
       "executable": false
     },
     "tests/api/first-run.test.mjs": {
-      "sha256": "8f3db92ec90da1495f033fcbbf8886a960f8587727daa7733f5beb3fbb9c2fe7",
+      "sha256": "60895a152b68710a369d5dd352eb24de69793ceef631749feff8eb1f67deeb46",
       "executable": false
     },
     "tests/api/harbour-adaptation.test.mjs": {
@@ -4576,7 +4576,7 @@
       "executable": false
     },
     "tests/ui/journey.mjs": {
-      "sha256": "a9ddc750cb419bcee463efaad4015e5e39afeb48c8ef371b3037d3dc6137cabd",
+      "sha256": "27facce841a0eaa56f8119fdb1d12731f52839635b7779686f3ffc291f9fc0a3",
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {

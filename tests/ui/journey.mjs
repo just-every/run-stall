@@ -405,8 +405,11 @@ try {
  await page.getByText('Restore an archive into this empty installation',{exact:true}).click()
  await page.getByLabel('Choose archive',{exact:true}).setInputFiles({name:'stall.rer',mimeType:'application/x-ndjson',buffer:bytes})
  await page.getByRole('checkbox',{name:'I have reviewed this archive and confirm restoring it into this empty installation.'}).check()
+ const finalizing=page.waitForResponse(response=>/\/api\/stall\/portability\/imports\/[^/]+\/finalize$/.test(new URL(response.url()).pathname)&&response.request().method()==='POST')
  await page.getByRole('button',{name:'Restore reviewed archive',exact:true}).click()
- await page.getByText('Archive restored. Review provider connections, staff grants and workflow activation before taking orders.',{exact:true}).waitFor()
+ const finalized=await finalizing
+ assert.equal(finalized.status(),200)
+ assert.equal((await finalized.json()).phase,'complete')
  assert.equal((await h.api('/api/stall/state')).orders[0].refunds[0].status,'succeeded')
  assert.equal((await h.api('/api/stall/state')).timeZone,'Pacific/Auckland')
  assert.equal((await h.api('/api/stall/state')).products.find(product=>product.id==='MUG-BLUE').value.details.costCents,735)
