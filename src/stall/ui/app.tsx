@@ -20,6 +20,7 @@ import { RequestIntake } from './request-intake'
 import { DeskShell, recordOf, viewOf, type DeskView } from './shell'
 import { needs, orderTabs } from './order-status'
 import { defaultTimeZone, People, TimeZone } from './presentation'
+import { titled } from '../brand'
 
 const searchLabel: Partial<Record<DeskView, string>> = { orders: 'Search orders, customers, items', products: 'Search products or SKUs', history: 'Search activity, records or people' }
 const titles: Record<DeskView, string> = { orders: 'Orders', products: 'Products', shopfront: 'Collections & search', shipping: 'Shipping', promotions: 'Promotions', requests: 'Customer requests', customers: 'Customers', 'move-in': 'Move in', history: 'Activity', reports: 'Reports', settings: 'Settings' }
@@ -29,7 +30,7 @@ export function ShopDesk() {
   const [view, setView] = useState<DeskView>('orders'), [section, setSection] = useState(''), [host, setHost] = useState(''), [query, setQuery] = useState('')
   const lock = useRef(false)
   useEffect(() => { const update = () => { const hash = location.hash.slice(1); setView(viewOf(hash)); setSection(hash); setQuery('') }; update(); setHost(location.host); addEventListener('hashchange', update); return () => removeEventListener('hashchange', update) }, [])
-  useEffect(() => { document.title = `${titles[view]} · Stall`; if (section && section !== view && !recordOf(section)) document.getElementById(section)?.scrollIntoView(); else scrollTo(0, 0) }, [view, section, !!state])
+  useEffect(() => { document.title = titled(titles[view]); if (section && section !== view && !recordOf(section)) document.getElementById(section)?.scrollIntoView(); else scrollTo(0, 0) }, [view, section, !!state])
   async function reload() { setState(await request<State>('/api/stall/state')) }
   useEffect(() => { void reload().catch(error => setError(errorMessage(error))).finally(() => setLoading(false)) }, [])
   // New and newly paid orders appear without a reload: the minute's payment check confirms them.

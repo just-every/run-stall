@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { startOwnedDev, finishCleanup } from '../owned-dev.mjs'
 import { promisify } from 'node:util'
-import { mkdir, readFile, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -13,6 +13,8 @@ import { stripeEdge, deliverWebhook } from '../api/network.mjs'
 import { orderDeskJourney } from './order-desk.mjs'
 import { readCsv } from '../api/csv-reader.mjs'
 const exec=promisify(execFile),rer=resolve('node_modules/@runeditrun/rer/global/rer.mjs')
+// The company name setup saved: the shop and desk print it, never the seed's own name.
+const companyName='Harbour & Sons Trading Company'
 const hostileDescription='Hand-thrown stoneware. <script>window.stallUnsafe=1</script><img src=https://unsafe.example.test/pixel onerror=alert(1)>';
 const evidence=resolve(process.env.STALL_SCREENSHOTS??'test-results/browser')
 await mkdir(evidence,{recursive:true})
@@ -36,6 +38,7 @@ const interrupted=()=>{void cleanup().then(()=>process.exit(1),()=>process.exit(
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,interrupted)
 try {
  await exec('git',['clone','--no-hardlinks',process.cwd(),checkout])
+ await writeFile(join(checkout,'src/branding.json'),JSON.stringify({name:companyName,primaryColor:'#FF6A13'}))
  dev=await startOwnedDev({launcher:rer,checkout,env:{...process.env,HOME:rerHome,RER_SERVER_JOURNEY:'1',RER_LOCAL_OPERATION:''}})
  const ready=await dev.ready
  await dev.assertRunning()
@@ -108,6 +111,7 @@ try {
  }
  await page.getByRole('heading',{name:'Orders',exact:true,level:1}).waitFor()
  await page.getByText('No orders yet',{exact:true}).waitFor()
+ assert.ok((await page.locator('.st-sidebar .st-brand').textContent()).includes(companyName)&&(await page.title()).startsWith('Orders · '+companyName))
  await capture('empty')
  if(process.env.STALL_PROOF==='ORDER-001a') {
   await orderDeskJourney({page,h,edge,secret,origin,evidence});assert.deepEqual(errors,[]);await dev.assertRunning()
@@ -213,6 +217,7 @@ try {
  await page.getByRole('button',{name:'Stoneware mug',exact:true}).click()
  await capture('CATALOG-001-published','.st-order-panel')
  await page.goto(origin+'/shop')
+ assert.ok((await page.locator('.st-store-header .st-brand').textContent()).includes(companyName)&&(await page.title()).startsWith('Shop · '+companyName))
  // BASE-001: arbitrary product HTML stays visible plain text in the public shop.
  await page.getByText(hostileDescription,{exact:true}).waitFor()
  assert.equal(await page.locator('.st-product script,.st-product img').count(),0)
