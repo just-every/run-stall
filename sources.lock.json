@@ -4144,7 +4144,7 @@
       "executable": false
     },
     "src/stall/ui/refund-form.tsx": {
-      "sha256": "73d105e084100e6c0184367d47ce505154747c76ee32d9c47fb17d627d087a92",
+      "sha256": "50e6f51b9254b2d66601913dad239d8f544690ee644568452d5ecab3865591ca",
       "executable": false
     },
     "src/stall/ui/reorder-cart.tsx": {
@@ -4564,7 +4564,7 @@
       "executable": false
     },
     "tests/ui/journey.mjs": {
-      "sha256": "0a2b35673d7986b876f90a9103f14a60bf3089c8952efa262eef038827938d29",
+      "sha256": "375df9ba0ed1119117fb7478f0792fe19d96bfe04e612a569519f0e1917e5f0b",
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {

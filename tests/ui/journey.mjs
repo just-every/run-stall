@@ -102,14 +102,22 @@ try {
  await page.goto(site+'/contract')
  await capture('CATALOG-001-contract',page.getByRole('row').filter({hasText:'Products, variants and media'}))
  await page.goto(origin);await capture('lobby')
- await page.route('**/signin', async route => { const response = await h.request('/signin', { as: '' }); await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() }) });
- // This production sign-in response is rendered by the fixture from this checkout.
- const { name: signInBrand } = JSON.parse(await readFile(new URL('../../src/branding.json', import.meta.url), 'utf8'))
- await page.goto(origin+'/signin')
- await page.getByRole('heading',{name:`Sign in to ${signInBrand}`, exact:true}).waitFor()
- await capture('signin')
- await page.goto(open)
+ // Admit this browser through the local dev gate, then exercise the actual
+ // signed-out lobby and sign-in page of the branded checkout.
+ try { await page.goto(open) } catch { throw new Error('Automatic local entry failed.') }
  await page.waitForURL(url=>url.pathname==='/setup'||url.pathname==='/app')
+ assert.equal((await page.request.post(origin+'/auth/signout',{headers:{origin},data:{}})).status(),204)
+ assert.equal((await page.request.get(origin+'/auth/session')).status(),401)
+ await page.goto(origin)
+ await page.getByRole('link',{name:'Sign in',exact:true}).click()
+ await page.waitForURL(url=>url.pathname==='/signin')
+ assert.equal(await page.locator('main [data-rer-name]').textContent(),companyName,'Sign-in must use the running company checkout')
+ await capture('signin')
+ await page.getByRole('link',{name:'Sign in as Owner',exact:true}).click()
+ await page.waitForURL(url=>url.pathname==='/setup'||url.pathname==='/app')
+ const sessionResponse=await page.request.get(origin+'/auth/session')
+ assert.equal(sessionResponse.status(),200)
+ assert.equal((await sessionResponse.json()).operator.role,'owner')
  if(new URL(page.url()).pathname==='/setup') {
   await capture('setup')
   await page.getByRole('checkbox').check()
@@ -118,6 +126,16 @@ try {
  await page.getByRole('heading',{name:'Orders',exact:true,level:1}).waitFor()
  await page.getByText('No orders yet',{exact:true}).waitFor()
  assert.ok((await page.locator('.st-sidebar .st-brand').textContent()).includes(companyName)&&(await page.title()).startsWith('Orders · '+companyName))
+ await page.setViewportSize({width:390,height:1000})
+ const deskAddress=page.locator('.st-install p')
+ assert.equal(await deskAddress.textContent(),new URL(origin).host)
+ assert.equal(await deskAddress.evaluate(async element=>{
+  await document.fonts.ready
+  const address=document.createRange()
+  address.selectNodeContents(element)
+  return address.getClientRects().length
+ }),1,'The local shop address must fit on one line at phone width')
+ await page.setViewportSize({width:1440,height:1000})
  await capture('empty')
  if(process.env.STALL_PROOF==='ORDER-001a') {
   await orderDeskJourney({page,h,edge,secret,origin,evidence});assert.deepEqual(errors,[]);await dev.assertRunning()
@@ -317,7 +335,9 @@ try {
  await orderPanel.getByText('TOWEL-NAT · 0 remaining',{exact:true}).waitFor()
  await page.getByText('More actions',{exact:true}).click()
  await page.getByText('Prepare a refund',{exact:true}).click()
+ assert.equal(await orderPanel.getByLabel('Order line').inputValue(),'MUG-BLUE','The first purchased item must be selected when physical refunds become available')
  await page.getByLabel('Reason',{exact:true}).fill('One mug returned damaged; no restock')
+ assert.ok(await page.getByRole('button',{name:'Prepare refund',exact:true}).isEnabled(),'The selected item must be refundable when the order finishes shipping')
  await page.getByRole('button',{name:'Prepare refund',exact:true}).click()
  await page.getByRole('button',{name:/Approve \$24.50 refund/}).waitFor()
  await capture('refund-approval',page.getByRole('button',{name:/Approve \$24.50 refund/}))
@@ -409,8 +429,14 @@ try {
  await page.getByText('Restore an archive into this empty installation',{exact:true}).click()
  await page.getByLabel('Choose archive',{exact:true}).setInputFiles({name:'stall.rer',mimeType:'application/x-ndjson',buffer:bytes})
  await page.getByRole('checkbox',{name:'I have reviewed this archive and confirm restoring it into this empty installation.'}).check()
- await page.getByRole('button',{name:'Restore reviewed archive',exact:true}).click()
- await page.getByText('Archive restored. Review provider connections before taking orders.',{exact:true}).waitFor()
+ const finalized=page.waitForResponse(response=>response.request().method()==='POST'&&
+  /^\/api\/stall\/portability\/imports\/[^/]+\/finalize$/.test(new URL(response.url()).pathname))
+ const restoreArchive=page.getByRole('button',{name:'Restore reviewed archive',exact:true})
+ await restoreArchive.click()
+ const receipt=await finalized
+ assert.equal(receipt.status(),200)
+ assert.equal((await receipt.json()).phase,'complete')
+ await restoreArchive.waitFor({state:'detached'})
  assert.equal((await h.api('/api/stall/state')).orders[0].refunds[0].status,'succeeded')
  assert.equal((await h.api('/api/stall/state')).timeZone,'Pacific/Auckland')
  assert.equal((await h.api('/api/stall/state')).products.find(product=>product.id==='MUG-BLUE').value.details.costCents,735)
@@ -421,8 +447,10 @@ try {
  h=original
  await page.reload()
 
- await page.getByLabel('Customer email',{exact:true}).fill('customer@example.test')
- await page.getByRole('button',{name:'Review customer erasure',exact:true}).click()
+ const reviewErasure=page.getByRole('button',{name:'Review customer erasure',exact:true})
+ const erasureForm=page.locator('form').filter({has:reviewErasure})
+ await erasureForm.getByLabel('Customer email',{exact:true}).fill('customer@example.test')
+ await reviewErasure.click()
  await page.getByLabel('Type ERASE to confirm',{exact:true}).fill('ERASE')
  await capture('erasure-confirm','dialog')
  await page.getByRole('button',{name:'Permanently erase customer details',exact:true}).click()

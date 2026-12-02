@@ -17,7 +17,8 @@ export function RefundForm({ order, busy, run, initial, onCancel }: { order: Ord
  const shipped = order.shipment?.status === 'shipped' || order.status === 'picked_up'
  const refundableLines = shipped ? order.lines : order.lines.filter(line => line.digitalFile)
  const [kind, setKind] = useState<RefundKind>(initial?.kind ?? 'lines')
- const [sku, setSku] = useState(initial?.lines[0]?.sku ?? refundableLines[0]?.sku ?? '')
+ const [selectedSku, setSku] = useState(initial?.lines[0]?.sku)
+ const sku = selectedSku ?? refundableLines[0]?.sku ?? ''
  const [quantity, setQuantity] = useState(String(initial?.lines[0]?.quantity ?? 1))
  const [amount, setAmount] = useState(initial && initial.kind !== 'lines' ? (initial.amountCents / 100).toFixed(2) : '')
  const [reason, setReason] = useState(initial?.reason ?? '')
