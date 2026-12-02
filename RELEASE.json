@@ -1,6 +1,6 @@
 {
-  "version": "0.1.0",
-  "publicReleaseNotes": "Stall's first release: an online shop for US makers whose stock lives in Pier, taking payment through the shop's own Stripe Checkout. It runs on rer 0.2.143, can be deployed with outbound mail off (MAIL_PROVIDER=none; the owner signs in with rer signin), and redeploys its demo at each published release.",
+  "version": "0.1.1",
+  "publicReleaseNotes": "The shop header, the page and browser titles and the signed-in shop desk print the company name saved in src/branding.json (set by rer setup) instead of always printing Stall; a long name wraps instead of overflowing at phone width. No migrations.\n\nThis update also carries the integrated cloud-wave features (unreleased until the next version): Stall's first release: an online shop for US makers whose stock lives in Pier, taking payment through the shop's own Stripe Checkout. It runs on rer 0.2.143, can be deployed with outbound mail off (MAIL_PROVIDER=none; the owner signs in with rer signin), and redeploys its demo at each published release.",
   "migrations": [
     "0001_owner.sql",
     "0002_outbox.sql",
@@ -69,5 +69,5 @@
   ],
   "breaking": false,
   "agentUpdateInstructions": "Use the pinned rer toolchain. Review OPERATIONS.md and retain private configuration and data before updating.",
-  "previousVersion": null
+  "previousVersion": "0.1.0"
 }
