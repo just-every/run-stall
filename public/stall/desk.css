@@ -235,10 +235,10 @@
 @media (max-width: 900px) {
   .st-desk { display: block; }
   .st-workspace { border-left: 0; }
-  .st-sidebar { position: static; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .st-sidebar { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .st-brand { padding: 14px 16px; font-size: 26px; gap: 9px; }
   .st-brand img { width: 34px; height: 35px; }
-  .st-install { padding: 14px 16px; text-align: right; }
+  .st-install { max-width: 40vw; padding: 14px 16px; text-align: right; }
   .st-install h2 { font-size: 15px; }
   .st-install p { font-size: 12px; margin-top: 0; }
   .st-nav { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 0 8px 8px; }
