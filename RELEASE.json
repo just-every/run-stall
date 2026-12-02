@@ -1,6 +1,6 @@
 {
   "version": "0.1.2",
-  "publicReleaseNotes": "rer 0.2.175: setup finishes inside an agent sandbox that refuses ps",
+  "publicReleaseNotes": "rer 0.2.176: setup finishes inside an agent sandbox that refuses ps",
   "migrations": ["0055_bank_transfer.sql", "0055_cart_recovery.sql", "0055_order_drafts.sql", "0055_return_inspection.sql", "0055_shipping_batches.sql", "0055_shop_redirects.sql", "0055_store_credit.sql", "0055_storefront_themes.sql", "0056_payment_promotion_evidence.sql", "0056_storefront_contact.sql", "0057_parcel_claims.sql", "0058_digital_downloads.sql", "0059_download_uses.sql"],
   "breaking": false,
   "agentUpdateInstructions": "Back up the installation, update to the tagged source, and rebuild. Apply the listed forward migrations.",
