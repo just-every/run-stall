@@ -908,7 +908,7 @@
       "executable": false
     },
     "public/stall/desk.css": {
-      "sha256": "a062766297b472246dcf538ae4109c79150756930fe06b540cdc92d9b63131ba",
+      "sha256": "9e3c6c4d286b505c0febe656774ca40b1443abe8ecfb045556ee9e745d1dc3a6",
       "executable": false
     },
     "public/stall/store.css": {
@@ -4092,7 +4092,7 @@
       "executable": false
     },
     "src/stall/ui/presentation.tsx": {
-      "sha256": "395d5ecd52bff78edfe12770fe619007d86de6e545b6c30fe135e5aa29d4c76c",
+      "sha256": "9ce3032de5871d8c085765eedf8fe96ec0fae4fcfa8f5d2ffcc9abdee19a33fc",
       "executable": false
     },
     "src/stall/ui/primitives.tsx": {

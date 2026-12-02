@@ -16,7 +16,7 @@ export function businessTime(value: string | number, timeZone = defaultTimeZone)
 }
 export function usePerson() {
   const people = useContext(People),actor=useContext(Authority)
-  return (id: string) => people[id] ?? (id === 'stripe' ? 'Stripe' : id === 'pier' ? 'Pier' : id.startsWith('agent:') ? 'Shop agent' : actor.role==='member'&&actor.staffRole?'Shop operator':'Former shop operator')
+  return (id: string) => people[id] ?? (id === 'stripe' ? 'Stripe' : id === 'pier' ? 'Pier' : id === 'installer' ? 'Installer' : id.startsWith('agent:') ? 'Shop agent' : actor.role==='member'&&actor.staffRole?'Shop operator':'Former shop operator')
 }
 const dayKey = (date: Date, timeZone: string) => {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date)
