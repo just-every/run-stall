@@ -406,7 +406,7 @@ try {
  await page.getByLabel('Choose archive',{exact:true}).setInputFiles({name:'stall.rer',mimeType:'application/x-ndjson',buffer:bytes})
  await page.getByRole('checkbox',{name:'I have reviewed this archive and confirm restoring it into this empty installation.'}).check()
  await page.getByRole('button',{name:'Restore reviewed archive',exact:true}).click()
- await page.getByText('Archive restored. Review provider connections before taking orders.',{exact:true}).waitFor()
+ await page.getByText('Archive restored. Review provider connections, staff grants and workflow activation before taking orders.',{exact:true}).waitFor()
  assert.equal((await h.api('/api/stall/state')).orders[0].refunds[0].status,'succeeded')
  assert.equal((await h.api('/api/stall/state')).timeZone,'Pacific/Auckland')
  assert.equal((await h.api('/api/stall/state')).products.find(product=>product.id==='MUG-BLUE').value.details.costCents,735)
