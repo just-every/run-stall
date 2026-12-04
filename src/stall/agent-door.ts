@@ -4,7 +4,7 @@ import setup from '../../rer-setup.json'
 import { authConfig, operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
 import { createAgentDoor, operatorAuthPeople, type AgentDoorOptions, type Person, type Trust } from '../modules/agent-door/index.ts'
 import { createBusinessSettings, type BusinessManifest } from '../modules/business-settings/index.ts'
-import { personalAgent } from './access'
+import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
 import { permits } from './permissions'
 
@@ -16,6 +16,9 @@ function ownerClaimTrust(env: Bindings): Trust | null {
  if (!issuer || !installationId || !publicKeys) throw new Error('Incomplete owner claim trust for Stall agents')
  return { issuer, installationId, appOrigin: env.AUTH_ORIGIN, publicKeys: JSON.parse(publicKeys) }
 }
+
+const personalAgentPrefix = 'stall-local:'
+const personalAgentScopes = [...new Set(surface.tools.map(tool => tool.scope))]
 
 const catalogSponsor = (person: Person | null) =>
  person?.active && permits({ role: person.role, agent: true }, 'catalog') ? person : null
@@ -54,9 +57,18 @@ export async function agentResponse(request: Request, original: Bindings) {
    const grant = await personalAgent(env, bearer)
    return grant ? {
     sponsor: { id: grant.id },
-    agent: { id: `stall-local:${grant.grantId}`, name: 'Stall personal agent', specialist: surface.specialist },
-    scopes: [...new Set(surface.tools.map(tool => tool.scope))],
+    agent: { id: personalAgentPrefix + grant.grantId, name: 'Stall personal agent', specialist: surface.specialist },
+    scopes: personalAgentScopes,
    } : null
+  },
+  async currentScopes(principal) {
+   if (principal.source !== 'local') return principal.scopes
+   if (!principal.agent.id.startsWith(personalAgentPrefix)) return []
+   const grantId = principal.agent.id.slice(personalAgentPrefix.length)
+   if (!grantId) return []
+   // Native revocation deletes the grant row. A held approval retains only its stable id.
+   const grant = await personalAgentById(env.DB, grantId, principal.person.id)
+   return grant ? personalAgentScopes : []
   },
  }).handle(request)
 }

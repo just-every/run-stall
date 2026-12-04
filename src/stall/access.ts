@@ -3,9 +3,21 @@ import { fail, type Actor } from './model'
 export async function digest(value:string) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join('') }
 /** The caller's network address, keyed to this installation, for per-client allowances. */
 export const clientKey=(env:Bindings,request:Request)=>digest(`${env.SESSION_SECRET}\nclient\n${request.headers.get('CF-Connecting-IP')??''}`)
+
+type PersonalAgentGrant = Pick<Actor,'id'|'email'|'role'|'version'> & {grantId:string}
+const activePersonalGrant = `SELECT t.id AS grantId,o.id,o.email,o.role,o.version
+ FROM st_agent_tokens t JOIN oa_operators o ON o.id=t.actor_id
+ WHERE t.expires_at>? AND o.status='active' AND o.version=t.actor_version AND o.role IN ('owner','admin')`
+
 export async function personalAgent(env:Bindings,token:string) {
- return env.DB.prepare(`SELECT t.id AS grantId,o.id,o.email,o.role,o.version FROM st_agent_tokens t JOIN oa_operators o ON o.id=t.actor_id WHERE t.digest=? AND t.expires_at>? AND o.status='active' AND o.version=t.actor_version AND o.role IN ('owner','admin')`).bind(await digest(token),Date.now()).first<Pick<Actor,"id"|"email"|"role"|"version"> & {grantId:string}>()
+ const tokenDigest = await digest(token)
+ return env.DB.prepare(activePersonalGrant + ' AND t.digest=?').bind(Date.now(),tokenDigest).first<PersonalAgentGrant>()
 }
+
+export function personalAgentById(db:D1Database,grantId:string,sponsorId:string) {
+ return db.prepare(activePersonalGrant + ' AND t.id=? AND t.actor_id=?').bind(Date.now(),grantId,sponsorId).first<PersonalAgentGrant>()
+}
+
 export async function current(request:Request,env:Bindings):Promise<Actor> {
  const authorization=request.headers.get('authorization')
  if(authorization) {

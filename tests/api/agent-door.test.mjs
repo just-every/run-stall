@@ -3,16 +3,17 @@ import test from 'node:test'
 import surface from '../../agent-surface.json' with { type: 'json' }
 import { installation } from './harness.mjs'
 
+const rpc = (shop, method, params, bearer) => shop.request('/mcp', {
+ method: 'POST', as: '', body: { jsonrpc: '2.0', id: 1, method, params },
+ headers: { accept: 'application/json, text/event-stream', ...(bearer ? { authorization: 'Bearer ' + bearer } : {}) },
+})
+
 test('Stall MCP challenges anonymous clients and offers its declared catalog reads to a current agent grant', async t => {
  const shop = await installation()
  t.after(() => shop.close())
  await shop.command('product.prepare', { sku: 'CUP-BLUE', name: 'Blue cup', description: '', unitCents: 1500, active: true })
  await shop.command('product.prepare', { sku: 'CUP-WHITE', name: 'White cup', description: '', unitCents: 1800, active: true })
- const rpc = (method, params, bearer) => shop.request('/mcp', {
-  method: 'POST', as: '', body: { jsonrpc: '2.0', id: 1, method, params },
-  headers: { accept: 'application/json, text/event-stream', ...(bearer ? { authorization: 'Bearer ' + bearer } : {}) },
- })
- const unauthenticated = await rpc('tools/list', {})
+ const unauthenticated = await rpc(shop, 'tools/list', {})
  assert.equal(unauthenticated.status, 401)
  const metadata = shop.origin + '/.well-known/oauth-protected-resource/mcp'
  assert.match(unauthenticated.headers.get('www-authenticate') ?? '', /^Bearer /)
@@ -23,14 +24,14 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  t.diagnostic('Anonymous /mcp returned 401 with the resource-metadata challenge')
 
  const grant = await shop.api('/api/stall/agent-token', {})
- const list = await rpc('tools/list', {}, grant.token)
+ const list = await rpc(shop, 'tools/list', {}, grant.token)
  assert.equal(list.status, 200)
  const names = (await list.json()).result.tools.map(tool => tool.name)
  assert.deepEqual(names, surface.tools.map(tool => tool.name))
  t.diagnostic(`Authenticated tools/list returned ${names.join(', ')}`)
 
  const call = async (name, args) => {
-  const response = await rpc('tools/call', { name, arguments: args }, grant.token)
+  const response = await rpc(shop, 'tools/call', { name, arguments: args }, grant.token)
   assert.equal(response.status, 200)
   const { result } = await response.json()
   assert.equal(result.isError, false)
@@ -45,6 +46,61 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.equal(first.products[0].unitCents, 1500)
 
  await shop.api('/api/stall/agent-token/revoke', { grantId: grant.id })
- assert.equal((await rpc('tools/list', {}, grant.token)).status, 401)
+ assert.equal((await rpc(shop, 'tools/list', {}, grant.token)).status, 401)
  t.diagnostic('Catalog reads returned the stored drafts, and a revoked grant returned 401')
+})
+
+test('An owner can approve a held catalog read only while its native grant still authorizes the sponsor', async t => {
+ const shop = await installation()
+ t.after(() => shop.close())
+ await shop.command('product.prepare', { sku: 'HELD-CUP', name: 'Held cup', description: '', unitCents: 1200, active: true })
+ const { document } = await shop.api('/agents/api/policy')
+ await shop.api('/agents/api/policy', {
+  document: { ...document, rules: [{ id: 'hold-catalog', class: 'standard', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }] },
+ }, { method: 'PUT' })
+
+ const holdRead = async () => {
+  const grant = await shop.api('/api/stall/agent-token', {})
+  const params = { name: 'stall.catalog.read', arguments: { sku: 'HELD-CUP' } }
+  const response = await rpc(shop, 'tools/call', params, grant.token)
+  assert.equal(response.status, 200)
+  const { result } = await response.json()
+  const error = result._meta['com.runeditrun/error']
+  assert.equal(error.code, 'approval_required')
+  assert.equal(result.structuredContent, undefined)
+  const path = '/agents/api/approvals/' + encodeURIComponent(error.approval.id)
+  const { approval } = await shop.api(path)
+  assert.equal(approval.state, 'pending')
+  return { grant, path, choice: { revision: approval.revision, summary_sha256: approval.summary_sha256 },
+   retry: { ...params, requestState: result.requestState } }
+ }
+ const approve = async ({ path, choice }) => (await shop.api(path + '/approve', choice)).approval
+
+ const valid = await holdRead()
+ assert.equal((await approve(valid)).state, 'executed')
+ const response = await rpc(shop, 'tools/call', valid.retry, valid.grant.token)
+ assert.equal(response.status, 200)
+ assert.equal((await response.json()).result.structuredContent.sku, 'HELD-CUP')
+
+ const revoked = await holdRead()
+ await shop.api('/api/stall/agent-token/revoke', { grantId: revoked.grant.id })
+ const refused = await approve(revoked)
+ assert.equal(refused.state, 'refused')
+ assert.equal(refused.code, 'insufficient_scope')
+
+ const expired = await holdRead()
+ await shop.db.prepare('UPDATE st_agent_tokens SET expires_at=0 WHERE id=?').bind(expired.grant.id).run()
+ const stale = await holdRead()
+ await shop.db.prepare('UPDATE st_agent_tokens SET actor_version=actor_version-1 WHERE id=?').bind(stale.grant.id).run()
+ const reassigned = await holdRead()
+ const admin = await shop.signIn('other-sponsor@example.test', 'admin')
+ const { operator } = await shop.api('/auth/session', undefined, { as: admin })
+ await shop.db.prepare('UPDATE st_agent_tokens SET actor_id=?,actor_version=? WHERE id=?')
+  .bind(operator.id, operator.version, reassigned.grant.id).run()
+
+ for (const [exercise, held] of Object.entries({ expired, stale, reassigned })) {
+  const approval = await approve(held)
+  assert.deepEqual([approval.state, approval.code], ['refused', 'insufficient_scope'], exercise)
+ }
+ t.diagnostic('The valid grant read the product. Revoked, expired, stale-version, and reassigned grants all refused at approval.')
 })

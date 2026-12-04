@@ -3588,7 +3588,7 @@
       "executable": false
     },
     "src/stall/access.ts": {
-      "sha256": "ba54996796fbe7ab5678fddf27c9c3ab803e6c16fc0ef28de9ef10ad55727dac",
+      "sha256": "a41dc1962a76dadbc60d503c3875073e4015da72e85429d23f0312d9cb900a51",
       "executable": false
     },
     "src/stall/agent-catalog.ts": {
@@ -3596,7 +3596,7 @@
       "executable": false
     },
     "src/stall/agent-door.ts": {
-      "sha256": "9d878a0de10341f0e962034d75b34520cb6cf1823f28caf8f0cf3aaf629c48f2",
+      "sha256": "858523408fb2f5436c9cb63eeb28e2d9f5c0509d896b419876d8748be914d359",
       "executable": false
     },
     "src/stall/analytics/capture-api.ts": {
@@ -4792,7 +4792,7 @@
       "executable": false
     },
     "tests/api/agent-door.test.mjs": {
-      "sha256": "af538d32f67e6542ac49dd8523a8f8a9ce7c47bc42880baa286f6024e9349044",
+      "sha256": "2a4ead0d1c51b1c05b787d3cb2bbbdda67fb2d75a5653ed6f1635a147364f291",
       "executable": false
     },
     "tests/api/analytics-fixture.mjs": {
