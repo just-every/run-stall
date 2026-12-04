@@ -1,6 +1,6 @@
 # Source and boundaries
 
-Stall was generated and assembled from the committed `runeditrun/base` foundation at `ada9f574d8a7247edc3a1180b593ad182b1fbb37`, then converted with Base's package-mode exporter. The exact published CLI pin is `@runeditrun/rer` 0.2.34. The copied runtime, auth, mail, import-kit and D1 transport remain MIT source. `composition.lock.json` records foundation origins.
+Stall was generated and assembled from the committed `runeditrun/base` foundation at `ada9f574d8a7247edc3a1180b593ad182b1fbb37`, then converted with Base's package-mode exporter. The initial CLI pin was `@runeditrun/rer` 0.2.34. The current pin is in `package.json`. The copied runtime, auth, mail, import-kit and D1 transport remain MIT source. `composition.lock.json` records foundation origins.
 
 Copied and adapted sources, never edited in place:
 
@@ -14,8 +14,7 @@ Stripe Checkout, signed webhooks, approval drafts and the retail product mapping
 `base-copies.json` tracks source that Stall still uses byte for byte.
 Stall's `.github/workflows/run-demo.yml` was adapted from Base's
 `export/run-demo.yml` at `4280971d7c0295b8a88c3e1179048efcbbe14f30`
-to trigger on published releases. The nightly workflow and its operator guide
-derive from Base's `export/verify-nightly.yml` and `export/VERIFY-WORKFLOW.md`
+to trigger on published releases. The nightly workflow derives from Base’s `export/verify-nightly.yml`
 at that same revision. Stall adapts them to its test budget and scheduled
-verification. The edition lock tracks these local files. Run `node scripts/edition-authoring/cli.mjs verify-base --offline`
+verification. The edition lock tracks these local files. Run `node node_modules/@runeditrun/rer/edition-authoring/cli.mjs verify-base --offline`
 to check the remaining exact copies against their recorded hashes.

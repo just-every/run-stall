@@ -9,7 +9,11 @@ export const portabilityPolicy = {
  // A fresh server's automatic heartbeat is an observation, not merchant data.
  // Restore can replace these last observations while all business tables stay empty-only.
  replaceableTables: ['st_operations'],
- excludeTables: ['rer_first_run', 'st_bank_transfer_settings','st_bank_transfer_instructions','st_review_state','st_customer_order_history_state','st_customer_registrations','st_customer_registration_limits','st_guest_order_links','st_cart_recovery','st_headless_apps','st_headless_subscriptions','st_headless_limits','st_workflow_authority','st_promotion_authority','st_staff','st_agent_tokens','st_connections','st_guard','st_email_changes','st_email_link_sessions','rer_dependency_keys','rer_dependency_pending','rer_dependency_codes'],
+ // The receiving installation keeps its own Business binding, policy and agent custody.
+ excludeTables: [
+  'bs_settings', 'bs_overrides', 'bs_logo', 'bs_team', 'bs_audit', 'bs_assert',
+  'agent_door_state', 'agent_door_agents', 'agent_door_audit', 'agent_door_calls', 'agent_door_approvals',
+  'agent_door_reviews', 'agent_door_events', 'agent_door_usage', 'agent_door_relay','rer_first_run', 'st_bank_transfer_settings','st_bank_transfer_instructions','st_review_state','st_customer_order_history_state','st_customer_registrations','st_customer_registration_limits','st_guest_order_links','st_cart_recovery','st_headless_apps','st_headless_subscriptions','st_headless_limits','st_workflow_authority','st_promotion_authority','st_staff','st_agent_tokens','st_connections','st_guard','st_email_changes','st_email_link_sessions','rer_dependency_keys','rer_dependency_pending','rer_dependency_codes'],
  // Preserve customer/cart and delivery history without transferring authority.
  exportRow(table,row) {
   if(table==='st_contact_messages')return {...row,client_key:null}

@@ -11,6 +11,8 @@ Your stall never closes. Stall is a free, open source online shop for US makers 
 Give `rer setup --answers` a `company.products` array with each product's exact Pier `sku`, `name` and `unitCents` in USD.
 Stall opens the Shop desk with drafts. The owner's publication action checks those SKUs against Pier.
 
+Agents can list and read catalog products through the [MCP door](docs/agents.md).
+
 ## From clone to app
 
 Two lines, the same as [run-stall.com/run](https://run-stall.com/run), on macOS, Linux or Windows with WSL2, with git installed. First install rer, the tool that runs Stall. It brings its own Node if you have no Node 22 or later:

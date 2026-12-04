@@ -32,6 +32,7 @@ export interface Bindings {
  RER_MODELS_KEY?: string
  RER_DEMO?: string
  /** The signed owner claim a hosted demo (or rer's installer) signs the owner in with. */
+ RER_BUSINESS_TRUST?: string
  RER_OWNER_CLAIM_PUBLIC_KEYS?: string
  RER_OWNER_CLAIM_ISSUER?: string
  RER_OWNER_CLAIM_INSTALLATION_ID?: string

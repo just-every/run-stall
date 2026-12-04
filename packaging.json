@@ -13,7 +13,7 @@
     "operations": {
       "setup": "pnpm install --frozen-lockfile && pnpm exec rer install",
       "build": "pnpm run build",
-      "verify": "pnpm run verify && pnpm exec rer check --profile first-party && pnpm check:deployment-spec && node scripts/edition-authoring/cli.mjs check && node scripts/edition-authoring/cli.mjs verify-base --offline",
+      "verify": "pnpm run verify && pnpm exec rer check --profile first-party && pnpm check:deployment-spec && node scripts/edition-authoring/cli.mjs check && node node_modules/@runeditrun/rer/edition-authoring/cli.mjs verify-base --offline",
       "artifact": "node scripts/delivery/base/cli.mjs artifact --config packaging.json",
       "recovery": "Follow OPERATIONS.md: pause writes and scheduled work, retain exact source and private configuration, export supported domain data, restore into empty resources, establish the native owner, re-export and compare before routing traffic. Preserve applied migration names and bytes."
     },

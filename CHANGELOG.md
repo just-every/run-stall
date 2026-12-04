@@ -1,5 +1,13 @@
 # Changes
 
+## 0.1.4 — 2026-12-04
+
+- Runs on `@runeditrun/rer` 0.2.190. Company setup opens a branded Shop desk
+  with optional unpublished drafts using the company’s exact Pier SKUs.
+- Agents can list and read catalog products through Stall’s scoped MCP door.
+- Updated agent instructions cover company setup, local proof, deployment and
+  taking later releases.
+
 ## 0.1.3 — 2026-12-02
 
 Company setup writes unpublished products with the exact Pier SKUs supplied by the installer. The owner reviews the drafts and publishes through the usual Pier stock check.

@@ -13,6 +13,7 @@ import { setupStateResponse } from './base/setup-state'
 import { authResponse, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
 import { stallResponse, stallScheduled } from './stall/api'
+import { agentResponse } from './stall/agent-door'
 import { toolsResponse } from './stall/tools'
 import { databaseReadiness } from './stall/operations'
 import { seedDemo } from './demo'
@@ -46,6 +47,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
   async fetch(request, env, execution) {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
+    const agent = await agentResponse(request, env)
+    if (agent) return agent
     const tools = await toolsResponse(request, env, archiveMigrations)
     if (tools) return tools
     const stall = await stallResponse(request, env)

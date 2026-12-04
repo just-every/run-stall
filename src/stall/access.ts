@@ -3,11 +3,14 @@ import { fail, type Actor } from './model'
 export async function digest(value:string) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join('') }
 /** The caller's network address, keyed to this installation, for per-client allowances. */
 export const clientKey=(env:Bindings,request:Request)=>digest(`${env.SESSION_SECRET}\nclient\n${request.headers.get('CF-Connecting-IP')??''}`)
+export async function personalAgent(env:Bindings,token:string) {
+ return env.DB.prepare(`SELECT t.id AS grantId,o.id,o.email,o.role,o.version FROM st_agent_tokens t JOIN oa_operators o ON o.id=t.actor_id WHERE t.digest=? AND t.expires_at>? AND o.status='active' AND o.version=t.actor_version AND o.role IN ('owner','admin')`).bind(await digest(token),Date.now()).first<Pick<Actor,"id"|"email"|"role"|"version"> & {grantId:string}>()
+}
 export async function current(request:Request,env:Bindings):Promise<Actor> {
  const authorization=request.headers.get('authorization')
  if(authorization) {
   if(!authorization.startsWith('Bearer ')) fail('AUTH','Use a current session or personal Stall agent credential.',401)
-  const grant=await env.DB.prepare(`SELECT t.id AS grantId,o.id,o.email,o.role,o.version FROM st_agent_tokens t JOIN oa_operators o ON o.id=t.actor_id WHERE t.digest=? AND t.expires_at>? AND o.status='active' AND o.version=t.actor_version AND o.role IN ('owner','admin')`).bind(await digest(authorization.slice(7)),Date.now()).first<any>()
+  const grant=await personalAgent(env,authorization.slice(7))
   if(!grant) fail('AUTH','Agent credential expired or revoked.',401)
   return {...grant,agent:true}
  }

@@ -1,0 +1,44 @@
+{
+  "schema": "rer-agent-surface/1",
+  "seed": "stall",
+  "specialist": "shop operator",
+  "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
+  "verification": { "fixtures": { "module": "tests/agent-fixture.mjs" } },
+  "tools": [
+    {
+      "name": "stall.catalog.list",
+      "title": "List catalog products",
+      "description": "List shop product summaries in SKU order, including unpublished drafts. Pass nextCursor as after to continue.",
+      "scope": "catalog:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["CATALOG-001"]
+    },
+    {
+      "name": "stall.catalog.read",
+      "title": "Read a catalog product",
+      "description": "Read the name, USD price and draft status for an exact product SKU.",
+      "scope": "catalog:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["CATALOG-001"]
+    }
+  ],
+  "notTools": [
+    { "clauses": ["MOBILE-001", "STORE-002"], "reason": "screen" },
+    { "clauses": ["BOUNDARY-001"], "reason": "connector" },
+    { "clauses": ["BASE-001"], "reason": "installation" }
+  ],
+  "resources": [],
+  "journey": [
+    { "id": "list", "tool": "stall.catalog.list", "args": { "limit": 1 }, "expect": [{ "class": "standard" }] },
+    {
+      "id": "read",
+      "tool": "stall.catalog.read",
+      "args": { "sku": { "$from": "list", "pointer": "/products/0/sku" } },
+      "target": { "kind": "product", "id": { "$from": "list", "pointer": "/products/0/sku" } },
+      "expect": [{ "class": "standard" }]
+    }
+  ],
+  "witness": { "tool": "stall.catalog.list", "args": { "limit": 1 } }
+}

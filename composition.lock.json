@@ -373,12 +373,6 @@
         "repository": "base",
         "source": "export/HOMEPAGE-VARIANTS.md",
         "target": "HOMEPAGE-VARIANTS.md"
-      },
-      {
-        "component": "base",
-        "repository": "base",
-        "source": "export/VERIFY-WORKFLOW.md",
-        "target": "VERIFY-WORKFLOW.md"
       }
     ]
   },
