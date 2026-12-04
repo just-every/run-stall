@@ -2,11 +2,11 @@ import {queuedEntrypoint} from '@runeditrun/rer/queued-entry';
 const queued=await queuedEntrypoint(import.meta.url,'verify:runtime');if(queued!==null)process.exit(queued);
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { applyLocalMigrations } from './local-d1.mjs'
 
 const socket = createServer()
 await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
@@ -17,27 +17,7 @@ await new Promise(resolve => socket.close(resolve))
 const persist = await mkdtemp(join(tmpdir(), 'foundation-runtime-'))
 let worker
 try {
-  const migration = spawn(process.execPath, [
-    'node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'foundation',
-    '--local', '--persist-to', persist, '--config', 'dist/server/wrangler.json',
-  ], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } })
-  // Wrangler redraws its status table after each migration. Drain it without
-  // buffering the full output, and keep both diagnostic tails for failures.
-  const tailLength = 16_384
-  let migrationOutput = '', migrationError = ''
-  migration.stdout.setEncoding('utf8').on('data', chunk => {
-    migrationOutput = (migrationOutput + chunk).slice(-tailLength)
-  })
-  migration.stderr.setEncoding('utf8').on('data', chunk => {
-    migrationError = (migrationError + chunk).slice(-tailLength)
-  })
-  const [status, signal] = await once(migration, 'close')
-  if (status !== 0) {
-    const reason = signal ? `signal ${signal}` : `exit ${status}`
-    throw new Error(`Local D1 migration failed (${reason}).
-${migrationOutput.trimEnd()}
-${migrationError.trimEnd()}`)
-  }
+  await applyLocalMigrations(persist, 'dist/server/wrangler.json')
   worker = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--inspector-port', '0', '--local', '--persist-to', persist, '--ip', '127.0.0.1', '--config', 'dist/server/wrangler.json', '--port', String(port)], { stdio: ['ignore', 'pipe', 'pipe'] })
   let output = ''
   worker.stdout.on('data', chunk => { output += chunk })

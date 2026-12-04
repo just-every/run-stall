@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict'
 import { chromium, expect } from '@playwright/test'
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { promisify } from 'node:util'
 import { volumeStock } from '../api/volume-stock.mjs'
 import { solidPng } from '../api/network.mjs'
 import { finishCleanup } from '../owned-dev.mjs'
+import { applyLocalMigrations } from '../local-d1.mjs'
 
 // AI-005: the emitted Worker serves approved SEO from its own migrated native DB.
 // Run after `rer build`. The only simulated boundary is the external stock desk.
-const exec = promisify(execFile), persist = await mkdtemp(join(tmpdir(), 'stall-merch-seo-'))
+const persist = await mkdtemp(join(tmpdir(), 'stall-merch-seo-'))
 const screenshots = resolve(process.env.STALL_SCREENSHOTS ?? './test-results/merch-seo'), stock = volumeStock(['synthetic-stall-1511'])
 stock.setAvailable('synthetic-stall-1511', '12')
 let worker, browser, edge, journeyError, cleaning, workerError
@@ -56,7 +56,7 @@ try {
   await new Promise(resolve => portSocket.close(resolve))
   const origin = `http://127.0.0.1:${port}`, setup = randomBytes(32).toString('hex')
   const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }, config = 'dist/server/wrangler.json'
-  await exec(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'foundation', '--local', '--persist-to', persist, '--config', config], { env })
+  await applyLocalMigrations(persist, config, env)
   const bindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'true', RER_DEMO: '0', RER_DEV_ORIGIN: '', OWNER_EMAIL: 'synthetic-stall-1512@example.test', SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'development', PIER_ORIGIN: edgeOrigin, PIER_SESSION: 'synthetic-stall-1513', PIER_CUSTOMER_ID: 'shop' }
   const args = ['node_modules/wrangler/bin/wrangler.js', 'dev', '--inspector-port', '0', '--local', '--persist-to', persist, '--ip', '127.0.0.1', '--config', config, '--port', String(port), ...Object.entries(bindings).flatMap(([key, value]) => ['--var', `${key}:${value}`])]
   worker = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] })

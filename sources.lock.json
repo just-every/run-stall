@@ -4959,12 +4959,16 @@
       "sha256": "b5570a0525f1c174f6ceb4277aa13f1e8be676f085b1bc2e3e02d56bbfa8153c",
       "executable": false
     },
+    "tests/local-d1.mjs": {
+      "sha256": "99f512841aad58f89debdcf8ff0c0f36f66d7dfd57f19b2ac09019a3b9c74114",
+      "executable": false
+    },
     "tests/owned-dev.mjs": {
       "sha256": "05ca0cbdab6a0efb6c22af8683ad63d8a1155a2719b66d7137d030cf6bf8e072",
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "87821cc71983b3f3ecd7399d336086b5e53bef44fd43f84b79b07ebd5a2f1917",
+      "sha256": "5c9af305e3925781e292cce4c990f83fdadbd62444e8f6ddad3151b50ed06917",
       "executable": false
     },
     "tests/test-budget.test.mjs": {
@@ -5048,7 +5052,7 @@
       "executable": false
     },
     "tests/ui/merch-seo-journey.mjs": {
-      "sha256": "736c050d44a76b04c45d9c71999e936d3f9c4a1d9bbb653e21f5639c6922a8bf",
+      "sha256": "19b0923ebe7134594d8fe7c1f16c43f3a5a538d2c509d48f2d00ca80985ed7f9",
       "executable": false
     },
     "tests/ui/order-desk.mjs": {
@@ -5120,7 +5124,7 @@
       "executable": false
     },
     "tests/ui/theme-journey.mjs": {
-      "sha256": "4e4f755e81dc4ef0dd62617be347c0cdba95f38a0cfa7d66763f57bb0a5053f9",
+      "sha256": "7afa98a61a98d5ee839579ec1ff0b81a3702070c361dbb4a8aeedeeaf61323a1",
       "executable": false
     },
     "tests/ui/workflow-journey.mjs": {

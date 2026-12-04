@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import { chromium, expect } from '@playwright/test'
 import { volumeStock } from '../api/volume-stock.mjs'
+import { applyLocalMigrations } from '../local-d1.mjs'
 
-const exec = promisify(execFile)
 const stock = volumeStock(['THEME-MUG'])
 const product = 'Kiln mug', productPath = '/shop/kiln-mug'
 const wrangler = 'node_modules/wrangler/bin/wrangler.js', config = 'dist/server/wrangler.json'
@@ -39,7 +38,7 @@ try {
     SESSION_SECRET: randomBytes(32).toString('hex'), SETUP_TOKEN: setup, MAIL_PROVIDER: 'development',
     PIER_ORIGIN: `http://127.0.0.1:${stockEdge.address().port}`, PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop',
   }
-  await exec(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'foundation', '--local', '--persist-to', persist, '--config', config], { env })
+  await applyLocalMigrations(persist, config, env)
   worker = spawn(process.execPath, [wrangler, 'dev', '--local', '--inspector-port', '0', '--persist-to', persist, '--config', config,
     '--ip', '127.0.0.1', '--port', String(port), ...Object.entries(bindings).flatMap(([key, value]) => ['--var', `${key}:${value}`]),
   ], { env, stdio: 'ignore' })
