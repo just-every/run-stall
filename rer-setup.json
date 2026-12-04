@@ -1,7 +1,12 @@
 {
   "schema": 1,
   "title": "stall",
-  "business": { "settings": 1, "values": ["display_name"] },
+  "business": {
+    "settings": 1,
+    "values": [
+      "display_name"
+    ]
+  },
   "groups": [
     {
       "id": "application",
@@ -42,6 +47,16 @@
     {
       "name": "SESSION_SECRET",
       "label": "Session secret",
+      "kind": "secret",
+      "required": true,
+      "ownerVisible": false,
+      "input": "managed",
+      "generate": "hex",
+      "group": "owner"
+    },
+    {
+      "name": "INSTALLATION_KEY",
+      "label": "Installation key",
       "kind": "secret",
       "required": true,
       "ownerVisible": false,
