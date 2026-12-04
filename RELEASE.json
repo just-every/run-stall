@@ -1,7 +1,7 @@
 {
   "version": "0.1.4",
   "previousVersion": "0.1.3",
-  "publicReleaseNotes": "Stall runs on rer 0.2.190. Optional company product answers open as unpublished Shop desk drafts. The scoped MCP door lists and reads catalog products, and the agent guide covers setup, adaptation and updates.",
+  "publicReleaseNotes": "Stall runs on rer 0.2.191 and supports owner-mail acceptance checks during deployment smoke. Optional company product answers open as unpublished Shop desk drafts. The scoped MCP door lists and reads catalog products, and the agent guide covers setup, adaptation and updates.",
   "migrations": [
     "0060_business_settings.sql",
     "0061_business_people.sql",
@@ -9,5 +9,5 @@
     "0063_agent_door.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation and preserve company changes, including src/branding.json and src/first-run.json. Merge the release tag and rehearse migrations 0060 through 0063 on restored data. Validate locally with rer 0.2.190 before the authorized deployment."
+  "agentUpdateInstructions": "Back up the installation and preserve company changes, including src/branding.json and src/first-run.json. Merge the release tag and rehearse migrations 0060 through 0063 on restored data. Validate locally with rer 0.2.191 before the authorized deployment."
 }

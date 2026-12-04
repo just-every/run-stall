@@ -2,8 +2,9 @@
 
 ## 0.1.4 — 2026-12-04
 
-- Runs on `@runeditrun/rer` 0.2.190. Company setup opens a branded Shop desk
+- Runs on `@runeditrun/rer` 0.2.191. Company setup opens a branded Shop desk
   with optional unpublished drafts using the company’s exact Pier SKUs.
+- Deployment smoke checks owner-mail acceptance through Stall’s configured sender.
 - Agents can list and read catalog products through Stall’s scoped MCP door.
 - Updated agent instructions cover company setup, local proof, deployment and
   taking later releases.
