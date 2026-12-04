@@ -4960,7 +4960,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "294792aadecb6e650c9fb4ba13b4deec0d185de034af5ee9cd438a8311a30f7f",
+      "sha256": "87821cc71983b3f3ecd7399d336086b5e53bef44fd43f84b79b07ebd5a2f1917",
       "executable": false
     },
     "tests/test-budget.test.mjs": {
