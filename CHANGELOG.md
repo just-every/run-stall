@@ -4,6 +4,7 @@
 
 - Runs on `@runeditrun/rer` 0.2.191. Company setup opens a branded Shop desk
   with optional unpublished drafts using the company’s exact Pier SKUs.
+- Linked sign-in uses Stall’s installation key and an additive dependency-key custody migration.
 - Deployment smoke checks owner-mail acceptance through Stall’s configured sender.
 - Agents can list and read catalog products through Stall’s scoped MCP door.
 - Updated agent instructions cover company setup, local proof, deployment and

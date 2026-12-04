@@ -208,7 +208,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "bb330cb94bece9669632e577127de6ba533824efea11b999625348ab084ff9cf",
+      "sha256": "606377bc5a8b04734e66e1fe6139cf7c349a5d752bc157473dfb83db7ea5ded4",
       "executable": false
     },
     "ANALYTICS.md": {
@@ -216,11 +216,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "fb8b88767536f0e6c9c09fa48ea41d0c34334d8a8136266b13f64473fb52488a",
+      "sha256": "293068224fcfe8f2fb13994c62dbf9dfd6a89f03802e80f7eabd5fdb2537a61f",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "80e2e88694eeab7f97482f86168ce0a715842adf89732d9615aecb2c35e384f8",
+      "sha256": "28fb21cb5c39833c1d45928b995ab7dd291f114a59d47effc8754f2b7f449e35",
       "executable": false
     },
     "composition.lock.json": {
@@ -404,7 +404,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "f4eafa33bfb5c329428e9823c6c2b0e0c38dc4d93615ef4f77f37d99ae1b3251",
+      "sha256": "dbf730d8ae475182221295c652b8101d22aa5bad0817d813e429ffa1fb71cab9",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -695,6 +695,10 @@
       "sha256": "a65f7908cde7e21777e692f724b010eb75cc9a5f607d4b3c107508a2eb2c9e8c",
       "executable": false
     },
+    "migrations/core/0064_dependency_keys_sealed.sql": {
+      "sha256": "9c8fa5f94c48a230f326cd4d666cbc2bd1e7d5a18327b89e65b339ac6a533d9a",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "4c55a4e5db5d0015e544fea492219fa45ac5f74dd66a36b7803873cc710741ae",
       "executable": false
@@ -944,7 +948,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "0d8b9bc881172ecd5d2bbb3909eda75700e50ee7e90061a561be8405b7873c3b",
+      "sha256": "c0e92757e22976f1549d7f2ded66509291d3c0ea2e9c97deee50447c51bc394e",
       "executable": false
     },
     "rer-project.json": {
@@ -1160,7 +1164,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "f6ced34ef518760a18d93ceb2886709bf9291095c5fd9ac083247ad8d43014eb",
+      "sha256": "4750f33ad4b9aa65f42eb01491933c1d7465da938944fec8f0612ba0b3151063",
       "executable": false
     },
     "src/base/contract-filter.ts": {

@@ -6,8 +6,9 @@
     "0060_business_settings.sql",
     "0061_business_people.sql",
     "0062_business_retired.sql",
-    "0063_agent_door.sql"
+    "0063_agent_door.sql",
+    "0064_dependency_keys_sealed.sql"
   ],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation and preserve company changes, including src/branding.json and src/first-run.json. Merge the release tag and rehearse migrations 0060 through 0063 on restored data. Validate locally with rer 0.2.191 before the authorized deployment."
+  "agentUpdateInstructions": "Back up the installation and preserve company changes, including src/branding.json and src/first-run.json. Merge the release tag and rehearse migrations 0060 through 0064 on restored data. Validate locally with rer 0.2.191 before the authorized deployment."
 }

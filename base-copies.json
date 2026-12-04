@@ -4781,6 +4781,7 @@
   "ignore": [
     "migrations/core/0060_business_settings.sql",
     "migrations/core/0061_business_people.sql",
-    "migrations/core/0062_business_retired.sql"
+    "migrations/core/0062_business_retired.sql",
+    "migrations/core/0064_dependency_keys_sealed.sql"
   ]
 }
