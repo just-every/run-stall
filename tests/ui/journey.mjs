@@ -11,6 +11,7 @@ import { chromium } from '@playwright/test'
 import { installation } from '../api/harness.mjs'
 import { pierInstallation } from '../api/pier.mjs'
 import { stripeEdge, deliverWebhook } from '../api/network.mjs'
+import { itemRefund } from './item-refund.mjs'
 import { orderDeskJourney } from './order-desk.mjs'
 import { readCsv } from '../api/csv-reader.mjs'
 const exec=promisify(execFile),rer=resolve('node_modules/@runeditrun/rer/global/rer.mjs')
@@ -114,6 +115,13 @@ try {
  await page.getByRole('heading',{name:'Orders',exact:true,level:1}).waitFor()
  await page.getByText('No orders yet',{exact:true}).waitFor()
  assert.ok((await page.locator('.st-sidebar .st-brand').textContent()).includes(companyName)&&(await page.title()).startsWith('Orders · '+companyName))
+ await page.goto(origin)
+ const openApp = page.getByRole('link',{name:'Open app',exact:true})
+ await openApp.waitFor()
+ await capture('signed-in-lobby')
+ await openApp.click()
+ await page.getByRole('heading',{name:'Orders',exact:true,level:1}).waitFor()
+ await page.getByText('No orders yet',{exact:true}).waitFor()
  await capture('empty')
  if(process.env.STALL_PROOF==='ORDER-001a') {
   await orderDeskJourney({page,h,edge,secret,origin,evidence});assert.deepEqual(errors,[]);await dev.assertRunning()
@@ -313,31 +321,7 @@ try {
  await orderPanel.getByText('TOWEL-NAT · 0 remaining',{exact:true}).waitFor()
  await page.getByText('More actions',{exact:true}).click()
  await page.getByText('Prepare a refund',{exact:true}).click()
- const itemRefund = orderPanel.locator('form').filter({has:page.getByLabel('Refund type')})
- const orderLine = itemRefund.getByRole('combobox',{name:'Order line'})
- const quantity = itemRefund.getByLabel('Refund quantity',{exact:true})
- const prepareRefund = itemRefund.getByRole('button',{name:'Prepare refund',exact:true})
- await itemRefund.getByLabel('Reason',{exact:true}).fill('One mug returned damaged; no restock')
- assert.equal(await prepareRefund.isEnabled(),true)
- assert.equal(await orderLine.inputValue(),'MUG-BLUE')
- await itemRefund.getByText('Refund · $24.50',{exact:true}).waitFor()
- await capture('ORDER-003-item-form',itemRefund)
- await orderLine.selectOption('TOWEL-NAT')
- await itemRefund.getByText('Refund · $18.00',{exact:true}).waitFor()
- assert.equal(await orderLine.inputValue(),'TOWEL-NAT')
- await capture('ORDER-003-selected-line',itemRefund)
- await orderLine.selectOption('MUG-BLUE')
- // The fractional quantity is invalid even though its value fits within the paid amount.
- await quantity.fill('1.5')
- assert.equal(await prepareRefund.isEnabled(),false)
- await capture('ORDER-003-item-limit',itemRefund)
- await quantity.fill('1')
- await prepareRefund.click()
- await page.getByRole('button',{name:/^Approve \$24\.50 refund · revision /}).waitFor()
- await capture('refund-approval',page.getByRole('button',{name:/^Approve \$24\.50 refund · revision /}))
- edge.loseNextRefundResponse()
- await page.getByRole('button',{name:/^Approve \$24\.50 refund · revision /}).click()
- await page.getByRole('button',{name:'Reconcile',exact:true}).waitFor()
+ const refundId = await itemRefund({page, orderPanel, h, edge, capture})
  await page.getByRole('link',{name:'Settings',exact:true}).click()
  await page.locator('#operations').getByRole('heading',{name:'Outstanding commerce work · 1',exact:true}).waitFor()
  await capture('OPS-001-uncertain-refund','#operations')
@@ -351,8 +335,10 @@ try {
  assert.equal(reconciled.length,1)
  assert.equal(reconciled[0].status,'succeeded')
  assert.equal(reconciled[0].amountCents,2450)
+ assert.equal(reconciled[0].stripeId,refundId)
  assert.deepEqual(reconciled[0].lines,[{sku:'MUG-BLUE',quantity:1}])
  assert.equal(edge.refunds.size,1)
+ console.log('Shipped mug, fractional refusal, edited towel and mug drafts, lost response and single reconciled processor refund passed.')
  await capture('order-reconciled','.st-order-panel')
  // ORDER-003: use both no-line refund forms, edit a saved exact draft and inspect terminal records.
  for(const [kind,amount] of [['shipping','6.25'],['goodwill','5.00']]) {

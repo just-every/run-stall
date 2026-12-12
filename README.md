@@ -98,4 +98,4 @@ pnpm test:api
 rer verify
 ```
 
-Verify shards auth/data/money, move-in, source/type checking, and the emitted Worker plus hosted assets/hydration in parallel on GitHub. Build and deploy never run tests. Browser/installer journeys run on release tags and nightly. The lane runs the separate stranger check after this round.
+Verify shards auth/data/money, move-in, source/type checking, and the emitted Worker plus hosted assets/hydration in parallel on GitHub. Build and deploy never run tests. Every push runs the browser journey from shop setup through refunds, restore and erasure. Release tags and nightly runs include the remaining browser and installer journeys. The lane runs the separate stranger check after this round.

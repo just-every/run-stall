@@ -80,6 +80,26 @@ jobs:
           SHARD: ${{ matrix.name }}
         run: node scripts/verify-ci.mjs "$SHARD"
 
+      - name: Keep synthetic shop journey screens
+        if: always() && matrix.name == 'shop-browser'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: shop-journey
+          retention-days: 1
+          path: |
+            test-results/browser/lobby-*.png
+            test-results/browser/signin-*.png
+            test-results/browser/signed-in-lobby-*.png
+            test-results/browser/empty-*.png
+            test-results/browser/ORDER-003-*.png
+            test-results/browser/refund-approval-*.png
+            test-results/browser/OPS-001-uncertain-refund-*.png
+            test-results/browser/order-reconciled-*.png
+            test-results/browser/settings-*.png
+            test-results/browser/data-restored-*.png
+            test-results/browser/erasure-confirm-*.png
+            test-results/browser/order-erased-*.png
+
   verify:
     needs: [plan, shards]
     if: ${{ always() }}

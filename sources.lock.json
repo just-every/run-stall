@@ -184,7 +184,7 @@
       "executable": false
     },
     ".github/workflows/verify.yml": {
-      "sha256": "a5b927e83176b25d2f94a704fbc384567aa95e2aed6ebb1bdfb599a9145b4fac",
+      "sha256": "692f78f84682dea928acabde32b240ecf9972cdb0bf3ce9ba95343c96542aa6b",
       "executable": false
     },
     ".gitignore": {
@@ -216,11 +216,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "cb6b0c8e89a6d3445a1668a9e2dc30219456123742226483f88c075e4bb1e05f",
+      "sha256": "e3c9001b39729ba7f8c635ca1a2027e107a4d13bbe09f9b1c117e75279ca88a2",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "867af28d9871753693c2e7f698d9c99e303a100919b69558e440e00a112b00cc",
+      "sha256": "50518e49f7df461a9f490ab30908969b04eb1147e868644af2aa410225ec0df9",
       "executable": false
     },
     "composition.lock.json": {
@@ -720,7 +720,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "13d45831a857f8984369f95501c22969a9272113e65c3cfa4a2bd2213c8a9718",
+      "sha256": "976d3335d30cd1eaffb30ba5c5759e31225d78c439c866b4b88328a7bd242116",
       "executable": false
     },
     "packaging.json": {
@@ -728,7 +728,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "a842ce6c9ac3d2c6c3fb56a78729f7d5f54494425f446e4a29188cd8d6f59428",
+      "sha256": "ba69ef3f57ebf433305f9f4c5a2ca516044fc823f12e65151957638a63458f8a",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -952,7 +952,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "b8ed04f97737db114e19664d396399daa1d614cd96ac70b6f99bc3c2ba595c78",
+      "sha256": "10a4300a3d561dfcc71362bae20fad3ba077bd82d987f803eddf660256dc33cb",
       "executable": false
     },
     "RELEASE.json": {
@@ -5016,7 +5016,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "fb6ff222d4b8b21b2eee40c9c508e71fa8e0eeb34f05854b92579bda54002b9f",
+      "sha256": "4ca5906c074dd4ea5e05dd6df0e9e49b97e8e99a33ea15e72918a751c3fcc902",
       "executable": false
     },
     "tests/api/imports.test.mjs": {
@@ -5119,6 +5119,10 @@
       "sha256": "05ca0cbdab6a0efb6c22af8683ad63d8a1155a2719b66d7137d030cf6bf8e072",
       "executable": false
     },
+    "tests/owner-access.test.mjs": {
+      "sha256": "67bdbe3eb3a593a015b004babb490d9f9305a0fa86c42da6aa8d272cb0f9715c",
+      "executable": false
+    },
     "tests/runtime.mjs": {
       "sha256": "5c9af305e3925781e292cce4c990f83fdadbd62444e8f6ddad3151b50ed06917",
       "executable": false
@@ -5191,12 +5195,16 @@
       "sha256": "f5cb931207550e29e7479a45a3fd10bef35a4bea240f256325a69d77324027b0",
       "executable": false
     },
+    "tests/ui/item-refund.mjs": {
+      "sha256": "31e35971232da42e06ca930b08f7d746b7844a55c3477c24f9a50e93ff56e55f",
+      "executable": false
+    },
     "tests/ui/journey-kit.mjs": {
       "sha256": "892b4a1cb9c2ea58a3dbe9e011d5003144ed6dee4087592103ed33ef4d6011b5",
       "executable": false
     },
     "tests/ui/journey.mjs": {
-      "sha256": "9f9b8da6d94a64ad2b67e61d4acfddc29586c9f11e64be77661c36c292d810ca",
+      "sha256": "c66a94a7c165aff5f6ab656134955bafdc790645ce2a9dae8f07a2137c1a685d",
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {
@@ -5288,7 +5296,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "be5507e6343de0fd27a0400e356e6d80df9bd46a6805e6c141b5b365473d602f",
+      "sha256": "d30985393d4ec2d74512d3953a43b39b7d0b06209e7ca17ba2df55a0341d8857",
       "executable": false
     },
     "vite.config.ts": {

@@ -52,6 +52,7 @@
       "commands": [
         "pnpm run build",
         "pnpm run test:runtime",
+        "node tests/owner-access.test.mjs",
         "node tests/ui/theme-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/order-drafts-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/recovery-journey.mjs",
@@ -119,6 +120,14 @@
       "commands": [
         "node tests/ui/real-home.mjs tests/ui/analytics-journey.mjs"
       ]
+    },
+    {
+      "name": "shop-browser",
+      "browser": true,
+      "hosted": false,
+      "commands": [
+        "pnpm run test:browser"
+      ]
     }
   ],
   "nightly": [
@@ -127,7 +136,6 @@
       "browser": true,
       "hosted": false,
       "commands": [
-        "pnpm run test:browser",
         "node tests/ui/integration-journey.mjs",
         "node tests/ui/merch-proposals-journey.mjs",
         "pnpm run build && node tests/ui/merch-seo-journey.mjs",

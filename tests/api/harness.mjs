@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
-export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,throughMigration,onProgress=()=>{}}={}) {
+export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,claimOwner,throughMigration,onProgress=()=>{}}={}) {
  const root=source;
  onProgress('bundle');
  const bundled=built?null:await build({entryPoints:[entry??join(root,'tests/api/worker.ts')],nodePaths:[resolve('node_modules')],bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'}});
@@ -39,14 +39,14 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   modules:['index.js',...chunks.map(file=>join('assets',file))].map(file=>({type:'ESModule',path:join(server,file)})),
   assets:{directory:join(root,'dist/client'),binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}},
  }:{upstream:origin,script:bundled.outputFiles[0].text,...(assets?{assets:{directory:assets,binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}}}:{})};
- const options=convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,SETUP_TOKEN:setup,MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...bindings},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}});
+ const options=withSetup=>convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,...(withSetup?{SETUP_TOKEN:setup}:{}),MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...bindings},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}});
  
  const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
  let mf;
  try {
-  mf=new Miniflare({...options,resourcePersistencePath:directory});
+  mf=new Miniflare({...options(true),resourcePersistencePath:directory});
   await mf.ready;onProgress('runtime ready');
-  const db=await mf.getD1Database('DB');
+  let db=await mf.getD1Database('DB');
   const migrations=(await readdir(join(root,'migrations/core'))).filter(file=>file.endsWith('.sql')).sort();
   if(throughMigration) assert.ok(migrations.includes(throughMigration),'requested migration exists');
   if(built) await db.prepare('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)').run();
@@ -60,9 +60,14 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   let cookie='';
   const request=(path,{method='GET',body,as=cookie,headers={}}={})=>mf.dispatchFetch(origin+path,{method,redirect:'manual',headers:{origin,host:new URL(origin).host,'content-type':'application/json',...(as?{cookie:as}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});
   onProgress('bootstrap');
-  const boot=await request('/auth/bootstrap',{method:'POST',body:{token:setup,displayName:'Supplier'}});assert.equal(boot.status,303,boot.status===303?'':await boot.text());
+  const boot=claimOwner?await claimOwner({request,origin}):await request('/auth/bootstrap',{method:'POST',body:{token:setup,displayName:'Supplier'}});assert.equal(boot.status,303,boot.status===303?'':await boot.text());
   onProgress('bootstrap ready');
   cookie=boot.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');
+  if(claimOwner) {
+   // Hosted setup retires the setup binding after the signed owner claim.
+   await mf.setOptions({...options(false),resourcePersistencePath:directory});
+   db=await mf.getD1Database('DB');
+  }
   const api=async(path,body,opts={})=>{
    const response=await request(path,{...(body===undefined?{}:{method:'POST',body}),...opts});const value=await response.json();
    if(opts.status!==undefined) assert.equal(response.status,opts.status,JSON.stringify(value)); else assert.ok(response.ok,JSON.stringify(value));
