@@ -216,11 +216,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "6d09516a757c7722cb16fc6bfc0d93b1ccadd5daf86db4b9cc05173edff5308f",
+      "sha256": "cb6b0c8e89a6d3445a1668a9e2dc30219456123742226483f88c075e4bb1e05f",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "b3468fb14eecda8e15af37581a5ae82b10b9f69a6381811268d726a5e2fc7dc4",
+      "sha256": "867af28d9871753693c2e7f698d9c99e303a100919b69558e440e00a112b00cc",
       "executable": false
     },
     "composition.lock.json": {
@@ -720,7 +720,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "75e687fea1daa7e3163c874f0dd1bdf5d5c34cf2b77f45d77d069d670c731ad5",
+      "sha256": "13d45831a857f8984369f95501c22969a9272113e65c3cfa4a2bd2213c8a9718",
       "executable": false
     },
     "packaging.json": {
@@ -728,7 +728,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "cb102ccf8bf5bc8b6c5cd8a04af96a35a47d6f8b7a39ff3da2c37aa7899f434e",
+      "sha256": "a842ce6c9ac3d2c6c3fb56a78729f7d5f54494425f446e4a29188cd8d6f59428",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -956,7 +956,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "7c6b2d70b45395bbeb981fd673e4c76c82d173ff5ad3cc92ca704d1430103f6f",
+      "sha256": "2c3fd5514c22a17161b7256442321517ba8e7ea5dfc10c517c6ca255718ba3bd",
       "executable": false
     },
     "rer-project.json": {
@@ -4760,7 +4760,7 @@
       "executable": false
     },
     "src/stall/ui/refund-form.tsx": {
-      "sha256": "73d105e084100e6c0184367d47ce505154747c76ee32d9c47fb17d627d087a92",
+      "sha256": "173905eefda6ecf80d170a9f84545744789c67ddca1b243111e9ceb5922ad66a",
       "executable": false
     },
     "src/stall/ui/reorder-cart.tsx": {
@@ -5196,7 +5196,7 @@
       "executable": false
     },
     "tests/ui/journey.mjs": {
-      "sha256": "1e7a7ff84096efff701bc453cb975c6f1ceff080df9f71611739022c6ac9289e",
+      "sha256": "9f9b8da6d94a64ad2b67e61d4acfddc29586c9f11e64be77661c36c292d810ca",
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {
