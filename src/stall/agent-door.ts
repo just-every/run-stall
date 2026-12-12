@@ -27,7 +27,7 @@ export async function agentResponse(request: Request, original: Bindings) {
  const path = new URL(request.url).pathname
  const settingsPath = ['/api/rer/business-settings', '/rer-business-logo', '/rer-business.css'].includes(path)
  if (!settingsPath && !['/mcp', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
-  '/api/rer/agent-policy', '/api/rer/agent-decisions', '/agents'].includes(path) && !path.startsWith('/agents/')) return null
+  '/api/rer/agent-policy', '/api/rer/agent-access/revoke', '/api/rer/agent-decisions', '/agents'].includes(path) && !path.startsWith('/agents/')) return null
 
  const env = runtimeBindings(original)
  const settings = () => createBusinessSettings({

@@ -72,3 +72,13 @@ health.
 The seed policy in `packaging.json` packages the real build, unchanged SQL migrations and the setup manifest. Run `pnpm delivery:spec` after a real build, and `pnpm check:deployment-spec` to verify the committed import projection. The dispatch-only Managed workflow delegates to the pinned trusted build. Generated package and artifact folders are disposable.
 
 Managed hosting assigns the RER mail provider, sender, relay URL and private mail API key. Assisted hosting collects the selected RER, Resend, SendGrid or Cloudflare provider settings in `rer-setup.json`. Local development and demo mode suppress mail before selecting a remote sender; the development option is for those modes only. Provider configuration does not prove hosted delivery.
+
+## Recovering Business access
+
+Back up the installation before upgrading. Rehearse the migration on a restored
+copy. Installer grants stay with the installation and never travel in archives.
+Same-installation backups retain Business token denials. If an older backup
+lacks any active denials, carry them forward or keep Business bearer access
+closed until those tokens expire. Keep revocation enforcement in place through
+the last such expiry before returning to an older Worker. Leave applied migrations,
+current settings and live data intact.

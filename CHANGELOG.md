@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.5 — 2026-12-12
+
+Business can now verify the active owner of this Stall installation. When you’re signed in, Open app takes you straight to the Shop desk. Revoking one Business access token leaves other tokens working.
+
+Uses rer 0.2.239. Apply `0065_agent_installer_grants.sql` and `0066_agent_access_revocations.sql` before updating the Worker.
+
 ## 0.1.4 — 2026-12-04
 
 - Runs on `@runeditrun/rer` 0.2.191. Company setup opens a branded Shop desk
