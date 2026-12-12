@@ -2342,7 +2342,7 @@ test('combined discount purchases bind net tax, odd-cent line refunds, single-us
  }finally{await kit.close()}
 })
 
-test('a shop with mail off (MAIL_PROVIDER=none) takes a paid order, records its confirmation as mail_off and refuses invitations without contacting a provider',async()=>{
+test('a shop with mail off records mail_off on a paid order and gives only the owner a single-use invitation without contacting a provider',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret='whsec_'+randomBytes(32).toString('hex');
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret,MAIL_PROVIDER:'none',MAIL_FROM:'',MAIL_API_KEY:''},outboundService:edge.handle});
  try {
@@ -2351,7 +2351,23 @@ test('a shop with mail off (MAIL_PROVIDER=none) takes a paid order, records its 
   assert.equal((await deliverWebhook(h,secret,edge.pay(bought.session.id))).response.status,200);
   const order=(await state(h)).orders.find(o=>o.id===bought.orderId);
   assert.deepEqual([order.status,order.confirmation.status,order.confirmation.code],['reserved','failed','mail_off']);
-  assert.equal((await h.request('/auth/invite',{method:'POST',body:{email:'buyer@example.test',displayName:'Trade buyer',role:'member',returnTo:'/app'}})).status,503);
+  const invitation={email:'buyer@example.test',displayName:'Trade buyer',role:'member',returnTo:'/app'};
+  const anonymous=await h.api('/auth/invite',invitation,{as:'',status:401});
+  assert.ok(!('inviteUrl' in anonymous));
+  const response=await h.request('/auth/invite',{method:'POST',body:invitation});
+  assert.equal(response.status,202);
+  const issued=await response.json();
+  assert.deepEqual([issued.status,issued.delivery],['accepted','failed']);
+  const link=new URL(issued.inviteUrl);
+  assert.equal(link.origin,h.origin);
+  assert.equal(link.pathname,'/auth/confirm');
+  const confirm=()=>h.request(link.pathname,{as:'',method:'POST',body:{token:link.searchParams.get('token')}});
+  const joined=await confirm();
+  assert.equal(joined.status,303);
+  const as=joined.headers.getSetCookie().map(cookie=>cookie.split(';')[0]).join('; ');
+  const {operator}=await h.api('/auth/session',undefined,{as});
+  assert.deepEqual([operator.email,operator.role],[invitation.email,invitation.role]);
+  assert.equal((await confirm()).status,400);
   assert.deepEqual(h.messages,[]);
  } finally { await h.close(); await pier.close() }
 });

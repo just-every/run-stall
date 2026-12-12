@@ -62,7 +62,8 @@ test('DEMO-001: an ordinary installation stays empty and production build/deploy
   assert.deepEqual((await fresh.api('/api/stall/catalogue')).items,[])
   for(const verb of ['build','deploy']) {
    const result=spawnSync(process.execPath,[resolve('node_modules/@runeditrun/rer/global/rer.mjs'),verb,'--json'],{
-    env:{...process.env,HOME:home,RER_DEMO:'1'},encoding:'utf8',timeout:30000,
+    // A first deployment checks the owner answer before the demo-mode guard.
+    env:{...process.env,HOME:home,RER_DEMO:'1',OWNER_EMAIL:'owner@example.test'},encoding:'utf8',timeout:30000,
    })
    assert.equal(result.error,undefined)
    assert.notEqual(result.status,0,`production ${verb} must refuse RER_DEMO`)

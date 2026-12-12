@@ -4964,7 +4964,7 @@
       "executable": false
     },
     "tests/api/commerce.test.mjs": {
-      "sha256": "3b2476d0d264b1a140aa9ad8fcc0800d9306e40ce1770216f0eb49e7a3a82c87",
+      "sha256": "7f148ececeb4eae6df210409fa4d1c335b69a6cddabd9e1de3407d7dff67f573",
       "executable": false
     },
     "tests/api/contact.test.mjs": {
@@ -4996,7 +4996,7 @@
       "executable": false
     },
     "tests/api/demo.test.mjs": {
-      "sha256": "6ebeffc37025608e91f1a6b8f13ae7025df4e7009c92157a05479778acefcb1c",
+      "sha256": "99925fddbc409d812ce57eeb6cf560dcb8854b475d1daf09a6327e247bfd0409",
       "executable": false
     },
     "tests/api/dev-invitations.test.mjs": {
