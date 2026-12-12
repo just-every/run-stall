@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { archive, installation, restore } from '../api/harness.mjs'
 import { storedOrder } from '../api/parcel-claim-fixture.mjs'
+import { preClaimsArchive } from '../api/pre-claims-archive.mjs'
 
 const h = await installation({ built: true })
 let browser
@@ -28,13 +29,17 @@ try {
  let order
  try {
   order = await storedOrder(beforeClaims, 'parcel-order')
-  await restore(h, await archive(beforeClaims))
+  assert.equal((await restore(h, await preClaimsArchive(beforeClaims))).phase, 'complete')
  } finally {
   await beforeClaims.close()
  }
  const restored = await h.api('/api/stall/orders/parcel-claims?orderId=' + order.id)
  assert.deepEqual(restored.claims, [])
  assert.deepEqual(restored.dispatches, [{ id: order.shipment.pierShipmentId, reference: order.shipment.reference }])
+ const upgraded = await archive(h)
+ const saved = upgraded.filter(record => record.kind === 'part').flatMap(part => part.items)
+  .find(item => item.kind === 'row' && item.table === 'st_orders' && item.row.id === order.id)
+ assert.deepEqual(JSON.parse(saved.row.value_json).shipment, order.shipment)
  const draft = await h.command('refund.prepare', { orderId: order.id, revision: order.revision, kind: 'goodwill', amountCents: 500, reason: 'Parcel damage' })
  const approved = await h.command('refund.approve', { orderId: order.id, revision: draft.revision })
  const [refund] = approved.refunds

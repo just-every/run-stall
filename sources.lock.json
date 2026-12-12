@@ -5059,6 +5059,10 @@
       "sha256": "7f61a51607d156e4819a932d23cb4d66dbf471f911998efb2df9a49159f1026c",
       "executable": false
     },
+    "tests/api/pre-claims-archive.mjs": {
+      "sha256": "4fc78161994b8f895dd345b17718f6f437efbbc8b0be3ac3323297501005b18d",
+      "executable": false
+    },
     "tests/api/receipts.test.mjs": {
       "sha256": "ffb0f0d146203bcaf64c6660d787ae78b86cc1d44426892b6c1f75d9325a900b",
       "executable": false
@@ -5224,7 +5228,7 @@
       "executable": false
     },
     "tests/ui/parcel-claims-journey.mjs": {
-      "sha256": "c8ad75261fe60548edb83107e77289b3c9d51b788c9eadcbd24c5553c7388414",
+      "sha256": "d279d2860850705204e88d15381b90362f8be1d3c18c0cfcb0239b040a8e5280",
       "executable": false
     },
     "tests/ui/promotion-journey.mjs": {
