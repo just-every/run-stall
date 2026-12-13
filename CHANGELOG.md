@@ -6,7 +6,7 @@ Business can now verify the active owner of this Stall installation. When you’
 
 After shipping, the refund form now uses the displayed order line to calculate the refund and keeps your selection when you change it.
 
-Uses rer 0.2.243. Apply `0065_agent_installer_grants.sql` and `0066_agent_access_revocations.sql` before updating the Worker.
+Uses rer 0.2.245. Apply `0065_agent_installer_grants.sql` and `0066_agent_access_revocations.sql` before updating the Worker.
 
 ## 0.1.4 — 2026-12-04
 
