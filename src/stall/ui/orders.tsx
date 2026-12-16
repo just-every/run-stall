@@ -69,7 +69,7 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
   function select(order: Order | undefined, reveal = true) {
     if (!order) return
     setSelectedId(order.id)
-    if (reveal && matchMedia('(max-width: 1180px)').matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' }))
+    if (reveal && matchMedia('(max-width: 1260px)').matches) requestAnimationFrame(() => panel.current?.scrollIntoView({ block: 'start' }))
   }
   const weekAgo = now - 7 * 86400000
   const agentOrders = new Set(audit.filter(event => event.actor.startsWith('agent:') && Date.parse(event.at) >= weekAgo && orders.some(order => order.id === event.subject)).map(event => event.subject)).size
@@ -86,7 +86,7 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
       {found.error && <Notice error>{found.error}</Notice>}
       <nav className="st-tabs" aria-label="Order status">{orderTabs.map(item => { const count = item.counted ? orders.filter(item.keep).length : 0; return <button key={item.id} aria-current={tab === item.id ? 'true' : undefined} onClick={() => { setTab(item.id); setSelectedId('') }}>{item.label}{!!count && <span className="st-tab-count">{count}</span>}</button> })}</nav>
       {!orders.length ? <Empty><h3>No orders yet</h3><p>Orders placed through the public shop appear here. Stock is reserved after payment is confirmed.</p></Empty>
-        : !shown.length ? <p className="st-none">{query ? `No orders match “${query}”.` : filters.from || filters.to || filters.sku || filters.overdue ? 'No orders match these filters.' : `No orders in ${orderTabs.find(item => item.id === tab)!.label}.`}</p>
+        : !shown.length ? <p className="st-none">{query ? `No orders match “${query}”.` : filters.from || filters.to || filters.sku || filters.channel || filters.overdue ? 'No orders match these filters.' : `No orders in ${orderTabs.find(item => item.id === tab)!.label}.`}</p>
         : <div className="st-table-wrap"><table className={`st-order-table${canPack && batchIds ? ' is-packing' : ''}`}><caption className="st-sr-only">Orders</caption>
           <thead><tr><th scope="col">Order</th><th scope="col">Time</th><th scope="col">Customer</th><th scope="col">Items</th><th scope="col" className="st-num">Total</th><th scope="col">Payment</th><th scope="col">Fulfillment</th><th scope="col">Shipping</th></tr></thead>
           <tbody>{shown.map(order => <OrderRow key={order.id} order={order} now={now} selected={order === selected} onSelect={() => select(order)}

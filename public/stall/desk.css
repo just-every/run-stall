@@ -8,11 +8,12 @@
 .st-sidebar { position: sticky; top: 0; align-self: start; display: flex; flex-direction: column; height: 100vh; background: var(--surface); }
 .st-brand { display: inline-flex; align-items: center; gap: 10px; padding: 26px 22px 0 24px; color: var(--ink); font: 800 29px/1.05 var(--font-head); min-width: 0; overflow-wrap: anywhere; letter-spacing: -.035em; text-decoration: none; }
 .st-brand img { width: 40px; height: 41px; flex: none; }
-.st-install { padding: 22px 26px 28px; }
+.st-install { padding: 16px 24px 20px; }
 .st-install h2 { font: 700 20px/1.3 var(--font-head); letter-spacing: -.02em; }
 .st-install p { margin-top: 4px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
-.st-nav { display: grid; gap: 6px; padding: 0 10px; }
-.st-nav a { position: relative; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 14px 0 18px; border-radius: 10px; color: var(--body); font-size: 16px; font-weight: 400; text-decoration: none; }
+.st-nav { display: grid; gap: 14px; padding: 0 10px 16px; overflow-y: auto; }
+.st-nav-group > span { display: block; padding: 0 12px 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.st-nav a { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 12px; border-radius: 9px; color: var(--body); font-size: 14px; font-weight: 400; text-decoration: none; }
 .st-nav a:hover { background: var(--row); }
 .st-nav a[aria-current=page] { background: var(--tangerine-wash); color: var(--tangerine-text); }
 .st-nav a[aria-current=page]::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px; border-radius: 3px; background: var(--tangerine); }
@@ -241,8 +242,10 @@
   .st-install { padding: 14px 16px; text-align: right; }
   .st-install h2 { font-size: 15px; }
   .st-install p { font-size: 12px; margin-top: 0; }
-  .st-nav { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 0 8px 8px; }
-  .st-nav a { flex-direction: column; justify-content: center; gap: 3px; min-height: 54px; padding: 6px 2px; font-size: 12px; text-align: center; }
+  .st-nav { position: relative; grid-column: 1 / -1; display: flex; gap: 4px; overflow-x: auto; padding: 4px 8px 8px; }
+  .st-nav-group { display: contents; }
+  .st-nav-group > span { display: none; }
+  .st-nav a { flex: none; flex-direction: column; justify-content: center; gap: 3px; min-width: 80px; max-width: 116px; min-height: 54px; text-align: center; padding: 6px 10px; font-size: 12px; }
   .st-nav a[aria-current=page]::before { left: 12px; right: 12px; top: auto; bottom: 0; width: auto; height: 3px; }
   .st-nav .st-count { position: absolute; top: 3px; right: 4px; min-width: 0; padding: 0 5px; font-size: 11px; }
   .st-nav .st-icon { width: 18px; height: 18px; }
@@ -305,11 +308,46 @@
   .st-panel-actions { margin: 0; }
 }
 
-/* Order filters: one wrapping row, labels beside their controls. */
-.st-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 10px; }
+/* Order filters stay visible on wide desks and expand in place on phones. */
+.st-app button.st-filter-toggle { display: none; }
+@media (max-width: 640px) {
+  .st-app button.st-filter-toggle { display: inline-flex; width: 100%; justify-content: space-between; margin: 12px 0; border-radius: 10px; }
+  .st-filter-toggle .st-icon { width: 16px; height: 16px; }
+  .st-filter-toggle[aria-expanded=true] .st-icon { transform: rotate(180deg); }
+  .st-orders .st-filter-toggle[aria-expanded=false] + .st-filters { display: none; }
+}
+.st-orders .st-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 16px 0; padding: 12px 14px; background: var(--row); border: 1px solid var(--line); border-radius: 12px; }
+.st-filter-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.st-filter-fields > div { display: grid; gap: 4px; min-width: 0; }
+.st-filter-fields :is(input, select) { background-color: var(--surface); }
+.st-orders .st-filters small { flex: 1 1 320px; font-size: 12px; }
+.st-orders .st-filters .st-check { min-height: 32px; }
+@media (max-width: 700px), (min-width: 901px) and (max-width: 960px) {
+  .st-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-orders .st-filters { padding: 10px; }
+  .st-filter-fields input[type=date] { padding-inline: 6px; }
+}
+@media (max-width: 350px) {
+  .st-filter-fields { grid-template-columns: minmax(0, 1fr); }
+}
 .st-filters label { color: var(--muted); font-size: 13px; }
 .st-filters .st-check { display: inline-flex; align-items: center; gap: 6px; color: var(--body); }
-.st-filters small { flex-basis: 100%; color: var(--muted); }
+.st-filters small { color: var(--muted); }
+
+/* Status, results and the selected order. */
+.st-app .st-orders .st-tabs button { padding-inline: 9px; font-size: 14px; }
+.st-orders .st-tabs { flex-wrap: wrap; }
+.st-orders .st-table-wrap { border: 1px solid var(--line); border-radius: 12px; }
+.st-orders .st-order-table thead { background: var(--row); }
+.st-order-panel .st-panel-body { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.st-order-panel .st-note { margin: 14px 0 10px; }
+.st-order-panel .st-note .st-parcel-lines { margin-top: 6px; color: var(--body); }
+.st-order-panel .st-panel-actions { margin: 0 0 6px; }
+.st-order-panel .st-panel-actions > button:not(.st-secondary) { flex-basis: 100%; }
+.st-app .st-order-panel .st-panel-actions > button.st-secondary { flex: 1; min-height: 38px; }
+.st-order-panel .st-panel-block { padding-block: 12px; }
+.st-app .st-order-panel > .st-panel-body > details { margin-top: 10px; }
+.st-staff-tools > summary small { display: block; margin: 3px 0 0 16px; font-weight: 400; color: var(--muted); }
 .st-history { margin: 6px 0; padding-left: 18px; font-size: 13px; }
 
 /* Catalog listing editor */

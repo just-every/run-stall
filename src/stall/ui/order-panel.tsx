@@ -1,12 +1,8 @@
 import { BankTransferReceipt } from './bank-transfer'
 import { Tooltip } from './tooltip'
 import { useCan } from './authority'
-// The selected order's panel (the owner's pick): customer, lines with any
-// stock shortfall, totals and payment, delivery address, shipping, then the
-// next step: the Agent note above the approve pill when the shop agent prepared
-// the draft. The approve pill is the panel's one tangerine fill; reconcile is
-// an outline button and only shows while it has work to retry.
-import { useState, type ReactNode } from 'react'
+// Keep the next step with the customer and include parcel quantities at approval.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Approval, Order, Run } from './types'
 import { money } from './api'
 import { Badge, RecordDetail } from './primitives'
@@ -88,6 +84,14 @@ function Dispatches({ order }: { order: Order }) {
 
 function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Order; busy: boolean; run: Run; canApprove: boolean; editing: Editing; edit: (to: Editing) => void }) {
   const can=useCan()
+  const editButton = useRef<HTMLButtonElement>(null)
+  const openedHere = useRef(false)
+  useEffect(() => {
+    if (!editing && openedHere.current) {
+      openedHere.current = false
+      editButton.current?.focus()
+    }
+  }, [editing])
   const person = usePerson(), need = needs(order), draft = draftOf(order)
   const shipment = draft?.kind === 'shipment' ? order.shipment : undefined, refund = draft?.kind === 'refund' ? draft.refund : undefined
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
@@ -97,7 +101,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
   return <>
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
-      {shipment ? <p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p>
+      {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} /></>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">From a return inspection</a></>}</p>
         : !retry && <p>{statusLine(order)}</p>}
       {order.shipment?.status === 'pending' && <p>Approval recorded; Pier confirmation is pending. Reconcile to retry safely.</p>}
@@ -109,7 +113,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
     {editing === 'refund' && refund && <div className="st-panel-edit"><RefundForm order={order} busy={busy} run={run} initial={refund} onCancel={() => edit(null)} /></div>}
     {(approve || draft || pendingWork(order)) && <div className="st-actions st-panel-actions">
       {approve}
-      {draft && !refund?.returnCaseId && !editing && can(draft.kind==='refund'?'refund.prepare':'shipment.prepare') && <button className="st-secondary" disabled={busy} onClick={() => edit(draft.kind)}>Edit<span className="st-sr-only"> {draft.kind === 'refund' ? 'refund' : 'shipping'}</span></button>}
+      {draft && !refund?.returnCaseId && !editing && can(draft.kind==='refund'?'refund.prepare':'shipment.prepare') && <button ref={editButton} className="st-secondary" disabled={busy} onClick={() => { openedHere.current = true; edit(draft.kind) }}>Edit<span className="st-sr-only"> {draft.kind === 'refund' ? 'refund' : 'shipping'}</span></button>}
       {order.bankTransfer && !order.erasedAt && order.payment && ['paid','shortfall'].includes(order.status) && canApprove && can('order.bank-transfer.receive')
         ? <button className="st-secondary" disabled={busy} onClick={() => void run('order.bank-transfer.receive', { orderId: order.id, revision: order.revision })}>Retry bank transfer reservation</button>
         : pendingWork(order) && can('order.reconcile') && <button className="st-secondary" disabled={busy} onClick={() => void run('order.reconcile', { orderId: order.id })}>Reconcile</button>}
@@ -130,6 +134,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
   return <div className="st-panel-body">
     <div className="st-panel-head"><h2>Order {shortId(order.id)}{needs(order) && <span className="st-flag" title="Needs a person" aria-hidden="true" />}</h2><div className="st-step-buttons"><Tooltip label="Previous order"><button className="st-secondary" aria-label="Previous order" disabled={!previous} onClick={previous}><Icon name="left" /></button></Tooltip><Tooltip label="Next order"><button className="st-secondary" aria-label="Next order" disabled={!next} onClick={next}><Icon name="right" /></button></Tooltip></div></div>
     <div className="st-panel-customer"><div><h3>{details?.name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{details?.name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
+    <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     <section className="st-panel-block"><h3>Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})</h3>
       <ul className="st-items">{order.lines.map(line => { const gap = line.itemId ? short[line.itemId] : undefined; return <li key={line.sku}><div><span>{line.name}</span><small>{line.sku}{line.digitalFile && ' · Digital download'}</small>{line.description && <small>{line.description}</small>}{line.variant && <small>{Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')}</small>}{line.personalization?.map(answer => <small key={answer.key}>{answer.label}: {answer.fileId ? <a href={`/api/stall/uploads/${answer.fileId}`} target="_blank" rel="noreferrer">{answer.value}</a> : answer.value}{answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}</small>)}</div><span className="st-num">{money(line.unitCents)}</span><span className="st-qty">× {line.quantity}</span><span className="st-num">{money(line.quantity * line.unitCents)}</span>{gap && <p className="st-short">Short in Pier ({gap.reserved} of {gap.quantity} reserved)</p>}</li> })}</ul>
     </section>
@@ -158,7 +163,6 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
     </section>)}
     {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p>{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
-    <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     {canApprove && can('order.note.add') && <OrderNotes order={order} busy={busy} run={run} owner={owner} />}
     {canApprove && can('order.assign') && <OrderAssignment order={order} staff={staff} busy={busy} run={run} />}
     {canApprove && can('order.claim.open') && !order.erasedAt && (!order.shipping || order.shipping.service.kind === 'ship') &&

@@ -25,7 +25,7 @@ export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order
   }
   if (!available.length) return null
   return <form className="st-stack st-ship-form" aria-label="Prepare parcel" onSubmit={event => void prepare(event)}>
-    <label>Shipping reference<input required maxLength={160} value={reference} disabled={busy} placeholder="Carrier and tracking number" onChange={event => setReference(event.target.value)} /></label>
+    <label>Shipping reference<input autoFocus={!!initial} required maxLength={160} value={reference} disabled={busy} placeholder="Carrier and tracking number" onChange={event => setReference(event.target.value)} /></label>
     <fieldset disabled={busy}><legend>Quantities in this parcel</legend>
       {available.map(line => <label key={line.sku}>{line.name} ({line.sku})<input type="number" min={0} max={line.max} step={1} value={quantities[line.sku] ?? ''} onChange={event => setQuantities({ ...quantities, [line.sku]: event.target.value })} /></label>)}
     </fieldset>

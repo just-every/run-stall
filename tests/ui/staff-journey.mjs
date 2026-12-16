@@ -63,6 +63,7 @@ try {
   await page.getByRole('heading',{name:role==='catalog'?'Products':role==='marketing'?'Collections and search':role==='administrator'?'Shipping':'Orders',exact:true,level:1}).waitFor()
   assert.equal(await page.getByRole('navigation',{name:'Shop desk',exact:true}).getByRole('link',{name:'Activity',exact:true}).count(),0)
   if(role==='customer_support') {
+   await page.locator('.st-order-panel summary').filter({hasText:'Internal notes and tags'}).click()
    await page.getByLabel('Internal note',{exact:true}).fill('Ana requested careful packing for the ceramic glaze.')
    const response=page.waitForResponse(r=>r.url().endsWith('/api/stall/commands'))
    await page.getByRole('button',{name:'Add note',exact:true}).click();assert.ok((await response).ok())

@@ -944,7 +944,7 @@
       "executable": false
     },
     "public/stall/desk.css": {
-      "sha256": "9e3c6c4d286b505c0febe656774ca40b1443abe8ecfb045556ee9e745d1dc3a6",
+      "sha256": "99b266deca4a4d61956e7b78d7f5b1aa1e3735901cc55e59f9abe24a51536c53",
       "executable": false
     },
     "public/stall/store.css": {
@@ -4636,7 +4636,7 @@
       "executable": false
     },
     "src/stall/ui/order-assignment.tsx": {
-      "sha256": "bd044152357c798f6744a90da3715b130a95afe4c62b0de80d131227c46729b5",
+      "sha256": "61273a26c9d3b545f2500009672791e5f77d73aee606c77ecaca9d36834aefe8",
       "executable": false
     },
     "src/stall/ui/order-downloads.tsx": {
@@ -4644,11 +4644,11 @@
       "executable": false
     },
     "src/stall/ui/order-filters.tsx": {
-      "sha256": "5e016317f67b1500fad525d773fc6d86858bb7e0a6cde60ee13f2cdb4f3737df",
+      "sha256": "785e08af8464dcb112c1ae2678cc9d2909bc1abc9147fb222a2dcaa25719de3f",
       "executable": false
     },
     "src/stall/ui/order-forms.tsx": {
-      "sha256": "23d3745edba2a6b0d1a2bd84b53d7fb82218ae0689912c377be011e727da7e6b",
+      "sha256": "0c9274214c719d0306ebfb8de8799b7bfaf1ba409e0be7467c639eb0cd6dac84",
       "executable": false
     },
     "src/stall/ui/order-history.tsx": {
@@ -4656,11 +4656,11 @@
       "executable": false
     },
     "src/stall/ui/order-notes.tsx": {
-      "sha256": "e0c1e48893cbb8f1c7fa8a83efe4748df3c08c71bc83c5e1a4c7dac818d447cf",
+      "sha256": "6e2f809942003b973a6d89ce771580ad29bbf85cdc5245b47123e0e03f203673",
       "executable": false
     },
     "src/stall/ui/order-panel.tsx": {
-      "sha256": "17da649f9394fbc63ec41c6565c04cfad976cc184c583a7d82ad6aa4d8ce7f48",
+      "sha256": "dc1f0ceac7dd1503e99f937363d0eeeddd77bb4cd7fed4eca2af8492f21e6caa",
       "executable": false
     },
     "src/stall/ui/order-return.tsx": {
@@ -4672,7 +4672,7 @@
       "executable": false
     },
     "src/stall/ui/orders.tsx": {
-      "sha256": "b5fc35433957ea5d8655c38c2cfe0d3e9ccb5aba69a5ed39b42aa75b72b8e4f4",
+      "sha256": "24c7447a306f834f1df214e852a2ae27a25bdbe8c9ff354f2a56159ae43b1848",
       "executable": false
     },
     "src/stall/ui/parcel-claims.tsx": {
@@ -4804,7 +4804,7 @@
       "executable": false
     },
     "src/stall/ui/shell.tsx": {
-      "sha256": "c153236bcb6247a0d04adaae7c63f9563b2c4f3a8b0258578d1a9903deb8ef8b",
+      "sha256": "cce9d040ce78f57b4b1ca6485b03c349dbf09124ac3af197679e1c9dc02a8b9f",
       "executable": false
     },
     "src/stall/ui/shipping-assign.tsx": {
@@ -5208,7 +5208,7 @@
       "executable": false
     },
     "tests/ui/journey.mjs": {
-      "sha256": "c66a94a7c165aff5f6ab656134955bafdc790645ce2a9dae8f07a2137c1a685d",
+      "sha256": "8324dbfcada5258bd0330d59fa5c9d9009a781216a3ff77a2919bac631826519",
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {
@@ -5220,7 +5220,7 @@
       "executable": false
     },
     "tests/ui/order-desk.mjs": {
-      "sha256": "dcc0309d752d59b07c17a76b99d1ea1eb070faa0deff6416fbf39ea092d49fa6",
+      "sha256": "bcf3b99c57f791c999482c7ba0fe38ee40f921f9ab0dc0a1bbb9ebcd9a7304a5",
       "executable": false
     },
     "tests/ui/order-drafts-journey.mjs": {
@@ -5260,7 +5260,7 @@
       "executable": false
     },
     "tests/ui/staff-journey.mjs": {
-      "sha256": "5e1691480c0719d81f0211c2be986957d7c8cea54f561a486b9763201b2c3546",
+      "sha256": "e500b31c46809e28fb83956fb085c21f7fd7dd3e8eae7d8e4928031c3a9423d5",
       "executable": false
     },
     "tests/ui/store-credit-journey.mjs": {

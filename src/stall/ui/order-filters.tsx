@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { Icon } from './icons'
 import type { Order } from './types'
 import { errorMessage, request } from './api'
 
@@ -25,13 +26,22 @@ export function useFilteredIds(filters: OrderFilters, orders: Order[]) {
 
 export function OrderFilterBar({ filters, skus, timeZone, change }: { filters: OrderFilters; skus: string[]; timeZone: string; change: (filters: OrderFilters) => void }) {
   const id = useId()
-  return <form className="st-filters" aria-label="Order filters" onSubmit={event => event.preventDefault()}>
-    <label htmlFor={`${id}-from`}>Placed from</label><input id={`${id}-from`} type="date" value={filters.from} onChange={event => change({ ...filters, from: event.target.value })} />
-    <label htmlFor={`${id}-to`}>Placed to</label><input id={`${id}-to`} type="date" value={filters.to} onChange={event => change({ ...filters, to: event.target.value })} />
-    <label htmlFor={`${id}-sku`}>Item SKU</label><select id={`${id}-sku`} value={filters.sku} onChange={event => change({ ...filters, sku: event.target.value })}><option value="">Any item</option>{skus.map(sku => <option key={sku} value={sku}>{sku}</option>)}</select>
-    <label htmlFor={`${id}-channel`}>Channel</label><select id={`${id}-channel`} value={filters.channel} onChange={event=>change({...filters,channel:event.target.value})}><option value="">All channels</option><option value="online">Online store</option><option value="manual">Manual</option><option value="checkout_link">Checkout link</option><option value="buy_button">Buy Button</option></select>
-    <label className="st-check"><input type="checkbox" checked={filters.overdue} onChange={event => change({ ...filters, overdue: event.target.checked })} /> Overdue partly shipped</label>
-    <small>Dates are {timeZone} calendar days, both included. Overdue means Pier's latest dispatch is over 7 days old.</small>
-    {active(filters) && <button type="button" className="st-secondary" onClick={() => change(noFilters)}>Clear filters</button>}
-  </form>
+  const [expanded, setExpanded] = useState(false)
+  const count = Object.values(filters).filter(Boolean).length
+  return <>
+    <button type="button" className="st-secondary st-filter-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+      Filters{count > 0 && ` (${count})`} <Icon name="down" />
+    </button>
+    <form id={id} className="st-filters" aria-label="Order filters" onSubmit={event => event.preventDefault()}>
+      <div className="st-filter-fields">
+        <div><label htmlFor={`${id}-from`}>Placed from</label><input id={`${id}-from`} type="date" value={filters.from} onChange={event => change({ ...filters, from: event.target.value })} /></div>
+        <div><label htmlFor={`${id}-to`}>Placed to</label><input id={`${id}-to`} type="date" value={filters.to} onChange={event => change({ ...filters, to: event.target.value })} /></div>
+        <div><label htmlFor={`${id}-sku`}>Item SKU</label><select id={`${id}-sku`} value={filters.sku} onChange={event => change({ ...filters, sku: event.target.value })}><option value="">Any item</option>{skus.map(sku => <option key={sku} value={sku}>{sku}</option>)}</select></div>
+        <div><label htmlFor={`${id}-channel`}>Channel</label><select id={`${id}-channel`} value={filters.channel} onChange={event=>change({...filters,channel:event.target.value})}><option value="">All channels</option><option value="online">Online store</option><option value="manual">Manual</option><option value="checkout_link">Checkout link</option><option value="buy_button">Buy Button</option></select></div>
+      </div>
+      <label className="st-check"><input type="checkbox" checked={filters.overdue} onChange={event => change({ ...filters, overdue: event.target.checked })} /> Overdue partly shipped</label>
+      <small>Both dates included ({timeZone}). Overdue if Pier’s last dispatch was over 7 days ago.</small>
+      {active(filters) && <button type="button" className="st-secondary" onClick={() => change(noFilters)}>Clear filters</button>}
+    </form>
+  </>
 }

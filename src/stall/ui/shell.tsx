@@ -8,20 +8,29 @@ import { Tooltip } from './tooltip'
 import { Brand } from './primitives'
 import { initials } from './presentation'
 
-export const deskViews = [
-  { id: 'orders', label: 'Orders', icon: 'orders' },
-  { id: 'products', label: 'Products', icon: 'products' },
-  { id: 'shopfront', label: 'Collections & search', icon: 'search' },
-  { id: 'shipping', label: 'Shipping', icon: 'shipping' },
-  { id: 'customers', label: 'Customers', icon: 'orders' },
-  { id: 'requests', label: 'Customer requests', icon: 'orders' },
-  { id: 'reviews', label: 'Reviews', icon: 'activity' },
-  { id: 'promotions', label: 'Promotions', icon: 'products' },
-  { id: 'move-in', label: 'Move in', icon: 'moveIn' },
-  { id: 'reports', label: 'Reports', icon: 'activity' },
-  { id: 'history', label: 'Activity', icon: 'activity' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
-] as const satisfies readonly { id: string; label: string; icon: IconName }[]
+const deskGroups = [
+  { label: 'Fulfillment', links: [
+    { id: 'orders', label: 'Orders', icon: 'orders' },
+    { id: 'shipping', label: 'Shipping', icon: 'shipping' },
+  ] },
+  { label: 'Storefront', links: [
+    { id: 'products', label: 'Products', icon: 'products' },
+    { id: 'shopfront', label: 'Collections & search', icon: 'search' },
+    { id: 'promotions', label: 'Promotions', icon: 'products' },
+  ] },
+  { label: 'Customers', links: [
+    { id: 'customers', label: 'Customers', icon: 'orders' },
+    { id: 'requests', label: 'Customer requests', icon: 'orders' },
+    { id: 'reviews', label: 'Reviews', icon: 'activity' },
+  ] },
+  { label: 'Management', links: [
+    { id: 'reports', label: 'Reports', icon: 'activity' },
+    { id: 'history', label: 'Activity', icon: 'activity' },
+    { id: 'move-in', label: 'Move in', icon: 'moveIn' },
+    { id: 'settings', label: 'Settings', icon: 'settings' },
+  ] },
+] as const satisfies readonly { label: string; links: readonly { id: string; label: string; icon: IconName }[] }[]
+export const deskViews = deskGroups.flatMap(group => [...group.links])
 export type DeskView = typeof deskViews[number]['id']
 /** Older links to a settings section open Settings at that section; #orders/<id> and #products/<sku> open that record. */
 export const viewOf = (hash: string): DeskView => ['connections', 'portability', 'storefront-theme'].includes(hash) ? 'settings' : deskViews.find(view => view.id === hash.split('/')[0])?.id ?? 'orders'
@@ -47,11 +56,27 @@ export function DeskShell({ allowedViews, view, counts, host, actor, search, chi
   search?: { label: string; value: string; onChange: (value: string) => void }
   children: ReactNode
 }) {
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const rail = nav.current
+    const current = rail?.querySelector<HTMLElement>('a[aria-current=page]')
+    if (rail && current && rail.scrollWidth > rail.clientWidth) {
+      rail.scrollLeft = current.offsetLeft - (rail.clientWidth - current.offsetWidth) / 2
+    }
+  }, [view])
   return <div className="st-app st-desk">
     <HydrationUnit><aside className="st-sidebar">
       <Brand href="/app" />
       <div className="st-install"><h2>Shop desk</h2><p>{host || ' '}</p></div>
-      <nav className="st-nav" aria-label="Shop desk">{deskViews.filter(item=>!allowedViews||allowedViews.includes(item.id)).map(item => <a key={item.id} href={`#${item.id}`} aria-current={view === item.id ? 'page' : undefined}><Icon name={item.icon} /><span>{item.label}</span>{!!counts[item.id] && <span className="st-count">{counts[item.id]}</span>}</a>)}</nav>
+      <nav ref={nav} className="st-nav" aria-label="Shop desk">
+        {deskGroups.map(group => {
+          const links = group.links.filter(item => !allowedViews || allowedViews.includes(item.id))
+          return links.length > 0 && <div key={group.label} className="st-nav-group" role="group" aria-label={group.label}>
+            <span aria-hidden="true">{group.label}</span>
+            {links.map(item => <a key={item.id} href={`#${item.id}`} aria-current={view === item.id ? 'page' : undefined}><Icon name={item.icon} /><span>{item.label}</span>{!!counts[item.id] && <span className="st-count">{counts[item.id]}</span>}</a>)}
+          </div>
+        })}
+      </nav>
       <p className="st-cork"><Icon name="leaf" />Free and open source for makers and small shops.</p>
     </aside></HydrationUnit>
     <div className="st-workspace">

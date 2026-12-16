@@ -273,11 +273,13 @@ try {
  const teammateCookie=await h.signIn('packer@example.test')
  const teammate=(await h.api('/auth/session',undefined,{as:teammateCookie})).operator
  await page.getByRole('button',{name:'Refresh shop',exact:true}).click()
+ await page.locator('.st-order-panel summary').filter({hasText:'Responsible staff'}).click()
  await page.getByLabel('Assign to',{exact:true}).selectOption(teammate.id)
  await page.getByRole('button',{name:'Save assignment',exact:true}).click()
  await page.getByText('Trade buyer. Assignment does not change access permissions.',{exact:true}).waitFor()
  await page.reload()
  await page.locator('#orders .st-order-id').first().click()
+ await page.locator('.st-order-panel summary').filter({hasText:'Responsible staff'}).click()
  assert.equal(await page.getByLabel('Assign to',{exact:true}).inputValue(),teammate.id)
  await page.getByText('Assignment history',{exact:true}).click()
  await capture('ORDER-001-assignment',page.getByRole('form',{name:'Order assignment'}))
