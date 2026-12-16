@@ -121,7 +121,41 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
   </>
 }
 
-export function OrderPanel({ order, staff, busy, run, canApprove, owner, previous, next, footer }: { order: Order; staff: Record<string,string>; busy: boolean; run: Run; canApprove: boolean; owner:boolean; footer: ReactNode; previous?: () => void; next?: () => void }) {
+type OrderDetailsProps = {
+  order: Order
+  staff: Record<string, string>
+  busy: boolean
+  run: Run
+  canApprove: boolean
+  owner: boolean
+  footer: ReactNode
+}
+
+// Keep the pressed arrow focused even at the end of the list. An unavailable
+// direction has no handler and is skipped when tabbing into the panel.
+function OrderStep({ label, icon, move }: { label: string; icon: 'left' | 'right'; move?: () => void }) {
+  return <Tooltip label={label}>
+    <button type="button" className="st-secondary" aria-label={label} aria-disabled={!move} tabIndex={move ? 0 : -1} onClick={move}>
+      <Icon name={icon} />
+    </button>
+  </Tooltip>
+}
+
+export function OrderPanel({ previous, next, ...details }: OrderDetailsProps & { previous?: () => void; next?: () => void }) {
+  const { order } = details
+  return <div className="st-panel-body">
+    <div className="st-panel-head">
+      <h2 aria-live="polite" aria-atomic="true">Order {shortId(order.id)}{needs(order) && <span className="st-flag" title="Needs a person" aria-hidden="true" />}</h2>
+      <div className="st-step-buttons">
+        <OrderStep label="Previous order" icon="left" move={previous} />
+        <OrderStep label="Next order" icon="right" move={next} />
+      </div>
+    </div>
+    <OrderDetails key={order.id} {...details} />
+  </div>
+}
+
+function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: OrderDetailsProps) {
   const can=useCan()
   const { shortTime } = useBusinessTime()
   const person = usePerson(), short = shortBy(order), details = order.shippingDetails, address = details?.address
@@ -131,8 +165,7 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
   const shipmentDraft = order.shipment?.status === 'draft'
   const activeParcel = shipmentDraft || order.shipment?.status === 'pending'
   const canPrepare = can('shipment.prepare')
-  return <div className="st-panel-body">
-    <div className="st-panel-head"><h2>Order {shortId(order.id)}{needs(order) && <span className="st-flag" title="Needs a person" aria-hidden="true" />}</h2><div className="st-step-buttons"><Tooltip label="Previous order"><button className="st-secondary" aria-label="Previous order" disabled={!previous} onClick={previous}><Icon name="left" /></button></Tooltip><Tooltip label="Next order"><button className="st-secondary" aria-label="Next order" disabled={!next} onClick={next}><Icon name="right" /></button></Tooltip></div></div>
+  return <>
     <div className="st-panel-customer"><div><h3>{details?.name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{details?.name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     <section className="st-panel-block"><h3>Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})</h3>
@@ -175,5 +208,5 @@ export function OrderPanel({ order, staff, busy, run, canApprove, owner, previou
       {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />
     </details>
-  </div>
+  </>
 }

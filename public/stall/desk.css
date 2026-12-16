@@ -112,6 +112,8 @@
 .st-panel-head h2 { display: flex; align-items: center; gap: 14px; font: 700 26px/1.15 var(--font-head); letter-spacing: -.03em; }
 .st-step-buttons { display: flex; gap: 8px; }
 .st-app .st-step-buttons button { width: 34px; min-height: 34px; height: 34px; padding: 0; border-radius: 9px; background: var(--row); border-color: var(--line); color: var(--body); }
+.st-step-buttons button[aria-disabled="true"] { cursor: not-allowed; }
+.st-step-buttons button[aria-disabled="true"]:not(:focus-visible) { opacity: .5; }
 .st-step-buttons .st-icon { width: 17px; height: 17px; }
 .st-panel-customer { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .st-panel-customer h3 { font: 600 19px/1.3 var(--font-head); letter-spacing: -.015em; }

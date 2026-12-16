@@ -944,7 +944,7 @@
       "executable": false
     },
     "public/stall/desk.css": {
-      "sha256": "99b266deca4a4d61956e7b78d7f5b1aa1e3735901cc55e59f9abe24a51536c53",
+      "sha256": "3b51667eb1283024cd3c172447f6d98371100cd3b595471e2c342919d236aa7f",
       "executable": false
     },
     "public/stall/store.css": {
@@ -4660,7 +4660,7 @@
       "executable": false
     },
     "src/stall/ui/order-panel.tsx": {
-      "sha256": "dc1f0ceac7dd1503e99f937363d0eeeddd77bb4cd7fed4eca2af8492f21e6caa",
+      "sha256": "e23b9cb5b2b468fee79b56d93945d32424a810e3f26498a1a5863e1573ce6cf5",
       "executable": false
     },
     "src/stall/ui/order-return.tsx": {
@@ -4672,7 +4672,7 @@
       "executable": false
     },
     "src/stall/ui/orders.tsx": {
-      "sha256": "24c7447a306f834f1df214e852a2ae27a25bdbe8c9ff354f2a56159ae43b1848",
+      "sha256": "6f543c59262c8d87241dcfb9fe5020a7e1ad2b39cd37db4636746cdeed3ae274",
       "executable": false
     },
     "src/stall/ui/parcel-claims.tsx": {
