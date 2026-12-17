@@ -323,8 +323,13 @@ try {
  await page.getByRole('button',{name:/Approve shipping · revision/}).waitFor()
  const orderPanel=page.locator('.st-order-panel')
  await orderPanel.getByRole('heading',{name:'Parcel for approval',exact:true}).waitFor()
- await orderPanel.getByText('MUG-BLUE × 1',{exact:true}).waitFor()
- assert.equal(await orderPanel.getByText('TOWEL-NAT × 1',{exact:true}).count(),0)
+ for(const name of ['Needs you','Parcel for approval']){
+  const parcel=orderPanel.getByRole('heading',{name,exact:true}).locator('xpath=following-sibling::ul')
+  await expect(parcel).toBeVisible()
+  const lines=parcel.locator('li')
+  await expect(lines,name).toHaveText(['MUG-BLUE × 1'])
+  await expect(lines,name).toBeVisible()
+ }
  await capture('order')
  await capture('shipment-approval',page.getByRole('button',{name:/Approve shipping · revision/}))
  await page.getByRole('button',{name:/Approve shipping · revision/}).click()

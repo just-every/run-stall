@@ -5208,7 +5208,7 @@
       "executable": false
     },
     "tests/ui/journey.mjs": {
-      "sha256": "5220c76a8c3d14f4fef1372715d6cd4ec12b880de16333432309ae7eda13b5f0",
+      "sha256": "150732150afd2540571e19602077c2c372e6c33cc7aa1e26ee330e7b861bbb64",
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {
