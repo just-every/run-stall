@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.6 — 2026-12-17
+
+Orders puts the customer and the next action above the item list. Date, SKU and channel filters sit in one row on desktop and open together on phones. Expand the staff tools to see notes, tags, assignment and history. Keyboard focus stays on Previous or Next as you move between orders, including at the ends of the list.
+
+Back up the installation, then rebuild and deploy v0.1.6 with the existing settings. No database migration is required from v0.1.5. Open Orders, filter the list and check that Previous and Next keep focus. To roll back, redeploy v0.1.5 with the same settings and data.
+
 ## 0.1.5 — 2026-12-12
 
 Business can now verify the active owner of this Stall installation. When you’re signed in, Open app takes you straight to the Shop desk. Revoking one Business access token leaves other tokens working.
