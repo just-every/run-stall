@@ -99,6 +99,7 @@ try {
    await page.goto(denied+'/?widget='+index);await expect(page.getByText('This embed is unavailable or is not allowed on this website.',{exact:true})).toBeVisible();assert.equal(await page.getByRole('button',{name:'Buy in Stall',exact:true}).count(),0);await capture(widget.value.kind+'-denied',width)
   }
   owner=true;await page.goto(ready.url+'/app#orders')
+  await page.getByRole('button',{name:'Refresh shop',exact:true}).waitFor()
   const orderFilters=page.getByRole('form',{name:'Order filters',exact:true})
   if(width===390){
    const toggle=page.getByRole('button',{name:'Filters',exact:true})

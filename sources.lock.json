@@ -5152,7 +5152,7 @@
       "executable": false
     },
     "tests/ui/buy-link-journey.mjs": {
-      "sha256": "ea33c3b61e24078b21abfeeb4a46ff429e986fd9570beb4ab12dd5d1392df349",
+      "sha256": "975e1230ee5405cd4db904be6fd1ad4c25412fdf53631951111302546cd08927",
       "executable": false
     },
     "tests/ui/catalog-journey.mjs": {
