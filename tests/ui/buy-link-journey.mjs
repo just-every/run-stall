@@ -98,7 +98,25 @@ try {
    assert.equal((await h.api('/api/stall/orders?channel=buy_button')).orders.find(o=>o.id===orderId).status,'reserved')
    await page.goto(denied+'/?widget='+index);await expect(page.getByText('This embed is unavailable or is not allowed on this website.',{exact:true})).toBeVisible();assert.equal(await page.getByRole('button',{name:'Buy in Stall',exact:true}).count(),0);await capture(widget.value.kind+'-denied',width)
   }
-  owner=true;await page.goto(ready.url+'/app#orders');const filtered=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/stall/orders'&&new URL(response.url()).searchParams.get('channel')==='buy_button');await page.getByLabel('Channel',{exact:true}).selectOption('buy_button');assert.deepEqual((await (await filtered).json()).orders.map(o=>o.id).sort(),[...widgetOrders].sort())
+  owner=true;await page.goto(ready.url+'/app#orders')
+  const orderFilters=page.getByRole('form',{name:'Order filters',exact:true})
+  if(width===390){
+   const toggle=page.getByRole('button',{name:'Filters',exact:true})
+   await expect(toggle).toHaveAttribute('aria-expanded','false')
+   await expect(orderFilters).toBeHidden()
+   await toggle.click()
+   await expect(toggle).toHaveAttribute('aria-expanded','true')
+  }
+  await expect(orderFilters).toBeVisible()
+  const channel=orderFilters.getByLabel('Channel',{exact:true})
+  await expect(channel).toBeVisible()
+  const [filtered]=await Promise.all([
+   page.waitForResponse(response=>new URL(response.url()).pathname==='/api/stall/orders'&&new URL(response.url()).searchParams.get('channel')==='buy_button'),
+   channel.selectOption('buy_button')
+  ])
+  assert.deepEqual((await filtered.json()).orders.map(o=>o.id).sort(),[...widgetOrders].sort())
+  await expect(channel).toHaveValue('buy_button')
+  if(width===390)await expect(page.getByRole('button',{name:'Filters (1)',exact:true,expanded:true})).toBeVisible()
   const control=page.getByRole('button',{name:/^Account menu for /}),tooltip=page.getByRole('tooltip',{name:'Account menu',exact:true})
   await page.mouse.move(0,0);await control.evaluate(element=>element.blur());await control.focus();assert.equal(await tooltip.isVisible(),true);await page.keyboard.press('Escape');await control.evaluate(element=>element.blur())
   const started=Date.now();await control.hover();assert.equal(await tooltip.isVisible(),false);await expect(tooltip).toBeVisible({timeout:1500});assert.ok(Date.now()-started>=250);await capture('channel-filter-account-tooltip',width)

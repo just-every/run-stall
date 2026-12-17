@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile, mkdtemp, rm } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 import { installation } from '../api/harness.mjs'
 import { pierInstallation } from '../api/pier.mjs'
 import { stripeEdge, deliverWebhook } from '../api/network.mjs'
@@ -62,18 +62,20 @@ try {
   await route.fulfill({status:response.status,headers:{'content-type':response.headers.get('content-type')??'application/json',...(response.headers.get('content-disposition')?{'content-disposition':response.headers.get('content-disposition')}:{})},body:Buffer.from(await response.arrayBuffer())})
  })
  await routeStorefront(page, h)
- async function capture(name,selector) {
+ async function capture(name,selector,preparePhone) {
   if(process.env.STALL_PROOF==='ORDER-001a')return
   if(process.env.STALL_PROOF==='CATALOG-001'&&!name.startsWith('CATALOG-001'))return
   if(process.env.STALL_PROOF==='OPS-001'&&!name.startsWith('OPS-001'))return
   if(process.env.STALL_PROOF==='ORDER-003'&&!/^(ORDER-003|shop-review|order$|refund-approval)/.test(name))return
   for(const width of [1440,390]) {
    await page.setViewportSize({width,height:1000})
+   const restorePhone=width===390?await preparePhone?.():undefined
    if(selector)await (typeof selector==='string'?page.locator(selector):selector).evaluate(element=>window.scrollTo(0,element.getBoundingClientRect().top+scrollY-20))
    else await page.evaluate(()=>window.scrollTo(0,0))
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`page overflows at ${width}: ${name}`)
    await page.screenshot({path:resolve(evidence,`${name}-${width}.png`)})
    if((name.startsWith('CATALOG-001')&&!name.includes('contract'))||name.startsWith('ORDER-001-guide-')||name.startsWith('OPS-001')||name.endsWith('terminal')||['order','products','settings','move-in-preview','empty','home','shop-review','checkout-return'].includes(name))await page.screenshot({path:resolve(evidence,`${name}-full-${width}.png`),fullPage:true})
+   await restorePhone?.()
   }
   await page.setViewportSize({width:1440,height:1000})
  }
@@ -287,10 +289,24 @@ try {
  const expectedTime=new Intl.DateTimeFormat('en-US',{timeZone:'Pacific/Auckland',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(savedOrder.createdAt))
  await page.getByText('Ordered '+expectedTime,{exact:true}).waitFor()
  // ORDER-001: filters narrow the desk through the order search door; the panel opens the order's full history.
- const orderFilters=page.getByRole('form',{name:'Order filters'})
- await orderFilters.getByLabel('Placed from',{exact:true}).fill('2099-01-01')
+ const orderFilters=page.getByRole('form',{name:'Order filters',exact:true})
+ const placedFrom=orderFilters.getByLabel('Placed from',{exact:true})
+ await placedFrom.fill('2099-01-01')
  await page.getByText('No orders match these filters.',{exact:true}).waitFor()
- await capture('ORDER-001-filters',orderFilters)
+ await capture('ORDER-001-filters',orderFilters,async()=>{
+  const toggle=page.getByRole('button',{name:'Filters (1)',exact:true})
+  await expect(toggle).toHaveAttribute('aria-expanded','false')
+  await expect(orderFilters).toBeHidden()
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded','true')
+  await expect(orderFilters).toBeVisible()
+  await expect(placedFrom).toHaveValue('2099-01-01')
+  return async()=>{
+   await toggle.click()
+   await expect(orderFilters).toBeHidden()
+  }
+ })
+ await expect(placedFrom).toHaveValue('2099-01-01')
  await orderFilters.getByRole('button',{name:'Clear filters',exact:true}).click()
  await orderFilters.getByLabel('Item SKU',{exact:true}).selectOption('MUG-BLUE')
  await page.locator('#orders .st-order-id').first().waitFor()
