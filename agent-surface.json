@@ -22,6 +22,15 @@
       "readOnly": true,
       "classes": ["standard"],
       "clauses": ["CATALOG-001"]
+    },
+    {
+      "name": "stall.sales.reconcile",
+      "title": "Reconcile recorded sales",
+      "description": "Summarize paid Stall orders by currency, refunds and dispatches in cents and units. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
+      "scope": "sales:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["ANALYTICS-001"]
     }
   ],
   "notTools": [
@@ -38,7 +47,8 @@
       "args": { "sku": { "$from": "list", "pointer": "/products/0/sku" } },
       "target": { "kind": "product", "id": { "$from": "list", "pointer": "/products/0/sku" } },
       "expect": [{ "class": "standard" }]
-    }
+    },
+    { "id": "sales", "tool": "stall.sales.reconcile", "args": {}, "expect": [{ "class": "standard" }] }
   ],
   "witness": { "tool": "stall.catalog.list", "args": { "limit": 1 } }
 }

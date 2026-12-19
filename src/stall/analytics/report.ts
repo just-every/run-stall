@@ -30,18 +30,25 @@ function bestSellers(rows:DrillOrder[],variant:boolean):Seller[] {
  }
  return [...groups.values()].sort((a,b)=>b.unitsSold-a.unitsSold||b.netSalesCents-a.netSalesCents||a.sku.localeCompare(b.sku))
 }
-export async function buildAnalyticsReport(db:D1Database,query:URLSearchParams):Promise<AnalyticsReport> {
+export async function reportWindow(db:D1Database,query:URLSearchParams) {
  const timeZone=await businessTimeZone(db),today=localParts(Date.now(),timeZone).date
  const from=date(query.get('from')||shiftDate(today,-29)),to=date(query.get('to')||today)
  if(from>to)fail('REPORT_PERIOD','The start date must be on or before the end date.',400)
  const start=new Date(localInstant(from,0,timeZone)).toISOString(),endExclusive=new Date(localInstant(shiftDate(to,1),0,timeZone)).toISOString()
  const inside=(at:string)=>at>=start&&at<endExclusive
+ return {period:{from,to,timeZone,start,endExclusive},inside}
+}
+export function paidOrders(all:ReportOrder[],inside:(at:string)=>boolean) {
+ return all.filter(order=>!!order.payment&&order.analyticsExcluded!=='imported'&&!order.imported&&!order.canceledAt&&!['canceled','cancelled','test'].includes(order.status)&&inside(order.createdAt))
+}
+export async function buildAnalyticsReport(db:D1Database,query:URLSearchParams):Promise<AnalyticsReport> {
+ const {period,inside}=await reportWindow(db,query),{timeZone}=period
  const filters=Object.fromEntries(['channel','product','variant','customer',...dimensions].map(key=>[key,(query.get(key)??'').trim()]).filter(([,value])=>value))
  const [all,costs,historical,rawSessions,rawEvents]=await Promise.all([orders(db),costState(db),historicalRows(db),db.prepare('SELECT id,started_at,value_json FROM st_analytics_sessions').all<any>(),db.prepare('SELECT session_id,kind,occurred_at,sku FROM st_analytics_events').all<Event>()])
  const sessions:Session[]=rawSessions.results.map(row=>({id:row.id,started_at:row.started_at,value:JSON.parse(row.value_json)})).filter(row=>inside(row.started_at)&&row.value.consent==='granted'&&!row.value.restored&&!row.value.test)
  const validSessions=new Set(sessions.map(s=>s.id))
  const latestCost=new Map(costs.records.map(row=>[row.orderId,row]))
- const live=all.filter((value):value is ReportOrder=>{const order=value as ReportOrder;return !!order.payment&&order.analyticsExcluded!=='imported'&&!order.imported&&!order.canceledAt&&!['canceled','cancelled','test'].includes(order.status)&&inside(order.createdAt)})
+ const live=paidOrders(all,inside)
  const liveRows:DrillOrder[]=live.map(order=>{
   const cost=costs.enabled?(latestCost.get(order.id)??null):null,{money,lines}=orderMoney(order,cost,costs.enabled)
   const test=analyticsTestOrder(order),conversion=!test&&order.channel!=='manual'&&!!order.analytics?.sessionId&&validSessions.has(order.analytics.sessionId)&&!order.analytics.restored
@@ -75,6 +82,6 @@ export async function buildAnalyticsReport(db:D1Database,query:URLSearchParams):
  const publicOrder=(row:DrillOrder)=>({...row,conversion:row.conversion&&filteredIds.has(row.analytics!.sessionId!),analytics:row.analytics?Object.fromEntries(dimensions.filter(key=>row.analytics?.[key]).map(key=>[key,row.analytics![key]])):null})
  const publicOrders=selected.map(publicOrder),excludedTestOrders=liveRows.filter(row=>row.test&&matches(row)).map(publicOrder)
  const stage=(kind:string)=>observed===null?null:new Set(events.filter(event=>event.kind===kind&&filteredIds.has(event.session_id)).map(e=>e.session_id)).size
- return {currency:'USD',period:{from,to,timeZone,start,endExclusive},filters,costConsent:costs.enabled,totals:{...sumMoney(selected),paidOrders:selected.length,conversionOrders,sessions:observed,conversionRate:observed?conversionOrders/observed:null},channels,dates,bestSellers:sellers,traffic,funnel:{visits:observed,productViews:stage('product_view'),addToCart:stage('add_to_cart'),checkouts:stage('checkout'),payments:observed===null?null:new Set(selected.filter(row=>row.conversion&&filteredIds.has(row.analytics!.sessionId!)).map(row=>row.analytics!.sessionId!)).size},orders:publicOrders,excludedTestOrders,
+ return {currency:'USD',period,filters,costConsent:costs.enabled,totals:{...sumMoney(selected),paidOrders:selected.length,conversionOrders,sessions:observed,conversionRate:observed?conversionOrders/observed:null},channels,dates,bestSellers:sellers,traffic,funnel:{visits:observed,productViews:stage('product_view'),addToCart:stage('add_to_cart'),checkouts:stage('checkout'),payments:observed===null?null:new Set(selected.filter(row=>row.conversion&&filteredIds.has(row.analytics!.sessionId!)).map(row=>row.analytics!.sessionId!)).size},orders:publicOrders,excludedTestOrders,
  policy:{traffic:'Observed consented sessions only. Total traffic and nonconsenting visits are unknown. No observed sessions is shown as unknown, never as measured zero traffic.',attribution:'Last non-direct click within 30 days; source snapshots are retained with paid orders. Direct visits do not replace a recent non-direct source.',conversion:'Eligible paid live online orders divided by observed consented sessions started in this same date window. Historical, canceled, test, manual and duplicate records never create new conversion. Unlinked payments are outside the observed conversion numerator.',dates:'Inclusive shop calendar dates of order placement and session start. Refunds succeeded by report time are applied to their original orders; timestamps remain UTC.',filters:'Filters select whole orders. Customer filtering limits observed sessions to linked matching orders; product and variant session filters use recorded product events. Unobserved customer or product traffic remains unknown.',refunds:'Succeeded refunds only. Gross sales are items before discounts; net sales exclude shipping and tax. Shipping promotions are disclosed as discounts against original shipping. Unallocated goodwill is apportioned across items in integer cents; historical refunds require explicit merchandise, shipping and tax allocations. Unrecorded historical refunded item quantities remain unknown.',costs:'Owner-recorded order cost snapshots only. Costs are net actual expenses for this order after any recoveries, including any explicitly recorded zero. Any absent item, shipping or fee cost, or disabled cost consent, makes contribution margin unknown. Catalog costs are never substituted.',history:'Historical sales retain immutable source ID, reviewed preview, importer and timestamp. They create no live orders, sessions, stock, payment or new conversion. Historical quantities are gross sold units; any unrecorded refunded quantities are unknown.',giftLiability:'Gift liability is unknown unless explicitly recorded for each order. This report does not infer a gift ledger balance.',bots:'Stripe test credentials and native demo mode refuse capture. Provider-identified test purchases are labelled separately, never included in live sales or new conversion. Known automated user agents are excluded at capture. Unidentified bots and traffic without current analytics consent are unmeasured.'}}
 }

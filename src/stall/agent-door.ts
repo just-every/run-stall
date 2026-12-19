@@ -6,6 +6,7 @@ import { createAgentDoor, operatorAuthPeople, type AgentDoorOptions, type Person
 import { createBusinessSettings, type BusinessManifest } from '../modules/business-settings/index.ts'
 import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
+import { salesTool } from './agent-sales'
 import { permits } from './permissions'
 
 function ownerClaimTrust(env: Bindings): Trust | null {
@@ -18,9 +19,10 @@ function ownerClaimTrust(env: Bindings): Trust | null {
 }
 
 const personalAgentPrefix = 'stall-local:'
-const personalAgentScopes = [...new Set(surface.tools.map(tool => tool.scope))]
+// Personal grants have no per-scope consent. New Business tools must not widen them.
+const personalAgentScopes = ['catalog:read']
 
-const catalogSponsor = (person: Person | null) =>
+const agentSponsor = (person: Person | null) =>
  person?.active && permits({ role: person.role, agent: true }, 'catalog') ? person : null
 
 export async function agentResponse(request: Request, original: Bindings) {
@@ -40,15 +42,17 @@ export async function agentResponse(request: Request, original: Bindings) {
  const people = operatorAuthPeople({
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
- return createAgentDoor({
+ const tools = [...catalogTools(), salesTool]
+ let visibleScopes: string[] = []
+ const response = await createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,
   origin: env.AUTH_ORIGIN, trust, capabilities: surface.capabilities as AgentDoorOptions["capabilities"],
-  tools: catalogTools(), notTools: surface.notTools as AgentDoorOptions["notTools"], resources: [],
+  tools, notTools: surface.notTools as AgentDoorOptions["notTools"], resources: [],
   people: {
    ...people,
-   person: async id => catalogSponsor(await people.person(id)),
-   sponsor: async claims => catalogSponsor(await people.sponsor(claims)),
-   session: async request => catalogSponsor(await people.session(request)),
+   person: async id => agentSponsor(await people.person(id)),
+   sponsor: async claims => agentSponsor(await people.sponsor(claims)),
+   session: async request => agentSponsor(await people.session(request)),
    businessRole: person => person.role === 'owner' ? 'owner' : null,
   },
   async localCredentials(request) {
@@ -62,13 +66,30 @@ export async function agentResponse(request: Request, original: Bindings) {
    } : null
   },
   async currentScopes(principal) {
-   if (principal.source !== 'local') return principal.scopes
+   if (principal.source !== 'local') {
+    const finance = permits({ role: principal.person.role, agent: true }, 'finance')
+    visibleScopes = principal.scopes.filter(scope => scope !== salesTool.scope || finance)
+    return visibleScopes
+   }
    if (!principal.agent.id.startsWith(personalAgentPrefix)) return []
    const grantId = principal.agent.id.slice(personalAgentPrefix.length)
    if (!grantId) return []
    // Native revocation deletes the grant row. A held approval retains only its stable id.
    const grant = await personalAgentById(env.DB, grantId, principal.person.id)
-   return grant ? personalAgentScopes : []
+   visibleScopes = grant ? personalAgentScopes : []
+   return visibleScopes
   },
  }).handle(request)
+
+ // The shared door checks scopes on calls but lists every policy-enabled tool.
+ // Narrow only its discovery result, using the scopes verified for this request.
+ if (path === '/mcp' && response?.status === 200 && tools.some(tool => !visibleScopes.includes(tool.scope))) {
+  const message = await response.json<{ result?: { tools?: { name: string }[] } }>()
+  if (message.result?.tools) {
+   const allowed = new Set(tools.filter(tool => visibleScopes.includes(tool.scope)).map(tool => tool.name))
+   message.result.tools = message.result.tools.filter(tool => allowed.has(tool.name))
+  }
+  return Response.json(message, { headers: response.headers })
+ }
+ return response
 }

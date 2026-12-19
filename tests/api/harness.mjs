@@ -88,7 +88,13 @@ export async function installation({bindings={},outboundService,mailResponse,sou
    throw Error('Invitation did not produce a usable sign-in link');
   };
   const forward=async incoming=>{const url=new URL(incoming.url);return request(url.pathname+url.search,{method:incoming.method,as:incoming.headers.get('cookie')??'',headers:Object.fromEntries(incoming.headers),...(!['GET','HEAD'].includes(incoming.method)?{body:await incoming.json()}:{})})};
-  return {mf,db,origin,cookie,messages,request,api,command,signIn,forward,async close(){await mf.dispose();await rm(directory,{recursive:true,force:true})}};
+  async function restart() {
+   await mf.dispose();
+   mf=new Miniflare({...options(false),resourcePersistencePath:directory});
+   await mf.ready;
+   db=await mf.getD1Database('DB');
+  }
+  return {get mf(){return mf},get db(){return db},restart,origin,cookie,messages,request,api,command,signIn,forward,async close(){await mf.dispose();await rm(directory,{recursive:true,force:true})}};
  }catch(error){try{await mf?.dispose()}finally{await rm(directory,{recursive:true,force:true})}throw error}
 }
 export async function archive(h) {

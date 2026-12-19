@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import surface from '../../agent-surface.json' with { type: 'json' }
 import { installation } from './harness.mjs'
 
 const rpc = (shop, method, params, bearer) => shop.request('/mcp', {
@@ -20,14 +19,17 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.ok(unauthenticated.headers.get('www-authenticate')?.includes(`resource_metadata="${metadata}"`))
  const resource = await shop.api(new URL(metadata).pathname, undefined, { as: '' })
  assert.equal(resource.resource, shop.origin + '/mcp')
- assert.deepEqual(resource.scopes_supported, ['catalog:read'])
+ assert.deepEqual(resource.scopes_supported, ['catalog:read', 'sales:read'])
  t.diagnostic('Anonymous /mcp returned 401 with the resource-metadata challenge')
 
  const grant = await shop.api('/api/stall/agent-token', {})
  const list = await rpc(shop, 'tools/list', {}, grant.token)
  assert.equal(list.status, 200)
  const names = (await list.json()).result.tools.map(tool => tool.name)
- assert.deepEqual(names, surface.tools.map(tool => tool.name))
+ assert.deepEqual(names, ['stall.catalog.list', 'stall.catalog.read'])
+ const refused = await rpc(shop, 'tools/call', { name: 'stall.sales.reconcile', arguments: {} }, grant.token)
+ assert.equal(refused.status, 403)
+ assert.equal((await refused.json()).error.data.code, 'insufficient_scope')
  t.diagnostic(`Authenticated tools/list returned ${names.join(', ')}`)
 
  const call = async (name, args) => {

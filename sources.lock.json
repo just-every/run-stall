@@ -204,7 +204,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "7e24486b02fd53cf9537acfd6bf95af5c9205f4a485b4fa6eb208a53930d0da8",
+      "sha256": "b654b07c3cad7dbd1be76711ca088cbc1ba4f0a0cc2c2b1fa072c6f8c178162c",
       "executable": false
     },
     "AGENTS.md": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "2774e8a8fd36f14f946eb2f388cd2a53d979030a4e5a2188a2b7403371e22b40",
+      "sha256": "06c4e27661c1820bccfb069a5a14ba4a9731d1841682f6b03cc4a9a6e5eb490b",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -976,7 +976,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "9cbb9d3e8800c9230b927d64ab47b79b16f8677e7e395314c3719f5c00675f05",
+      "sha256": "d69c86d1ff764d6e37d5fccede8474953c438577f57b1b3ab748a23a1e849676",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3756,7 +3756,11 @@
       "executable": false
     },
     "src/stall/agent-door.ts": {
-      "sha256": "c180060a62cea4cc37e47f60a48835c3dbbafbf390345b3777102fc73d2981bc",
+      "sha256": "8ae2cfaa7481ed7595d045cecbaf5e19c57759edb72fbea41044b3f2239085cc",
+      "executable": false
+    },
+    "src/stall/agent-sales.ts": {
+      "sha256": "2749aeb2e3305beaebc13df0e4000394c0debf87cc874deac2e5809741d57345",
       "executable": false
     },
     "src/stall/analytics/capture-api.ts": {
@@ -3792,7 +3796,7 @@
       "executable": false
     },
     "src/stall/analytics/report.ts": {
-      "sha256": "ec36cf26979d68b1a732a205d203748e3d318a1a34cec0e45f29cc6d23e1f86c",
+      "sha256": "5a75a6463dc90ff35ff80d07b32984306c77ef2022375dd13aa5db3f87f89913",
       "executable": false
     },
     "src/stall/analytics/test-mode.ts": {
@@ -4951,8 +4955,12 @@
       "sha256": "e0993521e9471e206b9dcd91db0351006c22e87daf1277bc3298da426ca0cafd",
       "executable": false
     },
+    "tests/agent-sales.test.mjs": {
+      "sha256": "305500c6b2e13a5b6b8b963f216460c95576b95ec4cc3698c9a61081f77bcc31",
+      "executable": false
+    },
     "tests/api/agent-door.test.mjs": {
-      "sha256": "2a4ead0d1c51b1c05b787d3cb2bbbdda67fb2d75a5653ed6f1635a147364f291",
+      "sha256": "52eae70dabdae0f912a703b1f375c51412ae26bf053fb192fb96af3196f381f0",
       "executable": false
     },
     "tests/api/analytics-fixture.mjs": {
@@ -5016,7 +5024,7 @@
       "executable": false
     },
     "tests/api/harness.mjs": {
-      "sha256": "4ca5906c074dd4ea5e05dd6df0e9e49b97e8e99a33ea15e72918a751c3fcc902",
+      "sha256": "c84110cedaca995334eb6794eab9410b5eac01e1a9a9e5d64dc77b3c17b40ae8",
       "executable": false
     },
     "tests/api/imports.test.mjs": {
@@ -5300,7 +5308,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "d30985393d4ec2d74512d3953a43b39b7d0b06209e7ca17ba2df55a0341d8857",
+      "sha256": "c4a046c8426a7baa4896c7a7ab63b183124e68451757f783ab0e8a821eaf206d",
       "executable": false
     },
     "vite.config.ts": {
