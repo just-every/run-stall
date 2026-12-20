@@ -77,6 +77,7 @@ function Dispatches({ order }: { order: Order }) {
     {shipment.trackingNotice && <p className="st-small">
       {shipment.trackingNotice.status === 'queued' && order.erasedAt ? 'Tracking email skipped after customer erasure'
        : shipment.trackingNotice.status === 'queued' && order.trackingMailRestored ? 'Tracking email was queued at the time of export'
+       : shipment.trackingNotice.status === 'suppressed' && shipment.parcel?.approval.by.startsWith('agent:') ? 'Tracking email suppressed for delegated dispatch (no email permission)'
        : trackingNoticeLabel[shipment.trackingNotice.status]} · <When at={shipment.trackingNotice.at} />
     </p>}
   </div>)}</>

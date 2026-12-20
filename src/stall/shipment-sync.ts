@@ -41,7 +41,16 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  if(!native||!Array.isArray(native.lines)) fail('PIER_ORDER_MISSING','This order is missing from Pier, possibly after a restore. Restore its original order history before shipping again.')
  if(native.customerId!==undefined&&native.customerId!==order.pierCustomerId) fail('PIER_RESPONSE','Pier returned a different customer for this order.',502)
  const dispatched=state.shipments.filter((s:any)=>s.orderId===native.id).sort((a:any,b:any)=>String(a.id).localeCompare(String(b.id)))
+ const previous=order.shipment
+ const delegated=previous?.approval?.by.startsWith('agent:')
+ const commandId=previous?.status==='pending'?`stall-ship-${previous.id}`:undefined
+ const work=commandId&&(delegated||dispatched.length)
+  ?await env.DB.prepare('SELECT provider_id AS providerId FROM st_pier_work WHERE id=? AND order_id=? AND attempts>0')
+   .bind(commandId,order.id).first<{providerId:string|null}>()
+  :null
  if(!dispatched.length) {
+  if(delegated&&(work?.providerId||state.shipments.some((s:any)=>s.reference===previous?.reference)))
+   fail('PIER_RESPONSE','Reconcile the original delegated dispatch in Pier before resuming.',502)
   if(order.shipment?.dispatches?.length||order.shipment?.status==='shipped') fail('PIER_SHIPMENT_MISSING','Pier no longer has this order’s recorded shipment, possibly after a restore. Restore its dispatch history before shipping again.')
   return order
  }
@@ -69,38 +78,42 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   return quantity===wanted
  }).map(line=>line.sku)
  const complete=fulfilledSkus.length===physical.length
- const previous=order.shipment
  const parcels=new Map(previous?.dispatches?.filter(d=>d.parcel).map(d=>[d.id,d.parcel]))
  let confirmedId:string|undefined
  if(previous?.approval) {
   const parcel={id:previous.id,preparedBy:previous.preparedBy,approval:previous.approval,...(previous.batchId?{batchId:previous.batchId}:{})}
-  if(previous.status==='pending') {
-   const commandId=`stall-ship-${previous.id}`
-   const work=await env.DB.prepare('SELECT provider_id AS providerId FROM st_pier_work WHERE id=? AND order_id=? AND attempts>0').bind(commandId,order.id).first<{providerId:string|null}>()
-   // After a lost response, identify the original parcel by its reference and
-   // exact Pier order lines. A known provider receipt also binds the dispatch ID.
-   const canMatch=work||(!previous.lines&&complete&&dispatched.length===1)
-   const matches=canMatch?dispatched.filter((s:any)=>(!work?.providerId||s.id===work.providerId)&&matchesShipment(order,s)):[]
-   if(matches.length===1) {
-    const id:string=matches[0].id
+  // After a lost reply the exact reference and lines can recover an attempt.
+  // Once Pier supplies an ID, it must match on every delegated refresh too.
+  const receiptId=commandId?work?.providerId:previous.pierShipmentId
+  const canMatch=commandId
+   ?work||(!delegated&&!previous.lines&&complete&&dispatched.length===1)
+   :receiptId&&(delegated||!parcels.has(receiptId))
+  const matches=canMatch?dispatched.filter((s:any)=>(!receiptId||s.id===receiptId)&&matchesShipment(order,s)):[]
+  // Never adopt a different warehouse shipment and its mail authority in
+  // place of a delegation for one whole parcel.
+  if(delegated&&(dispatched.length!==1||matches.length!==1))
+   fail('PIER_RESPONSE','Reconcile the original delegated parcel and its exact lines in Pier.',502)
+  if(matches.length===1) {
+   const id:string=matches[0].id
+   if(commandId) {
     await observePierWork(env.DB,commandId,id)
-    parcels.set(id,parcel)
     confirmedId=id
    }
-  } else if(previous.pierShipmentId&&!parcels.has(previous.pierShipmentId)) {
-   const original=dispatched.find((s:any)=>s.id===previous.pierShipmentId&&matchesShipment(order,s))
-   if(original) parcels.set(original.id,parcel)
+   parcels.set(id,parcel)
   }
  }
  const previousDispatches=new Map(previous?.dispatches?.map(dispatch=>[dispatch.id,dispatch]))
  const records:PierDispatch[]=dispatched.map((value:any)=>{
   const dispatch=dispatchRecord(value,parcels.get(value.id))
   const saved=previousDispatches.get(dispatch.id)
-  if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
+  // Record the decision with the receipt, before tracking can arrive on a
+  // later refresh (including one handled by an older Worker).
+  if(dispatch.parcel?.approval.by.startsWith('agent:')&&(!saved?.trackingNotice||saved.trackingNotice.status==='queued'))
+   dispatch.trackingNotice={status:'suppressed',at:new Date().toISOString()}
+  else if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
   else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
    &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))) {
-   // A delegated parcel carries no mail authority, including on later desk refresh.
-   dispatch.trackingNotice={status:dispatch.parcel?.approval.by.startsWith('agent:')?'suppressed':'queued',at:new Date().toISOString()}
+   dispatch.trackingNotice={status:'queued',at:new Date().toISOString()}
   }
   return dispatch
  })

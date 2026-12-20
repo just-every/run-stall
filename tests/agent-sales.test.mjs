@@ -572,6 +572,12 @@ test('Signed queues lead to one confirmed dispatch and one buyer-visible routine
  assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, lines: [] }))), 'invalid_arguments')
  const shipped = await run('shipment.dispatch', dispatch)
  await shop.restart()
+ // Order search reads the saved receipt without refreshing it from Pier.
+ const saved = (await shop.api('/api/stall/orders')).orders.find(o => o.id === orderId)
+ const [receipt] = saved.shipment.dispatches
+ assert.deepEqual(receipt.tracking, [])
+ assert.equal(receipt.trackingNotice.status, 'suppressed')
+ assert.equal(receipt.parcel.id, shipped.parcelId)
  assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)
  assert.equal((await orderView()).status, 'shipped')
  assert.equal((await orderView()).revision, shipped.revision)
@@ -622,6 +628,8 @@ test('Signed queues lead to one confirmed dispatch and one buyer-visible routine
  stock.shipments.values().next().value.tracking = [{ trackingCode: 'TEST-TRACK' }]
  const tracked = (await shop.api('/api/stall/state')).orders.find(o => o.id === orderId)
  assert.equal(tracked.shipment.dispatches[0].trackingNotice.status, 'suppressed')
+ assert.deepEqual(tracked.shipment.dispatches, [{ ...receipt, tracking: [{ trackingCode: 'TEST-TRACK' }] }])
+ assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)
  assert.equal(shop.messages.length, 0)
  await policy([], { revoked: { agents: [], consents: [context.consent] } })
  await invoke('return.list', {}, reader, 401)
@@ -630,6 +638,67 @@ test('Signed queues lead to one confirmed dispatch and one buyer-visible routine
  await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
  await invoke('return.accept', accept, undefined, 401)
  assert.equal(stock.shipments.size, 1)
+})
+
+test('Delegated dispatch reconciles only its exact Pier receipt after a lost reply and on later refresh', async t => {
+ const { shop, stock, edge, sale, product, run, invoke } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const order = await sale(), orderId = order.id
+ const name = 'shipment.dispatch'
+ edge.loseNextPierResponse('dispatch.create')
+ assert.equal(refusal(await invoke(name, write({ orderId, revision: order.revision }))), 'pier_refused')
+ const [receipt] = stock.shipments.values()
+ const stored = async () => (await shop.api('/api/stall/orders')).orders.find(o => o.id === orderId)
+ const pending = await stored()
+ assert.equal(pending.shipment.status, 'pending')
+ await shop.restart()
+
+ const tracking = [{ trackingCode: 'LATE-TRACK' }]
+ const mismatch = async (change, expected) => {
+  stock.shipments.set(receipt.id, { ...receipt, tracking, ...change })
+  const desk = await shop.api('/api/stall/state')
+  assert.match(desk.shipmentSync.error, /Reconcile/)
+  assert.deepEqual(desk.orders.find(o => o.id === orderId).shipment, expected.shipment)
+  await shop.command('order.reconcile', { orderId }, { status: 502 })
+  assert.equal((await stored()).revision, expected.revision)
+  assert.equal(shop.messages.length, 0)
+ }
+ await mismatch({ reference: 'Another parcel' }, pending)
+ assert.equal(refusal(await invoke(name, write({ orderId, revision: pending.revision }))), 'pier_response')
+ const short = { lines: [{ ...receipt.lines[0], quantity: '1' }] }
+ await mismatch(short, pending)
+ stock.shipments.set(receipt.id, receipt)
+ const retry = write({ orderId, revision: pending.revision })
+ const confirmed = await run(name, retry)
+ assert.equal(confirmed.parcelId, pending.shipment.id)
+ const shipped = await stored()
+ assert.equal(shipped.shipment.pierShipmentId, receipt.id)
+ assert.equal(shipped.shipment.dispatches[0].trackingNotice.status, 'suppressed')
+ await mismatch(short, shipped)
+ await mismatch({ reference: 'Changed after shipment' }, shipped)
+ stock.shipments.set(receipt.id, { ...receipt, tracking })
+ const tracked = await shop.command('order.reconcile', { orderId })
+ assert.deepEqual(tracked.shipment.dispatches, [{ ...shipped.shipment.dispatches[0], tracking }])
+ for (const key of ['lines', 'reservation', 'payment', 'currency', 'totalCents']) assert.deepEqual(tracked[key], order[key])
+ assert.deepEqual(await run(name, retry), confirmed)
+ assert.deepEqual(edge.pierCalls.filter(c => c.type === 'dispatch.create').map(c => c.commandId), ['stall-ship-' + confirmed.parcelId])
+ assert.equal(shop.messages.length, 0)
+})
+
+test('Human approval still sends one late tracking notice through the local mail capture', async t => {
+ const { shop, stock, sale, product, run } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const { id: orderId, revision } = await sale()
+ const draft = await shop.command('shipment.prepare', { orderId, revision, reference: 'Desk parcel' })
+ const shipped = await shop.command('shipment.approve', { orderId, revision: draft.revision })
+ assert.equal(shipped.shipment.dispatches[0].trackingNotice, undefined)
+ await shop.restart()
+ stock.shipments.get(shipped.shipment.pierShipmentId).tracking = [{ trackingCode: 'DESK-TRACK' }]
+ const tracked = await shop.command('order.reconcile', { orderId })
+ assert.equal(tracked.shipment.dispatches[0].trackingNotice.status, 'submitted')
+ await shop.api('/api/stall/state')
+ assert.equal(shop.messages.length, 1)
+ assert.match(shop.messages[0].text, /DESK-TRACK/)
 })
 
 test('Delegated dispatch honors elected gates, original stock, cancellations, existing drafts and restrictions during Pier reads', async t => {
@@ -766,6 +835,15 @@ test('A policy change at the Pier boundary stops a new attempt and preserves the
  intervene = undefined
  await shop.restart()
  await policy([])
+ // Pier already returned an ID before the local confirmation was interrupted.
+ const [receipt] = stock.shipments.values()
+ stock.shipments.set(receipt.id, { ...receipt, id: 'replacement', tracking: [{ trackingCode: 'WRONG' }] })
+ assert.equal(refusal(await invoke(name, write(retry))), 'pier_response')
+ stock.shipments.delete(receipt.id)
+ assert.equal(refusal(await invoke(name, write(retry))), 'pier_response')
+ assert.deepEqual(await current(), pending)
+ assert.equal(shop.messages.length, 0)
+ stock.shipments.set(receipt.id, receipt)
  const recover = write(retry)
  const result = await run(name, recover)
  assert.deepEqual(await run(name, recover), result)
