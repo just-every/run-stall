@@ -1,5 +1,5 @@
 // Products in the pick's workspace: a dense table of products and the selected
-// product's panel, where a revision is prepared and a person publishes it. A
+// product's panel, where revisions are prepared and published. A
 // revision the shop agent prepared carries the Agent note, as orders do.
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
@@ -82,7 +82,7 @@ export function ProductsView({ products, audit, focus, query, busy, run, canAppr
   const [tab, setTab] = useState<typeof productTabs[number][0]>('all'), [selectedId, setSelectedId] = useState(focus ?? ''), [editing, setEditing] = useState<Product | 'new' | null>(null)
   const panel = useRef<HTMLElement>(null)
   useEffect(() => { if (focus) { setTab('all'); setSelectedId(focus); setEditing(null) } }, [focus])
-  const preparedBy = (sku: string) => audit.filter(event => event.subject === sku && event.action === 'product.prepared').sort((a, b) => b.at.localeCompare(a.at))[0]
+  const preparedBy = (product: Product) => audit.find(event => event.id === product.revision && event.subject === product.id && event.action === 'product.prepared')
   const q = query.trim().toLowerCase()
   const shown = products.filter(product => (tab === 'all' || (tab === 'draft' ? !!product.value.draft : statusOf(product) === tab)) && (!q || [product.id, product.value.name, product.value.description].some(text => text.toLowerCase().includes(q))))
   const selected = products.find(product => product.id === selectedId) ?? shown[0]
@@ -110,7 +110,7 @@ export function ProductsView({ products, audit, focus, query, busy, run, canAppr
     </section></HydrationUnit>
     {(editing || selected) && <HydrationUnit><aside className="st-order-panel" ref={panel} aria-label={editing === 'new' ? 'Prepare a product' : `Product ${selected?.id}`}>
       {editing ? <Editor key={editing === 'new' ? 'new' : editing.id} editing={editing === 'new' ? null : editing} busy={busy} run={run} done={() => setEditing(null)} />
-        : selected && <ProductPanel product={selected} preparedBy={selected.value.draft ? preparedBy(selected.id) : undefined} busy={busy} run={run} canApprove={canApprove} onEdit={() => setEditing(selected)} shipping={shipping} reload={reload} />}
+        : selected && <ProductPanel product={selected} preparedBy={selected.value.draft ? preparedBy(selected) : undefined} busy={busy} run={run} canApprove={canApprove} onEdit={() => setEditing(selected)} shipping={shipping} reload={reload} />}
     </aside></HydrationUnit>}
   </div>
 }

@@ -60,7 +60,7 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  assert.deepEqual((await list(writer)).map(t => t.name), [prepare])
  const support = await accessToken(context, { scope: 'orders:read refunds:prepare' })
  assert.deepEqual((await list(support)).map(t => t.name), [read, prepare])
- const all = await accessToken(context, { scope: 'catalog:read catalog:publish sales:read orders:read refunds:prepare' })
+ const all = await accessToken(context, { scope: 'catalog:read catalog:publish catalog:refresh sales:read orders:read refunds:prepare' })
  assert.deepEqual((await list(all)).map(t => t.name), surface.tools.map(t => t.name))
  const tools = await list(sales)
  assert.deepEqual(tools.map(tool => tool.name), [name])
@@ -217,8 +217,8 @@ async function publishingShop(t, onStock) {
   const signed = await policyEnvelope(context, document, { revision: ++revision, seq: revision, ...options })
   await shop.api('/api/rer/agent-policy', { policy: signed.policy }, { as: '' })
  }
- const hold = async request => {
-  const answer = await call(request)
+ const hold = async (request, bearer) => {
+  const answer = await call(request, bearer)
   assert.equal(refusal(answer), 'approval_required')
   const path = '/agents/api/approvals/' + answer.result._meta['com.runeditrun/error'].approval.id
   const { approval } = await shop.api(path)
@@ -335,4 +335,166 @@ test('A new Business policy during the Pier read fences the native publication a
  assert.equal(refusal(await result), 'changed')
  assert.deepEqual(await storefront(), [])
  assert.equal((await shop.api('/api/stall/state')).audit.some(row => row.action === 'product.published'), false)
+})
+
+async function copyShop(t, onStock) {
+ const fixture = await publishingShop(t, onStock)
+ const { context, rpc, shop, sku, prepare, call, args } = fixture
+ const original = await prepare()
+ const live = await shop.command('product.approve', { sku, revision: original.revision })
+ const scope = 'catalog:publish catalog:refresh'
+ const writer = await accessToken(context, { scope })
+ const refresh = (input, bearer = writer, status = 200) => rpc(bearer, 'tools/call', { name: 'stall.catalog.refresh', arguments: input }, status)
+ const inspect = async () => (await rpc(writer, 'tools/call', { name: 'stall.catalog.inspect', arguments: { sku } })).result.structuredContent
+ const copy = (revision = live.revision) => ({ ...args(revision), description: 'Blue glazed stoneware mug' })
+ const publishCopy = (input, status) => call(input, writer, status)
+ return { ...fixture, writer, scope, live, copy, refresh, inspect, publishCopy }
+}
+
+test('Delegated copy refresh uses only published terms and recovers both lost replies across restarts', async t => {
+ const { shop, context, token, scope, writer, live, sku, copy, refresh, inspect, publishCopy, call, args, rpc, storefront, stock, requests } = await copyShop(t)
+ assert.deepEqual((await rpc(writer, 'tools/list', {})).result.tools.map(tool => tool.name),
+  ['stall.catalog.inspect', 'stall.catalog.publish', 'stall.catalog.refresh'])
+ const input = copy((await inspect()).revision)
+ for (const bearer of [token, await accessToken(context, { scope: 'catalog:refresh' })])
+  assert.equal((await refresh(input, bearer, 403)).error.data.code, 'insufficient_scope')
+ for (const extra of [{ unitCents: 1 }, { name: 'Other' }, { details: {} }, { active: true }, { publishAt: null }])
+  assert.equal(refusal(await refresh({ ...copy(), ...extra })), 'invalid_arguments')
+ assert.equal(refusal(await refresh(copy(randomUUID()))), 'changed')
+ await refresh(input)
+ await shop.restart()
+ const receipt = (await refresh(input)).result.structuredContent
+ const draft = await inspect()
+ assert.deepEqual(receipt, { sku, revision: draft.revision })
+ const { approval, ...terms } = live.value
+ assert.deepEqual(draft, { ...receipt, ready: true, status: 'published', publishedRevision: approval.revision,
+  draft: { ...terms, description: input.description } })
+ assert.equal((await storefront())[0].description, terms.description)
+ assert.equal(refusal(await refresh(copy(draft.revision))), 'not_ready')
+ assert.equal(refusal(await refresh({ ...input, description: 'Different' })), 'idempotency_conflict')
+ const other = await accessToken({ ...context, agentId: randomUUID() }, { scope })
+ for (const bearer of [token, other, await accessToken(context, { scope, consent: randomUUID() })])
+  assert.equal(refusal(await call(args(draft.revision), bearer)), 'not_ready')
+ stock.setAvailable(sku, '0')
+ assert.equal(refusal(await publishCopy(args(draft.revision))), 'no_stock')
+ stock.setAvailable(sku, '3')
+ const request = args(draft.revision)
+ await publishCopy(request)
+ const count = requests()
+ await shop.restart()
+ const published = (await publishCopy(request)).result.structuredContent
+ assert.equal(requests(), count)
+ assert.equal(published.publishedRevision, draft.revision)
+ assert.deepEqual(await inspect(), { ...published, draft: null, ready: false })
+ const [item] = await storefront()
+ assert.deepEqual([item.sku, item.name, item.description, item.unitCents, item.available], [sku, terms.name, input.description, 2450, '3'])
+ const page = await shop.request('/shop/mug-blue', { as: '' })
+ assert.equal(page.status, 200)
+ assert.ok((await page.text()).includes(input.description))
+ const state = await shop.api('/api/stall/state')
+ const actor = 'agent:' + context.agentId
+ assert.deepEqual(state.products[0].value.details, terms.details)
+ assert.equal(state.products[0].value.approval.by, actor)
+ assert.deepEqual(state.audit.filter(row => row.actor === actor).map(row => [row.action, row.id]).sort(),
+  [['product.prepared', draft.revision], ['product.published', published.revision]])
+ assert.deepEqual([stock.orders.size, stock.shipments.size, stock.payments.size, shop.messages.length], [0, 0, 0, 0])
+})
+
+test('Delegated copy refuses pending personal work, changed terms and intervening edits to held revisions', async t => {
+ const { shop, sku, live, refresh, copy, inspect, publishCopy, args, writer, hold, policy, storefront } = await copyShop(t)
+ const grant = await shop.api('/api/stall/agent-token', {})
+ const personal = await shop.command('product.prepare', { ...live.value, revision: live.revision, description: 'Personal' },
+  { as: '', headers: { authorization: 'Bearer ' + grant.token } })
+ assert.equal(refusal(await refresh(copy(personal.revision))), 'not_ready')
+ assert.equal(refusal(await publishCopy(args(personal.revision))), 'not_ready')
+ const current = await shop.command('product.approve', { sku, revision: personal.revision })
+ const draft = (await refresh(copy(current.revision))).result.structuredContent
+ // Simulate terms drifting independently of the optimistic revision.
+ await shop.db.prepare("UPDATE st_products SET value_json=json_set(value_json,'$.unitCents',2900) WHERE id=?").bind(sku).run()
+ assert.equal((await inspect()).ready, false)
+ assert.equal(refusal(await publishCopy(args(draft.revision))), 'not_ready')
+ await shop.db.prepare("UPDATE st_products SET value_json=json_set(value_json,'$.unitCents',2450) WHERE id=?").bind(sku).run()
+ assert.equal((await inspect()).ready, true)
+ await policy([{ id: 'hold', class: 'external', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
+ const approve = await hold(args(draft.revision), writer)
+ const replacement = await shop.command('product.prepare', { ...live.value, revision: draft.revision, unitCents: 3000 })
+ assert.equal((await approve()).state, 'refused')
+ assert.equal(refusal(await refresh(copy(replacement.revision))), 'not_ready')
+ assert.equal((await storefront())[0].description, 'Personal')
+ const next = await shop.command('product.approve', { sku, revision: replacement.revision })
+ const revised = (await refresh(copy(next.revision))).result.structuredContent
+ assert.equal((await inspect()).draft.unitCents, 3000)
+ const execute = await hold(args(revised.revision), writer)
+ assert.equal((await execute()).state, 'executed')
+ assert.equal((await inspect()).publishedRevision, revised.revision)
+ assert.equal((await storefront())[0].unitCents, 3000)
+})
+
+test('Delegated copy respects elected review, restricted policy, revoked consent and Stop', async t => {
+ let intervene
+ const { context, settings, shop, inspect, policy, refresh, copy, publishCopy, args, storefront } =
+  await copyShop(t, () => intervene?.())
+ await policy([{ id: 'block', class: 'standard', do: 'blocked' }])
+ assert.equal(refusal(await refresh(copy())), 'policy_blocked')
+ await policy([{ id: 'review', class: 'standard', do: 'review' }])
+ const draft = (await refresh(copy())).result.structuredContent
+ assert.equal(refusal(await publishCopy(args(draft.revision))), 'not_ready')
+ const { reviews } = await shop.api('/agents/api/reviews')
+ const review = reviews.find(r => r.tool === 'stall.catalog.refresh')
+ await shop.api('/agents/api/reviews/' + review.id + '/reviewed', {})
+ assert.equal((await inspect()).ready, true)
+ intervene = () => shop.api('/agents/api/reviews/' + review.id + '/flag', {})
+ try { assert.equal(refusal(await publishCopy(args(draft.revision))), 'changed') }
+ finally { intervene = undefined }
+ assert.equal((await inspect()).ready, false)
+ await shop.api('/agents/api/reviews/' + review.id + '/reviewed', {})
+ await policy([{ id: 'hold', class: 'external', do: 'review' }])
+ assert.equal(refusal(await publishCopy(args(draft.revision))), 'person_required')
+ await policy([], { revoked: { agents: [], consents: [context.consent] } })
+ await publishCopy(args(draft.revision), 401)
+ await policy([])
+ await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
+ await publishCopy(args(draft.revision), 401)
+ assert.equal((await storefront())[0].description, 'Glazed stoneware')
+})
+
+test('Delegated copy checks authority and exact terms through the stock read', async t => {
+ let intervene
+ const { context, shop, sku, refresh, copy, inspect, publishCopy, args, scope, call, policy, storefront } =
+  await copyShop(t, () => intervene?.())
+ const draft = (await refresh(copy())).result.structuredContent
+ const attempt = async (change, bearer) => {
+  intervene = change
+  try { assert.equal(refusal(await call(args(draft.revision), bearer)), 'changed') }
+  finally { intervene = undefined }
+  assert.equal((await inspect()).revision, draft.revision)
+ }
+ const iat = Math.floor(Date.now() / 1000), jti = randomUUID()
+ const bearer = await accessToken(context, { scope, jti, iat, exp: iat + 300 })
+ const { issuer, installationId, privateKey, kid } = context.signer
+ const revocation = await signJws(privateKey, kid, 'rer-agent-access-revocation+jwt', {
+  iss: issuer, aud: shop.origin, installation_id: installationId, business: context.business,
+  token_id: jti, token_exp: iat + 300, iat, exp: iat + 300,
+ })
+ await attempt(() => shop.api('/api/rer/agent-access/revoke', { revocation }, { as: '' }), bearer)
+ await call(args(draft.revision), bearer, 401)
+ const writer = await accessToken(context, { scope })
+ await attempt(() => policy([{ id: 'restrict', class: 'external', do: 'blocked' }]), writer)
+ assert.equal(refusal(await publishCopy(args(draft.revision))), 'policy_blocked')
+ await policy([])
+ await attempt(() => shop.db.prepare("UPDATE st_products SET value_json=json_set(value_json,'$.draft.details.tags[0]','Other') WHERE id=?").bind(sku).run(), writer)
+ assert.equal((await inspect()).ready, false)
+ assert.equal((await storefront())[0].description, 'Glazed stoneware')
+ const { audit } = await shop.api('/api/stall/state')
+ assert.equal(audit.filter(row => row.action === 'product.published').length, 1)
+})
+
+test('Delegated copy cannot publish after a sponsor change during the stock read', async t => {
+ let intervene
+ const { shop, refresh, copy, publishCopy, args, storefront } = await copyShop(t, () => intervene?.())
+ const draft = (await refresh(copy())).result.structuredContent
+ intervene = () => shop.db.prepare("UPDATE oa_operators SET version=version+1 WHERE role='owner'").run()
+ try { assert.equal(refusal(await publishCopy(args(draft.revision))), 'changed') }
+ finally { intervene = undefined }
+ assert.equal((await storefront())[0].description, 'Glazed stoneware')
 })

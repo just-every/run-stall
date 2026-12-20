@@ -29,7 +29,7 @@
     {
       "name": "stall.catalog.publish",
       "title": "Publish an exact ready catalog draft",
-      "description": "Inspect first with stall.catalog.inspect. Publish one person-prepared active unscheduled revision with unchanged terms. Retry identical arguments and key, then inspect again.",
+      "description": "Inspect first with stall.catalog.inspect. Publish an exact active unscheduled person-prepared draft or your delegated description refresh on unchanged terms. Retry identical arguments and key, then inspect again.",
       "scope": "catalog:publish",
       "readOnly": false,
       "classes": ["external"],
@@ -43,6 +43,15 @@
       "readOnly": true,
       "classes": ["standard"],
       "clauses": ["CATALOG-001"]
+    },
+    {
+      "name": "stall.catalog.refresh",
+      "title": "Draft a new storefront description",
+      "description": "With catalog:publish, replace only the description of an unscheduled published SKU without a pending draft. Use its inspected revision. Inspect the resulting draft before publishing.",
+      "scope": "catalog:refresh",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["CATALOG-001", "AGENT-001"]
     },
     {
       "name": "stall.order.read",
@@ -97,6 +106,12 @@
       "args": { "sku": "DOOR-MUG", "revision": { "$from": "inspect", "pointer": "/revision" } },
       "target": { "kind": "product", "id": "DOOR-MUG" },
       "expect": [{ "class": "external", "facts": { "counterparty": "public", "measure": 1 } }]
+    },
+    {
+      "id": "refresh", "tool": "stall.catalog.refresh",
+      "args": { "sku": "DOOR-MUG", "revision": { "$from": "publish", "pointer": "/revision" }, "description": "Stoneware with a blue glaze" },
+      "target": { "kind": "product", "id": "DOOR-MUG" },
+      "expect": [{ "class": "standard" }]
     },
     {
       "id": "order", "tool": "stall.order.read",

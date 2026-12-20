@@ -158,8 +158,11 @@ on a hosted backup. A database-only dump leaves object storage behind.
   content when applying a release to a customized shop.
 - Use native actor checks on every private handler. Personal agents can prepare
   drafts. A person approves their exact revisions, all stock moves and refunds.
-  Only signed Business MCP with explicit `catalog:publish` can publish a
-  person-prepared active unscheduled revision within policy. Inspect it with
+  Signed Business MCP with explicit `catalog:publish` can publish an active
+  unscheduled person-prepared revision within policy. With `catalog:refresh`
+  as well, the same agent and consent can draft and publish a description
+  change on an unscheduled published SKU with no pending draft. Preserve
+  the entire listing and its terms apart from description. Inspect it with
   `stall.catalog.inspect` before and after. Pier owns stock and reservations.
   Stripe owns processor payments. Use network-edge fixtures for both.
 - Use `agent-surface.json` and `docs/agents.md` for the MCP catalog scope.

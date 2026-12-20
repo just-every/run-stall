@@ -11,7 +11,7 @@ Your stall never closes. Stall is a free, open source online shop for US makers 
 Give `rer setup --answers` a `company.products` array with each product's exact Pier `sku`, `name` and `unitCents` in USD.
 Stall opens the Shop desk with drafts. The owner's publication action checks those SKUs against Pier.
 
-Agents can list and read catalog products through the [MCP door](docs/agents.md). A paired Business can separately grant `catalog:publish` to publish a person-prepared draft within policy.
+Agents can list and read catalog products through the [MCP door](docs/agents.md). A paired Business can grant `catalog:publish` for exact person-prepared drafts. Adding `catalog:refresh` lets that agent draft and publish description changes on existing listings under company policy, with prices and terms fixed.
 
 ## From clone to app
 

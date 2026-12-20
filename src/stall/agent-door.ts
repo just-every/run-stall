@@ -45,7 +45,7 @@ export async function agentResponse(request: Request, original: Bindings) {
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
  const support = refundTools(env)
- const publication = publicationTools(env)
+ const publication = publicationTools(env, request, trust)
  const tools = [...catalogTools(), salesTool, ...support, ...publication]
  return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,
@@ -77,7 +77,7 @@ export async function agentResponse(request: Request, original: Bindings) {
      FROM bs_settings b JOIN agent_door_state d ON d.id=1 WHERE b.singleton=1 AND b.stopped=0
      AND json_extract(b.document,'$.business')=json_extract(d.envelope,'$.business')`).first()
     return principal.scopes.filter(scope => {
-     if (scope === publishScope) return !!paired
+     if (publication.some(tool => tool.scope === scope)) return !!paired
      if (support.some(tool => tool.scope === scope)) return owner && finance
      return scope !== salesTool.scope || finance
     })
