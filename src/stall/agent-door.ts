@@ -45,8 +45,7 @@ export async function agentResponse(request: Request, original: Bindings) {
  })
  const support = refundTools(env)
  const tools = [...catalogTools(), salesTool, ...support]
- let visibleScopes: string[] = []
- const response = await createAgentDoor({
+ return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,
   origin: env.AUTH_ORIGIN, trust, capabilities: surface.capabilities as AgentDoorOptions["capabilities"],
   tools, notTools: surface.notTools as AgentDoorOptions["notTools"], resources: [],
@@ -71,31 +70,17 @@ export async function agentResponse(request: Request, original: Bindings) {
    if (principal.source !== 'local') {
     const finance = permits({ role: principal.person.role, agent: true }, 'finance')
     const owner = principal.source === 'business' && !!principal.consent && principal.person.role === 'owner'
-    visibleScopes = principal.scopes.filter(scope => {
+    return principal.scopes.filter(scope => {
      if (support.some(tool => tool.scope === scope)) return owner && finance
      return scope !== salesTool.scope || finance
     })
-    return visibleScopes
    }
    if (!principal.agent.id.startsWith(personalAgentPrefix)) return []
    const grantId = principal.agent.id.slice(personalAgentPrefix.length)
    if (!grantId) return []
    // Native revocation deletes the grant row. A held approval retains only its stable id.
    const grant = await personalAgentById(env.DB, grantId, principal.person.id)
-   visibleScopes = grant ? personalAgentScopes : []
-   return visibleScopes
+   return grant ? personalAgentScopes : []
   },
  }).handle(request)
-
- // The shared door checks scopes on calls but lists every policy-enabled tool.
- // Narrow only its discovery result, using the scopes verified for this request.
- if (path === '/mcp' && response?.status === 200 && tools.some(tool => !visibleScopes.includes(tool.scope))) {
-  const message = await response.json<{ result?: { tools?: { name: string }[] } }>()
-  if (message.result?.tools) {
-   const allowed = new Set(tools.filter(tool => visibleScopes.includes(tool.scope)).map(tool => tool.name))
-   message.result.tools = message.result.tools.filter(tool => allowed.has(tool.name))
-  }
-  return Response.json(message, { headers: response.headers })
- }
- return response
 }

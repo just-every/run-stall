@@ -49,7 +49,7 @@ export function catalogTools() {
    target: args => ({ kind: 'product', id: String(args.sku) }),
    async run(args, { db }) {
     const row = await db.prepare('SELECT id,value_json,revision FROM st_products WHERE id=?').bind(args.sku).first<ProductRow>()
-    if (!row) throw new ToolRefusal('not_found')
+    if (!row) throw new ToolRefusal('not_found', 'No product matches this SKU.')
     return { result: summarize(row) }
    },
   }),

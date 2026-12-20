@@ -18,12 +18,17 @@ const receipt = {
 const target: ToolDefinition['target'] = args => ({ kind: 'order', id: String(args.orderId) })
 const classify: ToolDefinition['classify'] = () => [{ class: 'standard', facts: { measure: 1 } }]
 
+const missingOrder = () => new ToolRefusal('not_found', 'No available paid order matches this reference.', {
+ next: 'Ask the person handling the verified case to confirm the Stall order UUID.',
+})
+const review = { next: 'Ask the reviewer to check the current order and refund history in Stall before proposing another refund.' }
+
 async function paidOrder(db: D1Database, id: string) {
  const order = await readOrder(db, id).catch(error => {
-  if (error instanceof Problem) throw new ToolRefusal('not_found')
+  if (error instanceof Problem) throw missingOrder()
   throw error
  })
- if (order.erasedAt || !order.payment) throw new ToolRefusal('not_found')
+ if (order.erasedAt || !order.payment) throw missingOrder()
  return order
 }
 
@@ -60,10 +65,10 @@ export function refundTools(env: Bindings) {
    summary: args => ({ target: { id: String(args.orderId) }, amount: { value: Number(args.amountCents) / 100, currency: 'USD' } }),
    async run(args, ctx) {
     const { db, person, agent, consent } = ctx
-    if (!consent || ctx.door !== 'mcp') throw new ToolRefusal('insufficient_scope')
+    if (!consent || ctx.door !== 'mcp') throw new ToolRefusal('insufficient_scope', 'A goodwill draft requires Business consent through MCP.')
     const sponsor = await db.prepare("SELECT version FROM oa_operators WHERE id=? AND role='owner' AND status='active'")
      .bind(person.id).first<{ version: number }>()
-    if (!sponsor) throw new ToolRefusal('sponsor_unavailable')
+    if (!sponsor) throw new ToolRefusal('sponsor_unavailable', 'The sponsoring owner is no longer available.')
     const actor: Actor = {
      id: person.id, role: person.role, email: person.email, version: sponsor.version,
      agent: true, grantId: agent.id, businessConsent: consent,
@@ -74,9 +79,9 @@ export function refundTools(env: Bindings) {
      const { id, amountCents, status } = order.refunds.at(-1)!
      return { result: { orderId: order.id, revision: order.revision, refundId: id, amountCents, status } }
     } catch (error) {
-     if (error instanceof Problem) throw new ToolRefusal(error.code.toLowerCase())
+     if (error instanceof Problem) throw error.code === 'NOT_FOUND' ? missingOrder() : new ToolRefusal(error.code.toLowerCase(), error.message, review)
      // A competing native change can win after the revision check but before saveOrder.
-     if ((await paidOrder(db, String(args.orderId))).revision !== args.revision) throw new ToolRefusal('changed')
+     if ((await paidOrder(db, String(args.orderId))).revision !== args.revision) throw new ToolRefusal('changed', 'The order changed during preparation.', review)
      throw error
     }
    },

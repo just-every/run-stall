@@ -6,7 +6,7 @@ import {release, verifyReceipt} from './release.mjs';
 import {changes, extract, compare} from './updates.mjs';
 import {manifest, VERSION} from './manifest.mjs';
 import {snapshot, source, merge} from './sources.mjs';
-import {options, recordCopy, refreshCopies, verifyCopies} from './base-copies.mjs';
+import {options, recordCopy, refreshCopies} from './base-copies.mjs';
 import {hash, json, git, tracked, writeTree, fresh} from './files.mjs';
 
 const root = process.cwd();
@@ -107,6 +107,9 @@ try {
   else if (command === 'extract' && argument && candidate) result = extract(root, argument, candidate);
   else if (command === 'compare' && argument && candidate) result = compare(root, argument, candidate, current);
   else if (command === 'verify-base') {
+    // The pinned verifier checks acknowledged local adaptations and their original Base bytes.
+    const rer = import.meta.resolve('@runeditrun/rer/package.json');
+    const {verifyCopies, options} = await import(new URL('./edition-authoring/base-copies.mjs', rer));
     result = verifyCopies(root, options(args.slice(1), 0));
     if (!result.ok) process.exitCode = 1;
   } else if (command === 'record-base') result = recordCopy(root, options(args.slice(1), 3));

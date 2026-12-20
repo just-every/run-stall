@@ -1,8 +1,8 @@
 {
-  "version": "0.1.7",
-  "previousVersion": "0.1.6",
-  "publicReleaseNotes": "Business agents with sales:read can use stall.sales.reconcile to compare paid orders, gross and net amounts, successful and pending refunds, dispatched units and remaining reservations by currency and shop date. Results contain totals only. Personal grants remain catalog-only.",
+  "version": "0.1.8",
+  "previousVersion": "0.1.7",
+  "publicReleaseNotes": "With explicit Business consent, orders:read lets an agent check one paid order by its verified UUID. refunds:prepare lets it draft a goodwill refund against the current revision. Only an authorized person can approve the refund in Stall. Personal grants remain catalog-only.",
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the installation and keep local settings and grants. No new migrations are required from v0.1.6. Compare the totals with Analytics for the same dates and check that a catalog-only grant cannot see sales. To roll back, redeploy v0.1.6 with the current database, files and migration history intact."
+  "agentUpdateInstructions": "Back up the installation and preserve settings and grants. No migration is required from v0.1.7. Check discovery with each scope and confirm the refund ID after human approval. To roll back, redeploy v0.1.7 against the same database and files. Keep refund history, pending requests, access revocations and migration records. Reconcile pending refunds before retrying."
 }

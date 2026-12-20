@@ -83,3 +83,16 @@
 | `EXTEND-001` | Subscriptions, POS, digital downloads and creator fulfillment partners | partial | `tests/api/digital-downloads.test.mjs` proves merchant-only private variant files, verified mixed checkout, physical-only shipping and stock, digital-only checkout without a delivery address, billing address verification on taxed downloads, order-scoped access, expiry, concurrent download limits, refund revocation, private file references in catalog CSV, preservation of active file bytes and download limits across restore, and revocation on owner erasure. | Subscriptions, physical POS and creator production adapters and their acceptance journeys remain required. |
 | `EXPAND-001` | Multiple stores, regions and currencies | missing |  | No implementation found. Target journey not implemented. |
 | `B2B-001` | Business buying without absorbing wholesale operations | missing |  | No implementation found. Target journey not implemented. |
+| `BASE-AGENT-001` | One MCP door per seed | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-002` | The seed's jobs are tools, through the UI's own actions | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-003` | Records are resources | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-004` | Business identity and short-lived, audience-bound tokens | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-005` | An agent acts as a person in a role, never more | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-006` | Every action declares its risk class | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-007` | The company's policy decides, at one chokepoint | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-008` | Truthful attribution | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-009` | Every agent action is audited with its class and decision | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-010` | Agents can follow changes | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-011` | Limits are policy, and Pause stops everything | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-012` | Writes are idempotent and conflict-safe | missing |  | Not yet judged through this seed's own doors. |
+| `BASE-AGENT-013` | Manifest, docs and the conformance journey | missing |  | Not yet judged through this seed's own doors. |

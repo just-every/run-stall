@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.8 — 2026-12-20
+
+With explicit Business consent, orders:read lets an agent check one paid order by its verified UUID. refunds:prepare lets it draft a goodwill refund against the current revision. Only an authorized person can approve the refund in Stall. Personal grants remain catalog-only.
+
+Back up the installation and preserve settings and grants. No migration is required from v0.1.7. Check discovery with each scope and confirm the refund ID after human approval. To roll back, redeploy v0.1.7 against the same database and files. Keep refund history, pending requests, access revocations and migration records. Reconcile pending refunds before retrying.
+
 ## 0.1.7 — 2026-12-20
 
 Business agents with sales:read can use stall.sales.reconcile to compare paid orders, gross and net amounts, successful and pending refunds, dispatched units and remaining reservations by currency and shop date. Results contain totals only. Personal grants remain catalog-only.

@@ -70,7 +70,7 @@ export const salesTool = defineTool({
   },
  },
  classify({ from, to }) {
-  if (typeof from === 'string' && typeof to === 'string' && from > to) throw new ToolRefusal('invalid_arguments')
+  if (typeof from === 'string' && typeof to === 'string' && from > to) throw new ToolRefusal('invalid_arguments', 'The sales start date is later than the end date.')
   return [{ class: 'standard', facts: { measure: 1 } }]
  },
  async run({ from, to }, { db }) {
