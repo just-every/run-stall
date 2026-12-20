@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.9 — 2026-12-20
+
+With explicit Business consent and company policy, catalog:publish lets an owner-sponsored agent inspect and publish an exact active, unscheduled draft saved by a person. Grant catalog:refresh on the same consent to let that agent replace only the description of an existing unscheduled listing with no pending draft. Company prices and variants stay fixed. Each physical variant on sale needs available Pier stock. Personal grants are unchanged.
+
+Back up the installation and retain settings and grants. No migration is required from v0.1.8. Check the exact draft revision before publishing, then match publishedRevision and the public listing. Respect review and approval decisions. To roll back, pause catalog writes and serve v0.1.8 on the same stores. Retain listings, drafts, history, audit, receipts and revocations. Reconcile outstanding calls before resuming. Do not replay completed work.
+
 ## 0.1.8 — 2026-12-20
 
 With explicit Business consent, orders:read lets an agent check one paid order by its verified UUID. refunds:prepare lets it draft a goodwill refund against the current revision. Only an authorized person can approve the refund in Stall. Personal grants remain catalog-only.
