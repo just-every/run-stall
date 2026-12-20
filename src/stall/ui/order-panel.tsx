@@ -104,7 +104,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
       {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} /></>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">From a return inspection</a></>}</p>
-        : !retry && <p>{statusLine(order)}</p>}
+        : !retry && order.shipment?.status !== 'pending' && <p>{statusLine(order)}</p>}
       {order.shipment?.status === 'pending' && <p>{order.shipment.approval?.by.startsWith('agent:') ? 'Delegated dispatch awaiting Pier confirmation. Check the original parcel before resuming under current authority.' : 'Approval recorded. Pier confirmation is pending. Reconcile to retry safely.'}</p>}
       {order.refunds.some(refund => refund.status === 'pending') && <p>{order.payment?.source==='store_credit'?'Reconcile this order to complete the approved store credit refund.':'Reconcile this order to retrieve Stripe’s latest refund result.'}</p>}
       {retry && <p>Stripe did not complete the refund. {unresolved.returnCaseId ? <a href="#requests">Prepare a replacement on the return case</a> : 'Prepare a new refund if one is still owed.'}</p>}
@@ -191,7 +191,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
       {(order.status === 'reserved' || order.shipment) && <><h4>Remaining to ship</h4><ul className="st-small st-parcel-lines">{order.lines.filter(line => !line.digitalFile).map(line => <li key={line.sku}>{line.sku} · {remainingQuantity(order, line)} remaining</li>)}</ul></>}
       <Dispatches order={order} />
       {shipmentDraft && editing === 'shipment' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} initial={order.shipment} onCancel={() => setEditing(null)} />
-        : activeParcel && order.shipment ? <><h4>{shipmentDraft ? 'Parcel for approval' : 'Approved parcel'}</h4><p className="st-reference">{order.shipment.reference}</p><ParcelContents order={order} lines={order.shipment.lines} /><p className="st-small">Prepared by {person(order.shipment.preparedBy)}</p><ApprovalRecord approval={order.shipment.approval} /></>
+        : activeParcel && order.shipment ? <><h4>{shipmentDraft ? 'Parcel for approval' : order.shipment.approval?.by.startsWith('agent:') ? 'Delegated parcel' : 'Approved parcel'}</h4><p className="st-reference">{order.shipment.reference}</p><ParcelContents order={order} lines={order.shipment.lines} /><p className="st-small">Prepared by {person(order.shipment.preparedBy)}</p><ApprovalRecord approval={order.shipment.approval} /></>
         : order.status === 'reserved' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} />
         : !order.shipment && <p className="st-small">{order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.'}</p>}
       {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
