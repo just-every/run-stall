@@ -52,7 +52,11 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
      const connected = env.RER_DEMO === '1' ? env : await withConnections(env)
      const order = await dispatchReserved(connected, actor, { orderId: String(args.orderId), revision: String(args.revision) }, ctx.operationId)
      return { result: { orderId: order.id, revision: order.revision, status: order.status, parcelId: order.shipment!.id } }
-    } catch (error) { commerceRefusal(error) }
+    } catch (error) {
+     commerceRefusal(error, {
+      next: 'Do not resubmit. A parcel may be pending or already dispatched. Check stall.order.list and ask the owner to refresh the shop and match the original parcel in Pier.',
+     })
+    }
    },
   }),
   defineTool({

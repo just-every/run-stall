@@ -28,8 +28,11 @@ export async function businessActor(door: BusinessDoor, ctx: ToolContext, tool: 
   WHERE a.id=? AND a.agent=? AND json_extract(row,'$.tool')=? AND json_extract(row,'$.consent')=?
   AND json_extract(row,'$.sponsor.id')=? AND json_extract(b.document,'$.business')=json_extract(d.envelope,'$.business')`)
   .bind(ctx.operationId, agent.id, tool.name, consent, person.id).first<{ revision: number; seq: number; disposition: string; extras: number }>()
- // A retrospective review can cover an internal draft. External effects wait for a person.
- if (!decision?.revision || !(decision.disposition === 'autonomous' || (!tool.classes.includes('external') && decision.disposition === 'review')
+ // Only these two external tools can run before review. Their native
+ // handlers still check the exact reservation or routine return eligibility.
+ const reviewable = !tool.classes.includes('external') ||
+  tool.name === 'stall.return.accept' || tool.name === 'stall.shipment.dispatch'
+ if (!decision?.revision || !(decision.disposition === 'autonomous' || (decision.disposition === 'review' && reviewable)
   || (decision.disposition === 'approval' && ctx.approvers.length)))
   throw new ToolRefusal('person_required', 'Have a person review and complete this action in Stall.')
  if (decision.extras) throw new ToolRefusal('invalid_arguments', 'Supply only the listed arguments and idempotency key.')
@@ -45,9 +48,9 @@ export async function businessActor(door: BusinessDoor, ctx: ToolContext, tool: 
   agent: true, grantId: agent.id, businessConsent: consent, businessTool: tool.name, businessGuards: guards }
 }
 
-export function commerceRefusal(error: unknown): never {
- if (error instanceof Problem) throw new ToolRefusal(error.code.toLowerCase(), error.message)
+export function commerceRefusal(error: unknown, details?: { next: string }): never {
+ if (error instanceof Problem) throw new ToolRefusal(error.code.toLowerCase(), error.message, details)
  if (error instanceof Error && /CHECK constraint failed|UNIQUE constraint failed/.test(error.message))
-  throw new ToolRefusal('changed', 'Record or authority changed. Inspect the current state again.')
+  throw new ToolRefusal('changed', 'Record or authority changed. Inspect the current state again.', details)
  throw error
 }

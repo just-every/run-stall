@@ -567,7 +567,51 @@ test('Explicit preparation creates the exact storefront revision without extendi
  assert.equal((await shop.api('/api/stall/state')).audit.filter(a => a.action === 'product.published').length, 2)
 })
 
-test('Signed queues lead to one confirmed dispatch and one buyer-visible routine acceptance through restart', async t => {
+// Recover a lost reply with the original key after restart. Verify the
+// native effect while the review is still open, before anyone marks it.
+async function recoverReview(shop, invoke, name, args, bearer) {
+ const first = await invoke(name, args, bearer)
+ assert.equal(first.result.isError, false, refusal(first))
+ const queue = async () => (await shop.api('/agents/api/reviews')).reviews
+ const [review] = await queue()
+ assert.equal(review.tool, 'stall.' + name)
+ assert.equal(first.result._meta['com.runeditrun/decision'].id, review.decision_id)
+ assert.deepEqual(first.result._meta['com.runeditrun/review'], { id: review.id })
+ assert.equal(review.state, 'open')
+ assert.equal(review.undo.available, false)
+ assert.deepEqual(review.classes, [{ class: 'external', facts: { counterparty: 'known', measure: 1 } }])
+ assert.equal(review.summary.target.id, args.caseId ?? args.orderId)
+ assert.ok(review.summary.items[0].includes(args.revision))
+ if (args.caseId) {
+  assert.ok(review.summary.items[0].includes(args.orderRevision))
+  const { cases } = (await invoke('return.list', { caseId: args.caseId })).result.structuredContent
+  assert.equal(cases[0].state, 'accepted')
+ } else {
+  const { orders } = (await invoke('order.list', { orderId: args.orderId })).result.structuredContent
+  assert.equal(orders[0].status, 'shipped')
+ }
+ await shop.restart()
+ const { result } = await invoke(name, args, bearer)
+ assert.equal(result.isError, false)
+ assert.deepEqual(result.structuredContent, first.result.structuredContent)
+ assert.equal(result._meta['com.runeditrun/decision'].disposition, 'review')
+ assert.deepEqual(result._meta['com.runeditrun/review'], { id: review.id })
+ assert.deepEqual(await queue(), [review])
+ const { rows } = await shop.api('/agents/api/audit')
+ const linked = rows.filter(row => row.review?.id === review.id)
+ assert.equal(linked.length, 2)
+ const [done, replay] = linked
+ assert.deepEqual([done.id, done.decision, done.outcome, done.approval], [review.decision_id, 'review', 'done', null])
+ assert.deepEqual([replay.replay_of, replay.outcome], [done.id, 'replayed'])
+ const path = '/agents/api/reviews/' + review.id
+ await shop.api(path + '/reviewed', {}, { as: '', headers: { authorization: 'Bearer ' + bearer }, status: 403 })
+ await shop.api(path + '/undo', {}, { status: 409 })
+ const marked = (await shop.api(path + '/reviewed', {})).review
+ assert.deepEqual([marked.state, marked.marked_by], ['reviewed', done.sponsor.id])
+ return result.structuredContent
+}
+
+test('Signed queues dispatch autonomously and accept a routine return before retrospective review through restart', async t => {
  const { shop, sku, context, stock, sale, product, run, invoke, token, policy, settings } = await operationsShop(t)
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const order = await sale(), orderId = order.id
@@ -607,12 +651,20 @@ test('Signed queues lead to one confirmed dispatch and one buyer-visible routine
  await invoke('return.accept', accept, cases, 403)
  assert.equal(refusal(await invoke('return.accept', write({ ...accept, decision: 'refuse' }))), 'invalid_arguments')
  assert.equal(refusal(await invoke('return.accept', write({ ...accept, orderRevision: randomUUID() }))), 'changed')
- await policy([{ id: 'returns', class: 'external', do: 'review' }])
- assert.equal(refusal(await invoke('return.accept', write(accept))), 'person_required')
+ await policy([{ id: 'returns', class: 'external', do: 'blocked' }])
+ assert.equal(refusal(await invoke('return.accept', write(accept))), 'policy_blocked')
  assert.equal((await view()).state, 'requested')
+ await policy([{ id: 'returns', class: 'external', do: 'review' }])
+ await shop.api('/agents/api/pause', { paused: true })
+ assert.equal(refusal(await invoke('return.accept', accept)), 'agents_paused')
+ await shop.api('/agents/api/pause', { paused: false })
+ assert.equal(refusal(await invoke('return.accept', write({ ...accept, revision: randomUUID() }))), 'changed')
+ assert.equal(refusal(await invoke('return.accept', write({ ...accept, orderRevision: randomUUID() }))), 'changed')
+ assert.deepEqual((await shop.api('/agents/api/reviews')).reviews, [])
+ assert.deepEqual(await recoverReview(shop, invoke, 'return.accept', accept, await token('returns:accept')), { caseId, state: 'accepted' })
+ assert.equal(refusal(await invoke('return.accept', { ...accept, orderRevision: randomUUID() })), 'idempotency_conflict')
+ assert.equal(refusal(await invoke('return.accept', write(accept))), 'changed')
  await policy([])
- assert.deepEqual(await run('return.accept', accept, await token('returns:accept')), { caseId, state: 'accepted' })
- await shop.restart()
  assert.equal((await run('return.accept', accept)).state, 'accepted')
  assert.equal((await view()).state, 'accepted')
  const [buyer] = (await shop.api('/api/stall/returns/eligibility?orderId=' + orderId)).cases
@@ -647,6 +699,7 @@ test('Signed queues lead to one confirmed dispatch and one buyer-visible routine
  await invoke('order.list', {}, reader, 401)
  await invoke('return.list', {}, cases, 401)
  await invoke('shipment.dispatch', dispatch, undefined, 401)
+ await invoke('return.accept', accept, undefined, 401)
  await policy([])
  await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
  await invoke('return.accept', accept, undefined, 401)
@@ -698,6 +751,42 @@ test('Delegated dispatch reconciles only its exact Pier receipt after a lost rep
  assert.equal(shop.messages.length, 0)
 })
 
+function dispatchError(answer, code) {
+ assert.equal(answer.result.isError, true)
+ assert.equal(refusal(answer), code)
+ assert.match(answer.result._meta['com.runeditrun/error'].next, /Do not resubmit.*stall.order.list/)
+ assert.equal(answer.result._meta['com.runeditrun/decision'].disposition, 'review')
+ assert.equal(answer.result._meta['com.runeditrun/review'], undefined)
+ assert.equal(answer.result.structuredContent, undefined)
+}
+
+test('A lost Pier response under review leaves an uncertain dispatch that desk refresh reconciles without resubmission', async t => {
+ const { shop, run, invoke, policy, product, sale, edge, stock } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const { id: orderId, revision } = await sale()
+ await policy([{ id: 'warehouse', class: 'external', do: 'review' }])
+ edge.loseNextPierResponse('dispatch.create')
+ dispatchError(await invoke('shipment.dispatch', write({ orderId, revision })), 'pier_refused')
+ const work = () => shop.db.prepare("SELECT status,attempts,provider_id FROM st_pier_work WHERE kind='dispatch.create'").first()
+ assert.deepEqual(await work(), { status: 'uncertain', attempts: 1, provider_id: null })
+ const current = async () => (await run('order.list', { orderId })).orders[0]
+ assert.equal((await current()).shipment, 'pending')
+ const [receipt] = stock.shipments.values()
+ await shop.restart()
+ receipt.tracking = [{ trackingCode: 'LATE' }]
+ const saved = (await shop.api('/api/stall/state')).orders.find(o => o.id === orderId)
+ assert.equal(saved.shipment.pierShipmentId, receipt.id)
+ assert.equal(saved.shipment.dispatches[0].trackingNotice.status, 'suppressed')
+ assert.deepEqual(await work(), { status: 'response_observed', attempts: 1, provider_id: receipt.id })
+ assert.equal((await current()).status, 'shipped')
+ assert.deepEqual(edge.pierCalls.filter(c => c.type === 'dispatch.create').map(c => c.commandId), ['stall-ship-' + saved.shipment.id])
+ assert.deepEqual((await shop.api('/agents/api/reviews')).reviews, [])
+ const { rows } = await shop.api('/agents/api/audit')
+ const attempt = rows.find(row => row.tool === 'stall.shipment.dispatch')
+ assert.deepEqual([attempt.outcome, attempt.code, attempt.review], ['refused', 'pier_refused', null])
+ assert.equal(shop.messages.length, 0)
+})
+
 test('Human approval still sends one late tracking notice through the local mail capture', async t => {
  const { shop, stock, sale, product, run } = await operationsShop(t)
  await run('catalog.publish', write(await run('catalog.prepare', product)))
@@ -722,8 +811,7 @@ test('Delegated dispatch honors elected gates, original stock, cancellations, ex
  const dispatch = write({ orderId, revision: order.revision })
  const rule = { id: 'warehouse', class: 'external' }
  await policy([{ ...rule, do: 'review' }])
- assert.equal(refusal(await invoke('shipment.dispatch', dispatch)), 'person_required')
- await policy([])
+ assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, revision: randomUUID() }))), 'changed')
  const [line] = stock.orders.get(order.reservation.id).lines
  line.reserved = '1'
  assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'shipment_changed')
@@ -732,7 +820,7 @@ test('Delegated dispatch honors elected gates, original stock, cancellations, ex
  try { assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'changed') }
  finally { intervene = undefined }
  assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'policy_blocked')
- await policy([])
+ await policy([{ ...rule, do: 'review' }])
  await shop.api('/api/stall/returns/requests', { orderId, kind: 'cancellation' }, { status: 201 })
  assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'changed')
  const second = await sale()
@@ -757,7 +845,80 @@ test('Delegated dispatch honors elected gates, original stock, cancellations, ex
   note: 'Personal review please', lines: [{ sku, quantity: 1, reason: 'changed_mind' }] }, { status: 201 })).case
  const [personal] = (await run('return.list', { caseId: exception.id })).cases
  assert.equal(personal.routine, false)
- assert.equal(refusal(await invoke('return.accept', write({ caseId: personal.caseId, revision: personal.revision, orderRevision: personal.orderRevision }))), 'person_required')
+ const personalArgs = { caseId: personal.caseId, revision: personal.revision, orderRevision: personal.orderRevision }
+ assert.equal(refusal(await invoke('return.accept', write(personalArgs))), 'person_required')
+ await policy([{ ...rule, do: 'review' }])
+ assert.equal(refusal(await invoke('return.accept', write(personalArgs))), 'person_required')
+ assert.equal((await run('return.list', { caseId: exception.id })).cases[0].state, 'requested')
+ assert.deepEqual((await shop.api('/agents/api/reviews')).reviews, [])
+})
+
+test('Withdrawal and Stop during the Pier read prevent both dispatch and review', async t => {
+ let intervene
+ const { shop, run, invoke, policy, settings, context, sale, product, edge } = await operationsShop(t, () => intervene?.())
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const { id: orderId, revision } = await sale()
+ const rules = [{ id: 'warehouse', class: 'external', do: 'review' }]
+ for (const withdraw of [
+  () => policy(rules, { revoked: { agents: [], consents: [context.consent] } }),
+  async () => shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' }),
+ ]) {
+  await policy(rules)
+  intervene = withdraw
+  const args = write({ orderId, revision })
+  dispatchError(await invoke('shipment.dispatch', args), 'changed')
+  intervene = undefined
+  await invoke('shipment.dispatch', args, undefined, 401)
+  const saved = (await shop.api('/api/stall/orders')).orders.find(o => o.id === orderId)
+  assert.equal(saved.revision, revision)
+  assert.equal(saved.shipment, undefined)
+  assert.deepEqual((await shop.api('/agents/api/reviews')).reviews, [])
+ }
+ assert.equal(edge.pierCalls.some(c => c.type === 'dispatch.create'), false)
+})
+
+test('Reserved dispatch executes once before retrospective review, with returns still subject to prior approval or autonomous policy', async t => {
+ const { shop, sku, stock, edge, sale, run, invoke, product, policy, token } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ await shop.command('return.policy.save', { windowDays: 30, condition: 'Unused', returnShipping: 'Bring to the shop' })
+ const { id: orderId, revision } = await sale()
+ const dispatch = write({ orderId, revision })
+ await policy([{ id: 'warehouse', class: 'external', do: 'review' }])
+ const shipped = await recoverReview(shop, invoke, 'shipment.dispatch', dispatch, await token('fulfillment:dispatch'))
+ assert.deepEqual([shipped.orderId, shipped.status], [orderId, 'shipped'])
+ assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)
+ assert.equal(refusal(await invoke('shipment.dispatch', { ...dispatch, revision: shipped.revision })), 'idempotency_conflict')
+ assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'changed')
+ assert.equal(stock.shipments.size, 1)
+ assert.deepEqual(edge.pierCalls.filter(c => c.type === 'dispatch.create').map(c => c.commandId), ['stall-ship-' + shipped.parcelId])
+ const [receipt] = stock.shipments.values()
+ receipt.tracking = [{ trackingCode: 'LATE' }]
+ const saved = (await shop.api('/api/stall/state')).orders.find(o => o.id === orderId)
+ assert.equal(saved.shipment.dispatches[0].trackingNotice.status, 'suppressed')
+ const view = async caseId => (await run('return.list', { caseId })).cases[0]
+ const request = async orderId => {
+  const { id: caseId } = (await shop.api('/api/stall/returns/requests', { orderId, kind: 'return',
+   lines: [{ sku, quantity: 1, reason: 'wrong_size' }] }, { status: 201 })).case
+  const { revision, orderRevision } = await view(caseId)
+  return write({ caseId, revision, orderRevision })
+ }
+ const accept = await request(orderId)
+ await policy([{ id: 'hold', class: 'external', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
+ const held = await invoke('return.accept', accept)
+ assert.equal(refusal(held), 'approval_required')
+ assert.equal((await view(accept.caseId)).state, 'requested')
+ const path = '/agents/api/approvals/' + held.result._meta['com.runeditrun/error'].approval.id
+ const { approval } = await shop.api(path)
+ assert.equal((await shop.api(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 })).approval.state, 'executed')
+ assert.equal((await run('return.accept', accept)).state, 'accepted')
+ await policy([])
+ const second = await sale()
+ await run('shipment.dispatch', write({ orderId: second.id, revision: second.revision }))
+ const autonomous = await request(second.id)
+ assert.equal((await run('return.accept', autonomous)).state, 'accepted')
+ assert.equal((await shop.api('/agents/api/reviews')).reviews.length, 1)
+ assert.equal(edge.refunds.size, 0)
+ assert.equal(shop.messages.length, 0)
 })
 
 test('Owner-selected grant terms survive restart and leave old expiry, scope, consent and revocation intact', async t => {
@@ -789,17 +950,22 @@ test('Owner-selected grant terms survive restart and leave old expiry, scope, co
 })
 
 test('Scoped storefront writes keep theme drafts private and retry without publishing twice', async t => {
- const { shop, sku, token, run, invoke, product } = await operationsShop(t)
+ const { shop, sku, token, run, invoke, product, policy } = await operationsShop(t)
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const reader = await token('storefront:read'), editor = await token('storefront:refresh'), curator = await token('collections:publish')
  const handle = 'cups', check = () => run('storefront.inspect', { handle }, reader)
  const { publishedId } = await check()
  const copy = write({ publishedId, heroTitle: 'Tableware', heroText: 'Blue cup collection' })
+ const grouping = write({ handle, title: 'Cups', description: 'For coffee', skus: [sku] })
+ await policy([{ id: 'public', class: 'external', do: 'review' }])
+ assert.equal(refusal(await invoke('storefront.refresh', write(copy), editor)), 'person_required')
+ assert.equal(refusal(await invoke('collection.save', write(grouping), curator)), 'person_required')
+ assert.deepEqual((await shop.api('/agents/api/reviews')).reviews, [])
+ await policy([])
  await invoke('storefront.refresh', copy, curator, 403)
  assert.equal(refusal(await invoke('storefront.refresh', write({ ...copy, logoUrl: '/other.png' }), editor)), 'invalid_arguments')
  const live = await run('storefront.refresh', copy, editor)
  assert.ok((await (await shop.request('/shop', { as: '' })).text()).includes(copy.heroText))
- const grouping = write({ handle, title: 'Cups', description: 'For coffee', skus: [sku] })
  await invoke('collection.save', grouping, editor, 403)
  const collection = await run('collection.save', grouping, curator)
  assert.deepEqual((await shop.api('/api/stall/discover?collection=cups', undefined, { as: '' })).order, [sku])
@@ -830,10 +996,12 @@ test('A policy change at the Pier boundary stops a new attempt and preserves the
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const { id: orderId, revision } = await sale()
  const block = () => policy([{ id: 'halt', class: 'external', do: 'blocked' }])
+ const review = () => policy([{ id: 'warehouse', class: 'external', do: 'review' }])
+ await review()
  let reads = 0
  intervene = () => ++reads === 2 && block()
  const name = 'shipment.dispatch'
- assert.equal(refusal(await invoke(name, write({ orderId, revision }))), 'changed')
+ dispatchError(await invoke(name, write({ orderId, revision })), 'changed')
  assert.equal(stock.shipments.size, 0)
  const current = async () => (await run('order.list', { orderId })).orders[0]
  const pending = await current()
@@ -841,25 +1009,27 @@ test('A policy change at the Pier boundary stops a new attempt and preserves the
  assert.equal((await shop.db.prepare("SELECT attempts FROM st_pier_work WHERE kind='dispatch.create'").first()).attempts, 0)
  const retry = write({ orderId, revision: pending.revision })
  assert.equal(refusal(await invoke(name, retry)), 'policy_blocked')
- await policy([])
+ await review()
  intervene = () => stock.shipments.size && block()
- assert.equal(refusal(await invoke(name, write(retry))), 'changed')
+ dispatchError(await invoke(name, write(retry)), 'changed')
  assert.equal(stock.shipments.size, 1)
  intervene = undefined
  await shop.restart()
- await policy([])
+ await review()
  // Pier already returned an ID before the local confirmation was interrupted.
  const [receipt] = stock.shipments.values()
  stock.shipments.set(receipt.id, { ...receipt, id: 'replacement', tracking: [{ trackingCode: 'WRONG' }] })
- assert.equal(refusal(await invoke(name, write(retry))), 'pier_response')
+ dispatchError(await invoke(name, write(retry)), 'pier_response')
  stock.shipments.delete(receipt.id)
- assert.equal(refusal(await invoke(name, write(retry))), 'pier_response')
+ dispatchError(await invoke(name, write(retry)), 'pier_response')
  assert.deepEqual(await current(), pending)
+ assert.deepEqual((await shop.api('/agents/api/reviews')).reviews, [])
  assert.equal(shop.messages.length, 0)
  stock.shipments.set(receipt.id, receipt)
  const recover = write(retry)
  const result = await run(name, recover)
  assert.deepEqual(await run(name, recover), result)
+ assert.equal((await shop.api('/agents/api/reviews')).reviews.length, 1)
  assert.equal((await current()).status, 'shipped')
  assert.equal(stock.shipments.size, 1)
  assert.equal((await shop.db.prepare("SELECT attempts FROM st_pier_work WHERE kind='dispatch.create'").first()).attempts, 1)

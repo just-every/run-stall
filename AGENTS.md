@@ -169,7 +169,12 @@ on a hosted backup. A database-only dump leaves object storage behind.
 - Follow the tool guide for separately scoped storefront text, manual
   collections, paid order and return queues, full dispatch, routine return
   acceptance and inspected refund drafts. Verify the resulting live page
-  or current order. Reuse the identical key and arguments after a lost reply.
+  or current order. Before upgrading, pause agents and check existing
+  `returns:accept` and `fulfillment:dispatch` grants with the owner. Under
+  review these two tools now execute before a person sees the review.
+  Follow [the upgrade and recovery steps](docs/agents.md#fulfillment-and-returns).
+  Recover a lost success with the identical key and arguments. On a dispatch
+  error, check the original parcel with the owner before any further action.
   Keep personal reviews, disputes, physical inspections, provider access,
   payments, legal commitments and sending decisions with their owners.
   Pier owns stock and reservations.
