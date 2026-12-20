@@ -135,20 +135,30 @@ private collections, unpublished membership, rules, checkout terms or a buyer's 
 
 ### Before upgrading
 
-1. Pause agents in `/agents` and stop scheduled callers. Inventory Business
-   grants for `returns:accept` and `fulfillment:dispatch`, unexpired access,
-   queued retries and held approvals.
-   An old grant that returned `person_required` can execute on its next call
-   after this update, even with the same key. Review both scopes with the owner.
-2. Withdraw unwanted consents and reject obsolete approvals. For work that
-   must wait, have the company elect prior approval or block it. Check the
-   effective signed policy including wildcard and more specific rules. Both
-   tools each count as one `external` action with a `known` counterparty. Use
-   separate grants to distinguish them. Confirm the intended reviewers.
-3. Verify adoption and refusals on a synthetic copy. Record the installed
-   revision, back up and rehearse rollback. Keep agents paused across the
-   switch. Resume only after the owner confirms policy, grants and outstanding
-   work. Restart only authorized schedules.
+1. Pause agents in `/agents`. Stop callers and drain in-flight work. While
+   linked, use Business `app.list_access` and the owner's consent records to
+   inventory each installation, sponsor, executor, consent, scope and expiry.
+   Include dormant access awaiting owner mapping. Check `returns:accept`
+   and `fulfillment:dispatch` separately. Quarantine scheduled retries with
+   their exact keys and revisions. Even an old `person_required` call can
+   execute after this update with the same key.
+2. Use `app.revoke_access` for unwanted access. Confirm delivery and refusal
+   or keep callers stopped through expiry. Also withdraw unwanted consents
+   in Business and confirm the installation adopted the withdrawal. Token
+   retirement alone leaves held work. In the owner's session follow each
+   next link from `/agents/api/approvals` and `/agents/api/reviews`, match
+   targets to native records and reject obsolete holds in `/agents`.
+   Resolve pending parcels and old retries before enabling callers.
+3. For work that must wait, elect prior approval or block it. Check wildcard
+   and specific rules with the owner. Both tools count as one `external`
+   action with a `known` counterparty. Use separate grants to distinguish
+   them. Confirm the intended reviewers and the trusted owner mapping.
+   In `GET /agents/api/state` check local Pause, Business ID, policy source,
+   sequence, revision, completeness and expiry against the signed delivery.
+4. Record the installed revision, back up both stores and keys and rehearse
+   rollback. Keep Pause across the switch. Verify discovery, allowed effects
+   and refusals on a synthetic copy. Confirm adoption again in the installation.
+   Resume only with owner confirmation and restart only authorized schedules.
 
 ### Run and verify
 

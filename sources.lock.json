@@ -220,7 +220,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "b86042b676dcca5ab6ed9d269cb3271231706292dc882c26c871cbcedc876c73",
+      "sha256": "fdb773256858c3ecb5b78efded8b381222b7a620d57e8c3f66a8b4451fd8dab1",
       "executable": false
     },
     "composition.lock.json": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "eabbaed220956c4432d3c42fd67cb424d1b0fbbca876e92787f232da238a7580",
+      "sha256": "6a98452ca0cc110d4ebf2b2f4316cf1254026e2335a2c459dca9ea70a1674e00",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -720,7 +720,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "78516bf6c4a730f27132e77ede5632a703c6512772d52cdd4a505f6007d975a9",
+      "sha256": "dbc9fa4d5b46e3a4e2a027512d0ca52f93a91db526c35de25f8df85c96790898",
       "executable": false
     },
     "packaging.json": {
@@ -956,7 +956,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "357d56dc2326b00e2ff698bae6b11b817fc61343f772aabad2a22538ed42d72f",
+      "sha256": "15fabe9f39069e36b029f2a3120c2d52dbee8374be8eb87b0f4cb993f25089d8",
       "executable": false
     },
     "rer-project.json": {
@@ -976,7 +976,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "1c5ed1f1648823c3e9648d5a9c91d074a7795acbc03b8b97c053f07706ed2ae4",
+      "sha256": "42fbdfdd0e2ff2531f7047cf6b45a64c8df94fae407c372dad67dfa861ebcfd9",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1172,7 +1172,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "3be77f51f5d2dfa64b30a9c6dffafe0db6e952e3f4e418243653331bc7ad03af",
+      "sha256": "e62d5736d265341de86acad8e002c523ab484e6cf82a6e6316efaf91238251b9",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -4988,7 +4988,7 @@
       "executable": false
     },
     "tests/agent-sales.test.mjs": {
-      "sha256": "dbae8394588aa294448afb642a75d07ccdbc1316961729083b1ec44bda4b09a1",
+      "sha256": "d7f4be3c1c47bbfb29d5637158a07af7cb47b5de1e22ed2541d4f7708ae32c33",
       "executable": false
     },
     "tests/agent-scopes.mjs": {

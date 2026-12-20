@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.11 — 2026-12-20
+
+A Business owner can elect retrospective review for routine return acceptance and dispatch of a paid order’s full original Pier reservation. Both actions happen before review. Publication still requires prior approval or autonomous authority. Personal cases stay with people. Delegated tracking mail stays suppressed.
+
+Pause agents and stop callers before upgrading. Existing returns:accept and fulfillment:dispatch grants and old retries can now act under review. Inventory dormant grants and held approvals, withdraw unwanted access and confirm signed policy adoption before resuming. Follow docs/agents.md. Even pier_refused can follow dispatch. Read the order and refresh the desk against the original Pier receipt without resubmitting. Back up both stores and keys. No migration from v0.1.10. For rollback pause again, drain work, reconcile parcels and serve signed v0.1.10 over the retained stores with reviews, receipts, tracking, consents, revocations and grants intact.
+
 ## 0.1.10 — 2026-12-20
 
 Nine new scoped Business tools let an owner-sponsored agent prepare product terms, inspect and update storefront copy, publish manual collections, list paid orders, dispatch a full Pier reservation, list returns, accept routine requests and draft inspected refunds. Dispatch sends no tracking mail. People handle exceptions, inspection and refund approval. Existing grants retain their scope. Owners can choose personal and headless credential lifetimes. The agent dashboard pages through approvals and reviews.
