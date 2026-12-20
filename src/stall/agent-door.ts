@@ -6,6 +6,7 @@ import { createAgentDoor, operatorAuthPeople, type AgentDoorOptions, type Person
 import { createBusinessSettings, type BusinessManifest } from '../modules/business-settings/index.ts'
 import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
+import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
 import { permits } from './permissions'
 
@@ -42,7 +43,8 @@ export async function agentResponse(request: Request, original: Bindings) {
  const people = operatorAuthPeople({
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
- const tools = [...catalogTools(), salesTool]
+ const support = refundTools(env)
+ const tools = [...catalogTools(), salesTool, ...support]
  let visibleScopes: string[] = []
  const response = await createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,
@@ -68,7 +70,11 @@ export async function agentResponse(request: Request, original: Bindings) {
   async currentScopes(principal) {
    if (principal.source !== 'local') {
     const finance = permits({ role: principal.person.role, agent: true }, 'finance')
-    visibleScopes = principal.scopes.filter(scope => scope !== salesTool.scope || finance)
+    const owner = principal.source === 'business' && !!principal.consent && principal.person.role === 'owner'
+    visibleScopes = principal.scopes.filter(scope => {
+     if (support.some(tool => tool.scope === scope)) return owner && finance
+     return scope !== salesTool.scope || finance
+    })
     return visibleScopes
    }
    if (!principal.agent.id.startsWith(personalAgentPrefix)) return []

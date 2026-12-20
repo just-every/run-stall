@@ -1,14 +1,26 @@
-export default async function prepare({ request, origin, cookie }) {
- const response = await request(new URL('/api/stall/commands', origin).href, {
-  method: 'POST',
-  headers: { cookie, origin, 'content-type': 'application/json' },
-  body: JSON.stringify({
-   type: 'product.prepare',
-   payload: { sku: 'DOOR-MUG', name: 'Stoneware mug', description: '', unitCents: 2400, active: true },
-  }),
+export default async function prepare({ request, origin, cookie, fixtures }) {
+ async function command(type, payload) {
+  const response = await request(new URL('/api/stall/commands', origin).href, {
+   method: 'POST', headers: { cookie, origin, 'content-type': 'application/json' },
+   body: JSON.stringify({ type, payload }),
+  })
+  if (type === 'product.prepare' && response.status === 409) return null
+  if (response.status !== 200) throw Error('Door fixture failed at ' + type + ' (' + response.status + ')')
+  return (await response.json()).result
+ }
+ // Keep the published SKU between phases, but give each proposal a fresh order.
+ const sku = 'DOOR-MUG'
+ const key = 'pier_stall_' + (crypto.randomUUID() + crypto.randomUUID()).replaceAll('-', '')
+ await command('connection.pier', { origin: 'https://stock.example.test', key })
+ const product = await command('product.prepare', { sku, name: 'Stoneware mug', description: '', unitCents: 2450, active: true })
+ if (product) await command('product.approve', { sku, revision: product.revision })
+ const sale = await command('order.manual', {
+  idempotencyKey: crypto.randomUUID(), customerEmail: 'buyer@example.test', name: 'Test Buyer',
+  address: { line1: '1 Test Lane', city: 'Austin', state: 'TX', postal_code: '78702', country: 'US' },
+  lines: [{ sku, quantity: 2 }], expectedTotalCents: 4900, amountCents: 4900, method: 'cash', receivedOn: '2025-01-01',
  })
- // Every conformance phase shares the installation. The first creates the
- // draft; the native revision check protects it in subsequent phases.
- if (response.status !== 200 && response.status !== 409) throw Error('Could not prepare the catalog fixture')
- return {}
+ // Observe the warehouse's dispatch through the normal reconciliation command.
+ await fixtures.set('https://stock.example.test', sale.reservation)
+ await command('order.reconcile', { orderId: sale.id })
+ return { values: { sale: { id: sale.id } } }
 }

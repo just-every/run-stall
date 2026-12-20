@@ -32,6 +32,18 @@ export async function current(request:Request,env:Bindings):Promise<Actor> {
  return {...(staff?{...staff,separateApproval:!!staff.separateApproval}:{}),id:s.operator.id,email:s.operator.email,role:s.operator.role,version:s.operator.version,sessionId:s.id,agent:false}
 }
 export function authority(a:Actor) {
+ // The signed door checks consent and policy. Fence the native write against
+ // Stop, Pause, revocation and sponsor changes in the same batch as its audit.
+ if(a.agent && a.businessConsent) return {
+  sql:`EXISTS(SELECT 1 FROM agent_door_agents g JOIN oa_operators o ON o.id=g.sponsor
+   JOIN bs_settings b ON b.singleton=1 JOIN agent_door_state d ON d.id=1
+   WHERE g.id=? AND g.revoked=0 AND o.id=? AND o.version=? AND o.status='active' AND o.role='owner'
+   AND b.stopped=0 AND d.local_paused=0 AND json_extract(d.envelope,'$.paused')=0
+   AND json_extract(d.envelope,'$.exp')>unixepoch()
+   AND NOT EXISTS(SELECT 1 FROM json_each(d.envelope,'$.revoked.agents') WHERE value=g.id)
+   AND NOT EXISTS(SELECT 1 FROM json_each(d.envelope,'$.revoked.consents') WHERE value=?))`,
+  params:[a.grantId!,a.id,a.version,a.businessConsent],
+ }
  const sql=a.agent?`EXISTS(SELECT 1 FROM st_agent_tokens t JOIN oa_operators o ON o.id=t.actor_id WHERE t.id=? AND o.id=? AND o.version=? AND t.actor_version=o.version AND o.status='active' AND o.role IN ('owner','admin') AND t.expires_at>?)`:`EXISTS(SELECT 1 FROM oa_sessions s JOIN oa_operators o ON o.id=s.operator_id WHERE s.id=? AND o.id=? AND o.version=? AND s.operator_version=o.version AND o.role=? AND (o.role='owner' OR (o.role='admin' AND NOT EXISTS(SELECT 1 FROM st_staff g WHERE g.actor_id=o.id) AND ?='') OR EXISTS(SELECT 1 FROM st_staff g WHERE g.actor_id=o.id AND g.revision=?)) AND o.status='active' AND s.revoked_at IS NULL AND s.expires_at>?)`
  const values=a.agent?[a.grantId!,a.id,a.version,Date.now()]:[a.sessionId!,a.id,a.version,a.role,a.scopeRevision??'',a.scopeRevision??'',Date.now()]
  return {sql,params:values}

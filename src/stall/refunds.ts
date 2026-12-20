@@ -60,6 +60,7 @@ function digitalRefund(order:Order,refund:Pick<Refund,'kind'|'lines'>|undefined)
 
 export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
+ if(actor.businessConsent && (order.erasedAt || !order.payment)) fail('NOT_FOUND','Order not found.',404)
  const target=p.refundId?order.refunds.find(r=>r.id===p.refundId):order.refunds.at(-1),remedy=type==='refund.prepare'?p.kind==='address_change':target?.kind==='address_change'
  const fulfilled=order.shipment?.status==='shipped'||order.status==='picked_up'
  if(!order.payment||(remedy&&fulfilled)) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Confirm payment before preparing a refund.')
@@ -70,6 +71,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
   if(p.caseId!==undefined) return prepareReturnRefund(env,actor,order,p)
   if(p.retryRefundId!==undefined) fail('INPUT','Supply the return case to retry its refund.',400)
   exactRevision(order,p)
+  if(actor.businessConsent && order.refunds.some(r=>r.status==='draft')) fail('REFUND_PENDING','Review the existing refund first.')
   if(order.refunds.some(r=>r.status==='pending')) fail('REFUND_PENDING','Reconcile the pending refund before preparing another.')
   if(order.refunds.some(r=>r.returnCaseId&&r.status==='draft')) fail('REFUND_PENDING','Review the return case’s prepared refund before preparing another.')
   const components=refundValue(order,p)
