@@ -50,7 +50,7 @@ function PickupPanel({ order, busy, run, canApprove }: { order: Order; busy: boo
   </section>
 }
 
-function ApprovalRecord({ approval }: { approval?: Approval }) { const person = usePerson(); return approval ? <p className="st-small">Approved by {person(approval.by)} · <When at={approval.at} /> · revision {shortId(approval.revision)}</p> : null }
+function ApprovalRecord({ approval }: { approval?: Approval }) { const person = usePerson(); return approval ? <p className="st-small">{approval.by.startsWith('agent:') ? 'Delegated to' : 'Approved by'} {person(approval.by)} · <When at={approval.at} /> · revision {shortId(approval.revision)}</p> : null }
 
 const trackingNoticeLabel: Record<TrackingNotice['status'], string> = {
   queued: 'Tracking email queued',
@@ -104,7 +104,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
       {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} /></>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">From a return inspection</a></>}</p>
         : !retry && <p>{statusLine(order)}</p>}
-      {order.shipment?.status === 'pending' && <p>Approval recorded; Pier confirmation is pending. Reconcile to retry safely.</p>}
+      {order.shipment?.status === 'pending' && <p>{order.shipment.approval?.by.startsWith('agent:') ? 'Delegated dispatch awaiting Pier confirmation. Check the original parcel before resuming under current authority.' : 'Approval recorded. Pier confirmation is pending. Reconcile to retry safely.'}</p>}
       {order.refunds.some(refund => refund.status === 'pending') && <p>{order.payment?.source==='store_credit'?'Reconcile this order to complete the approved store credit refund.':'Reconcile this order to retrieve Stripe’s latest refund result.'}</p>}
       {retry && <p>Stripe did not complete the refund. {unresolved.returnCaseId ? <a href="#requests">Prepare a replacement on the return case</a> : 'Prepare a new refund if one is still owed.'}</p>}
     </div></div>}

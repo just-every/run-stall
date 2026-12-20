@@ -5,6 +5,8 @@ import type { Policy } from './policy'
 
 export type CaseLine={sku:string;name:string;quantity:number;reason?:string;toSku?:string;toName?:string}
 export type CaseRow={id:string;order_id:string;kind:'cancellation'|'return'|'exchange';state:string;lines_json:string}
+export const routineNotice='Request received. The shop or its authorized agent may accept this return. A person reviews exceptions and refunds.'
+export const routineLines=(lines:CaseLine[])=>lines.length>0&&lines.every(line=>line.reason==='wrong_size'||line.reason==='changed_mind')
 const day=86400000
 export type LineView={sku:string;name:string;purchased:number;remaining:number;eligible:boolean;reasons:string[];exchangeOptions:{sku:string;name:string;availableQuantity:number}[]}
 export const fulfillmentStarted=(order:Order)=>!!order.pickup?.collection||shipmentStarted(order.shipment)

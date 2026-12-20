@@ -157,15 +157,24 @@ on a hosted backup. A database-only dump leaves object storage behind.
   the `DB` binding stable across updates. Preserve company branding and first
   content when applying a release to a customized shop.
 - Use native actor checks on every private handler. Personal agents can prepare
-  drafts. A person approves their exact revisions, all stock moves and refunds.
+  drafts for exact human approval. Only a person may approve refunds.
   Signed Business MCP with explicit `catalog:publish` can publish an active
   unscheduled person-prepared revision within policy. With `catalog:refresh`
   as well, the same agent and consent can draft and publish a description
   change on an unscheduled published SKU with no pending draft. Preserve
   the entire listing and its terms apart from description. Inspect it with
-  `stall.catalog.inspect` before and after. Pier owns stock and reservations.
+  `stall.catalog.inspect` before and after. Separately grant `catalog:prepare`
+  for a new physical product or revised name, description and price. Require
+  the same agent, sponsor, consent and preparation scope at publication.
+- Follow the tool guide for separately scoped storefront text, manual
+  collections, paid order and return queues, full dispatch, routine return
+  acceptance and inspected refund drafts. Verify the resulting live page
+  or current order. Reuse the identical key and arguments after a lost reply.
+  Keep personal reviews, disputes, physical inspections, provider access,
+  payments, legal commitments and sending decisions with their owners.
+  Pier owns stock and reservations.
   Stripe owns processor payments. Use network-edge fixtures for both.
-- Use `agent-surface.json` and `docs/agents.md` for the MCP catalog scope.
+- Use `agent-surface.json` and `docs/agents.md` for the MCP tools and scopes.
   Regenerate the tool docs with `node scripts/agent-docs.mjs`.
   For a paired installation, call `rer business call app.access` with the
   installation and the required scopes, such as `catalog:read`. Use the returned

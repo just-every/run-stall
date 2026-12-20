@@ -34,7 +34,7 @@ export function pierWorkRecord(work:PierWork) {
  * is rejected by Pier. A general state read is not a command receipt.
  * The caller must retain the original deterministic command, assert the saved
  * Pier/customer configuration, and read current state before any replay. */
-export async function pierWrite(env:Bindings,intent:{orderId:string;pierOrigin:string;pierCustomerId:string;providerCorrelation:string},command:Command,send:(command:Command)=>Promise<any>,observeBeforeReplay:()=>Promise<unknown>) {
+export async function pierWrite(env:Bindings,intent:{orderId:string;pierOrigin:string;pierCustomerId:string;providerCorrelation:string},command:Command,send:(command:Command)=>Promise<any>,observeBeforeReplay:()=>Promise<unknown>,claimDispatch?:(attempt:D1PreparedStatement)=>Promise<void>) {
  const hash=await digest(canonical({type:command.type,payload:command.payload})),at=new Date().toISOString()
  await env.DB.prepare("INSERT OR IGNORE INTO st_pier_work(id,order_id,kind,intent_hash,pier_origin,pier_customer_id,provider_correlation,status,attempts,attempted_at) VALUES(?,?,?,?,?,?,?,'prepared',0,?)")
   .bind(command.commandId,intent.orderId,command.type,hash,intent.pierOrigin,intent.pierCustomerId,intent.providerCorrelation,at).run()
@@ -48,9 +48,10 @@ export async function pierWrite(env:Bindings,intent:{orderId:string;pierOrigin:s
   // No network command runs until its attempt has committed. Response history
   // is monotonic even if a later attempt fails or concurrent replies overlap.
   const originalReservation=command.commandId===originalReservationWork(intent.orderId)
-  const claimed=await env.DB.prepare(`UPDATE st_pier_work SET status=CASE WHEN status='prepared' THEN 'uncertain' ELSE status END,attempts=attempts+1,attempted_at=?,error_code=NULL WHERE id=?${originalReservation?" AND NOT EXISTS(SELECT 1 FROM st_orders WHERE id=st_pier_work.order_id AND json_extract(value_json,'$.substitution.status')='accepted')":''}`)
-   .bind(new Date().toISOString(),command.commandId).run()
-  if(!claimed.meta.changes) fail('SUBSTITUTION_ACCEPTED','The shopper accepted replacement goods. Review the replacement shipment draft.')
+  const attempt=env.DB.prepare(`UPDATE st_pier_work SET status=CASE WHEN status='prepared' THEN 'uncertain' ELSE status END,attempts=attempts+1,attempted_at=?,error_code=NULL WHERE id=?${originalReservation?" AND NOT EXISTS(SELECT 1 FROM st_orders WHERE id=st_pier_work.order_id AND json_extract(value_json,'$.substitution.status')='accepted')":''}`)
+   .bind(new Date().toISOString(),command.commandId)
+  if(claimDispatch&&command.type==='dispatch.create') await claimDispatch(attempt)
+  else if(!(await attempt.run()).meta.changes) fail('SUBSTITUTION_ACCEPTED','The shopper accepted replacement goods. Review the replacement shipment draft.')
   const result=await send(command)
   if(typeof result?.id!=='string'||!/^[-A-Za-z0-9_]{1,160}$/.test(result.id)||(work.providerId!==null&&work.providerId!==result.id))
    fail('PIER_RESPONSE','Pier did not return the original command result. Reconcile the same operation.',502)

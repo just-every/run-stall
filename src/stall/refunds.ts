@@ -21,7 +21,12 @@ async function paidAtReviewedAddress(env:Bindings,order:Order) {
  catch(error:any) {if(error?.code==='TAX_DESTINATION_CHANGED')return false;throw error}
 }
 async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
- requirePerson(actor)
+ if(actor.businessTool!=='stall.return.prepare_refund'||!actor.businessConsent||!actor.businessGuards) requirePerson(actor)
+ if(actor.agent) {
+  exactRevision(order,p)
+  if(p.retryRefundId!==undefined||order.refunds.some(r=>r.status==='draft'||r.returnCaseId===p.caseId))
+   fail('REFUND_PENDING','Keep existing refund drafts and attempts for a person to resolve.')
+ }
  if(Object.keys(p).some(key=>!['orderId','revision','caseId','reason','retryRefundId'].includes(key)))
   fail('INPUT','Supply the return case, reviewed order and reason. Refund quantities come from the inspection.',400)
  const caseId=text(p.caseId,'Return case',100),reason=text(p.reason,'Refund reason',500)
@@ -47,7 +52,7 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
  } catch(error) {
   await live(env,actor)
   const current=await readOrder(env.DB,order.id)
-  if(!current.erasedAt&&existingRefund(current)) return current
+  if(!actor.agent&&!current.erasedAt&&existingRefund(current)) return current
   throw error
  }
 }

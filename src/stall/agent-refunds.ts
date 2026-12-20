@@ -1,7 +1,8 @@
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema, type ToolDefinition } from '../modules/agent-door/index.ts'
-import { Problem, type Actor } from './model'
+import { businessActor, type BusinessDoor } from './agent-authority'
+import { Problem } from './model'
 import { authorizeCommand } from './permissions'
 import { refundCommand } from './refunds'
 import { readOrder } from './store'
@@ -19,7 +20,7 @@ const target: ToolDefinition['target'] = args => ({ kind: 'order', id: String(ar
 const classify: ToolDefinition['classify'] = () => [{ class: 'standard', facts: { measure: 1 } }]
 
 const missingOrder = () => new ToolRefusal('not_found', 'No available paid order matches this reference.', {
- next: 'Ask the person handling the verified case to confirm the Stall order UUID.',
+ next: 'Confirm the Stall order UUID against trusted records.',
 })
 const review = { next: 'Ask the reviewer to check the current order and refund history in Stall before proposing another refund.' }
 
@@ -32,7 +33,8 @@ async function paidOrder(db: D1Database, id: string) {
  return order
 }
 
-export function refundTools(env: Bindings) {
+export function refundTools(env: Bindings, door: BusinessDoor) {
+ const goodwill = surface.tools.find(tool => tool.name === 'stall.refund.prepare')!
  return [
   defineTool({
    ...surface.tools.find(tool => tool.name === 'stall.order.read')!,
@@ -54,7 +56,7 @@ export function refundTools(env: Bindings) {
    },
   }),
   defineTool({
-   ...surface.tools.find(tool => tool.name === 'stall.refund.prepare')!,
+   ...goodwill,
    classes: ['standard'], target, classify,
    inputSchema: {
     ...fields({ orderId: uuid, revision: uuid, kind: { const: 'goodwill' }, amountCents: { type: 'integer', minimum: 1 },
@@ -64,15 +66,8 @@ export function refundTools(env: Bindings) {
    outputSchema: fields({ orderId: uuid, revision: uuid, ...receipt }),
    summary: args => ({ target: { id: String(args.orderId) }, amount: { value: Number(args.amountCents) / 100, currency: 'USD' } }),
    async run(args, ctx) {
-    const { db, person, agent, consent } = ctx
-    if (!consent || ctx.door !== 'mcp') throw new ToolRefusal('insufficient_scope', 'A goodwill draft requires Business consent through MCP.')
-    const sponsor = await db.prepare("SELECT version FROM oa_operators WHERE id=? AND role='owner' AND status='active'")
-     .bind(person.id).first<{ version: number }>()
-    if (!sponsor) throw new ToolRefusal('sponsor_unavailable', 'The sponsoring owner is no longer available.')
-    const actor: Actor = {
-     id: person.id, role: person.role, email: person.email, version: sponsor.version,
-     agent: true, grantId: agent.id, businessConsent: consent,
-    }
+    const { db } = ctx
+    const actor = await businessActor(door, ctx, goodwill)
     authorizeCommand(actor, 'refund.prepare')
     try {
      const order = await refundCommand(env, actor, 'refund.prepare', { ...args, kind: 'goodwill' })

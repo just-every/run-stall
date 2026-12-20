@@ -71,7 +71,7 @@ If Stripe completed an operation but its result was lost, inspect that operation
 
 Keep the same order and provider operation. Creating a replacement to recover a timeout can create another payment or stock effect. Keep the original Stripe account and Pier origin for existing orders. For API recovery and retry limits, see [Commands and recovery](COMMANDS.md) and [Connections](CONNECTIONS.md).
 
-Agents may prepare shipping and refund drafts. A signed-in person approves shipping and refunds and performs reconciliation.
+Personal agents may prepare shipping and refund drafts for human approval. A [signed Business agent](agents.md#fulfillment-and-returns) with `orders:list` can find paid orders without customer details. With independent `fulfillment:dispatch` permission and company approval or autonomous policy, it can dispatch an untouched, fully reserved shipping order against its current revision. The parcel records the agent and uses a stable Pier command. This grants no mail authority. Leave existing desk drafts, pickups, risk holds, cancellations, split shipments and substitutions with staff. A person approves every refund and handles financial reconciliation.
 
 An owner or administrator can select the business time zone in Settings → Shop time zone. Timestamps remain UTC in storage and exports; the desk uses the selected IANA zone and the offset at the event, including daylight saving time.
 

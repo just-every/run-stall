@@ -1,23 +1,41 @@
-// Isolated Pier edge for the signed door's manual-sale fixture.
+// Isolated Pier edge for manual sales and deterministic parcel receipts.
+const dispatched = new Map()
 export default {
  async fetch(request, { fixture }) {
   const { pathname } = new URL(request.url)
-  if (pathname === '/api/pier/state') return Response.json({
-   items: [{ id: 'mug', sku: 'DOOR-MUG', archived: false }], parties: [{ id: 'shop', kind: 'customer' }],
-   locations: [{ id: 'shelf', kind: 'bin' }],
-   positions: [{ itemId: 'mug', locationId: 'shelf', status: 'sellable', available: '100' }],
-   orders: fixture ? [{ ...fixture, lines: fixture.lines.map(line => ({ ...line, reserved: '0', dispatched: line.quantity })) }] : [],
-   shipments: fixture ? [{
-    id: 'parcel-' + fixture.id, reference: 'Warehouse dispatch', orderId: fixture.id,
-    lines: fixture.lines.map(({ id, itemId, quantity }) => ({ orderLineId: id, itemId, quantity })),
-   }] : [],
-  })
+  if (pathname === '/api/pier/state') {
+   const orders = [], shipments = []
+   for (const order of fixture?.orders ?? []) {
+    const parcel = dispatched.get(order.id)
+    if (!parcel && order.id === fixture.reserved) { orders.push({ ...order, customerId: 'shop' }); continue }
+    orders.push({ ...order, lines: order.lines.map(line => ({ ...line, reserved: '0', dispatched: line.quantity })) })
+    shipments.push(parcel ?? {
+     id: 'parcel-' + order.id, reference: 'Warehouse dispatch', orderId: order.id, createdAt: fixture.at,
+     lines: order.lines.map(({ id, itemId, quantity }) => ({ orderLineId: id, itemId, quantity })),
+    })
+   }
+   return Response.json({
+    items: [{ id: 'mug', sku: 'DOOR-MUG', archived: false }], parties: [{ id: 'shop', kind: 'customer' }],
+    locations: [{ id: 'shelf', kind: 'bin' }],
+    positions: [{ itemId: 'mug', locationId: 'shelf', status: 'sellable', available: '100' }], orders, shipments,
+   })
+  }
   if (pathname !== '/api/pier/commands') return new Response(null, { status: 404 })
   const { type, commandId: id, payload } = await request.json()
   if (type === 'order.create') return Response.json({ result: {
    id, reference: id, customerId: payload.customerId,
    lines: payload.lines.map(line => ({ ...line, id: id + '-1', reserved: line.quantity, dispatched: '0', cancelled: '0' })),
   } })
+  if (type === 'dispatch.create' && payload.orderId === fixture.reserved) {
+   const order = fixture.orders.find(o => o.id === payload.orderId)
+   const lines = order.lines.map(({ id, quantity }) => ({ orderLineId: id, quantity }))
+   if (JSON.stringify(lines) !== JSON.stringify(payload.lines)) return new Response(null, { status: 409 })
+   if (!dispatched.has(order.id)) dispatched.set(order.id, {
+    id, orderId: order.id, reference: payload.shipmentReference, createdAt: new Date().toISOString(),
+    lines: lines.map(line => ({ ...line, itemId: 'mug' })),
+   })
+   return Response.json({ result: dispatched.get(order.id) })
+  }
   return new Response(null, { status: 400 })
  },
 }

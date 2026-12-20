@@ -17,8 +17,18 @@ function rule(input: unknown): Rule {
  if (entry.field === 'price_min' || entry.field === 'price_max') return { field: entry.field, cents: integer(entry.cents, 'Price in cents', 0) }
  return fail('INPUT', 'A rule matches a category, tag, title, attribute or price limit.', 400)
 }
+// A public collection can still contain private or scheduled products.
+// Do not reveal their IDs or let a public edit displace them.
+export function publishedMembership(db: D1Database, skus: string[], guard = false) {
+ const sql = `SELECT NOT EXISTS(SELECT 1 FROM json_each(?) member WHERE NOT EXISTS(
+  SELECT 1 FROM st_products p WHERE p.id=member.value AND json_extract(p.value_json,'$.active')=1
+  AND coalesce(json_extract(p.value_json,'$.archived'),0)=0 AND json_type(p.value_json,'$.approval')='object'
+  AND (json_extract(p.value_json,'$.publishAt') IS NULL OR json_extract(p.value_json,'$.publishAt')<=?))) AS visible`
+ return db.prepare((guard ? 'INSERT INTO st_guard(value) ' : '') + sql).bind(JSON.stringify(skus), new Date().toISOString())
+}
+
 export async function collectionCommand(env: Bindings, actor: Actor, type: string, p: any) {
- requirePerson(actor)
+ if (type !== 'collection.save' || actor.businessTool !== 'stall.collection.save' || !actor.businessConsent || !actor.businessGuards) requirePerson(actor)
  const handle = handleName(p.handle), prior = (await collections(env.DB)).find(entry => entry.id === handle)
  if (type === 'collection.delete') {
   if (!prior || p.revision !== prior.revision) fail('CHANGED', 'Refresh this collection before removing it.')
@@ -26,16 +36,25 @@ export async function collectionCommand(env: Bindings, actor: Actor, type: strin
   return { removed: handle }
  }
  if (prior ? p.revision !== prior.revision : p.revision !== undefined) fail('CHANGED', 'Refresh this collection before saving it.')
- const known = new Set((await env.DB.prepare('SELECT id FROM st_products').all<{ id: string }>()).results.map(row => row.id))
+ const known = actor.agent ? undefined : new Set((await env.DB.prepare('SELECT id FROM st_products').all<{ id: string }>()).results.map(row => row.id))
  const value = collectionValue(p, known)
+ const guards: D1PreparedStatement[] = []
+ if (actor.agent) {
+  if (!value.published || value.kind !== 'manual' || (prior && (!prior.value.published || prior.value.kind !== 'manual')))
+   fail('NOT_READY', 'Leave private and rule-based collections to the desk.')
+  const members = [...(prior?.value.skus ?? []), ...value.skus!]
+  if (!await publishedMembership(env.DB, members).first('visible')) fail('NOT_READY', 'Use only published products.')
+  guards.push(publishedMembership(env.DB, members, true))
+  if (prior?.value.sort) value.sort = prior.value.sort
+ }
  const revision = crypto.randomUUID()
  const write = prior ? env.DB.prepare('UPDATE st_collections SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(value), revision, handle, prior.revision) : env.DB.prepare('INSERT INTO st_collections VALUES(?,?,?)').bind(handle, JSON.stringify(value), revision)
- await commit(env.DB, actor, [write, ...(prior ? [changed(env.DB)] : []), audit(env.DB, actor, handle, prior ? 'collection.saved' : 'collection.created')])
+ await commit(env.DB, actor, [...guards, write, ...(prior ? [changed(env.DB)] : []), audit(env.DB, actor, handle, prior ? 'collection.saved' : 'collection.created')])
  return { id: handle, value, revision }
 }
 
 /** Shared native validation for the editor and reviewed catalog files. */
-export function collectionValue(p: any, known: Set<string>): Collection {
+export function collectionValue(p: any, known: Set<string> | undefined): Collection {
  const handle = handleName(p.handle)
  const kind = p.kind === 'manual' || p.kind === 'rule' ? p.kind : fail('INPUT', 'A collection is manual or rule-based.', 400)
  const value: Collection = { handle, title: text(p.title, 'Title', 120), description: typeof p.description === 'string' && p.description.length <= 1000 ? p.description.trim() : fail('INPUT', 'The description may be at most 1000 characters.', 400), kind, published: p.published !== false }
@@ -44,7 +63,7 @@ export function collectionValue(p: any, known: Set<string>): Collection {
   if (!Array.isArray(p.skus) || p.skus.length > 500) fail('INPUT', 'A manual collection lists at most 500 products.', 400)
   const skus = p.skus.map((sku: unknown) => text(sku, 'Product SKU', 100))
   if (new Set(skus).size !== skus.length) fail('INPUT', 'List each product once.', 400)
-  const missing = skus.find((sku: string) => !known.has(sku))
+  const missing = known && skus.find((sku: string) => !known.has(sku))
   if (missing) fail('COLLECTION_PRODUCT', `${missing} is not a product in this shop.`, 400)
   value.skus = skus
  } else {

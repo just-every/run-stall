@@ -17,7 +17,7 @@ export function PhotoLink({id,name,headers}:{id:string;name:string;headers:Recor
 export function ReturnProgress({cases,headers={}}:{cases:ReturnCase[];headers?:Record<string,string>}) {
  if(!cases.length)return null
  return <div className="st-stack" aria-label="Request progress">{cases.map(item=><article key={item.id} className="st-panel st-stack" aria-label={`Request ${item.id}`}>
-  <h4>{label(item.kind)} request · {item.state==='requested'?'awaiting a person’s review':item.state}</h4>
+  <h4>{label(item.kind)} request · {item.state==='requested'?item.mayDelegate?'awaiting shop review':'awaiting a person’s review':item.state}</h4>
   <ul>{item.lines.map(line=><li key={line.sku}>{line.name} × {line.quantity}{line.toName?` → ${line.toName}`:''}{line.reason?` · ${reasons[line.reason]??line.reason}`:''}</li>)}</ul>
   {!!item.attachments?.length&&<p>Photos: {item.attachments.map(photo=><PhotoLink key={photo.id} id={photo.id} name={photo.name} headers={headers} />)}</p>}
   <ol className="st-return-steps">{item.progress.map((step,i)=><li key={i}><time dateTime={step.at}>{new Date(step.at).toLocaleString()}</time> · {step.text}</li>)}</ol>

@@ -57,7 +57,7 @@ Content-Type: application/json
 {"label":"Custom storefront","origin":"https://shop.example.com","scopes":["catalog:read","cart:write","checkout:write","customer:read","orders:read"],"expiresInDays":30}
 ```
 
-The response returns `id`, `token`, `expiresAt`, `origin`, and `scopes`. Save the token securely on the storefront's server: this is its only reveal. Stall stores only its SHA-256 digest. The expiry range is 1–90 days. A new credential replaces a revoked one; no administrative cookie is shared with the integration. Limit issuance to the scopes needed. The exact origin has no path or trailing slash. Production origins require HTTPS; local development permits only literal loopback HTTP origins.
+The response returns `id`, `token`, `expiresAt`, `origin`, and `scopes`. Save the token securely on the storefront's server: this is its only reveal. Stall stores only its SHA-256 digest. The owner chooses a positive whole number of days, defaulting to 30. Existing grants retain their original expiry. A new credential replaces a revoked one; no administrative cookie is shared with the integration. Limit issuance to the scopes needed. The exact origin has no path or trailing slash. Production origins require HTTPS; local development permits only literal loopback HTTP origins.
 
 Every external request supplies `Authorization: Bearer <token>` and the exact configured `Origin`. Missing or different origins fail, including on GETs. The credential's owner must remain active, retain owner role and retain the same authority version on every request and at guarded state changes. Revocation takes effect on the next request. App tokens cannot authenticate native owner administration.
 
@@ -127,7 +127,7 @@ const payment = await call('/checkout', {
 const ownOrder = await call(`/orders/${encodeURIComponent(payment.orderId)}`);
 ```
 
-There are limits of 120 authenticated requests per app per minute, 20 checkout requests per app/customer per minute, 120 owner administration requests per minute, 30 owner delivery attempts per minute, and 300 inbound requests per trusted platform IP per minute. Counters are durable and atomic. Input JSON is bounded to 100,000 bytes. Cart selection retains native limits (1–50 distinct lines, quantities 1–1,000). Credentials are capped at 50 unrevoked apps and 10 unrevoked subscriptions per app.
+There are limits of 120 authenticated requests per app per minute, 20 checkout requests per app/customer per minute, 120 owner administration requests per minute, 30 owner delivery attempts per minute, and 300 inbound requests per trusted platform IP per minute. Counters are durable and atomic. Input JSON is bounded to 100,000 bytes. Cart selection retains native limits (1–50 distinct lines, quantities 1–1,000). The owner can issue additional grants and explicitly consent to each subscription without a fixed total cap. For the app and subscription lists, pass the returned `next` as `before` until no cursor remains.
 
 ## Owner administration and event consent
 

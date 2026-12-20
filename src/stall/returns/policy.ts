@@ -11,7 +11,7 @@ export async function loadPolicy(db:D1Database):Promise<StoredPolicy|null> {
 }
 /** What a shopper may read before asking. Nothing here is a promise of acceptance. */
 export const policyView=(stored:StoredPolicy|null)=>stored
- ?{configured:true as const,revision:stored.revision,...stored.value,cancellation:'An order can be canceled only until its fulfillment starts.',decisions:'Every request is decided by a person, who explains the decision. Refunds and any fee are settled separately after the goods are received.'}
+ ?{configured:true as const,revision:stored.revision,...stored.value,cancellation:'An order can be canceled only until its fulfillment starts.',decisions:'The shop explains each decision. An authorized agent may accept routine returns. Include a note for personal review. Refunds and any fee are settled separately after the goods are received.'}
  :{configured:false as const,message:'This shop has not published its return policy yet. Contact the shop to arrange a return or exchange.'}
 export function requireDecider(actor:Actor) {
  requireSupplier(actor);requirePerson(actor)

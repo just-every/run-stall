@@ -6,6 +6,8 @@ import { createAgentDoor, operatorAuthPeople, type AgentDoorOptions, type Person
 import { createBusinessSettings, type BusinessManifest } from '../modules/business-settings/index.ts'
 import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
+import { storefrontTools } from './agent-storefront'
+import { operationTools } from './agent-operations'
 import { publicationTools } from './agent-publication'
 import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
@@ -44,9 +46,10 @@ export async function agentResponse(request: Request, original: Bindings) {
  const people = operatorAuthPeople({
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
- const support = refundTools(env)
- const publication = publicationTools(env, request, trust)
- const tools = [...catalogTools(), salesTool, ...support, ...publication]
+ const door = { request, trust }
+ const support = refundTools(env, door)
+ const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...storefrontTools(env, door)]
+ const tools = [...catalogTools(), salesTool, ...support, ...delegated]
  return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,
   origin: env.AUTH_ORIGIN, trust, capabilities: surface.capabilities as AgentDoorOptions["capabilities"],
@@ -72,13 +75,13 @@ export async function agentResponse(request: Request, original: Bindings) {
    if (principal.source !== 'local') {
     const finance = permits({ role: principal.person.role, agent: true }, 'finance')
     const owner = principal.source === 'business' && !!principal.consent && principal.person.role === 'owner'
-    const publishScope = publication[0].scope
-    const paired = owner && principal.scopes.includes(publishScope) && await env.DB.prepare(`SELECT 1
+    const paired = owner && await env.DB.prepare(`SELECT 1
      FROM bs_settings b JOIN agent_door_state d ON d.id=1 WHERE b.singleton=1 AND b.stopped=0
      AND json_extract(b.document,'$.business')=json_extract(d.envelope,'$.business')`).first()
     return principal.scopes.filter(scope => {
-     if (publication.some(tool => tool.scope === scope)) return !!paired
-     if (support.some(tool => tool.scope === scope)) return owner && finance
+     if (scope === 'catalog:refresh' && !principal.scopes.includes('catalog:publish')) return false
+     if (delegated.some(tool => tool.scope === scope)) return !!paired
+     if (support.some(tool => tool.scope === scope)) return !!paired && finance
      return scope !== salesTool.scope || finance
     })
    }
