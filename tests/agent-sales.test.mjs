@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
+import { checkNarrowGrants } from './agent-scopes.mjs'
 import surface from '../agent-surface.json' with { type: 'json' }
 import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { installation } from './api/harness.mjs'
@@ -48,6 +49,7 @@ async function signedShop(t, onStock) {
 
 test('Built Stall reconciles recorded sales only for sales:read, across retries and restart', async t => {
  const { shop, stock, edge, sku, secret, context, settings, catalog, sales, rpc, requests } = await signedShop(t)
+ await checkNarrowGrants({ shop, context, rpc, sales })
  const name = 'stall.sales.reconcile'
  const list = async token => (await rpc(token, 'tools/list', {})).result.tools
  assert.deepEqual((await list(catalog)).map(tool => tool.name), ['stall.catalog.list', 'stall.catalog.read'])
@@ -511,6 +513,10 @@ async function operationsShop(t, onStock) {
  const invoke = (name, args, bearer = operator, status = 200) =>
   rpc(bearer, 'tools/call', { name: 'stall.' + name, arguments: args }, status)
  async function run(name, args, bearer) {
+  // Exercise the same valid arguments before the authorized call, including
+  // after restart. Sales reporting cannot read or replay commerce operations.
+  const denied = await invoke(name, args, fixture.sales, 403)
+  assert.equal(denied.error.data.code, 'insufficient_scope')
   const answer = await invoke(name, args, bearer)
   assert.equal(answer.result.isError, false, name + ' ' + refusal(answer))
   return answer.result.structuredContent
@@ -531,6 +537,9 @@ test('Explicit preparation creates the exact storefront revision without extendi
   assert.equal((await invoke(name, product, old, 403)).error.data.code, 'insufficient_scope')
  const writer = await token('catalog:prepare')
  await invoke('catalog.publish', args(randomUUID()), writer, 403)
+ const { idempotency_key, ...unkeyed } = product
+ assert.equal(refusal(await invoke('catalog.prepare', unkeyed, writer)), 'idempotency_key_required')
+ assert.equal(refusal(await invoke('catalog.prepare', { idempotency_key }, writer)), 'invalid_arguments')
  const draft = await run('catalog.prepare', product, writer)
  assert.deepEqual(await storefront(), [])
  assert.equal(refusal(await invoke('catalog.prepare', write({ ...product, revision: draft.revision }))), 'not_ready')
@@ -562,15 +571,17 @@ test('Signed queues lead to one confirmed dispatch and one buyer-visible routine
  const { shop, sku, context, stock, sale, product, run, invoke, token, policy, settings } = await operationsShop(t)
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const order = await sale(), orderId = order.id
- const reader = await token('orders:list returns:read')
+ const reader = await token('orders:list'), cases = await token('returns:read')
  const orderView = async () => (await run('order.list', { orderId }, reader)).orders[0]
+ await invoke('return.list', { limit: 1 }, reader, 403)
+ await invoke('order.list', { orderId }, cases, 403)
  const first = await orderView()
  assert.deepEqual(first, { orderId, revision: order.revision, status: 'reserved', shipment: 'none', service: 'ship' })
  const dispatch = write({ orderId, revision: first.revision })
  await invoke('shipment.dispatch', dispatch, reader, 403)
  assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, revision: randomUUID() }))), 'changed')
  assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, lines: [] }))), 'invalid_arguments')
- const shipped = await run('shipment.dispatch', dispatch)
+ const shipped = await run('shipment.dispatch', dispatch, await token('fulfillment:dispatch'))
  await shop.restart()
  // Order search reads the saved receipt without refreshing it from Pier.
  const saved = (await shop.api('/api/stall/orders')).orders.find(o => o.id === orderId)
@@ -588,18 +599,19 @@ test('Signed queues lead to one confirmed dispatch and one buyer-visible routine
  const request = async (reason, quantity) => (await shop.api('/api/stall/returns/requests',
   { orderId, kind: 'return', lines: [{ sku, quantity, reason }] }, { status: 201 })).case.id
  const caseId = await request('changed_mind', 1)
- const view = async () => (await run('return.list', { caseId }, reader)).cases[0]
+ const view = async () => (await run('return.list', { caseId }, cases)).cases[0]
  const { revision, orderRevision, routine } = await view()
  assert.equal(routine, true)
  const accept = write({ caseId, revision, orderRevision })
  await invoke('return.accept', accept, reader, 403)
+ await invoke('return.accept', accept, cases, 403)
  assert.equal(refusal(await invoke('return.accept', write({ ...accept, decision: 'refuse' }))), 'invalid_arguments')
  assert.equal(refusal(await invoke('return.accept', write({ ...accept, orderRevision: randomUUID() }))), 'changed')
  await policy([{ id: 'returns', class: 'external', do: 'review' }])
  assert.equal(refusal(await invoke('return.accept', write(accept))), 'person_required')
  assert.equal((await view()).state, 'requested')
  await policy([])
- assert.deepEqual(await run('return.accept', accept), { caseId, state: 'accepted' })
+ assert.deepEqual(await run('return.accept', accept, await token('returns:accept')), { caseId, state: 'accepted' })
  await shop.restart()
  assert.equal((await run('return.accept', accept)).state, 'accepted')
  assert.equal((await view()).state, 'accepted')
@@ -632,7 +644,8 @@ test('Signed queues lead to one confirmed dispatch and one buyer-visible routine
  assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)
  assert.equal(shop.messages.length, 0)
  await policy([], { revoked: { agents: [], consents: [context.consent] } })
- await invoke('return.list', {}, reader, 401)
+ await invoke('order.list', {}, reader, 401)
+ await invoke('return.list', {}, cases, 401)
  await invoke('shipment.dispatch', dispatch, undefined, 401)
  await policy([])
  await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })

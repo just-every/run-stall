@@ -67,7 +67,7 @@ export function RequestIntake({ canManageOrders, run }: { canManageOrders: boole
     {canManageOrders && <><p>Return and cancellation requests received by the shop. This list records intake, including requests without an active workflow rule. It records no decision, refund, cancellation or physical receipt.</p>
       <p><a href="#settings">Configure assigned follow-up in Settings → Workflows</a>. Rules create tasks and staff alerts at their next scan. Without a rule there is no assigned task or alert.</p></>}
     {data?.canManage && <ReturnCases cases={cases} reload={load} run={run} />}
-    {data?.canManage && <><h2>Request intake log</h2><p>Newest {data.limit} requests shown. Every entry still requires human review.</p>
+    {data?.canManage && <><h2>Request intake log</h2><p>Newest {data.limit} requests shown. Check the case above for its current decision.</p>
       {!data.requests.length && <p>No customer requests yet.</p>}
       {data.requests.map(item => <article className="st-panel st-stack" aria-label={`Request ${item.id}`} key={item.id}>
         <h2>{humanLabel(item.kind)} request · {shortId(item.id)}</h2>

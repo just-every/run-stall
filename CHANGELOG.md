@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.10 — 2026-12-20
+
+Nine new scoped Business tools let an owner-sponsored agent prepare product terms, inspect and update storefront copy, publish manual collections, list paid orders, dispatch a full Pier reservation, list returns, accept routine requests and draft inspected refunds. Dispatch sends no tracking mail. People handle exceptions, inspection and refund approval. Existing grants retain their scope. Owners can choose personal and headless credential lifetimes. The agent dashboard pages through approvals and reviews.
+
+Back up the installation. No migration is required from v0.1.9. Confirm the trusted owner address, delivered settings, policy and installed scopes before use. Keep preparation and publication on the same consent. To roll back, pause work, retire unwanted access, resolve held decisions and reconcile pending parcels with Pier before serving v0.1.9. Preserve keys, both stores, drafts, audit, approvals, receipts and revocations. Changing builds or waiting for bearer expiry does not cancel pending work.
+
 ## 0.1.9 — 2026-12-20
 
 With explicit Business consent and company policy, catalog:publish lets an owner-sponsored agent inspect and publish an exact active, unscheduled draft saved by a person. Grant catalog:refresh on the same consent to let that agent replace only the description of an existing unscheduled listing with no pending draft. Company prices and variants stay fixed. Each physical variant on sale needs available Pier stock. Personal grants are unchanged.
