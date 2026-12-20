@@ -99,11 +99,17 @@ export async function substitutionStock(env:Bindings,order:Order) {
  const stock=await catalogue(env,state)
  return {...stock,items:stock.items.filter(item=>!item.digital)}
 }
-async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWrite>[2],providerCorrelation:string) {
+type DispatchGuard={checkStock:(state:any)=>void;claim:(attempt:D1PreparedStatement)=>Promise<void>}
+async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWrite>[2],providerCorrelation:string,guard?:DispatchGuard) {
  assertOriginalPier(env,o)
  return pierWrite(env,{orderId:o.id,pierOrigin:o.pierOrigin,pierCustomerId:o.pierCustomerId,providerCorrelation},command,
   async original=>(await call(env,'/api/pier/commands',original)).result,
-  async ()=>{ assertOriginalPier(env,o);const state=await pierState(env);if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier recovery requires a readable current order and shipment state.',502) })
+  async ()=>{
+   assertOriginalPier(env,o)
+   const state=await pierState(env)
+   if(!Array.isArray(state.orders)||!Array.isArray(state.shipments)) fail('PIER_RESPONSE','Pier recovery requires a readable current order and shipment state.',502)
+   guard?.checkStock(state)
+  },guard?.claim)
 }
 export async function reserveOrder(env:Bindings,o:Order) {
  assertOriginalPier(env,o)
@@ -171,10 +177,10 @@ export function matchesShipment(o:Order,result:any,reference=o.shipment?.referen
   return matches.length===1&&decimal(matches[0].quantity)===decimal(line.quantity)
  })
 }
-export async function dispatchOrder(env:Bindings,o:Order,pickup?:{commandId:string;reference:string}) {
+export async function dispatchOrder(env:Bindings,o:Order,pickup?:{commandId:string;reference:string},guard?:DispatchGuard) {
  assertOriginalPier(env,o)
  const dispatch=pickup??(o.shipment&&{commandId:`stall-ship-${o.shipment.id}`,reference:o.shipment.reference})
  if(!o.reservation||!dispatch) fail('RESERVATION','Reserve stock and approve dispatch first.')
  const lines=(pickup?reservedShipmentLines(o):approvedShipmentLines(o)).map(({orderLineId,quantity})=>({orderLineId,quantity}))
- return commandWork(env,o,{commandId:dispatch.commandId,type:'dispatch.create',payload:{orderId:o.reservation.id,shipmentReference:dispatch.reference,lines}},o.reservation.id)
+ return commandWork(env,o,{commandId:dispatch.commandId,type:'dispatch.create',payload:{orderId:o.reservation.id,shipmentReference:dispatch.reference,lines}},o.reservation.id,guard)
 }

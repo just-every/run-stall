@@ -35,7 +35,7 @@ import { refreshRisk } from './payments'
 import { authorize,authorizeCommand,permits } from './permissions'
 import { staffCommand,staffSnapshot } from './staff'
 import { operatorAuth,runtimeBindings,type Bindings } from '../auth.server'
-import { audit,clientKey,commit,current,digest,live } from './access'
+import { grantExpiry,audit,clientKey,commit,current,digest,live } from './access'
 import { releaseExpiredHolds } from './promotions/holds'
 import { fail,Problem,requirePerson,requireSupplier,text } from './model'
 import { catalogue,pierConfigured } from './pier'
@@ -264,7 +264,8 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/agent-token'&&request.method==='POST') {
    requirePerson(actor)
    if(actor.role!=='owner') fail('FORBIDDEN','Only the human owner may grant personal agent access.',403)
-   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join(''),id=crypto.randomUUID(),expiresAt=Date.now()+7*86400000
+   const {expiresInDays=7}=request.body?await body(request):{}
+   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join(''),id=crypto.randomUUID(),expiresAt=grantExpiry(expiresInDays)
    await commit(env.DB,actor,[env.DB.prepare('INSERT INTO st_agent_tokens VALUES(?,?,?,?,?)').bind(id,await digest(token),actor.id,actor.version,expiresAt),audit(env.DB,actor,id,'agent.granted')])
    return json({id,token,expiresAt})
   }

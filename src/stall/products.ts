@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { audit,changed,commit } from './access'
+import { audit,changed,commit,digest } from './access'
 import { products } from './store'
 import { productDetails } from './product-details'
 import { decimal,pierState,SCALE,stockLookup } from './pier'
@@ -19,17 +19,21 @@ export function unpublishedProduct(draft: Omit<ProductValue,'draft'>): ProductVa
  return {...unlisted,active:false,draft}
 }
 
-type Delegation={agent:{id:string};person:{id:string};consent?:string}
-type Publication={revision:number;seq:number;operationId:string;refresh:boolean;access?:D1PreparedStatement}
+type Delegation={agent:{id:string};person:{id:string};consent?:string;scopes:readonly string[]}
+type Publication={tool:string;operationId:string;scopes:readonly string[]}
 
 function copyDraft(value:ProductValue,description:string) {
  const {approval:_approval,draft:_draft,...listing}=value
  return {...listing,description}
 }
 
+// Bind the entire prepared record to the native audit, including terms inherited
+// from the base. The receipt carries no extra authority across a restore.
+const termsReceipt=(revision:string,value:ProductValue)=>digest(JSON.stringify([revision,value]))
+
 // The door operation UUID doubles as the native preparation revision. Ordinary
-// agent drafts have no matching signed refresh decision, even at the same price.
-function preparation(db:D1Database,product:Product,grant?:Delegation,fence=false) {
+// personal drafts have no matching signed preparation decision, even at the same price.
+async function preparation(db:D1Database,product:Product,grant?:Delegation,fence=false) {
  const {id,revision,value}=product, draft=value.draft
  if(!draft?.active||draft.archived||draft.publishAt||draft.sku!==id) return
  const copy=grant?.consent&&value.approval&&value.active&&!value.archived&&!value.publishAt&&
@@ -37,33 +41,42 @@ function preparation(db:D1Database,product:Product,grant?:Delegation,fence=false
  const sql=`SELECT 1 FROM st_audit p WHERE p.id=? AND p.subject=? AND p.action='product.prepared'
   AND (p.actor NOT LIKE 'agent:%' OR EXISTS(
    SELECT 1 FROM agent_door_audit a WHERE a.id=p.id AND a.agent=? AND p.actor='agent:'||a.agent
-   AND json_extract(a.row,'$.tool')='stall.catalog.refresh' AND json_extract(a.row,'$.consent')=?
+   AND ((? AND json_extract(a.row,'$.tool')='stall.catalog.refresh')
+    OR (json_extract(a.row,'$.tool')='stall.catalog.prepare' AND EXISTS(
+     SELECT 1 FROM st_audit t WHERE t.id=? AND t.action='product.terms-recorded' AND t.actor=p.actor AND t.subject=p.subject)))
+   AND json_extract(a.row,'$.consent')=?
    AND json_extract(a.row,'$.sponsor.id')=? AND (json_extract(a.row,'$.decision') IN ('autonomous','approval')
     OR EXISTS(SELECT 1 FROM agent_door_reviews r WHERE r.id=json_extract(a.row,'$.review.id') AND r.state='reviewed'))
   ))`
  return db.prepare(fence?`INSERT INTO st_guard(value) VALUES(EXISTS(${sql}))`:sql)
-  .bind(revision,id,copy?grant.agent.id:null,grant?.consent??null,grant?.person.id??null)
+  .bind(revision,id,grant?.agent.id??null,copy&&grant?.scopes.includes('catalog:refresh')?1:0,
+   grant?.scopes.includes('catalog:prepare')?await termsReceipt(revision,value):null,grant?.consent??null,grant?.person.id??null)
 }
 
 export async function readyForPublication(db:D1Database,product:Product,grant?:Delegation) {
- return !!await preparation(db,product,grant)?.first()
+ return !!await (await preparation(db,product,grant))?.first()
 }
 
 export async function productCommand(env:Bindings,actor:Actor,type:string,p:any,publication?:Publication) {
  const sku=text(p.sku,'SKU',100)
  const prior=(await products(env.DB)).find(p=>p.id===sku)
  let value:ProductValue
+ if(publication&&(actor.businessTool!==publication.tool||!actor.businessGuards)) fail('FORBIDDEN','Use signed catalog authority.',403)
  const editing=publication&&type==='product.prepare'
- const grant=publication?.refresh?{agent:{id:actor.grantId!},person:actor,consent:actor.businessConsent}:undefined
+ const grant=publication?{agent:{id:actor.grantId!},person:actor,consent:actor.businessConsent,scopes:publication.scopes}:undefined
  if(editing) {
-  if(!actor.businessConsent||!publication.refresh) fail('FORBIDDEN','Explicit copy delegation required.',403)
-  if(!prior||p.revision!==prior.revision) fail('CHANGED','Inspect the current published revision.')
-  const current=prior.value
-  if(current.draft||!current.approval||!current.active||current.archived||current.publishAt||current.sku!==sku)
+  const preparing=publication.tool==='stall.catalog.prepare'
+  if(!actor.businessConsent||!publication.scopes.includes(preparing?'catalog:prepare':'catalog:refresh'))
+   fail('FORBIDDEN','Explicit product preparation delegation required.',403)
+  if(prior?.revision!==p.revision||(!prior&&!preparing)) fail('CHANGED','Check the current published revision.')
+  const current=prior?.value
+  if(current&&(current.draft||!current.approval||!current.active||current.archived||current.publishAt||current.sku!==sku))
    fail('NOT_READY','Use a published unscheduled SKU with no pending draft.')
-  const draft=copyDraft(current,text(p.description,'Description',4000))
+  const draft=preparing
+   ?{sku,...productFields(p),active:true,...(current?.details?{details:current.details}:{})}
+   :copyDraft(current!,text(p.description,'Description',4000))
   await checkListing(env.DB,draft,await products(env.DB))
-  value={...current,draft}
+  value=current?{...current,draft}:unpublishedProduct(draft)
  } else if(type==='product.prepare') {
   if(prior&&p.revision!==prior.revision) fail('CHANGED','Refresh this product before preparing a new version.')
   const details=p.details===undefined?(prior?.value.draft??prior?.value)?.details:productDetails(p.details)
@@ -76,10 +89,10 @@ export async function productCommand(env:Bindings,actor:Actor,type:string,p:any,
   await checkListing(env.DB,draft,await products(env.DB))
   value=prior?{...prior.value,draft}:unpublishedProduct(draft)
  } else {
-  if(!actor.businessConsent||!publication||type!=='product.approve') requirePerson(actor)
+  if(!actor.businessConsent||publication?.tool!=='stall.catalog.publish'||!publication.scopes.includes('catalog:publish')||type!=='product.approve') requirePerson(actor)
   if(!prior?.value.draft||p.revision!==prior.revision) fail('CHANGED','Approve the exact prepared product revision.')
   if(actor.agent&&!await readyForPublication(env.DB,prior,grant))
-   fail('NOT_READY','Inspect the exact person-prepared draft or your delegated description refresh.')
+   fail('NOT_READY','Inspect the exact person-prepared draft or your own explicitly delegated revision.')
   await checkListing(env.DB,prior.value.draft,await products(env.DB))
   if(prior.value.draft.active) {
    const live=sellables(prior.value.draft)
@@ -99,15 +112,11 @@ export async function productCommand(env:Bindings,actor:Actor,type:string,p:any,
  }
  const revision=editing?publication.operationId:crypto.randomUUID()
  const statement=prior?env.DB.prepare('UPDATE st_products SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(value),revision,sku,prior.revision):env.DB.prepare('INSERT INTO st_products VALUES(?,?,?)').bind(sku,JSON.stringify(value),revision)
- // Pier can take time. Fence policy changes during that read alongside Stop and revocation.
- const fence=publication?[env.DB.prepare(`INSERT INTO st_guard(value) VALUES(EXISTS(
-  SELECT 1 FROM agent_door_state JOIN bs_settings ON singleton=1 WHERE agent_door_state.id=1
-  AND json_extract(document,'$.business')=json_extract(envelope,'$.business')
-  AND EXISTS(SELECT 1 FROM st_products WHERE id=? AND revision=? AND value_json=?)
-  AND json_extract(envelope,'$.revision')=?
-  AND json_extract(envelope,'$.seq')=?))`).bind(sku,prior!.revision,JSON.stringify(prior!.value),publication.revision,publication.seq)]:[]
- if(publication?.access) fence.push(publication.access)
- if(publication&&!editing) fence.push(preparation(env.DB,prior!,grant,true)!)
+ const fence:D1PreparedStatement[]=[]
+ if(publication&&prior) fence.push(env.DB.prepare(`INSERT INTO st_guard(value) VALUES(EXISTS(
+  SELECT 1 FROM st_products WHERE id=? AND revision=? AND value_json=?))`).bind(sku,prior.revision,JSON.stringify(prior.value)))
+ if(publication&&!editing) fence.push((await preparation(env.DB,prior!,grant,true))!)
+ if(publication?.tool==='stall.catalog.prepare') fence.push(audit(env.DB,actor,sku,'product.terms-recorded',await termsReceipt(revision,value)))
  await commit(env.DB,actor,[...fence,statement,changed(env.DB),audit(env.DB,actor,sku,type==='product.prepare'?'product.prepared':'product.published',revision)])
  return {id:sku,value,revision}
 }

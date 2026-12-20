@@ -11,7 +11,7 @@ Your stall never closes. Stall is a free, open source online shop for US makers 
 Give `rer setup --answers` a `company.products` array with each product's exact Pier `sku`, `name` and `unitCents` in USD.
 Stall opens the Shop desk with drafts. The owner's publication action checks those SKUs against Pier.
 
-Agents can list and read catalog products through the [MCP door](docs/agents.md). A paired Business can grant `catalog:publish` for exact person-prepared drafts. Adding `catalog:refresh` lets that agent draft and publish description changes on existing listings under company policy, with prices and terms fixed.
+Agents can list and read catalog products through the [MCP door](docs/agents.md). A paired Business can grant `catalog:publish` for exact person-prepared drafts. Adding `catalog:refresh` lets that agent draft and publish description changes on existing listings under company policy, with prices and terms fixed. Grant `catalog:prepare` separately to delegate new products or changes to names and prices. Other independent grants cover storefront copy, public manual collections, paid order and return queues, full dispatch, routine return acceptance and drafting refunds from inspected goods. Company policy controls review. A person still authorizes every refund.
 
 ## From clone to app
 
@@ -55,7 +55,7 @@ bottle shop to exercise those steps locally.
 
 ## Agent preparation and data
 
-The owner grants a short-lived preparation credential in **Settings → Agent access**, copies it once into their agent's secret store and can revoke it there. [The agent API](docs/COMMANDS.md) prepares product, shipment and refund drafts and proposes same-price stock substitutions. It cannot approve, export, erase, restore, grant access or spend. Approvals require a current native human session and the exact reviewed revision.
+The owner chooses the lifetime of a personal preparation credential in **Settings → Agent access**, copies it once into their agent's secret store and can revoke it there. [The agent API](docs/COMMANDS.md) prepares product, shipment and refund drafts and proposes same-price stock substitutions. It cannot approve, export, erase, restore, grant access or spend. Approvals of personal drafts require a current native human session and the exact reviewed revision.
 
 In **Settings → Your installation, your data**, export a private archive or restore one into an empty installation. The [backup and restore guide](docs/BACKUP-RESTORE.md) covers the desk controls, archive contents and customer erasure. CLI backups also work; stop the app first:
 

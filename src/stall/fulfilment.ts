@@ -1,6 +1,6 @@
-import { assertRiskClear } from './risk'
+import { assertRiskClear,riskBlock } from './risk'
 import type { Bindings } from '../auth.server'
-import { changed,live,systemAudit } from './access'
+import { changed,commit,live,systemAudit } from './access'
 import { sendPickupReady } from './order-mail'
 import { allocateShipment,approvedShipmentLines,assertOriginalPier,decimal,dispatchOrder,fullyReserved,matchesShipment,pierState,remainingShipmentLines,reservedShipmentLines,SCALE } from './pier'
 import { observePierWork } from './pier-work'
@@ -40,6 +40,65 @@ function assertParcelAvailable(order:Order) {
   order.shipment?.dispatches?.some(dispatch=>dispatch.reference===order.shipment?.reference))
   fail('SHIPMENT_CHANGED','Pier already dispatched stock or used the reference for this parcel. Review the dispatch history before continuing.')
 }
+// A delegation covers the entire original reservation. Never consume a desk
+// draft, substitute goods, collect a pickup or authorize a different parcel.
+export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:string;revision:string},operationId:string) {
+ if(actor.businessTool!=='stall.shipment.dispatch'||!actor.businessConsent||!actor.businessGuards) fail('FORBIDDEN','Use signed dispatch authority.',403)
+ const db=env.DB
+ let order=await readOrder(db,p.orderId)
+ if(order.erasedAt||!order.payment) fail('NOT_FOUND','Paid order not found.',404)
+ exactRevision(order,p)
+ const original=order.reservation
+ if(order.status!=='reserved'||!original||order.pickup||order.substitution||
+  (order.shipping&&order.shipping.service.kind!=='ship')||
+  order.refunds.some(r=>['pending','draft','succeeded'].includes(r.status)))
+  fail('SHIPMENT','Use a paid, reserved shipping order without an open or completed refund.')
+ const existing=order.shipment
+ if(existing&&(existing.status!=='pending'||existing.approval?.by!==actorLabel(actor)||existing.dispatches?.length||
+  !await db.prepare(`SELECT 1 FROM agent_door_audit WHERE id=? AND agent=? AND json_extract(row,'$.consent')=?
+   AND json_extract(row,'$.sponsor.id')=? AND json_extract(row,'$.tool')='stall.shipment.dispatch'`)
+   .bind(existing.id,actor.grantId!,actor.businessConsent,actor.id).first()))
+  fail('SHIPMENT','Leave the existing shipment to its original workflow.')
+ await assertRiskClear(env,order.id)
+ assertOriginalPier(env,order)
+ const checkStock=(state:any)=>{
+  if(!Array.isArray(state.orders)||!Array.isArray(state.items)||physicalLines(order.lines).some(line=>
+   !state.items.some((item:any)=>item.id===line.itemId&&item.sku===line.sku&&!item.archived)))
+   fail('SHIPMENT_CHANGED','Verify the active Pier items on the original reservation.')
+  const current=state.orders.find((entry:any)=>entry.id===original.id)
+  if(!current||current.customerId!==order.pierCustomerId||!Array.isArray(state.shipments)||
+   state.shipments.some((entry:any)=>entry.orderId===original.id)||
+   !fullyReserved(current,physicalLines(order.lines),order.promotion?.lineDiscounts?.some(l=>l.discountCents>0))||
+   current.lines.length!==original.lines.length||new Set(current.lines.map((l:any)=>l.id)).size!==current.lines.length||
+   !original.lines.every(line=>current.lines.some((entry:any)=>entry.id===line.id&&entry.itemId===line.itemId&&decimal(entry.quantity)===decimal(line.quantity))))
+   fail('SHIPMENT_CHANGED','Pier must still hold every original unit for this order.')
+ }
+ const state=await pierState(env)
+ if(existing) {
+  const observed=await observeShipment(env,actor,order,state)
+  if(observed.status==='shipped'&&observed.shipment?.dispatches?.some(d=>d.parcel?.id===existing.id)) return observed
+  exactRevision(observed,p)
+ }
+ checkStock(state)
+ const guard=(revision:string)=>db.prepare(`INSERT INTO st_guard(value) SELECT count(*) FROM st_orders
+  WHERE id=? AND revision=? AND NOT ${riskBlock()} AND NOT EXISTS(
+   SELECT 1 FROM st_return_cases c WHERE c.order_id=st_orders.id AND c.kind='cancellation' AND c.state IN ('requested','accepted'))`)
+  .bind(order.id,revision)
+ if(!existing) {
+  const by=actorLabel(actor)
+  order=await saveOrder(env,{...order,shipment:{id:operationId,reference:'parcel-'+operationId,status:'pending',
+   preparedBy:by,approval:{...approval(actor,order.revision),by},lines:reservedShipmentLines(order)}},
+   'shipment.delegated',actor,'pier',{before:[guard(order.revision)]})
+ }
+ assertParcelAvailable(order)
+ const result=await dispatchOrder(env,order,undefined,{checkStock,claim:attempt=>commit(db,actor,[guard(order.revision),attempt,changed(db)])})
+ validateShipment(order,result)
+ const shipped=await observeShipment(env,actor,order)
+ if(shipped.status!=='shipped'||!shipped.shipment?.dispatches?.some(d=>d.id===result.id&&d.parcel?.id===order.shipment?.id))
+  fail('PIER_RESPONSE','Check the original dispatch. Pier has not confirmed it.',502)
+ return shipped
+}
+
 export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any,preparation?:OrderWriteContext) {
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  if(order.shipping?.service.kind==='pickup') fail('PICKUP','Use the pickup actions for this order.')

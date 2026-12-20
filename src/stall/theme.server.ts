@@ -52,6 +52,26 @@ export async function previewTheme(db: D1Database, id: string): Promise<Storefro
   return revision(row).theme
 }
 
+export async function refreshStorefront(db: D1Database, actor: Actor, payload: Record<string, unknown>) {
+  authorize(actor, 'admin')
+  if (actor.businessTool !== 'stall.storefront.refresh' || !actor.businessConsent || !actor.businessGuards)
+    fail('FORBIDDEN', 'Use signed storefront authority.', 403)
+  const { published, draft } = await themeEditorState(db)
+  if (draft || published.id !== payload.publishedId) fail('CHANGED', 'Inspect the live theme and leave any pending draft for the desk.')
+  let theme: StorefrontTheme
+  try { theme = validateTheme({ ...published.theme, heroTitle: payload.heroTitle, heroText: payload.heroText }) }
+  catch (error) { return fail('INPUT', (error as Error).message, 400) }
+  const id = crypto.randomUUID()
+  await commit(db, actor, [
+    db.prepare('INSERT OR IGNORE INTO st_theme_state(id) VALUES(1)'),
+    db.prepare('INSERT INTO st_theme_revisions(id,value_json,published_at) VALUES(?,?,?)').bind(id, JSON.stringify(theme), new Date().toISOString()),
+    db.prepare('UPDATE st_theme_state SET published_id=? WHERE id=1 AND draft_id IS NULL AND published_id IS ?')
+      .bind(id, published.id === originalThemeId ? null : published.id),
+    changed(db), audit(db, actor, id, 'theme.publish'),
+  ])
+  return { publishedId: id }
+}
+
 export async function themeCommand(db: D1Database, actor: Actor, type: string, payload: Record<string, unknown>) {
   authorizeTheme(actor)
   const expectedLive = text(payload.publishedId, 'Published revision', 60)

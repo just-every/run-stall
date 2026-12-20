@@ -1,0 +1,111 @@
+import surface from '../../agent-surface.json'
+import type { Bindings } from '../auth.server'
+import { defineTool, type JsonSchema, type ToolDefinition } from '../modules/agent-door/index.ts'
+import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
+import { withConnections } from './connections'
+import { dispatchReserved } from './fulfilment'
+import { authorize, authorizeCommand } from './permissions'
+import { refundCommand } from './refunds'
+import { decideReturn } from './returns/decide'
+import { routineNotice } from './returns/eligibility'
+
+const uuid = { type: 'string', format: 'uuid' }
+const string = { type: 'string' }
+const fields = (properties: Record<string, JsonSchema>, required = Object.keys(properties)) => ({
+ type: 'object' as const, additionalProperties: false, required, properties,
+})
+const page = { after: uuid, limit: { type: 'integer', minimum: 1, maximum: 50 } }
+const list = (key: string, row: JsonSchema) => fields({ [key]: { type: 'array', items: row }, nextCursor: uuid }, [key])
+const read: ToolDefinition['classify'] = ({ limit, caseId, orderId }) => [{ class: 'standard', facts: { measure: caseId || orderId ? 1 : Number(limit ?? 25) } }]
+const external: ToolDefinition['classify'] = () => [{ class: 'external', facts: { counterparty: 'known', measure: 1 } }]
+const dispatch = surface.tools.find(t => t.name === 'stall.shipment.dispatch')!
+const prepareRefund = surface.tools.find(t => t.name === 'stall.return.prepare_refund')!
+const accept = surface.tools.find(t => t.name === 'stall.return.accept')!
+
+export function operationTools(env: Bindings, door: BusinessDoor) {
+ return [
+  defineTool({
+   ...surface.tools.find(t => t.name === 'stall.order.list')!, classes: ['standard'], classify: read,
+   inputSchema: fields({ ...page, orderId: uuid }, []),
+   outputSchema: list('orders', fields({ orderId: uuid, revision: uuid, status: string, shipment: string, service: string })),
+   async run({ after = '', limit = 25, orderId = null }, { db }) {
+    const { results } = await db.prepare(`SELECT id AS orderId,revision,json_extract(value_json,'$.status') AS status,
+     coalesce(json_extract(value_json,'$.shipment.status'),'none') AS shipment,
+     coalesce(json_extract(value_json,'$.shipping.service.kind'),'ship') AS service
+     FROM st_orders WHERE id>? AND (? IS NULL OR id=?) AND json_extract(value_json,'$.payment') IS NOT NULL
+     AND json_extract(value_json,'$.erasedAt') IS NULL ORDER BY id LIMIT ?`)
+     .bind(after, orderId, orderId, Number(limit)+1).all<{orderId:string}>()
+    const orders = results.slice(0, Number(limit))
+    return { result: { orders, ...(results.length > orders.length ? { nextCursor: orders.at(-1)!.orderId } : {}) } }
+   },
+  }),
+  defineTool({
+   ...dispatch, classes: ['external'], classify: external,
+   target: args => ({ kind: 'order', id: String(args.orderId) }),
+   inputSchema: fields({ orderId: uuid, revision: uuid }),
+   outputSchema: fields({ orderId: uuid, revision: uuid, status: { const: 'shipped' }, parcelId: uuid }),
+   summary: args => ({ target: { id: String(args.orderId) }, items: ['Dispatch the full original Pier reservation for revision ' + args.revision] }),
+   async run(args, ctx) {
+    const actor = await businessActor(door, ctx, dispatch)
+    authorizeCommand(actor, 'shipment.approve')
+    try {
+     const connected = env.RER_DEMO === '1' ? env : await withConnections(env)
+     const order = await dispatchReserved(connected, actor, { orderId: String(args.orderId), revision: String(args.revision) }, ctx.operationId)
+     return { result: { orderId: order.id, revision: order.revision, status: order.status, parcelId: order.shipment!.id } }
+    } catch (error) { commerceRefusal(error) }
+   },
+  }),
+  defineTool({
+   ...surface.tools.find(t => t.name === 'stall.return.list')!, classes: ['standard'], classify: read,
+   inputSchema: fields({ ...page, caseId: uuid }, []),
+   outputSchema: list('cases', fields({ caseId: uuid, orderId: uuid, revision: uuid, orderRevision: uuid,
+    kind: string, state: string, routine: { type: 'boolean' }, received: { type: 'boolean' }, inspected: { type: 'boolean' } })),
+   async run({ after = '', limit = 25, caseId = null }, { db }) {
+    const { results } = await db.prepare(`SELECT c.id AS caseId,c.order_id AS orderId,c.revision,o.revision AS orderRevision,c.kind,c.state,
+     EXISTS(SELECT 1 FROM st_return_events WHERE case_id=c.id AND text=?) AS routine,
+     r.id IS NOT NULL AS received,r.inspection_json IS NOT NULL AS inspected
+     FROM st_return_cases c JOIN st_orders o ON o.id=c.order_id LEFT JOIN st_return_receipts r ON r.request_id=c.id
+     WHERE c.id>? AND (? IS NULL OR c.id=?) AND json_extract(o.value_json,'$.erasedAt') IS NULL ORDER BY c.id LIMIT ?`)
+     .bind(routineNotice, after, caseId, caseId, Number(limit)+1).all<{caseId:string; routine:number; received:number; inspected:number}>()
+    const cases = results.slice(0, Number(limit)).map(({routine, received, inspected, ...row}) =>
+     ({...row, routine: !!routine, received: !!received, inspected: !!inspected}))
+    return { result: { cases, ...(results.length > cases.length ? { nextCursor: cases.at(-1)!.caseId } : {}) } }
+   },
+  }),
+  defineTool({
+   ...accept, classes: ['external'], classify: external,
+   target: args => ({ kind: 'return', id: String(args.caseId) }),
+   inputSchema: fields({ caseId: uuid, revision: uuid, orderRevision: uuid }),
+   outputSchema: fields({ caseId: uuid, state: { const: 'accepted' } }),
+   summary: args => ({ target: { id: String(args.caseId) }, items: ['Accept return ' + args.revision + ' for order revision ' + args.orderRevision] }),
+   async run(args, ctx) {
+    const actor = await businessActor(door, ctx, accept)
+    authorize(actor, 'admin')
+    try {
+     const result = await decideReturn(env, actor, {
+      caseId: args.caseId, revision: args.revision, decision: 'accept',
+      explanation: 'Your request meets the published return rules. The shop will inspect the goods on receipt.',
+     }, String(args.orderRevision))
+     return { result: { caseId: args.caseId, state: result.state } }
+    } catch (error) { commerceRefusal(error) }
+   },
+  }),
+  defineTool({
+   ...prepareRefund, classes: ['standard'], classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+   target: args => ({ kind: 'order', id: String(args.orderId) }),
+   inputSchema: fields({ orderId: uuid, revision: uuid, caseId: uuid }),
+   outputSchema: fields({ orderId: uuid, revision: uuid, refundId: uuid, status: { const: 'draft' },
+    amountCents: { type: 'integer', minimum: 1 } }),
+   summary: args => ({ target: { id: String(args.orderId) }, items: ['Draft the inspected refund for case ' + args.caseId + ' on revision ' + args.revision] }),
+   async run(args, ctx) {
+    const actor = await businessActor(door, ctx, prepareRefund)
+    authorizeCommand(actor, 'refund.prepare')
+    try {
+     const order = await refundCommand(env, actor, 'refund.prepare', { ...args, reason: 'Inspected return' })
+     const { id, amountCents, status } = order.refunds.at(-1)!
+     return { result: { orderId: order.id, revision: order.revision, refundId: id, amountCents, status } }
+    } catch (error) { commerceRefusal(error) }
+   },
+  }),
+ ]
+}

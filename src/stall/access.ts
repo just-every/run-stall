@@ -1,8 +1,14 @@
 import { operatorAuth, type Bindings } from '../auth.server'
-import { fail, type Actor } from './model'
+import { fail, integer, type Actor } from './model'
 export async function digest(value:string) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))].map(x=>x.toString(16).padStart(2,'0')).join('') }
 /** The caller's network address, keyed to this installation, for per-client allowances. */
 export const clientKey=(env:Bindings,request:Request)=>digest(`${env.SESSION_SECRET}\nclient\n${request.headers.get('CF-Connecting-IP')??''}`)
+
+// Keep the owner's chosen finite expiry representable by JavaScript Date.
+export function grantExpiry(days:unknown) {
+ const now=Date.now(),day=86400000
+ return now+integer(days,'Expiry in days',1,Math.floor((8640000000000000-now)/day))*day
+}
 
 type PersonalAgentGrant = Pick<Actor,'id'|'email'|'role'|'version'> & {grantId:string}
 const activePersonalGrant = `SELECT t.id AS grantId,o.id,o.email,o.role,o.version
@@ -52,7 +58,7 @@ export function admission(db:D1Database,a:Actor) {
  const {sql,params}=authority(a)
  return db.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN ${sql} THEN 1 ELSE 0 END`).bind(...params)
 }
-export async function commit(db:D1Database,a:Actor,statements:D1PreparedStatement[]) { await db.batch([admission(db,a),...statements,db.prepare('DELETE FROM st_guard')]) }
+export async function commit(db:D1Database,a:Actor,statements:D1PreparedStatement[]) { await db.batch([admission(db,a),...(a.businessGuards??[]),...statements,db.prepare('DELETE FROM st_guard')]) }
 export const changed=(db:D1Database)=>db.prepare('INSERT INTO st_guard(value) VALUES(changes())')
 export const audit=(db:D1Database,a:Actor,subject:string,action:string,id?:string)=>systemAudit(db,subject,action,a.agent?`agent:${a.grantId}`:a.id,id)
 export const systemAudit=(db:D1Database,subject:string,action:string,actor='stripe',id:string=crypto.randomUUID())=>db.prepare('INSERT INTO st_audit VALUES(?,?,?,?,?)').bind(id,subject,actor,action,new Date().toISOString())

@@ -1,6 +1,6 @@
 # Returns, exchanges and cancellations
 
-Customers ask for a cancellation, a return or a size or variant exchange from their order page. The owner publishes the policy, a person decides each request, and the customer reads the explanation and progress. Nothing here refunds, cancels, restocks or ships by itself.
+Customers ask for a cancellation, a return or a size or variant exchange from their order page. The owner publishes the policy, the shop explains each decision, and the customer reads the explanation and progress. Nothing here refunds, cancels, restocks or ships by itself.
 
 ## The policy
 
@@ -14,7 +14,7 @@ A signed-in account (the verified native email) or a private order link opens on
 
 ## The decision
 
-`/app#requests` lists every case, newest decision needed first, whether or not a workflow rule exists. Only a native owner or administrator decides, never an agent credential, a score or a rule. Each decision needs an explanation the customer reads. Accepting a cancellation, a return or a refusal records the decision and moves no goods, money or order state. Accepting an exchange sets the replacement aside under one deterministic Pier reservation, checked against current stock; if stock is gone the acceptance is refused and the case can be refused with an explanation. A replacement is not shipped, priced or charged by this step, and a price difference is settled by staff separately.
+`/app#requests` lists every case, newest decision needed first, whether or not a workflow rule exists. Owners and administrators can decide each case. A paired shop may explicitly delegate acceptance of routine fit and change-of-mind returns through [signed MCP](agents.md#fulfillment-and-returns). Leave cases promised a personal review, notes, photos, exceptions, cancellations, exchanges and all refusals to a person. The agent cannot change the policy or attest to receipt or condition. Each decision needs an explanation the customer reads. Accepting a cancellation, a return or a refusal records the decision and moves no goods, money or order state. Accepting an exchange sets the replacement aside under one deterministic Pier reservation, checked against current stock; if stock is gone the acceptance is refused and the case can be refused with an explanation. A replacement is not shipped, priced or charged by this step, and a price difference is settled by staff separately.
 
 ## Inspection and refund
 
@@ -22,7 +22,9 @@ On an accepted return in `/app#requests`, enter the quantity received, condition
 
 Prepare the return refund on the same case, then open the order and review and approve the draft. Stall calculates the original paid item value and allocated tax using only the approved units. Published return fees and shipping adjustments require separate handling. For a pending refund, return to the order and reconcile the original operation. If Stripe reports that the refund failed or was canceled, prepare a replacement from the case and approve it separately. Stall retains the earlier attempt and shows the confirmed amount on the shopper’s case after Stripe confirms it or after authorized staff record a refund of a staff-paid order.
 
-Preparing a return refund replaces any unapproved standalone refund draft on the order. A pending refund or an open draft linked to a return case must be handled first.
+With `returns:prepare`, an agent can draft the first refund from the recorded inspection. It cannot supply amounts, replace any draft, retry a prior refund or approve payment.
+
+Preparing a return refund in the desk replaces any unapproved standalone refund draft on the order. A pending refund or an open draft linked to a return case must be handled first.
 
 ## Progress and custody
 

@@ -64,7 +64,7 @@ export function RequestIntake({ canManageOrders, run }: { canManageOrders: boole
       </article>)}
       {inbox.nextCursor && <div><button className="st-secondary" disabled={busy} onClick={() => void olderMessages(inbox.nextCursor!)}>Load older storefront messages</button></div>}
     </section>}
-    {canManageOrders && <><p>Return and cancellation requests awaiting a person’s review. This list records intake, including requests without an active workflow rule. It records no decision, refund, cancellation or physical receipt.</p>
+    {canManageOrders && <><p>Return and cancellation requests received by the shop. This list records intake, including requests without an active workflow rule. It records no decision, refund, cancellation or physical receipt.</p>
       <p><a href="#settings">Configure assigned follow-up in Settings → Workflows</a>. Rules create tasks and staff alerts at their next scan. Without a rule there is no assigned task or alert.</p></>}
     {data?.canManage && <ReturnCases cases={cases} reload={load} run={run} />}
     {data?.canManage && <><h2>Request intake log</h2><p>Newest {data.limit} requests shown. Every entry still requires human review.</p>

@@ -14,7 +14,7 @@ export function ReturnPolicy({busy,run}:{busy:boolean;run:Run}) {
   if(await run('return.policy.save',{revision:saved?.revision??null,windowDays:Number(windowDays),condition,feeCents:Math.round(Number(fee)*100),returnShipping:shipping,finalSaleSkus:finalSale.split(',').map(x=>x.trim()).filter(Boolean),exchanges}))await load()
  }
  return <Section id="return-policy" title="Return policy">
-  <p>Shoppers read this before asking, and requests outside it are refused with the rule that applies. Every request is still decided by a person. The fee is shown to shoppers and applied only when you record the refund.</p>
+  <p>Shoppers read this before asking, and requests outside it are refused with the rule that applies. You may delegate routine return acceptance in Business. Notes, photos, disputes, cancellations and exchanges require personal review. The fee is shown to shoppers and applied only when you record the refund.</p>
   {error&&<Notice error>{error}</Notice>}
   {!loaded&&!error&&<p role="status">Loading the return policy…</p>}
   {loaded&&!saved&&<Notice>No policy is published, so shoppers cannot request returns or exchanges. Cancellation before shipment still works.</Notice>}

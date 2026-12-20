@@ -99,7 +99,8 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
   else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
    &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))) {
-   dispatch.trackingNotice={status:'queued',at:new Date().toISOString()}
+   // A delegated parcel carries no mail authority, including on later desk refresh.
+   dispatch.trackingNotice={status:dispatch.parcel?.approval.by.startsWith('agent:')?'suppressed':'queued',at:new Date().toISOString()}
   }
   return dispatch
  })

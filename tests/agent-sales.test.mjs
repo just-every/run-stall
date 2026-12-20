@@ -61,7 +61,9 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const support = await accessToken(context, { scope: 'orders:read refunds:prepare' })
  assert.deepEqual((await list(support)).map(t => t.name), [read, prepare])
  const all = await accessToken(context, { scope: 'catalog:read catalog:publish catalog:refresh sales:read orders:read refunds:prepare' })
- assert.deepEqual((await list(all)).map(t => t.name), surface.tools.map(t => t.name))
+ assert.deepEqual((await list(all)).map(t => t.name), ['stall.catalog.inspect', 'stall.catalog.list', 'stall.catalog.publish',
+  'stall.catalog.read', 'stall.catalog.refresh', 'stall.order.read', 'stall.refund.prepare', 'stall.sales.reconcile'])
+ assert.deepEqual((await list(await accessToken(context))).map(t => t.name), surface.tools.map(t => t.name))
  const tools = await list(sales)
  assert.deepEqual(tools.map(tool => tool.name), [name])
  assert.equal(tools[0].annotations.readOnlyHint, true)
@@ -497,4 +499,277 @@ test('Delegated copy cannot publish after a sponsor change during the stock read
  try { assert.equal(refusal(await publishCopy(args(draft.revision))), 'changed') }
  finally { intervene = undefined }
  assert.equal((await storefront())[0].description, 'Glazed stoneware')
+})
+
+const write = args => ({ ...args, idempotency_key: randomUUID() })
+
+async function operationsShop(t, onStock) {
+ const fixture = await publishingShop(t, onStock)
+ const { context, rpc, shop, sku } = fixture
+ const token = scope => accessToken(context, { scope })
+ const operator = await token('catalog:prepare catalog:publish orders:list fulfillment:dispatch returns:read returns:accept')
+ const invoke = (name, args, bearer = operator, status = 200) =>
+  rpc(bearer, 'tools/call', { name: 'stall.' + name, arguments: args }, status)
+ async function run(name, args, bearer) {
+  const answer = await invoke(name, args, bearer)
+  assert.equal(answer.result.isError, false, name + ' ' + refusal(answer))
+  return answer.result.structuredContent
+ }
+ const product = write({ sku, name: 'Blue cup', description: 'Blue porcelain cup', unitCents: 2450 })
+ const sale = () => shop.command('order.manual', {
+  idempotencyKey: randomUUID(), customerEmail: 'owner@example.test', name: 'Test Buyer',
+  address: { line1: '1 Test Lane', city: 'Austin', state: 'TX', postal_code: '78702', country: 'US' },
+  lines: [{ sku, quantity: 2 }], expectedTotalCents: 4900, amountCents: 4900, method: 'cash', receivedOn: '2025-01-01',
+ })
+ return { ...fixture, operator, token, invoke, run, product, sale }
+}
+
+test('Explicit preparation creates the exact storefront revision without extending either previous catalog grant', async t => {
+ const { shop, sku, context, invoke, run, product, token, storefront, args, policy } = await operationsShop(t)
+ const old = await token('catalog:publish catalog:refresh catalog:read orders:read refunds:prepare sales:read')
+ for (const name of ['catalog.prepare', 'storefront.inspect', 'storefront.refresh', 'collection.save', 'order.list', 'shipment.dispatch', 'return.list', 'return.accept', 'return.prepare_refund'])
+  assert.equal((await invoke(name, product, old, 403)).error.data.code, 'insufficient_scope')
+ const writer = await token('catalog:prepare')
+ await invoke('catalog.publish', args(randomUUID()), writer, 403)
+ const draft = await run('catalog.prepare', product, writer)
+ assert.deepEqual(await storefront(), [])
+ assert.equal(refusal(await invoke('catalog.prepare', write({ ...product, revision: draft.revision }))), 'not_ready')
+ assert.equal((await run('catalog.inspect', { sku })).ready, true)
+ for (const bearer of [old, await accessToken(context, { consent: randomUUID() }), await accessToken({ ...context, agentId: randomUUID() })]) {
+  assert.equal((await run('catalog.inspect', { sku }, bearer)).ready, false)
+  assert.equal(refusal(await invoke('catalog.publish', args(draft.revision), bearer)), 'not_ready')
+ }
+ const publishDraft = write(draft)
+ const receipt = await run('catalog.publish', publishDraft)
+ await shop.restart()
+ assert.deepEqual(await run('catalog.prepare', product, writer), draft)
+ assert.deepEqual(await run('catalog.publish', publishDraft), receipt)
+ assert.equal((await run('catalog.inspect', { sku })).publishedRevision, draft.revision)
+ assert.ok((await (await shop.request('/shop/mug-blue', { as: '' })).text()).includes(product.description))
+ await policy([{ id: 'review', class: 'standard', do: 'review' }])
+ const next = await run('catalog.prepare', write({ ...product, revision: receipt.revision, unitCents: 2700 }))
+ assert.equal(refusal(await invoke('catalog.publish', write(next))), 'not_ready')
+ const { reviews } = await shop.api('/agents/api/reviews')
+ const review = reviews.find(r => r.tool === 'stall.catalog.prepare')
+ await shop.api('/agents/api/reviews/' + review.id + '/reviewed', {})
+ assert.equal(refusal(await invoke('catalog.publish', write(next), old)), 'not_ready')
+ await run('catalog.publish', write(next))
+ assert.equal((await storefront())[0].unitCents, 2700)
+ assert.equal((await shop.api('/api/stall/state')).audit.filter(a => a.action === 'product.published').length, 2)
+})
+
+test('Signed queues lead to one confirmed dispatch and one buyer-visible routine acceptance through restart', async t => {
+ const { shop, sku, context, stock, sale, product, run, invoke, token, policy, settings } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const order = await sale(), orderId = order.id
+ const reader = await token('orders:list returns:read')
+ const orderView = async () => (await run('order.list', { orderId }, reader)).orders[0]
+ const first = await orderView()
+ assert.deepEqual(first, { orderId, revision: order.revision, status: 'reserved', shipment: 'none', service: 'ship' })
+ const dispatch = write({ orderId, revision: first.revision })
+ await invoke('shipment.dispatch', dispatch, reader, 403)
+ assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, revision: randomUUID() }))), 'changed')
+ assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, lines: [] }))), 'invalid_arguments')
+ const shipped = await run('shipment.dispatch', dispatch)
+ await shop.restart()
+ assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)
+ assert.equal((await orderView()).status, 'shipped')
+ assert.equal((await orderView()).revision, shipped.revision)
+ assert.equal(stock.shipments.size, 1)
+ const [line] = stock.orders.get(order.reservation.id).lines
+ assert.deepEqual([line.reserved, line.dispatched], ['0', '2'])
+ await shop.command('return.policy.save', { windowDays: 30, condition: 'Unused', returnShipping: 'Bring to the shop' })
+ const request = async (reason, quantity) => (await shop.api('/api/stall/returns/requests',
+  { orderId, kind: 'return', lines: [{ sku, quantity, reason }] }, { status: 201 })).case.id
+ const caseId = await request('changed_mind', 1)
+ const view = async () => (await run('return.list', { caseId }, reader)).cases[0]
+ const { revision, orderRevision, routine } = await view()
+ assert.equal(routine, true)
+ const accept = write({ caseId, revision, orderRevision })
+ await invoke('return.accept', accept, reader, 403)
+ assert.equal(refusal(await invoke('return.accept', write({ ...accept, decision: 'refuse' }))), 'invalid_arguments')
+ assert.equal(refusal(await invoke('return.accept', write({ ...accept, orderRevision: randomUUID() }))), 'changed')
+ await policy([{ id: 'returns', class: 'external', do: 'review' }])
+ assert.equal(refusal(await invoke('return.accept', write(accept))), 'person_required')
+ assert.equal((await view()).state, 'requested')
+ await policy([])
+ assert.deepEqual(await run('return.accept', accept), { caseId, state: 'accepted' })
+ await shop.restart()
+ assert.equal((await run('return.accept', accept)).state, 'accepted')
+ assert.equal((await view()).state, 'accepted')
+ const [buyer] = (await shop.api('/api/stall/returns/eligibility?orderId=' + orderId)).cases
+ assert.deepEqual([buyer.state, buyer.progress.length, buyer.refund, buyer.goodsReceivedAt], ['accepted', 2, null, null])
+ const { audit, orders } = await shop.api('/api/stall/state')
+ const refund = write({ orderId, revision: orderRevision, caseId })
+ const proposer = await token('returns:prepare')
+ const propose = 'return.prepare_refund'
+ await invoke(propose, refund, await token('refunds:prepare'), 403)
+ assert.equal(refusal(await invoke(propose, write(refund), proposer)), 'return_inspection')
+ await shop.command('return.inspect', { caseId, revision: (await view()).revision,
+  groups: [{ sku, quantity: 1, condition: 'resellable', disposition: 'quarantine', approved: true }] })
+ assert.equal(refusal(await invoke(propose, write({ ...refund, amountCents: 1 }), proposer)), 'invalid_arguments')
+ const draft = await run(propose, refund, proposer)
+ assert.deepEqual([draft.status, draft.amountCents], ['draft', 2450])
+ assert.deepEqual(await run(propose, refund, proposer), draft)
+ const paid = await run('order.read', { orderId }, await token('orders:read'))
+ assert.deepEqual(paid.refunds, [{ refundId: draft.refundId, status: 'draft', amountCents: 2450 }])
+ assert.equal(paid.netRecordedCents, 4900)
+ const original = orders.find(o => o.id === orderId)
+ assert.equal(original.shipment.approval.by, 'agent:' + context.agentId)
+ assert.deepEqual(original.refunds, [])
+ for (const action of ['shipment.delegated', 'shipment.shipped', 'return.accepted'])
+  assert.deepEqual(audit.filter(row => row.subject === orderId && row.action === action).map(row => row.actor), ['agent:' + context.agentId])
+ stock.shipments.values().next().value.tracking = [{ trackingCode: 'TEST-TRACK' }]
+ const tracked = (await shop.api('/api/stall/state')).orders.find(o => o.id === orderId)
+ assert.equal(tracked.shipment.dispatches[0].trackingNotice.status, 'suppressed')
+ assert.equal(shop.messages.length, 0)
+ await policy([], { revoked: { agents: [], consents: [context.consent] } })
+ await invoke('return.list', {}, reader, 401)
+ await invoke('shipment.dispatch', dispatch, undefined, 401)
+ await policy([])
+ await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
+ await invoke('return.accept', accept, undefined, 401)
+ assert.equal(stock.shipments.size, 1)
+})
+
+test('Delegated dispatch honors elected gates, original stock, cancellations, existing drafts and restrictions during Pier reads', async t => {
+ let intervene
+ const { shop, sku, stock, sale, run, invoke, product, policy } = await operationsShop(t, () => intervene?.())
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const order = await sale(), orderId = order.id
+ const dispatch = write({ orderId, revision: order.revision })
+ const rule = { id: 'warehouse', class: 'external' }
+ await policy([{ ...rule, do: 'review' }])
+ assert.equal(refusal(await invoke('shipment.dispatch', dispatch)), 'person_required')
+ await policy([])
+ const [line] = stock.orders.get(order.reservation.id).lines
+ line.reserved = '1'
+ assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'shipment_changed')
+ line.reserved = '2'
+ intervene = () => policy([{ ...rule, do: 'blocked' }])
+ try { assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'changed') }
+ finally { intervene = undefined }
+ assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'policy_blocked')
+ await policy([])
+ await shop.api('/api/stall/returns/requests', { orderId, kind: 'cancellation' }, { status: 201 })
+ assert.equal(refusal(await invoke('shipment.dispatch', write(dispatch))), 'changed')
+ const second = await sale()
+ const draft = await shop.command('shipment.prepare', { orderId: second.id, revision: second.revision, reference: 'Desk' })
+ assert.equal(refusal(await invoke('shipment.dispatch', write({ orderId: draft.id, revision: draft.revision }))), 'shipment')
+ const third = await sale()
+ const held = write({ orderId: third.id, revision: third.revision })
+ await policy([{ ...rule, do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
+ const answer = await invoke('shipment.dispatch', held)
+ assert.equal(refusal(answer), 'approval_required')
+ const path = '/agents/api/approvals/' + answer.result._meta['com.runeditrun/error'].approval.id
+ const { approval } = await shop.api(path)
+ assert.equal(stock.shipments.size, 0)
+ assert.equal((await shop.api(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 })).approval.state, 'executed')
+ assert.equal((await run('shipment.dispatch', held)).status, 'shipped')
+ assert.equal(stock.shipments.size, 1)
+ const first = await run('order.list', { limit: 1 })
+ assert.equal((await run('order.list', { after: first.nextCursor })).orders.length, 2)
+ await policy([])
+ await shop.command('return.policy.save', { windowDays: 30, condition: 'Unused', returnShipping: 'Bring to the shop' })
+ const exception = (await shop.api('/api/stall/returns/requests', { orderId: third.id, kind: 'return',
+  note: 'Personal review please', lines: [{ sku, quantity: 1, reason: 'changed_mind' }] }, { status: 201 })).case
+ const [personal] = (await run('return.list', { caseId: exception.id })).cases
+ assert.equal(personal.routine, false)
+ assert.equal(refusal(await invoke('return.accept', write({ caseId: personal.caseId, revision: personal.revision, orderRevision: personal.orderRevision }))), 'person_required')
+})
+
+test('Owner-selected grant terms survive restart and leave old expiry, scope, consent and revocation intact', async t => {
+ const { shop, rpc } = await signedShop(t)
+ const personal = '/api/stall/agent-token', admin = '/api/stall/v1/admin'
+ const days = grant => Math.round((grant.expiresAt - Date.now()) / 86400000)
+ const prior = await shop.api(personal, {})
+ const chosen = await shop.api(personal, { expiresInDays: 45 })
+ assert.deepEqual([days(prior), days(chosen)], [7, 45])
+ await shop.api(personal, { expiresInDays: 0 }, { status: 400 })
+ const app = { label: 'Shop', origin: 'https://store.example.test', scopes: ['catalog:read'], expiresInDays: 365 }
+ const created = await shop.api(admin + '/apps', app)
+ assert.equal(days(created), 365)
+ const subscription = { appId: created.id, endpoint: 'https://hooks.example.com/stock', kinds: ['stock'] }
+ await shop.api(admin + '/subscriptions', subscription, { status: 400 })
+ for (let i = 0; i < 11; i++) await shop.api(admin + '/subscriptions', {
+  ...subscription, endpoint: subscription.endpoint + i, consent: 'Send minimal Stall event identifiers to this endpoint',
+ })
+ for (let i = 1; i < 101; i++) await shop.api(admin + '/apps', { ...app, label: 'Shop ' + i })
+ await shop.restart()
+ const { apps, next } = await shop.api(admin + '/apps')
+ assert.equal(apps.length, 100)
+ assert.equal((await shop.api(admin + '/apps?before=' + next)).apps[0].id, created.id)
+ assert.equal((await shop.api(admin + '/subscriptions')).subscriptions.length, 11)
+ assert.deepEqual((await rpc(chosen.token, 'tools/list', {})).result.tools.map(t => t.name), ['stall.catalog.list', 'stall.catalog.read'])
+ await shop.api(personal + '/revoke', { grantId: chosen.id })
+ await rpc(chosen.token, 'tools/list', {}, 401)
+ assert.equal(shop.messages.length, 0)
+})
+
+test('Scoped storefront writes keep theme drafts private and retry without publishing twice', async t => {
+ const { shop, sku, token, run, invoke, product } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const reader = await token('storefront:read'), editor = await token('storefront:refresh'), curator = await token('collections:publish')
+ const handle = 'cups', check = () => run('storefront.inspect', { handle }, reader)
+ const { publishedId } = await check()
+ const copy = write({ publishedId, heroTitle: 'Tableware', heroText: 'Blue cup collection' })
+ await invoke('storefront.refresh', copy, curator, 403)
+ assert.equal(refusal(await invoke('storefront.refresh', write({ ...copy, logoUrl: '/other.png' }), editor)), 'invalid_arguments')
+ const live = await run('storefront.refresh', copy, editor)
+ assert.ok((await (await shop.request('/shop', { as: '' })).text()).includes(copy.heroText))
+ const grouping = write({ handle, title: 'Cups', description: 'For coffee', skus: [sku] })
+ await invoke('collection.save', grouping, editor, 403)
+ const collection = await run('collection.save', grouping, curator)
+ assert.deepEqual((await shop.api('/api/stall/discover?collection=cups', undefined, { as: '' })).order, [sku])
+ await shop.restart()
+ assert.deepEqual(await run('storefront.refresh', copy, editor), live)
+ assert.deepEqual(await run('collection.save', grouping, curator), collection)
+ assert.equal((await check()).collection.revision, collection.revision)
+ assert.equal((await check()).publishedId, live.publishedId)
+ const { published } = await shop.api('/api/stall/theme/editor')
+ await shop.command('theme.save', { ...live, draftId: null, theme: { ...published.theme, heroTitle: 'Private' } })
+ assert.equal((await check()).hasDraft, true)
+ assert.equal(refusal(await invoke('storefront.refresh', write({ ...copy, ...live }), editor)), 'changed')
+ assert.equal((await shop.api('/api/stall/theme/editor')).draft.theme.heroTitle, 'Private')
+ await run('catalog.prepare', write({ ...product, sku: 'PRIVATE' }))
+ const mixed = write({ ...grouping, handle: 'mixed', skus: [sku, 'PRIVATE'] })
+ assert.equal(refusal(await invoke('collection.save', mixed, curator)), 'not_ready')
+ const desk = await shop.command('collection.save', { ...mixed, kind: 'manual' })
+ assert.equal((await run('storefront.inspect', { handle: 'mixed' }, reader)).collection, undefined)
+ assert.equal(refusal(await invoke('collection.save', write({ ...grouping, handle: 'mixed', revision: desk.revision }), curator)), 'not_ready')
+ const hidden = await shop.command('collection.save', { ...grouping, kind: 'manual', revision: collection.revision, published: false })
+ assert.equal((await check()).collection, undefined)
+ assert.equal(refusal(await invoke('collection.save', write({ ...grouping, revision: hidden.revision }), curator)), 'not_ready')
+})
+
+test('A policy change at the Pier boundary stops a new attempt and preserves the original parcel after a lost reply', async t => {
+ let intervene
+ const { shop, stock, sale, run, invoke, product, policy } = await operationsShop(t, () => intervene?.())
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const { id: orderId, revision } = await sale()
+ const block = () => policy([{ id: 'halt', class: 'external', do: 'blocked' }])
+ let reads = 0
+ intervene = () => ++reads === 2 && block()
+ const name = 'shipment.dispatch'
+ assert.equal(refusal(await invoke(name, write({ orderId, revision }))), 'changed')
+ assert.equal(stock.shipments.size, 0)
+ const current = async () => (await run('order.list', { orderId })).orders[0]
+ const pending = await current()
+ assert.equal(pending.shipment, 'pending')
+ assert.equal((await shop.db.prepare("SELECT attempts FROM st_pier_work WHERE kind='dispatch.create'").first()).attempts, 0)
+ const retry = write({ orderId, revision: pending.revision })
+ assert.equal(refusal(await invoke(name, retry)), 'policy_blocked')
+ await policy([])
+ intervene = () => stock.shipments.size && block()
+ assert.equal(refusal(await invoke(name, write(retry))), 'changed')
+ assert.equal(stock.shipments.size, 1)
+ intervene = undefined
+ await shop.restart()
+ await policy([])
+ const recover = write(retry)
+ const result = await run(name, recover)
+ assert.deepEqual(await run(name, recover), result)
+ assert.equal((await current()).status, 'shipped')
+ assert.equal(stock.shipments.size, 1)
+ assert.equal((await shop.db.prepare("SELECT attempts FROM st_pier_work WHERE kind='dispatch.create'").first()).attempts, 1)
 })
