@@ -9,6 +9,15 @@
   },
   "tools": [
     {
+      "name": "stall.catalog.inspect",
+      "title": "Inspect a storefront draft and publication",
+      "description": "Inspect the exact draft, readiness and current revision by SKU. Confirm publication by matching publishedRevision to the requested draft revision.",
+      "scope": "catalog:publish",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["CATALOG-001", "AGENT-001"]
+    },
+    {
       "name": "stall.catalog.list",
       "title": "List catalog products",
       "description": "List shop product summaries in SKU order, including unpublished drafts. Pass nextCursor as after to continue.",
@@ -16,6 +25,15 @@
       "readOnly": true,
       "classes": ["standard"],
       "clauses": ["CATALOG-001"]
+    },
+    {
+      "name": "stall.catalog.publish",
+      "title": "Publish an exact ready catalog draft",
+      "description": "Inspect first with stall.catalog.inspect. Publish one person-prepared active unscheduled revision with unchanged terms. Retry identical arguments and key, then inspect again.",
+      "scope": "catalog:publish",
+      "readOnly": false,
+      "classes": ["external"],
+      "clauses": ["CATALOG-001", "AGENT-001"]
     },
     {
       "name": "stall.catalog.read",
@@ -68,6 +86,17 @@
       "args": { "sku": { "$from": "list", "pointer": "/products/0/sku" } },
       "target": { "kind": "product", "id": { "$from": "list", "pointer": "/products/0/sku" } },
       "expect": [{ "class": "standard" }]
+    },
+    {
+      "id": "inspect", "tool": "stall.catalog.inspect", "args": { "sku": "DOOR-MUG" },
+      "target": { "kind": "product", "id": "DOOR-MUG" },
+      "expect": [{ "class": "standard" }]
+    },
+    {
+      "id": "publish", "tool": "stall.catalog.publish",
+      "args": { "sku": "DOOR-MUG", "revision": { "$from": "inspect", "pointer": "/revision" } },
+      "target": { "kind": "product", "id": "DOOR-MUG" },
+      "expect": [{ "class": "external", "facts": { "counterparty": "public", "measure": 1 } }]
     },
     {
       "id": "order", "tool": "stall.order.read",

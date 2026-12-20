@@ -21,7 +21,8 @@ function summarize(row: ProductRow) {
 }
 
 export function catalogTools() {
- const [list, read] = surface.tools
+ const list = surface.tools.find(tool => tool.name === 'stall.catalog.list')!
+ const read = surface.tools.find(tool => tool.name === 'stall.catalog.read')!
  const classify: ToolDefinition['classify'] = () => [{ class: 'standard', facts: { measure: 1 } }]
  return [
   defineTool({

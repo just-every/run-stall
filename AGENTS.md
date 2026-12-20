@@ -156,9 +156,11 @@ on a hosted backup. A database-only dump leaves object storage behind.
 - Keep the catalogue id `stall`, the deployment project `commerce/stall` and
   the `DB` binding stable across updates. Preserve company branding and first
   content when applying a release to a customized shop.
-- Use native actor checks on every private handler. An agent prepares through
-  the permitted draft flows. A human approves exact revisions before Stall
-  publishes, moves stock or issues refunds. Pier owns stock and reservations.
+- Use native actor checks on every private handler. Personal agents can prepare
+  drafts. A person approves their exact revisions, all stock moves and refunds.
+  Only signed Business MCP with explicit `catalog:publish` can publish a
+  person-prepared active unscheduled revision within policy. Inspect it with
+  `stall.catalog.inspect` before and after. Pier owns stock and reservations.
   Stripe owns processor payments. Use network-edge fixtures for both.
 - Use `agent-surface.json` and `docs/agents.md` for the MCP catalog scope.
   Regenerate the tool docs with `node scripts/agent-docs.mjs`.

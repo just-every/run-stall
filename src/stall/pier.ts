@@ -51,6 +51,16 @@ export async function catalogue(env:Bindings,snapshot?:any) {
    :{...listing,digital:undefined,available,itemId}
  })}
 }
+export function stockLookup(env:Bindings,state:any) {
+  if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
+  if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
+  const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
+  return (sku:string)=>{
+   const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
+   if(!item) return null
+   return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
+  }
+}
 export async function catalogueForPricing(env:Bindings,skus?:string[],snapshot?:any) {
  const now=Date.now(),listings=(await products(env.DB)).filter(p=>listingState(p.value,now)==='published')
  // An unpublished shop has no stock promises to ask Pier about.
@@ -59,14 +69,7 @@ export async function catalogueForPricing(env:Bindings,skus?:string[],snapshot?:
  let stock:(sku:string)=>{itemId:string;available:string}|null=()=>null
  if(entriesToPrice.some(entry=>!entry.variant?.digitalFile)) {
   const state=snapshot??await pierState(env)
-  if(!Array.isArray(state.items)||!Array.isArray(state.locations)||!Array.isArray(state.positions)||!Array.isArray(state.parties)) fail('PIER_RESPONSE','Pier stock response is incomplete.',502)
-  if(!state.parties.some((p:any)=>p.id===env.PIER_CUSTOMER_ID&&p.kind==='customer')) fail('PIER_CUSTOMER','Select an existing Pier customer for shop orders.',503)
-  const bins=new Set(state.locations.filter((l:any)=>l.kind==='bin').map((l:any)=>l.id))
-  stock=(sku)=>{
-   const item=state.items.find((i:any)=>i.sku===sku&&!i.archived)
-   if(!item) return null
-   return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
-  }
+  stock=stockLookup(env,state)
  }
  const entries=listings.map(p=>listingEntries(p.value,stock)).filter(entry=>entry.items.length)
  return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env)}

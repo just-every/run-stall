@@ -69,7 +69,7 @@ If someone changes the record while you are reviewing it, Stall refuses the old 
 
 [Shopify move-in](MOVE-IN.md) creates staged, unpublished products, even when the source says `Published=TRUE`. For each imported product, select it in the table, then **Edit product**, review the imported details, select **Available for publication** and **Prepare revision**, then approve the exact revision. Verify the SKU in Pier before doing so.
 
-An agent credential can prepare a draft. A signed-in owner or administrator must approve publication. **Activity** records product preparation and publication.
+A personal agent can prepare a draft for a person to approve. For [delegated publication](agents.md#publish-a-ready-catalog-draft), a person must first save the exact active, unscheduled draft. Only an explicitly authorized Business agent can publish that revision within policy. **Activity** records product preparation and publication.
 
 ## Bulk edit staged products
 

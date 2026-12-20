@@ -7,7 +7,7 @@ import { installation } from './api/harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './api/network.mjs'
 import { volumeStock } from './api/volume-stock.mjs'
 
-async function signedShop(t) {
+async function signedShop(t, onStock) {
  const sku = 'MUG-BLUE', stock = volumeStock([sku]), secret = randomUUID()
  const edge = stripeEdge({ forward: stock.forward, livemode: true })
  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
@@ -15,7 +15,11 @@ async function signedShop(t) {
  const issuer = 'https://business.example.test', installationId = randomUUID(), business = randomUUID()
  const person = { email: 'owner@example.test', sub: randomUUID() }
  let requests = 0
- const outboundService = request => { requests++; return edge.handle(request) }
+ const outboundService = async request => {
+  requests++
+  if (onStock && new URL(request.url).pathname === '/api/pier/state') await onStock()
+  return edge.handle(request)
+ }
  const shop = await installation({ built: true, outboundService, bindings: {
   PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop',
   STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
@@ -56,7 +60,7 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  assert.deepEqual((await list(writer)).map(t => t.name), [prepare])
  const support = await accessToken(context, { scope: 'orders:read refunds:prepare' })
  assert.deepEqual((await list(support)).map(t => t.name), [read, prepare])
- const all = await accessToken(context, { scope: 'catalog:read sales:read orders:read refunds:prepare' })
+ const all = await accessToken(context, { scope: 'catalog:read catalog:publish sales:read orders:read refunds:prepare' })
  assert.deepEqual((await list(all)).map(t => t.name), surface.tools.map(t => t.name))
  const tools = await list(sales)
  assert.deepEqual(tools.map(tool => tool.name), [name])
@@ -191,4 +195,144 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  await rpc(writer, 'tools/call', { name: prepare, arguments: request }, 401)
  await rpc(writer, 'tools/call', { name: prepare, arguments: fresh({ revision: result.revision }) }, 401)
  t.diagnostic(JSON.stringify(final))
+})
+
+async function publishingShop(t, onStock) {
+ const fixture = await signedShop(t, onStock)
+ const { context, shop, sku, rpc } = fixture
+ const token = await accessToken(context, { scope: 'catalog:publish' })
+ const name = 'stall.catalog.publish'
+ const call = (args, bearer = token, status = 200) => rpc(bearer, 'tools/call', { name, arguments: args }, status)
+ const inspect = async () => (await rpc(token, 'tools/call', { name: 'stall.catalog.inspect', arguments: { sku } })).result.structuredContent
+ const prepare = (revision, opts) => shop.command('product.prepare', {
+  sku, revision, name: 'Blue mug', description: 'Glazed stoneware', unitCents: 2450, active: true, details: { tags: ['Blue'] },
+ }, opts)
+ const args = revision => ({ sku, revision, idempotency_key: randomUUID() })
+ const storefront = async () => (await shop.api('/api/stall/catalogue', undefined, { as: '' })).items
+ let revision = 1
+ const policy = async (rules, options = {}) => {
+  const document = autonomousPolicy()
+  document.rules.push(...rules)
+  if (rules.some(rule => rule.do === 'review')) document.reviewers = ['sponsor']
+  const signed = await policyEnvelope(context, document, { revision: ++revision, seq: revision, ...options })
+  await shop.api('/api/rer/agent-policy', { policy: signed.policy }, { as: '' })
+ }
+ const hold = async request => {
+  const answer = await call(request)
+  assert.equal(refusal(answer), 'approval_required')
+  const path = '/agents/api/approvals/' + answer.result._meta['com.runeditrun/error'].approval.id
+  const { approval } = await shop.api(path)
+  return async () => (await shop.api(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 })).approval
+ }
+ return { hold, ...fixture, token, name, call, inspect, prepare, args, storefront, policy }
+}
+const refusal = answer => answer.result._meta['com.runeditrun/error']?.code
+
+test('Built Stall publishes only the inspected person-prepared revision and recovers a lost reply after restart', async t => {
+ const { shop, sku, context, stock, token, catalog, rpc, name, call, inspect, prepare, args, storefront, requests } = await publishingShop(t)
+ const prior = await accessToken(context, { scope: 'catalog:read sales:read orders:read refunds:prepare' })
+ assert.deepEqual((await rpc(prior, 'tools/list', {})).result.tools.map(tool => tool.name),
+  ['stall.catalog.list', 'stall.catalog.read', 'stall.order.read', 'stall.refund.prepare', 'stall.sales.reconcile'])
+ const listed = (await rpc(token, 'tools/list', {})).result.tools
+ assert.deepEqual(listed.map(tool => tool.name), ['stall.catalog.inspect', name])
+ assert.deepEqual(listed[1]._meta['com.runeditrun/classes'], ['external'])
+ const grant = await shop.api('/api/stall/agent-token', {})
+ const agent = { as: '', headers: { authorization: 'Bearer ' + grant.token } }
+ const written = await prepare(undefined, agent)
+ await shop.command('product.approve', args(written.revision), { ...agent, status: 403 })
+ assert.equal((await inspect()).ready, false)
+ assert.equal(refusal(await call(args(written.revision))), 'not_ready')
+ const draft = await prepare(written.revision)
+ const request = args(draft.revision)
+ const before = await inspect()
+ assert.deepEqual(before, { sku, revision: draft.revision, ready: true, draft: draft.value.draft, status: 'draft', publishedRevision: null })
+ assert.equal((await call(request, catalog, 403)).error.data.code, 'insufficient_scope')
+ await call(request, await accessToken(context, { business: randomUUID() }), 401)
+ await call(request, await accessToken(context, { consent: undefined }), 401)
+ assert.equal(refusal(await call(args(written.revision))), 'changed')
+ assert.equal(refusal(await call({ ...args(before.revision), unitCents: 1 })), 'invalid_arguments')
+ stock.setAvailable(sku, '0')
+ assert.equal(refusal(await call(args(before.revision))), 'no_stock')
+ stock.setAvailable(sku, '3')
+ stock.items[0].archived = true
+ assert.equal(refusal(await call(args(before.revision))), 'pier_sku')
+ stock.items[0].archived = false
+ assert.deepEqual(await storefront(), [])
+ await call(request) // Discard the reply.
+ const count = requests()
+ const receipt = (await call(request)).result.structuredContent
+ assert.equal(receipt.publishedRevision, before.revision)
+ await shop.restart()
+ assert.deepEqual((await call(request)).result.structuredContent, receipt)
+ assert.equal(requests(), count)
+ assert.equal(refusal(await call({ ...request, revision: receipt.revision })), 'idempotency_conflict')
+ assert.equal(refusal(await call(args(before.revision))), 'changed')
+ assert.deepEqual(await inspect(), { ...receipt, ready: false, draft: null })
+ const [item] = await storefront()
+ assert.deepEqual([item.sku, item.description, item.unitCents, item.available], [sku, before.draft.description, 2450, '3'])
+ const state = await shop.api('/api/stall/state')
+ const events = state.audit.filter(row => row.action === 'product.published')
+ assert.deepEqual(events.map(row => [row.actor, row.subject, row.id]), [['agent:' + context.agentId, sku, receipt.revision]])
+ assert.equal(state.products[0].value.approval.by, events[0].actor)
+ assert.deepEqual([stock.orders.size, stock.shipments.size, stock.payments.size, shop.messages.length], [0, 0, 0, 0])
+})
+
+test('Built Stall enforces review, revocation and Stop before storefront publication', async t => {
+ const { shop, context, settings, call, args, prepare, policy, hold, storefront } = await publishingShop(t)
+ const draft = await prepare()
+ const request = args(draft.revision)
+ const external = { id: 'public', class: 'external', agent: context.agentId }
+ await policy([{ ...external, do: 'blocked' }])
+ assert.equal(refusal(await call(request)), 'policy_blocked')
+ await policy([{ ...external, do: 'review' }])
+ assert.equal(refusal(await call(request)), 'person_required')
+ await policy([{ ...external, do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
+ const approve = await hold(request)
+ assert.deepEqual(await storefront(), [])
+ const next = await prepare(draft.revision)
+ assert.equal((await approve()).state, 'refused')
+ await policy([], { paused: true })
+ assert.equal(refusal(await call(args(next.revision))), 'agents_paused')
+ await policy([], { revoked: { agents: [], consents: [context.consent] } })
+ await call(args(next.revision), undefined, 401)
+ assert.deepEqual(await storefront(), [])
+ await policy([])
+ await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
+ await call(args(next.revision), undefined, 401)
+ assert.deepEqual(await storefront(), [])
+})
+
+test('Built Stall executes an exact personal approval and counts that publication toward the agent daily limit', async t => {
+ const { context, prepare, args, policy, hold, inspect, call, storefront } = await publishingShop(t)
+ const draft = await prepare()
+ const request = args(draft.revision)
+ await policy([{ id: 'hold', class: 'external', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
+ const approve = await hold(request)
+ assert.deepEqual(await storefront(), [])
+ assert.equal((await approve()).state, 'executed')
+ const receipt = (await call(request)).result.structuredContent
+ assert.equal(receipt.publishedRevision, draft.revision)
+ assert.equal((await inspect()).publishedRevision, draft.revision)
+ const next = await prepare(receipt.revision)
+ await policy([{ id: 'fallback', class: 'external', do: 'blocked' },
+  { id: 'one', class: 'external', seed: 'stall', agent: context.agentId, max_per_day: 1, do: 'autonomous' }])
+ assert.equal(refusal(await call(args(next.revision))), 'policy_blocked')
+ assert.equal((await inspect()).publishedRevision, draft.revision)
+})
+
+test('A new Business policy during the Pier read fences the native publication and audit', async t => {
+ const started = Promise.withResolvers(), resume = Promise.withResolvers()
+ const { shop, prepare, args, policy, call, storefront } = await publishingShop(t, () => {
+  started.resolve()
+  return resume.promise
+ })
+ const request = args((await prepare()).revision)
+ const result = call(request)
+ try {
+  await Promise.race([started.promise, result.then(() => assert.fail('Expected a Pier check'))])
+  await policy([{ id: 'stop', class: 'external', do: 'blocked' }])
+ } finally { resume.resolve() }
+ assert.equal(refusal(await result), 'changed')
+ assert.deepEqual(await storefront(), [])
+ assert.equal((await shop.api('/api/stall/state')).audit.some(row => row.action === 'product.published'), false)
 })

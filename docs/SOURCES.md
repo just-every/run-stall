@@ -11,6 +11,8 @@ Copied and adapted sources, never edited in place:
 
 Stripe Checkout, signed webhooks, approval drafts and the retail product mapping are Stall's new integration. External calls are isolated; tests fake only those network edges. No demo provider or pretend stock runs in the application.
 
+Stall owns `src/stall/agent-publication.ts`. It uses the pinned agent door for signed Business identity, consent, policy, approvals and retries. The native product command writes each new preparation and publication audit with the resulting record revision as its ID. A matching person preparation establishes the source of the exact draft terms. The publication records the agent, and the door retains sponsor and decision evidence. Older drafts without that link still support person approval.
+
 `base-copies.json` tracks source that Stall still uses byte for byte.
 Stall's `.github/workflows/run-demo.yml` was adapted from Base's
 `export/run-demo.yml` at `4280971d7c0295b8a88c3e1179048efcbbe14f30`

@@ -22,5 +22,9 @@ export default async function prepare({ request, origin, cookie, fixtures }) {
  // Observe the warehouse's dispatch through the normal reconciliation command.
  await fixtures.set('https://stock.example.test', sale.reservation)
  await command('order.reconcile', { orderId: sale.id })
+ const state = await request(new URL('/api/stall/state', origin).href, { headers: { cookie } })
+ const current = (await state.json()).products.find(product => product.id === sku)
+ if (!await command('product.prepare', { sku, revision: current.revision, name: 'Stoneware mug', description: 'Blue glaze', unitCents: 2450, active: true }))
+  throw Error('Could not prepare the exact publication fixture')
  return { values: { sale: { id: sale.id } } }
 }

@@ -6,6 +6,7 @@ import { createAgentDoor, operatorAuthPeople, type AgentDoorOptions, type Person
 import { createBusinessSettings, type BusinessManifest } from '../modules/business-settings/index.ts'
 import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
+import { publicationTools } from './agent-publication'
 import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
 import { permits } from './permissions'
@@ -44,7 +45,8 @@ export async function agentResponse(request: Request, original: Bindings) {
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
  const support = refundTools(env)
- const tools = [...catalogTools(), salesTool, ...support]
+ const publication = publicationTools(env)
+ const tools = [...catalogTools(), salesTool, ...support, ...publication]
  return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,
   origin: env.AUTH_ORIGIN, trust, capabilities: surface.capabilities as AgentDoorOptions["capabilities"],
@@ -70,7 +72,12 @@ export async function agentResponse(request: Request, original: Bindings) {
    if (principal.source !== 'local') {
     const finance = permits({ role: principal.person.role, agent: true }, 'finance')
     const owner = principal.source === 'business' && !!principal.consent && principal.person.role === 'owner'
+    const publishScope = publication[0].scope
+    const paired = owner && principal.scopes.includes(publishScope) && await env.DB.prepare(`SELECT 1
+     FROM bs_settings b JOIN agent_door_state d ON d.id=1 WHERE b.singleton=1 AND b.stopped=0
+     AND json_extract(b.document,'$.business')=json_extract(d.envelope,'$.business')`).first()
     return principal.scopes.filter(scope => {
+     if (scope === publishScope) return !!paired
      if (support.some(tool => tool.scope === scope)) return owner && finance
      return scope !== salesTool.scope || finance
     })

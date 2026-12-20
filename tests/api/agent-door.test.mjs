@@ -19,7 +19,7 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.ok(unauthenticated.headers.get('www-authenticate')?.includes(`resource_metadata="${metadata}"`))
  const resource = await shop.api(new URL(metadata).pathname, undefined, { as: '' })
  assert.equal(resource.resource, shop.origin + '/mcp')
- assert.deepEqual(resource.scopes_supported, ['catalog:read', 'orders:read', 'refunds:prepare', 'sales:read'])
+ assert.deepEqual(resource.scopes_supported, ['catalog:publish', 'catalog:read', 'orders:read', 'refunds:prepare', 'sales:read'])
  t.diagnostic('Anonymous /mcp returned 401 with the resource-metadata challenge')
 
  const grant = await shop.api('/api/stall/agent-token', {})
@@ -27,7 +27,7 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.equal(list.status, 200)
  const names = (await list.json()).result.tools.map(tool => tool.name)
  assert.deepEqual(names, ['stall.catalog.list', 'stall.catalog.read'])
- for (const name of ['stall.sales.reconcile', 'stall.order.read', 'stall.refund.prepare']) {
+ for (const name of ['stall.catalog.inspect', 'stall.catalog.publish', 'stall.sales.reconcile', 'stall.order.read', 'stall.refund.prepare']) {
   const refused = await rpc(shop, 'tools/call', { name, arguments: {} }, grant.token)
   assert.equal(refused.status, 403)
   assert.equal((await refused.json()).error.data.code, 'insufficient_scope')
@@ -60,7 +60,8 @@ test('An owner can approve a held catalog read only while its native grant still
  await shop.command('product.prepare', { sku: 'HELD-CUP', name: 'Held cup', description: '', unitCents: 1200, active: true })
  const { document } = await shop.api('/agents/api/policy')
  await shop.api('/agents/api/policy', {
-  document: { ...document, rules: [{ id: 'hold-catalog', class: 'standard', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }] },
+  document: { ...document, rules: [{ id: 'hold-catalog', class: 'standard', do: 'approval', approver: ['role:owner'], wait: 'PT1H' },
+   { id: 'block-publication', class: 'external', do: 'blocked' }] },
  }, { method: 'PUT' })
 
  const holdRead = async () => {
