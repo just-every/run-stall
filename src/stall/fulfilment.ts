@@ -70,7 +70,8 @@ export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:strin
    state.shipments.some((entry:any)=>entry.orderId===original.id)||
    !fullyReserved(current,physicalLines(order.lines),order.promotion?.lineDiscounts?.some(l=>l.discountCents>0))||
    current.lines.length!==original.lines.length||new Set(current.lines.map((l:any)=>l.id)).size!==current.lines.length||
-   !original.lines.every(line=>current.lines.some((entry:any)=>entry.id===line.id&&entry.itemId===line.itemId&&decimal(entry.quantity)===decimal(line.quantity))))
+   !original.lines.every(line=>current.lines.some((entry:any)=>entry.id===line.id&&entry.itemId===line.itemId&&
+    decimal(entry.quantity)===decimal(line.quantity)&&decimal(entry.reserved)===decimal(line.quantity))))
    fail('SHIPMENT_CHANGED','Pier must still hold every original unit for this order.')
  }
  const state=await pierState(env)

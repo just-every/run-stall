@@ -3980,7 +3980,7 @@
       "executable": false
     },
     "src/stall/fulfilment.ts": {
-      "sha256": "297b8d06f8dcee859712a1fe5d114570afd8b953ff06ae382d26601f683b2a15",
+      "sha256": "13b93de401da8ec006d3833d44a5c4c6acf399a88eb8717d5789d3469667f7a8",
       "executable": false
     },
     "src/stall/headless/admin.ts": {
@@ -4364,7 +4364,7 @@
       "executable": false
     },
     "src/stall/shipment-sync.ts": {
-      "sha256": "b2fe82627c2025746543106e1221c287bc4c2fa7e5092be966250928521c7eec",
+      "sha256": "f0ff5624d4711c34e2715ce2cab5a57f617410a9403b628646f66d0b4d4bac60",
       "executable": false
     },
     "src/stall/shipping-batch-model.ts": {
@@ -4692,7 +4692,7 @@
       "executable": false
     },
     "src/stall/ui/order-panel.tsx": {
-      "sha256": "4bcdf79ee5847e29ba00b155318134c8e50f7ff0cc302cfc1d32a115d8f8cb00",
+      "sha256": "953d77cd4f10177c96f975ab53a9c075b40105bb10a73daa902e37e597a4deb1",
       "executable": false
     },
     "src/stall/ui/order-return.tsx": {
@@ -4984,7 +4984,7 @@
       "executable": false
     },
     "tests/agent-sales.test.mjs": {
-      "sha256": "47d0a2bbbae851746303cf553ed71050ab103d07e0cfe3179a4c6f865c8a663c",
+      "sha256": "577368daa977083de1cdd3d08b277baaa2bea1ff40b10f3a1c05993eb59b8a60",
       "executable": false
     },
     "tests/agent-stock.mjs": {
