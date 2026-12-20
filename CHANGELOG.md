@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.7 — 2026-12-20
+
+Business agents with sales:read can use stall.sales.reconcile to compare paid orders, gross and net amounts, successful and pending refunds, dispatched units and remaining reservations by currency and shop date. Results contain totals only. Personal grants remain catalog-only.
+
+Back up the installation and keep local settings and grants. No new migrations are required from v0.1.6. Compare the totals with Analytics for the same dates and check that a catalog-only grant cannot see sales. To roll back, redeploy v0.1.6 with the current database, files and migration history intact.
+
 ## 0.1.6 — 2026-12-17
 
 Orders puts the customer and the next action above the item list. Date, SKU and channel filters sit in one row on desktop and open together on phones. Expand the staff tools to see notes, tags, assignment and history. Keyboard focus stays on Previous or Next as you move between orders, including at the ends of the list.
