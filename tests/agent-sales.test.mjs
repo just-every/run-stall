@@ -6,6 +6,7 @@ import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../src/m
 import { installation } from './api/harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './api/network.mjs'
 import { volumeStock } from './api/volume-stock.mjs'
+import { exerciseContinuation } from './refresh-continuation.mjs'
 
 async function signedShop(t, onStock) {
  const sku = 'MUG-BLUE', stock = volumeStock([sku]), secret = randomUUID()
@@ -43,7 +44,7 @@ async function signedShop(t, onStock) {
  const rpc = (token, method, params, status = 200) => shop.api('/mcp', { jsonrpc: '2.0', id: 1, method, params }, {
   as: '', status, headers: { accept: 'application/json, text/event-stream', authorization: 'Bearer ' + token },
  })
- return { shop, stock, edge, sku, secret, context, settings, catalog, sales, rpc, requests: () => requests }
+ return { shop, stock, edge, sku, secret, context, keys, settings, catalog, sales, rpc, requests: () => requests }
 }
 
 test('Built Stall reconciles recorded sales only for sales:read, across retries and restart', async t => {
@@ -497,4 +498,71 @@ test('Delegated copy cannot publish after a sponsor change during the stock read
  try { assert.equal(refusal(await publishCopy(args(draft.revision))), 'changed') }
  finally { intervene = undefined }
  assert.equal((await storefront())[0].description, 'Glazed stoneware')
+})
+
+test('Reviewed refresh across 300s expiry requires evidence connecting both consents', async t => {
+ const { shop, context, keys, sku, scope, stock, settings, rpc, policy, copy, refresh, args, call, storefront, requests, live } = await copyShop(t)
+ stock.setAvailable(sku, '3')
+ const personal = await shop.api('/api/stall/agent-token', {})
+ await shop.command('product.prepare', { sku: 'OTHER', name: 'Private', description: 'Pending', unitCents: 400, active: true },
+  { as: '', headers: { authorization: 'Bearer ' + personal.token } })
+ const before = await storefront()
+ const products = async () => (await shop.db.prepare('SELECT * FROM st_products ORDER BY id').all()).results
+ const original = await products()
+ await policy([{ id: 'review', class: 'standard', do: 'review' }])
+ // Age only the fixture's issuance. The Worker checks the same signed bearer on both sides of exp.
+ const exp = Math.floor(Date.now() / 1000) + 6
+ const first = await accessToken(context, { scope, iat: exp - 300, exp })
+ const inspectedLive = (await rpc(first, 'tools/call', { name: 'stall.catalog.inspect', arguments: { sku } })).result.structuredContent
+ assert.equal(inspectedLive.revision, live.revision)
+ const input = copy(inspectedLive.revision)
+ const draft = (await refresh(input, first)).result.structuredContent
+ const publish = args(draft.revision)
+ assert.equal(refusal(await call(publish, first)), 'not_ready')
+ const pending = await products()
+ const sponsor = await shop.db.prepare("SELECT id,version FROM oa_operators WHERE role='owner' AND status='active'").first()
+ assert.deepEqual(pending.find(p => p.id === 'OTHER'), original.find(p => p.id === 'OTHER'))
+ const { approval, ...terms } = live.value
+ assert.deepEqual(JSON.parse(pending.find(p => p.id === sku).value_json),
+  { ...live.value, draft: { ...terms, description: input.description } })
+ const { reviews } = await shop.api('/agents/api/reviews')
+ const review = reviews.find(r => r.decision_id === draft.revision && r.tool === 'stall.catalog.refresh')
+ assert.equal(review.state, 'open')
+ const path = '/agents/api/reviews/' + review.id + '/reviewed'
+ await shop.api(path, {}, { as: '', headers: { authorization: 'Bearer ' + first }, status: 403 })
+ await new Promise(resolve => setTimeout(resolve, exp * 1000 - Date.now() + 100))
+ await call(publish, first, 401)
+ const { review: marked } = await shop.api(path, {})
+ assert.equal(marked.state, 'reviewed')
+ const consent = randomUUID()
+ const second = await accessToken(context, { scope, consent })
+ const inspected = (await rpc(second, 'tools/call', { name: 'stall.catalog.inspect', arguments: { sku } })).result.structuredContent
+ assert.deepEqual(inspected, { ...draft, status: 'published', publishedRevision: approval.revision, ready: false,
+  draft: { ...terms, description: input.description } })
+ const count = requests()
+ assert.equal(refusal(await refresh(copy(draft.revision), second)), 'not_ready')
+ const request = args(draft.revision)
+ await call(request, second) // Lose the reply, retain the store.
+ await shop.restart()
+ assert.equal(refusal(await call(request, second)), 'not_ready')
+ await exerciseContinuation({ shop, context, keys, second, sponsor, product: pending.find(p => p.id === sku), review: marked, input, request: args(draft.revision) })
+ assert.equal(refusal(await call({ ...args(draft.revision), originalConsent: context.consent }, second)), 'invalid_arguments')
+ assert.equal(requests(), count)
+ await policy([{ id: 'block', class: 'external', do: 'blocked' }])
+ assert.equal(refusal(await call(args(draft.revision), second)), 'policy_blocked')
+ await policy([], { revoked: { agents: [], consents: [context.consent] } })
+ assert.equal(refusal(await call(args(draft.revision), second)), 'not_ready')
+ await policy([], { revoked: { agents: [], consents: [context.consent, consent] } })
+ await call(request, second, 401)
+ await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
+ await rpc(await accessToken(context, { scope, consent: randomUUID() }), 'tools/list', {}, 401)
+ assert.deepEqual(await products(), pending)
+ assert.deepEqual(await storefront(), before)
+ const page = await shop.request('/shop/mug-blue', { as: '' })
+ assert.equal(page.status, 200)
+ const html = await page.text()
+ assert.ok(html.includes(terms.description) && !html.includes(input.description))
+ const { audit } = await shop.api('/api/stall/state')
+ assert.equal(audit.filter(a => a.action === 'product.published').length, 1)
+ assert.deepEqual([stock.orders.size, stock.shipments.size, stock.payments.size, shop.messages.length], [0, 0, 0, 0])
 })

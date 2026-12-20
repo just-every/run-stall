@@ -311,6 +311,10 @@
       "sha256": "575cf5ca638ccb2c3c7fdb1b83afe79056a1cc2248e5ad5d4ddadd5a81d7740e",
       "executable": false
     },
+    "docs/refresh-continuation.md": {
+      "sha256": "04f5b69e430fb089173b855f420027edb1a9f3952ffa08f5a6a3e050546ff249",
+      "executable": false
+    },
     "docs/RETURNS.md": {
       "sha256": "2bc222ecb675ec91443bd2c86fc9345e3b860575e2f33ce5a5aafd994aebd6ac",
       "executable": false
@@ -4972,7 +4976,7 @@
       "executable": false
     },
     "tests/agent-sales.test.mjs": {
-      "sha256": "fcf762b25f7f59fcaadda8265f51c508f074d1d7c73a31f142b294934705423c",
+      "sha256": "37bb7e792045fcef9c96175fec7b8407a42953cd5746a3caf7f826b402bc33d1",
       "executable": false
     },
     "tests/agent-stock.mjs": {
@@ -5153,6 +5157,10 @@
     },
     "tests/owner-access.test.mjs": {
       "sha256": "67bdbe3eb3a593a015b004babb490d9f9305a0fa86c42da6aa8d272cb0f9715c",
+      "executable": false
+    },
+    "tests/refresh-continuation.mjs": {
+      "sha256": "52b727c3d61db7483eb6c533d21c115e66545704d0eea35376b810ca9cb81e35",
       "executable": false
     },
     "tests/runtime.mjs": {
