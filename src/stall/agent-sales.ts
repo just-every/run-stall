@@ -18,6 +18,8 @@ const totals = {
  pendingRefundsCents: cents, netRecordedCents: cents, dispatchedUnits: units, outstandingReservedUnits: units,
 }
 
+const byCurrency = { type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(totals), properties: totals } }
+
 // Reservations are snapshots taken before dispatch. Count confirmed parcels even
 // while the next parcel is a draft. Completed pickups also dispatched through Pier.
 function stockTotals(rows: Order[]) {
@@ -55,6 +57,15 @@ function summarize(currency: string, rows: Order[]) {
  }
 }
 
+function byCode(rows: Order[]) {
+ const groups = new Map<string, Order[]>()
+ for (const order of rows) {
+  const currency = order.currency.toUpperCase()
+  groups.set(currency, [...(groups.get(currency) ?? []), order])
+ }
+ return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([currency, group]) => summarize(currency, group))
+}
+
 export const salesTool = defineTool({
  ...surface.tools.find(tool => tool.name === 'stall.sales.reconcile')!,
  classes: ['standard'],
@@ -66,7 +77,7 @@ export const salesTool = defineTool({
   type: 'object', additionalProperties: false, required: ['period', 'currencies'],
   properties: {
    period: { type: 'object', additionalProperties: false, required: Object.keys(period), properties: period },
-   currencies: { type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(totals), properties: totals } },
+   currencies: byCurrency, testCurrencies: byCurrency,
   },
  },
  classify({ from, to }) {
@@ -76,15 +87,9 @@ export const salesTool = defineTool({
  async run({ from, to }, { db }) {
   const query = new URLSearchParams(from === undefined ? {} : { from: String(from), to: String(to) })
   const { period, inside } = await reportWindow(db, query)
-  const groups = new Map<string, Order[]>()
-  for (const order of paidOrders(await orders(db), inside)) {
-   if (analyticsTestOrder(order)) continue
-   const currency = order.currency.toUpperCase()
-   const rows = groups.get(currency) ?? []
-   rows.push(order)
-   groups.set(currency, rows)
-  }
-  const currencies = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([currency, rows]) => summarize(currency, rows))
-  return { result: { period, currencies } }
+  const paid = paidOrders(await orders(db), inside)
+  // Test payments move no money. Report them apart, so a first test sale never reads as no sale or as income.
+  const test = byCode(paid.filter(analyticsTestOrder))
+  return { result: { period, currencies: byCode(paid.filter(order => !analyticsTestOrder(order))), ...(test.length ? { testCurrencies: test } : {}) } }
  },
 })

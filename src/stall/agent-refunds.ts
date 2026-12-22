@@ -2,6 +2,7 @@ import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema, type ToolDefinition } from '../modules/agent-door/index.ts'
 import { businessActor, type BusinessDoor } from './agent-authority'
+import { analyticsTestOrder } from './analytics/test-mode'
 import { Problem } from './model'
 import { authorizeCommand } from './permissions'
 import { refundCommand } from './refunds'
@@ -16,6 +17,8 @@ const receipt = {
  refundId: uuid, amountCents: cents,
  status: { enum: ['draft', 'pending', 'succeeded', 'failed', 'canceled'] },
 }
+const sku = { type: 'string', minLength: 1, maxLength: 100 }
+const count = { type: 'integer', minimum: 1, maximum: 1000 }
 const target: ToolDefinition['target'] = args => ({ kind: 'order', id: String(args.orderId) })
 const classify: ToolDefinition['classify'] = () => [{ class: 'standard', facts: { measure: 1 } }]
 
@@ -34,7 +37,7 @@ async function paidOrder(db: D1Database, id: string) {
 }
 
 export function refundTools(env: Bindings, door: BusinessDoor) {
- const goodwill = surface.tools.find(tool => tool.name === 'stall.refund.prepare')!
+ const proposal = surface.tools.find(tool => tool.name === 'stall.refund.prepare')!
  return [
   defineTool({
    ...surface.tools.find(tool => tool.name === 'stall.order.read')!,
@@ -43,34 +46,43 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
    outputSchema: fields({
     orderId: uuid, revision: uuid, currency: { const: 'USD' }, totalCents: cents,
     status: { enum: ['paid', 'shortfall', 'reserved', 'shipped', 'picked_up'] }, netRecordedCents: cents, pendingRefundsCents: cents,
-    refunds: { type: 'array', items: fields(receipt) },
+    refunds: { type: 'array', items: fields(receipt) }, test: { type: 'boolean' },
+    lines: { type: 'array', items: fields({ sku, quantity: count, unitCents: cents, refundedQuantity: cents }) },
    }),
    async run({ orderId }, { db }) {
     const order = await paidOrder(db, String(orderId))
     const refunds = order.refunds.map(({ id, amountCents, status }) => ({ refundId: id, amountCents, status }))
+    // Same rule as a new refund: pending and succeeded attempts use up quantity.
+    const refunded = (id: string) => order.refunds.filter(r => ['pending', 'succeeded'].includes(r.status))
+     .reduce((n, r) => n + (r.lines.find(line => line.sku === id)?.quantity ?? 0), 0)
+    const lines = order.lines.map(({ sku, quantity, unitCents }) => ({ sku, quantity, unitCents, refundedQuantity: refunded(sku) }))
     const sum = (state: string) => refunds.reduce((n, r) => n + (r.status === state ? r.amountCents : 0), 0)
     return { result: {
      orderId, revision: order.revision, currency: order.currency.toUpperCase(), totalCents: order.totalCents,
-     status: order.status, netRecordedCents: order.totalCents - sum('succeeded'), pendingRefundsCents: sum('pending'), refunds,
+     status: order.status, netRecordedCents: order.totalCents - sum('succeeded'), pendingRefundsCents: sum('pending'), refunds, test: analyticsTestOrder(order), lines,
     } }
    },
   }),
   defineTool({
-   ...goodwill,
+   ...proposal,
    classes: ['standard'], target, classify,
    inputSchema: {
     ...fields({ orderId: uuid, revision: uuid, kind: { const: 'goodwill' }, amountCents: { type: 'integer', minimum: 1 },
+     lines: { type: 'array', minItems: 1, maxItems: 100, items: fields({ sku, quantity: count }) },
      reason: { type: 'string', minLength: 1, maxLength: 500 }, taxUnchanged: { type: 'boolean' } }),
-    required: ['orderId', 'revision', 'amountCents', 'reason'],
+    required: ['orderId', 'revision', 'reason'],
+    oneOf: [{ required: ['amountCents'] }, { required: ['lines'] }],
    },
    outputSchema: fields({ orderId: uuid, revision: uuid, ...receipt }),
-   summary: args => ({ target: { id: String(args.orderId) }, amount: { value: Number(args.amountCents) / 100, currency: 'USD' } }),
+   summary: args => ({ target: { id: String(args.orderId) }, ...(Array.isArray(args.lines)
+    ? { items: (args.lines as { sku: string; quantity: number }[]).map(line => `Refund ${line.quantity} × ${line.sku} at the price paid`) }
+    : { amount: { value: Number(args.amountCents) / 100, currency: 'USD' } }) }),
    async run(args, ctx) {
     const { db } = ctx
-    const actor = await businessActor(door, ctx, goodwill)
+    const actor = await businessActor(door, ctx, proposal)
     authorizeCommand(actor, 'refund.prepare')
     try {
-     const order = await refundCommand(env, actor, 'refund.prepare', { ...args, kind: 'goodwill' })
+     const order = await refundCommand(env, actor, 'refund.prepare', { ...args, kind: args.kind ?? (args.lines ? 'lines' : 'goodwill') })
      const { id, amountCents, status } = order.refunds.at(-1)!
      return { result: { orderId: order.id, revision: order.revision, refundId: id, amountCents, status } }
     } catch (error) {

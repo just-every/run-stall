@@ -200,15 +200,15 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e28ac218f351ff466f229addace183a0a45bb8c96af8879ece1fd286468f744a",
+      "sha256": "6d95892647e8405e16a056b9fc99f1c6523c2bca6c34b2131e0d5870d2ae7ee0",
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "584b134a043c2356cef1251b499f28fd5ab48c026dbbdf0465852311ea1546e5",
+      "sha256": "a2c0e9208d2a612f79f970a96d78349d5324c40f20e1c6a3139d62b196a92303",
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "e48e36bfbba60d66c4c2ab1fa74e2997a854729cd53a89e6db1da9fe51065488",
+      "sha256": "8d2b74815bbe0845198875b7a79702918741fcc54c8c20d8502ff4a06da764e9",
       "executable": false
     },
     "ANALYTICS.md": {
@@ -228,7 +228,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "fc85f24ea11d34972a8242fe6044b7bdb26537f11aec1258c57a00a863751002",
+      "sha256": "fe00a752fcaef9b47d6a48d503c0e2e0427d3c9d9ac58de649ce97402da3dda5",
       "executable": false
     },
     "deploy-demo.json": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "6a98452ca0cc110d4ebf2b2f4316cf1254026e2335a2c459dca9ea70a1674e00",
+      "sha256": "2280d17ba93c50e223158feac3cbbbe1b0965188a61e279881704fcd5cd4dee1",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -260,7 +260,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "a694de00cf3b8aab6e5757b6fa5f8b4f0ad0f5453fdb695d8abf2fc288a7102b",
+      "sha256": "86447f393e108e53a28b1ef867f2d8a55da433ff87dad1a34a5b2835f90e39d8",
       "executable": false
     },
     "docs/COMMANDS.md": {
@@ -976,7 +976,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "42fbdfdd0e2ff2531f7047cf6b45a64c8df94fae407c372dad67dfa861ebcfd9",
+      "sha256": "941fccf4d91b2baf6dba90831eb9c6aa474e176caafe573bfb48a91f031c791e",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3784,15 +3784,15 @@
       "executable": false
     },
     "src/stall/agent-refunds.ts": {
-      "sha256": "bfeb4f2eacdfe3d227a39f81b2da1a80ce0b8c01d1f4eba73b16f716a588528a",
+      "sha256": "030ab1b531b7e4f1e93d737ccfba6cbdb36009f8a78aabc7b6318996f1f0a06d",
       "executable": false
     },
     "src/stall/agent-sales.ts": {
-      "sha256": "6bce9a46a310efa37b1b36b13de8f29e2963976388c468242d6f3a99214fb825",
+      "sha256": "36c8e99c1c3ed05da70c933a28e970919022faf4571210c57de6f535b85f2059",
       "executable": false
     },
     "src/stall/agent-storefront.ts": {
-      "sha256": "a6876a30f7f479f5f5474daac7a0a8aaf21780230d64be1140897b3d9099f52b",
+      "sha256": "5193a40a52f2c0c246664506315ac3dccbf56d0bb254ad2f81330b3b9fa5d62a",
       "executable": false
     },
     "src/stall/analytics/capture-api.ts": {
@@ -4380,11 +4380,11 @@
       "executable": false
     },
     "src/stall/shipping-charge.ts": {
-      "sha256": "0f8b4ea2f14b1ee37f4c2aec9dc8e5a2dd6249a68eed30fdd1f152399fce4dff",
+      "sha256": "b757cfcaab1ed29663fe9cc44ba1537a7d41d952300fb7fae20cc5ebdf7a0ba0",
       "executable": false
     },
     "src/stall/shipping-profiles.ts": {
-      "sha256": "c420e898ab0631d58dd6124ef121698ea00a8b2d3221114be5c167a52799d1dd",
+      "sha256": "fcb66aa8725df516aadbbb9199701fac936f2c6afcfd9be322acb722f9b48cf3",
       "executable": false
     },
     "src/stall/shipping-quote.ts": {
@@ -4988,7 +4988,7 @@
       "executable": false
     },
     "tests/agent-sales.test.mjs": {
-      "sha256": "d7f4be3c1c47bbfb29d5637158a07af7cb47b5de1e22ed2541d4f7708ae32c33",
+      "sha256": "7765dec791a6b08d4359d746fec16eceee650a4a19e6507eaff6e8b781dc0308",
       "executable": false
     },
     "tests/agent-scopes.mjs": {
@@ -5000,7 +5000,7 @@
       "executable": false
     },
     "tests/api/agent-door.test.mjs": {
-      "sha256": "b25998de238ccf1619b60fac1b474f857187d6c4dd1e2e3acfc6c5ef595499e3",
+      "sha256": "86672bc30efdffaf6da667c852bf0ce1cc007928acaebb99560c2b1ae937786d",
       "executable": false
     },
     "tests/api/analytics-fixture.mjs": {

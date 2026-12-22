@@ -166,8 +166,8 @@ on a hosted backup. A database-only dump leaves object storage behind.
   `stall.catalog.inspect` before and after. Separately grant `catalog:prepare`
   for a new physical product or revised name, description and price. Require
   the same agent, sponsor, consent and preparation scope at publication.
-- Follow the tool guide for separately scoped storefront text, manual
-  collections, paid order and return queues, full dispatch, routine return
+- Follow the tool guide for separately scoped storefront text, the flat
+  shipping charge, manual collections, paid order and return queues, full dispatch, routine return
   acceptance and inspected refund drafts. Verify the resulting live page
   or current order. Before upgrading, pause agents and check existing
   `returns:accept` and `fulfillment:dispatch` grants with the owner. Under

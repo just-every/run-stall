@@ -108,7 +108,8 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const propose = async args => (await rpc(writer, 'tools/call', { name: prepare, arguments: args })).result
  const error = result => result._meta['com.runeditrun/error']?.code
  const snapshot = { orderId, revision: order.revision, currency: 'USD', status: 'shipped',
-  totalCents: 4900, netRecordedCents: 4900, pendingRefundsCents: 0, refunds: [] }
+  totalCents: 4900, netRecordedCents: 4900, pendingRefundsCents: 0, refunds: [], test: false,
+  lines: [{ sku, quantity: 2, unitCents: 2450, refundedQuantity: 0 }] }
  assert.equal(error(await lookup({ email: 'buyer@example.test' })), 'invalid_arguments')
  assert.equal(error(await lookup({ orderId: randomUUID() })), 'not_found')
  assert.equal(error(await lookup({ orderId: unpaid.orderId })), 'not_found')
@@ -533,7 +534,7 @@ async function operationsShop(t, onStock) {
 test('Explicit preparation creates the exact storefront revision without extending either previous catalog grant', async t => {
  const { shop, sku, context, invoke, run, product, token, storefront, args, policy } = await operationsShop(t)
  const old = await token('catalog:publish catalog:refresh catalog:read orders:read refunds:prepare sales:read')
- for (const name of ['catalog.prepare', 'storefront.inspect', 'storefront.refresh', 'collection.save', 'order.list', 'shipment.dispatch', 'return.list', 'return.accept', 'return.prepare_refund'])
+ for (const name of ['catalog.prepare', 'storefront.inspect', 'storefront.refresh', 'shipping.set', 'collection.save', 'order.list', 'shipment.dispatch', 'return.list', 'return.accept', 'return.prepare_refund'])
   assert.equal((await invoke(name, product, old, 403)).error.data.code, 'insufficient_scope')
  const writer = await token('catalog:prepare')
  await invoke('catalog.publish', args(randomUUID()), writer, 403)
@@ -1005,6 +1006,60 @@ test('Scoped storefront writes keep theme drafts private and retry without publi
  const hidden = await shop.command('collection.save', { ...grouping, kind: 'manual', revision: collection.revision, published: false })
  assert.equal((await check()).collection, undefined)
  assert.equal(refusal(await invoke('collection.save', write({ ...grouping, revision: hidden.revision }), curator)), 'not_ready')
+})
+
+test('A new shop reaches its first test sale, one refunded item and readable totals through the agent door', async t => {
+ const { shop, stock, edge, sku, context, secret, token, run, invoke, product, policy } = await operationsShop(t)
+ const reader = await token('storefront:read'), shipper = await token('shipping:publish')
+ const support = await token('orders:read refunds:prepare')
+ const selling = async () => (await run('storefront.inspect', {}, reader)).selling
+ const start = await selling()
+ assert.deepEqual(start, { pierConnected: true, cardPayments: 'test', bankTransfer: false, shippingCents: 0, shippingRevision: 'unsaved' })
+ const charge = write({ revision: start.shippingRevision, shippingCents: 600 })
+ await invoke('shipping.set', charge, reader, 403)
+ await policy([{ id: 'public', class: 'external', do: 'review' }])
+ assert.equal(refusal(await invoke('shipping.set', write(charge), shipper)), 'person_required')
+ await policy([])
+ const saved = await run('shipping.set', charge, shipper)
+ assert.deepEqual(await run('shipping.set', charge, shipper), saved)
+ assert.equal(refusal(await invoke('shipping.set', write({ ...charge, shippingCents: 900 }), shipper)), 'changed')
+ assert.deepEqual(await selling(), { ...start, shippingCents: 600, shippingRevision: saved.revision })
+ const audit = await shop.db.prepare("SELECT actor FROM st_audit WHERE subject='general'").all()
+ assert.deepEqual(audit.results, [{ actor: 'agent:' + context.agentId }])
+
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ edge.testNextCheckout()
+ const { orderId, session } = await purchase(shop, edge, { skus: [sku], quantities: [2] })
+ assert.equal(session.amount_total, 5500)
+ await deliverWebhook(shop, secret, edge.pay(session.id))
+ const [{ revision }] = (await run('order.list', { orderId })).orders
+ await run('shipment.dispatch', write({ orderId, revision }))
+ const read = () => run('order.read', { orderId }, support)
+ const shipped = await read()
+ assert.equal(shipped.test, true)
+ const item = write({ orderId, revision: shipped.revision, lines: [{ sku, quantity: 1 }], reason: 'Arrived chipped' })
+ assert.equal(refusal(await invoke('refund.prepare', write({ ...item, amountCents: 1 }), support)), 'invalid_arguments')
+ assert.equal(refusal(await invoke('refund.prepare', write({ ...item, lines: [{ sku, quantity: 3 }] }), support)), 'refund_limit')
+ const draft = await run('refund.prepare', item, support)
+ assert.deepEqual([draft.amountCents, draft.status, edge.refunds.size], [2450, 'draft', 0])
+ await shop.command('refund.approve', { orderId, revision: draft.revision, refundId: draft.refundId })
+ const final = await read()
+ assert.equal(final.netRecordedCents, 3050)
+ assert.deepEqual(final.lines, [{ sku, quantity: 2, unitCents: 2450, refundedQuantity: 1 }])
+
+ // A profile with its own zones stays with staff.
+ const { profiles: [general] } = (await shop.api('/api/stall/state')).shipping
+ await shop.command('shipping.profile.save', { ...general, value: { ...general.value, zones: [{ name: 'Texas', zipPrefixes: ['78'] }] } })
+ const custom = await selling()
+ assert.equal(custom.shippingCents, null)
+ assert.equal(refusal(await invoke('shipping.set', write({ revision: custom.shippingRevision, shippingCents: 0 }), shipper)), 'shipping_profile')
+
+ const sales = await token('sales:read')
+ const totals = (await invoke('sales.reconcile', {}, sales)).result.structuredContent
+ assert.deepEqual(totals.currencies, [])
+ assert.deepEqual(totals.testCurrencies, [{ currency: 'USD', paidOrders: 1, grossSalesCents: 4900, grossRecordedCents: 5500,
+  successfulRefundsCents: 2450, pendingRefundsCents: 0, netRecordedCents: 3050, dispatchedUnits: 2, outstandingReservedUnits: 0 }])
+ assert.equal(stock.shipments.size, 1)
 })
 
 for (const mode of ['autonomous', 'review']) test(`A policy change at the Pier boundary stops a new attempt and preserves the original parcel after a lost reply (${mode})`, async t => {

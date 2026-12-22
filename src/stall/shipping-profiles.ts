@@ -117,6 +117,11 @@ export async function profileCommand(env: Bindings, actor: Actor, type: string, 
   await commit(env.DB, actor, [env.DB.prepare('DELETE FROM st_shipping_profiles WHERE id=? AND revision=?').bind(id, prior.revision), changed(env.DB), audit(env.DB, actor, id, 'shipping.profile-removed')])
   return { removed: id }
  }
+ return saveProfile(env, actor, p)
+}
+/** Callers settle who may save; every save still commits under the actor's live authority. */
+export async function saveProfile(env: Bindings, actor: Actor, p: any) {
+ const id = handleName(p.id, 'Profile ID'), all = await shippingProfiles(env.DB), prior = all.find(entry => entry.id === id)
  if (prior ? p.revision !== prior.revision : p.revision !== undefined) fail('CHANGED', 'Refresh this profile before saving it.')
  if (!prior && all.length >= maxProfiles) fail('SHIPPING_PROFILE', `A shop has the general profile and up to ${maxProfiles - 1} custom profiles.`, 409)
  const value = profileValue(p.value)
