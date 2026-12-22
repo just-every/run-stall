@@ -12,6 +12,7 @@ import { operationTools } from './agent-operations'
 import { publicationTools } from './agent-publication'
 import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
+import { salesExportTool } from './agent-sales-export'
 import { workTool } from './agent-work'
 import { permits } from './permissions'
 
@@ -49,7 +50,7 @@ export async function agentResponse(request: Request, original: Bindings) {
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
  const door = { request, trust }
- const support = refundTools(env, door)
+ const support = [...refundTools(env, door), salesExportTool]
  const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), workTool(env)]
  const tools = [...catalogTools(), salesTool, ...support, ...delegated]
  return createAgentDoor({

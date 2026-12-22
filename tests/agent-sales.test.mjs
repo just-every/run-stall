@@ -1341,6 +1341,144 @@ test('A new shop reaches its first test sale, one refunded item and readable tot
  assert.equal(stock.shipments.size, 1)
 })
 
+test('Sales, refunds and postage reach bookkeeping with exact tax, one page at a time', async t => {
+ const { shop, stock, edge, sku, secret, context, invoke, run, token, product, sale, sales, policy } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const bearer = await token('sales:export')
+ const read = async (from, to = from, extra = {}) => run('sales.export', { ...(from ? { from, to } : {}), ...extra }, bearer)
+ const stored = async id => JSON.parse((await shop.db.prepare('SELECT value_json FROM st_orders WHERE id=?').bind(id).first()).value_json)
+ const amend = async (id, change) => {
+  const order = await stored(id)
+  await shop.db.prepare('UPDATE st_orders SET value_json=? WHERE id=?').bind(JSON.stringify({ ...order, ...change(order) }), id).run()
+ }
+ // A record as a taxed or discounted checkout would have left it. Paid snapshots cannot be changed later.
+ const place = async (from, change, id = randomUUID()) => {
+  const order = await stored(from), key = id.replaceAll('-', ''), revision = randomUUID()
+  const copy = { ...order, id, revision, checkoutKey: key, checkout: undefined, refunds: [], payment: { ...order.payment, sessionId: 'cs_live_' + key, intentId: 'pi_' + key } }
+  await shop.db.prepare('INSERT INTO st_orders VALUES(?,?,?)').bind(id, JSON.stringify({ ...copy, ...change(copy) }), revision).run()
+  return id
+ }
+ const buy = async quantity => {
+  const { orderId, session } = await purchase(shop, edge, { skus: [sku], quantities: [quantity] })
+  await deliverWebhook(shop, secret, edge.pay(session.id))
+  return orderId
+ }
+ const refund = async (id, input) => {
+  const { revision } = (await shop.api('/api/stall/orders')).orders.find(order => order.id === id)
+  return (await shop.command('refund.prepare', { orderId: id, revision, reason: 'Pat Jones was unhappy', ...input })).refunds.at(-1)
+ }
+ const paidOn = paidAt => order => ({ payment: { ...order.payment, paidAt } })
+ const level = (level, name, ratePercent, amountCents, taxableCents) => ({ level, name, country: 'US', state: 'TX', ratePercent, amountCents, taxableCents })
+ const shipped = { status: 'shipped', shipment: { id: randomUUID(), reference: 'Sent', status: 'shipped', preparedBy: 'staff', dispatches: [] } }
+
+ // Three units less 1000, postage 600, and tax of 6.25% and 2% added on top. Paid on 2 March in Chicago.
+ const plain = await buy(2), late = '2026-04-10T15:00:00.000Z'
+ const taxed = await place(plain, order => ({ ...paidOn('2026-03-03T02:00:00.000Z')(order), ...shipped, shippingCents: 600, totalCents: 7524,
+  lines: order.lines.map(line => ({ ...line, quantity: 3 })),
+  promotion: { id: 'offer', revision: 'one', kind: 'discounts', originalShippingCents: 600, discountCents: 1000, lineDiscounts: [{ sku, discountCents: 1000 }] },
+  tax: { transactionId: 'tax_1', taxCents: 574, shippingTaxCents: 50, totalCents: 7524,
+   lines: [{ reference: 'line-0', providerLineId: 'tax_li_1', amount: 6350, quantity: 3, taxCents: 524, taxableCents: 6350, exemptCents: 0, taxCode: 'txcd_99999999',
+    jurisdictions: [level('state', 'Texas', '6.25', 397, 6350), level('city', 'Austin', '2.0', 127, 6350)] }],
+   shippingJurisdictions: [level('state', 'Texas', '6.25', 38, 600), level('city', 'Austin', '2.0', 12, 600)] } }))
+ const settle = (status = 'succeeded') => amend(taxed, order => ({
+  refunds: order.refunds.map((entry, index) => entry.status === 'draft' ? { ...entry, status, startedAt: late, stripeId: 're_' + index } : entry) }))
+ const returned = await refund(taxed, { kind: 'lines', lines: [{ sku, quantity: 1 }] })
+ assert.deepEqual((await read('2026-04-10')).refunds, [], 'a draft is no refund')
+ await settle()
+ const postage = await refund(taxed, { kind: 'shipping', amountCents: 300 })
+ await settle()
+ const goodwill = await refund(taxed, { kind: 'goodwill', amountCents: 500, taxUnchanged: true })
+ await settle()
+ const waiting = await refund(taxed, { kind: 'lines', lines: [{ sku, quantity: 1 }] })
+ await settle('pending')
+
+ // A price with the tax inside, in another currency, on the day of the refunds.
+ const foreign = await place(plain, order => ({ ...paidOn(late)(order), currency: 'aud', totalCents: 1100,
+  lines: order.lines.map(line => ({ ...line, quantity: 1, unitCents: 1100 })),
+  tax: { taxCents: 100, shippingTaxCents: 0, totalCents: 1100, shippingJurisdictions: [], lines: [{ reference: 'line-0', taxCents: 100, taxableCents: 1000,
+   jurisdictions: [{ level: 'country', name: 'Australia', country: 'AU', ratePercent: '10', amountCents: 100, taxableCents: 1000 }] }] } }))
+
+ const march = await read('2026-03-02'), service = (await stored(taxed)).shipping.service.name
+ const number = taxed.slice(0, 18), intent = async id => (await stored(id)).payment.intentId
+ assert.deepEqual(march, { format: 'rer-sales/1', unit: 'minor', seller: 'stall', period: { from: '2026-03-02', to: '2026-03-02', timeZone: 'America/Chicago' },
+  sales: [{ id: taxed, number, date: '2026-03-02', currency: 'USD', payment: { provider: 'stripe', reference: await intent(taxed) },
+   lines: [{ kind: 'goods', description: 'Blue cup', quantity: 3, gross: 6874, tax: 524, taxRate: '8.25' },
+    { kind: 'shipping', description: service, quantity: 1, gross: 650, tax: 50, taxRate: '8.25' }], total: 7524 }],
+  refunds: [], leftOut: [], next: null })
+ const april = await read('2026-04-10')
+ const back = (entry, index, reason, line) => ({ id: entry.id, number: 'R-' + entry.id.slice(0, 18), saleId: taxed, saleNumber: number, date: '2026-04-10',
+  currency: 'USD', payment: { provider: 'stripe', reference: 're_' + index }, reason, lines: [line], total: entry.amountCents })
+ assert.deepEqual(new Set(april.refunds), new Set([
+  back(returned, 0, 'items', { kind: 'goods', description: 'Blue cup', quantity: 1, gross: 2292, tax: 175, taxRate: '8.25' }),
+  back(postage, 1, 'shipping', { kind: 'shipping', description: service, quantity: 1, gross: 325, tax: 25, taxRate: '8.25' }),
+  back(goodwill, 2, 'goodwill', { kind: 'other', description: 'Goodwill', quantity: 1, gross: 500, tax: 0, taxRate: null }),
+ ]))
+ assert.deepEqual(april.sales, [{ id: foreign, number: foreign.slice(0, 18), date: '2026-04-10', currency: 'AUD',
+  payment: { provider: 'stripe', reference: await intent(foreign) },
+  lines: [{ kind: 'goods', description: 'Blue cup', quantity: 1, gross: 1100, tax: 100, taxRate: '10' }], total: 1100 }])
+ assert.deepEqual(april.leftOut.map(entry => [entry.kind, entry.id]), [['refund', waiting.id]])
+ assert.match(april.leftOut[0].reason, /still pending/)
+ t.diagnostic(JSON.stringify({ ...march, period: { ...march.period, to: '2026-04-10' }, refunds: april.refunds.filter(entry => entry.id === returned.id) }))
+
+ // A refund approved here carries Stripe's reference. The default period is the last 30 days.
+ await run('shipment.dispatch', write({ orderId: plain, revision: (await stored(plain)).revision }))
+ const draft = await refund(plain, { kind: 'lines', lines: [{ sku, quantity: 1 }] })
+ await shop.command('refund.approve', { orderId: plain, revision: (await stored(plain)).revision, refundId: draft.id })
+ const [stripeRefund] = edge.refunds.values()
+ edge.testNextCheckout()
+ const trial = await buy(1), credit = await buy(1), moved = await buy(1), broken = await buy(1)
+ await amend(credit, order => ({ payment: { source: 'store_credit', paidAt: order.payment.paidAt, remainingCreditCents: 0 } }))
+ await amend(moved, () => ({ movedFrom: { system: 'Other', discountCents: 0, taxCents: 0 } }))
+ await amend(broken, order => ({ totalCents: order.totalCents + 1 }))
+ const recent = await read()
+ assert.deepEqual(recent.sales.map(entry => [entry.id, entry.total, entry.lines[0].tax]), [[plain, 4900, null]])
+ assert.deepEqual(recent.refunds.map(entry => [entry.saleId, entry.total, entry.lines[0].tax, entry.payment.reference]), [[plain, 2450, null, stripeRefund.id]])
+ const why = Object.fromEntries(recent.leftOut.map(entry => [entry.id, entry.reason]))
+ assert.deepEqual(Object.keys(why).sort(), [trial, credit, moved, broken].sort())
+ assert.match(why[trial], /Test payment/); assert.match(why[credit], /store credit/)
+ assert.match(why[moved], /another shop/); assert.match(why[broken], /do not add up/)
+
+ // Money staff received has its own day. Whatever they typed stays in the shop.
+ await sale()
+ const [cash] = (await read('2025-01-01')).sales
+ assert.deepEqual([cash.total, cash.date, cash.payment], [4900, '2025-01-01', { provider: 'other', reference: null }])
+ assert.doesNotMatch(JSON.stringify([march, april, recent, cash]), /Pat|Jones|@|Test (Customer|Buyer)|Lane/)
+
+ // A cancellation returns every line of its sale. Imported history is named, never counted.
+ const canceled = await place(taxed, order => ({ ...paidOn('2026-06-01T15:00:00.000Z')(order), refunds: [{ id: randomUUID(), kind: 'cancellation',
+  lines: [{ sku, quantity: 3 }], amountCents: 7524, reason: 'Pat Jones', status: 'succeeded', preparedBy: 'staff', startedAt: '2026-06-02T15:00:00.000Z' }] }))
+ await shop.db.prepare("INSERT INTO st_customer_order_history VALUES('history-1','one',NULL,'one',?)").bind(JSON.stringify({ createdAt: '2026-06-02T15:00:00.000Z' })).run()
+ const june = await read('2026-06-01', '2026-06-02')
+ assert.deepEqual([june.refunds[0].saleId, june.refunds[0].reason, june.refunds[0].total], [canceled, 'cancellation', 7524])
+ assert.deepEqual(june.refunds[0].lines, june.sales[0].lines)
+ assert.deepEqual(june.leftOut.map(entry => entry.id), ['history-1'])
+
+ // Thirty sales on one day fill two pages, the same way each time.
+ const ids = Array.from({ length: 30 }, () => randomUUID())
+ for (const id of ids) await place(plain, paidOn('2026-05-05T15:00:00.000Z'), id)
+ ids.sort()
+ const first = await read('2026-05-05'), second = await read('2026-05-05', '2026-05-05', { cursor: first.next })
+ assert.deepEqual([first.sales.length, second.sales.length, second.next], [25, 5, null])
+ assert.deepEqual([...first.sales, ...second.sales].map(entry => entry.id), ids)
+ assert.equal(new Set([...first.sales, ...second.sales].map(entry => entry.number)).size, 30)
+ await shop.restart()
+ assert.deepEqual(await read('2026-05-05'), first)
+ assert.deepEqual(await read('2026-05-05', '2026-05-05', { cursor: first.next }), second)
+ for (const args of [{ from: '2026-05-05' }, { to: '2026-05-05', cursor: first.next }, { from: '2026-05-06', to: '2026-05-05' }, { cursor: 'next' }])
+  assert.equal(refusal(await invoke('sales.export', args, bearer)), 'invalid_arguments')
+
+ const before = [edge.calls.length, stock.shipments.size, shop.messages.length]
+ assert.equal((await invoke('sales.export', {}, sales, 403)).error.data.code, 'insufficient_scope')
+ await shop.api('/agents/api/pause', { paused: true })
+ assert.equal(refusal(await invoke('sales.export', {}, bearer)), 'agents_paused')
+ await shop.api('/agents/api/pause', { paused: false })
+ await policy([{ id: 'hold', class: 'standard', do: 'blocked' }])
+ assert.equal(refusal(await invoke('sales.export', {}, bearer)), 'policy_blocked')
+ await policy([], { revoked: { agents: [], consents: [context.consent] } })
+ await invoke('sales.export', {}, bearer, 401)
+ assert.deepEqual([edge.calls.length, stock.shipments.size, shop.messages.length], before)
+})
+
 for (const mode of ['autonomous', 'review']) test(`A policy change at the Pier boundary stops a new attempt and preserves the original parcel after a lost reply (${mode})`, async t => {
  let intervene
  const { shop, stock, sale, run, invoke, product, policy } = await operationsShop(t, () => intervene?.())
