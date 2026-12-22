@@ -3,7 +3,10 @@ import { audit,changed,commit,digest,live } from './access'
 import { actorLabel,email,fail,integer,Problem,requirePerson,requireSupplier,shopCurrency,text,type Actor,type Order,type ManualPayment } from './model'
 import { businessTimeZone } from './preferences'
 import { assertOriginalPier,pierOrigin } from './pier'
-import { priceSelection,selectLines } from './order-selection'
+import { priceLines,priceSelection,selectLines } from './order-selection'
+import { allocate } from './analytics/money'
+import { stamp } from './customers/order-history'
+import { inHistory,notInHistory,sourceKey } from './source-orders'
 import { readOrder,saveOrder } from './store'
 import { staffPaymentLabel } from './payment-labels'
 import { reservePaid } from './payments'
@@ -103,9 +106,54 @@ async function resumePaid(db:D1Database,id:string,requestDigest:string) {
  return order
 }
 
+/** An order paid in another shop and still to be sent. It keeps the money, date and number the customer has.
+ * One source order can exist here once, so repeating the same facts recovers the first record. */
+async function moveOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
+ const from=p.movedFrom
+ if(!from||typeof from!=='object'||Array.isArray(from)||Object.keys(from).some(key=>!['system','recordId','placedAt','shippingCents','discountCents','taxCents','shippingName','note'].includes(key))) fail('INPUT','Use only the documented fields of an order that moves.',400)
+ const ref={system:text(from.system,'Source system',100),recordId:text(from.recordId,'Source order number',200)}
+ const placedAt=stamp(from.placedAt),selection=selectLines(p.lines),{customerEmail,shippingDetails}=recipient(p)
+ if(Date.parse(placedAt)>Date.now()) fail('INPUT','The order was placed in the future.',400)
+ const paid=new Map<string,number>(p.lines.map((line:any)=>[text(line.sku,'SKU',100),integer(line.unitCents,'Price paid in cents',0,99999999)]))
+ const [shippingCents,discountCents,taxCents]=[[from.shippingCents,'Shipping cents'],[from.discountCents,'Discount cents'],[from.taxCents,'Tax cents']].map(([value,name])=>integer(value??0,name as string,0,99999999))
+ const goods=selection.map(line=>line.quantity*paid.get(line.sku)!),goodsCents=goods.reduce((sum,cents)=>sum+cents,0)
+ const totalCents=integer(p.expectedTotalCents,'Total paid in cents',50,99999999)
+ if(discountCents>goodsCents||goodsCents-discountCents+shippingCents+taxCents!==totalCents) fail('TOTAL_MISMATCH',`Order ${ref.recordId}: lines, shipping and tax, less the discount on the items, must equal the total paid.`,400)
+ const note=from.note?text(from.note,'Order note',2000):undefined,shippingName=from.shippingName?text(from.shippingName,'Shipping service',80):'Shipping'
+ const receivedOn=new Intl.DateTimeFormat('en-CA',{timeZone:await businessTimeZone(env.DB),year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(placedAt))
+ const payment:PaymentInput={method:'other',receivedOn,amountCents:totalCents,reference:`${ref.system} ${ref.recordId}`}
+ const checkoutKey=await digest('moved:'+sourceKey(ref))
+ const requestDigest=await digest(JSON.stringify({ref:sourceKey(ref),placedAt,lines:selection.map(line=>[line.sku,line.quantity,paid.get(line.sku)]),customerEmail,shippingDetails,shippingCents,discountCents,taxCents,totalCents,note,shippingName}))
+ const existing=()=>env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<{id:string}>()
+ const prior=await existing()
+ const recorded=async(id:string)=>{
+  const order=await readOrder(env.DB,id)
+  if(order.requestDigest!==requestDigest||order.erasedAt) fail('ORDER_MOVED',`${ref.system} order ${ref.recordId} is already here with different details. Review that order instead of recording it again.`)
+  return order
+ }
+ if(prior) return reservePaid(env,await recorded(prior.id),actor)
+ if(await inHistory(env.DB,ref)) fail('ORDER_IN_HISTORY',`${ref.recordId} is already in the imported order history, so it would count twice. History is for orders that are finished.`)
+ const lines=(await priceLines(env,selection,true)).map(({addOnCents,...line})=>({...line,unitCents:paid.get(line.sku)!}))
+ if(lines.some(line=>line.digitalFile)) fail('DIGITAL_CHECKOUT','Digital files are delivered through verified Stripe checkout.',400)
+ const shares=allocate(discountCents,goods),lineDiscounts=selection.map((line,index)=>({sku:line.sku,discountCents:shares[index]}))
+ const {taxTreatment,...base}=paidOrder(actor,{customerEmail,shippingDetails,lines,shippingCents,totalCents,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,
+  shipping:{service:{code:'moved',name:shippingName,kind:'ship'},postalCode:shippingDetails.address.postal_code.slice(0,5),quote:requestDigest,profiles:[]}},payment,checkoutKey,requestDigest)
+ let order:Order={...base,createdAt:placedAt,payment:{source:'staff',label:staffPaymentLabel,paidAt:placedAt},movedFrom:{...ref,discountCents,taxCents},...(taxCents?{}:{taxTreatment}),
+  ...(discountCents?{promotion:{id:'moved',revision:requestDigest,kind:'discounts',originalShippingCents:shippingCents,discountCents,lineDiscounts}}:{}),
+  ...(note?{shopper:{note,answers:{},fieldLabels:{},fieldsRevision:'moved'}}:{})}
+ try {await commit(env.DB,actor,[notInHistory(env.DB,ref),...insertPaid(env.DB,actor,order)])}
+ catch(error) {
+  const winner=await existing()
+  if(!winner) throw error
+  order=await recorded(winner.id)
+ }
+ return reservePaid(env,order,actor)
+}
+
 /** Already-paid sales only. A retry always recovers the original order and Pier command. */
 export async function createManualOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
  requireSupplier(actor);requirePerson(actor)
+ if(p.movedFrom!==undefined) return moveOrder(env,actor,p)
  const key=text(p.idempotencyKey,'Manual order idempotency key',100)
  if(!new RegExp(`^${uuid}$`,'i').test(key)) fail('INPUT','Retain a fresh random UUID when retrying this sale.',400)
  const selection=selectLines(p.lines),{customerEmail,shippingDetails}=recipient(p)

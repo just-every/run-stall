@@ -6,9 +6,10 @@ import { RecordDetail, Notice, Section } from './primitives'
 import { ImportJournal, SourceCoverage, type Journal } from './import-journal'
 import { Dialog } from './dialog'
 import { ReviewImport } from './review-import'
+import { OpenOrders } from './open-orders'
 import type { RedirectPreview } from '../imports/redirects'
 
-interface Preview { reviewedAt?: string; plan: ImportPlan; fingerprint: string; counts: ImportPlan['counts']; diagnostics: Diagnostic[]; existingJob?: ImportJob }
+interface Preview { missingPhotos?: string[]; reviewedAt?: string; plan: ImportPlan; fingerprint: string; counts: ImportPlan['counts']; diagnostics: Diagnostic[]; existingJob?: ImportJob }
 
 function decodeCSV(bytes: BufferSource) {
   return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
@@ -125,10 +126,25 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
   }
   async function apply() {
     if (!preview) return
-    const job = await request<ImportJob>('/api/stall/imports/apply', { ...input, fingerprint: preview.fingerprint, reviewedAt: preview.reviewedAt, ...(excludeRejected ? { excludedRows } : {}) })
+    const next = () => request<ImportJob>('/api/stall/imports/apply', { ...input, fingerprint: preview.fingerprint, reviewedAt: preview.reviewedAt, ...(excludeRejected ? { excludedRows } : {}) })
+    let job = await next()
     setApplied(job)
+    // A whole Shopify shop is one reviewed file, so its remaining batches follow without another press.
+    const whole = diagnostics.some(diagnostic => diagnostic.code === 'SHOPIFY_STOCK')
+    for (let done = -1; whole && job.state === 'applying' && job.checkpoint > done;) { done = job.checkpoint; setNotice(`Applied ${job.checkpoint} of ${job.total}.`); job = await next(); setApplied(job) }
     setNotice(job.state === 'completed' ? 'Import completed. Review the journal for the applied product and collection values.' : `Import is ${humanLabel(job.state)}: ${job.checkpoint} / ${job.total}. Use Resume apply to continue the next batch.`)
     await list(); await reload()
+  }
+  /** Copies are found again by address, so an interrupted run continues where it stopped. */
+  async function copyPhotos(urls: string[]) {
+    const failed: string[] = []
+    for (const [index, url] of urls.entries()) {
+      setNotice(`Copying photo ${index + 1} of ${urls.length}.`)
+      try { await request('/api/stall/media/copy', { url }) } catch (error) { failed.push(`${url}: ${errorMessage(error)}`) }
+    }
+    await dryRun()
+    setNotice(`${urls.length - failed.length} photos copied. The review below is new.`)
+    if (failed.length) setError(`${failed.length} photos were not copied. ${failed.slice(0, 5).join(' ')}`)
   }
   async function undo(id: string) {
     await request(`/api/stall/imports/${encodeURIComponent(id)}/undo`, {})
@@ -160,7 +176,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
     <div className="st-panel st-stack">
       <div className="st-heading-row"><h2><span className="st-step-number">1.</span> Add your CSV</h2></div>
-      <p className="st-small">Upload the WooCommerce Products export as downloaded, or prepare the six-column Shopify CSV described in the guide. Use USD prices and SKUs that match Pier. Both sources stage products for approval.</p>
+      <p className="st-small">Upload the WooCommerce Products export as downloaded, or the Shopify products export as downloaded. Use USD prices and SKUs that match Pier. A full Shopify export brings variants, tags, photos and web addresses, and your approval publishes the products that were live there and are stocked in Pier. Other files stage products for approval.</p>
       <p className="st-small">For Squarespace, upload the original Products CSV from <strong>Products → Export all</strong>. Physical products with one SKU are staged for approval.</p>
       <p className="st-small">For BigCommerce, use the downloaded Products CSV from the Modern export or the Legacy Bulk Edit template. Stall stages single-SKU physical products using the base USD price.</p>
       <label>Choose a CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
@@ -169,7 +185,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
         if (file) void act(async () => {
           changed()
           picker.value = ''
-          if (file.size > 256 * 1024) throw new Error('Choose a CSV of at most 256 KiB. The CSV source below is unchanged.')
+          if (file.size > 512 * 1024) throw new Error('Choose a CSV of at most 512 KiB. The CSV source below is unchanged.')
           const bytes = await file.arrayBuffer()
           try { setCsv(decodeCSV(bytes)) }
           catch { throw new Error('Choose a UTF-8 CSV file. The CSV source below is unchanged.') }
@@ -185,6 +201,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
       {preview && <>
       <dl className="st-counts">{Object.entries(preview.counts).filter(([, value]) => typeof value === 'number').map(([key, value]) => <div key={key}><dt>{humanLabel(key)}</dt><dd>{String(value)}</dd></div>)}</dl>
       {diagnostics.length ? <ul className="st-diagnostics">{diagnostics.map((diagnostic, index) => <li key={index}><strong>{humanLabel(diagnostic.severity)}: {humanLabel(diagnostic.code)}</strong><p>{diagnostic.message}</p>{diagnostic.location?.row && <small>CSV row {diagnostic.location.row}</small>}</li>)}</ul> : <p>No diagnostics reported.</p>}
+      {!!preview.missingPhotos?.length && !applied && <div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => void act(() => copyPhotos(preview.missingPhotos!))}>Copy {preview.missingPhotos.length} photos into this shop</button></div>}
       <SourceCoverage items={coverage} />
       {excludedRows.length > 0 && <label className="st-checkbox"><input type="checkbox" disabled={busy || !!applied} checked={excludeRejected} onChange={event => setExcludeRejected(event.target.checked)} />Exclude the {excludedRows.length} rejected CSV rows listed above; apply only the valid reviewed rows.</label>}
       <label>Reviewed fingerprint<input readOnly value={preview.fingerprint} className="st-mono" /></label>
@@ -197,6 +214,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     <ImportJournal jobs={jobs} journal={journal} busy={busy} onOpen={id => void act(async () => setJournal(await request<Journal>(`/api/stall/imports/${encodeURIComponent(id)}`)))} onUndo={id => setUndoId(id)} onResume={() => void act(resumeJournal)} />
     {undoId && <Dialog title="Undo this import?" busy={busy} onClose={() => setUndoId('')}><p>Restore the before-images for job {shortId(undoId)}. Later changes and orders can prevent reversal. Review the journal afterwards.</p><div className="st-actions"><button autoFocus className="st-secondary" disabled={busy} onClick={() => setUndoId('')}>Cancel</button><button className="st-danger" disabled={busy} onClick={() => { const id = undoId; setUndoId(''); void act(() => undo(id)) }}>Undo import</button></div></Dialog>}
     {canImportRedirects && <RedirectImport />}
+    <OpenOrders reload={reload} />
     <ReviewImport />
   </Section>
 }

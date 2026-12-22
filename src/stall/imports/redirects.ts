@@ -4,7 +4,8 @@ import { audit, commit, digest } from '../access'
 import { listingState } from '../listing'
 import { handleOf } from '../listing-checks'
 import { fail, type Actor } from '../model'
-import { productRedirectHandle, redirectPath, reservedRedirectSource } from '../redirect-paths'
+import { collections } from '../collections'
+import { collectionPath, legacyHandle, legacyPath, productRedirectHandle, redirectPath, reservedRedirectSource } from '../redirect-paths'
 import { products } from '../store'
 import { parseCSV } from './csv'
 import { importError } from './validation'
@@ -37,8 +38,9 @@ async function plan(db: D1Database, input: Input) {
  for (const { source, columns } of candidates) {
   if (source && columns === 2) sources.set(source, (sources.get(source) ?? 0) + 1)
  }
- const [catalog, saved] = await Promise.all([
+ const [catalog, groups, saved] = await Promise.all([
   products(db),
+  collections(db),
   db.prepare('SELECT from_path, product_id FROM st_shop_redirects WHERE from_path IN (SELECT value FROM json_each(?))')
    .bind(JSON.stringify([...sources.keys()])).all<{ from_path: string; product_id: string }>(),
  ])
@@ -60,7 +62,16 @@ async function plan(db: D1Database, input: Input) {
   if (reservedRedirectSource(source)) return error('SOURCE_CONFLICT', 'The source is reserved by Stall.')
   if (sources.get(source)! > 1) return error('SOURCE_CONFLICT', 'The source appears more than once in this CSV.')
   if (occupied.has(productRedirectHandle(source) ?? '')) return error('SOURCE_CONFLICT', 'A published or scheduled Stall product already uses the source.')
-  const handle = target && productRedirectHandle(target.replace(/^\/products\//, '/shop/'))
+  const old = target && legacyPath(target)
+  // The destination may be a collection. The saved value is then its storefront path instead of a product ID.
+  if (old && old.kind === 'collection') {
+   const name = old.name === 'all' ? 'all' : legacyHandle(old.name)
+   if (name !== 'all' && !groups.some(group => group.id === name && group.value.published)) return error('MISSING_DESTINATION', 'Publish a Stall collection with this handle first.')
+   const destination = name === 'all' ? '/shop' : collectionPath(name), saved = existing.get(source)
+   if (saved && saved !== destination) return error('SOURCE_CONFLICT', 'The source already redirects somewhere else.')
+   return { ...value, source, status: saved ? 'unchanged' : 'ready', destination, productId: destination }
+  }
+  const handle = target && (old ? legacyHandle(old.name) : productRedirectHandle(target))
   const productId = handle ? published.get(handle) : undefined
   if (!handle || !productId) return error('MISSING_DESTINATION', 'Choose a published Stall product at /shop/<handle>, or a matching Shopify /products/<handle>.')
   const savedId = existing.get(source)
@@ -74,7 +85,7 @@ async function plan(db: D1Database, input: Input) {
   unchanged: outcomes.filter(row => row.status === 'unchanged').length,
   errors: outcomes.filter(row => row.status === 'error').length,
  }
- return { preview: { rows: outcomes, counts, fingerprint }, catalog }
+ return { preview: { rows: outcomes, counts, fingerprint }, catalog, groups }
 }
 
 export async function previewRedirects(db: D1Database, input: Input) {
@@ -82,7 +93,7 @@ export async function previewRedirects(db: D1Database, input: Input) {
 }
 
 export async function applyRedirects(db: D1Database, actor: Actor, input: Input) {
- const { preview, catalog } = await plan(db, input)
+ const { preview, catalog, groups } = await plan(db, input)
  if (preview.fingerprint !== input.fingerprint) fail('IMPORT_REVIEW', 'Run a fresh redirect preview before applying.', 409)
  const errors = preview.rows.filter(row => row.status === 'error').map(row => row.row)
  const exclusions = input.excludedRows ?? []
@@ -96,8 +107,9 @@ export async function applyRedirects(db: D1Database, actor: Actor, input: Input)
   await commit(db, actor, [
    db.prepare(`INSERT INTO st_guard(value)
     SELECT CASE WHEN (SELECT json_group_array(json_array(id,revision))
-    FROM (SELECT id,revision FROM st_products ORDER BY id)) = ? THEN 1 ELSE 0 END`)
-    .bind(JSON.stringify(catalog.map(product => [product.id, product.revision]))),
+    FROM (SELECT id,revision FROM st_products ORDER BY id)) = ? AND (SELECT json_group_array(json_array(id,revision))
+    FROM (SELECT id,revision FROM st_collections ORDER BY id)) = ? THEN 1 ELSE 0 END`)
+    .bind(...[catalog, groups].map(rows => JSON.stringify(rows.map(row => [row.id, row.revision])))),
    db.prepare(`INSERT INTO st_shop_redirects(from_path, product_id)
     SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]') FROM json_each(?)`).bind(JSON.stringify(writes)),
    audit(db, actor, preview.fingerprint, 'redirects.imported'),

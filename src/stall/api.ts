@@ -48,6 +48,7 @@ import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
 import { checkout } from './checkout'
 import { uploadMedia,mediaResponse } from './media'
+import { copyMedia } from './media-copy'
 import { uploadDigitalFile } from './digital-files'
 import { checkoutDownloadCookie,downloadResponse } from './downloads'
 import { uploadPersonalization,uploadResponse } from './personalization'
@@ -224,6 +225,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/search-report'&&request.method==='GET') { authorize(actor,'marketing');requirePerson(actor);return json(await searchReport(env.DB)) }
   if(path==='/api/stall/digital-files'&&request.method==='POST') { authorize(actor,'catalog');return json(await uploadDigitalFile(env,actor,request)) }
   if(path==='/api/stall/media'&&request.method==='POST') { authorize(actor,'catalog');return json(await uploadMedia(env,actor,request)) }
+  if(path==='/api/stall/media/copy'&&request.method==='POST') { authorize(actor,'catalog');return json(await copyMedia(env,actor,await body(request))) }
   if(path.startsWith('/api/stall/uploads/')&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);return await uploadResponse(env,decodeURIComponent(path.slice(19))) }
   if(path==='/api/stall/packing-batches'&&request.method==='GET') {
    authorize(actor,'fulfillment');requirePerson(actor);await live(env,actor)

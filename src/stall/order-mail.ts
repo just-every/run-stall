@@ -53,8 +53,8 @@ export async function sendConfirmation(env: Bindings, order: Order): Promise<Ord
  catch { return readOrder(env.DB, order.id) }
 }
 
-function trackingMessage(dispatch: PierDispatch) {
- const heading = `Your shipment ${dispatch.reference} is on its way.`
+function trackingMessage(dispatch: PierDispatch, order: Order) {
+ const heading = `Your shipment ${dispatch.reference}${order.movedFrom?.recordId ? ` for order ${order.movedFrom.recordId}` : ''} is on its way.`
  const parcels = dispatch.tracking.filter(parcel => parcel.trackingCode || parcel.trackingUrl).map(parcel => ({
   label: `${parcel.carton === undefined ? 'Tracking' : `Carton ${parcel.carton}`}${parcel.trackingCode ? `: ${parcel.trackingCode}` : ''}`,
   url: parcel.trackingUrl,
@@ -100,7 +100,7 @@ export async function sendTrackingNotices(env: Bindings, order: Order, actor?: A
   const current = order.shipment!.dispatches!.find(record => record.id === dispatch.id)!
   let result: Awaited<ReturnType<typeof sender.send>>
   try {
-   result = await sender.send({ deliveryId, from, to: [order.customerEmail!], ...trackingMessage(current), headers: { 'Auto-Submitted': 'auto-generated' } })
+   result = await sender.send({ deliveryId, from, to: [order.customerEmail!], ...trackingMessage(current, order), headers: { 'Auto-Submitted': 'auto-generated' } })
   } catch { continue }
   if (result.status === 'uncertain') continue
   const status = result.status === 'accepted' ? 'submitted' : result.status === 'development' ? 'suppressed' : 'failed'

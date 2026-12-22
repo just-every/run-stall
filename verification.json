@@ -55,6 +55,7 @@
         "node tests/owner-access.test.mjs",
         "pnpm exec node --test tests/agent-sales.test.mjs",
         "pnpm exec node --test tests/shop-week.test.mjs",
+        "pnpm exec node --test tests/shopify-move-in.test.mjs",
         "node tests/ui/theme-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/order-drafts-journey.mjs",
         "node tests/ui/real-home.mjs tests/ui/recovery-journey.mjs",

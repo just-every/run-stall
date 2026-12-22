@@ -9,7 +9,7 @@ import { date, minute } from './workflows/time'
 export type Rate = { type: 'free' } | { type: 'flat'; cents: number } | { type: 'weight'; tiers: { upToGrams: number; cents: number }[] } | { type: 'price'; tiers: { upToCents: number; cents: number }[] }
 export type Transit = { minDays: number; maxDays: number }
 export type ShippingCalendar = { cutoff: string; handlingDays: number; businessDays: number[]; holidays: string[] }
-export type Service = { code: string; name: string; rate: Rate; handlingCents?: number; surchargeCents?: number; transit?: Transit }
+export type Service = { code: string; name: string; rate: Rate; handlingCents?: number; surchargeCents?: number; transit?: Transit; zones?: string[] }
 export type Zone = { name: string; zipPrefixes: string[] }
 export type Profile = { name: string; shipFrom?: string; zones: Zone[]; services: Service[]; pickup: boolean; delivery: boolean; calendar?: ShippingCalendar }
 export type StoredProfile = { id: string; value: Profile; revision: string }
@@ -51,11 +51,12 @@ function rate(input: unknown): Rate {
  return fail('SHIPPING_PROFILE', 'A rate is free, flat, weight-based or price-based.', 400)
 }
 function service(input: unknown): Service {
- const entry = object(input, ['code', 'name', 'rate', 'handlingCents', 'surchargeCents', 'transit'], 'Service'), code = handleName(entry.code, 'Service code')
+ const entry = object(input, ['code', 'name', 'rate', 'handlingCents', 'surchargeCents', 'transit', 'zones'], 'Service'), code = handleName(entry.code, 'Service code')
  if (code.length > 40 || reservedCodes.includes(code)) fail('SHIPPING_PROFILE', 'A service code is at most 40 characters and is not pickup or local-delivery.', 400)
  return { code, name: text(entry.name, 'Service name', 80), rate: rate(entry.rate),
   ...(entry.handlingCents !== undefined ? { handlingCents: integer(entry.handlingCents, 'Handling fee in cents', 0, 99999999) } : {}), ...(entry.surchargeCents !== undefined ? { surchargeCents: integer(entry.surchargeCents, 'Surcharge per item in cents', 0, 99999999) } : {}),
-  ...(entry.transit !== undefined ? { transit: transitValue(entry.transit) } : {}) }
+  ...(entry.transit !== undefined ? { transit: transitValue(entry.transit) } : {}),
+  ...(entry.zones !== undefined ? { zones: list(entry.zones, 'Service zones', 1, 20).map(name => text(name, 'Service zone', 60)) } : {}) }
 }
 function transitValue(input: unknown): Transit {
  const entry = object(input, ['minDays', 'maxDays'], 'Transit time')
@@ -76,6 +77,8 @@ export function profileValue(input: unknown): Profile {
  const entry = object(input, ['name', 'shipFrom', 'zones', 'services', 'pickup', 'delivery', 'calendar'], 'Shipping profile')
  const zones = entry.zones === undefined ? [] : list(entry.zones, 'Zones', 0, 20).map((zone): Zone => { const z = object(zone, ['name', 'zipPrefixes'], 'Zone'); return { name: text(z.name, 'Zone name', 60), zipPrefixes: prefixes(z.zipPrefixes, 'Zone ZIP prefixes') } })
  const services = list(entry.services ?? [], 'Services', 0, 20).map(service)
+ const unknown = services.flatMap(item => item.zones ?? []).find(name => zones.filter(zone => zone.name === name).length !== 1)
+ if (unknown) fail('SHIPPING_PROFILE', `${unknown} must be the name of exactly one zone in this profile.`, 400)
  if (new Set(services.map(item => item.code)).size !== services.length) fail('SHIPPING_PROFILE', 'Each service code may appear once in a profile.', 400)
  if (entry.pickup !== undefined && typeof entry.pickup !== 'boolean' || entry.delivery !== undefined && typeof entry.delivery !== 'boolean') fail('SHIPPING_PROFILE', 'Pickup and local delivery are on or off.', 400)
  const shipFrom = optional(entry.shipFrom, 'Ship-from location', 120)

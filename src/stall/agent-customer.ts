@@ -3,6 +3,7 @@ import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema } from '../modules/agent-door/index.ts'
 import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
 import { commit } from './access'
+import { historicalOrders } from './customers/order-history'
 import { withConnections } from './connections'
 import { exactRevision } from './fulfilment'
 import { actorLabel, canceledOrder, fail, type Order } from './model'
@@ -10,6 +11,7 @@ import { customerCases, openCase, orderCases } from './returns/cases'
 import { eligibility } from './returns/eligibility'
 import { loadPolicy, reasons } from './returns/policy'
 import { refreshShipments } from './shipment-sync'
+import { orderNumber } from './source-orders'
 import { readOrder } from './store'
 
 const uuid = { type: 'string', format: 'uuid' }
@@ -26,11 +28,9 @@ const fields = (properties: Record<string, JsonSchema>, optional: string[] = [])
 const find = surface.tools.find(t => t.name === 'stall.order.find')!
 const request = surface.tools.find(t => t.name === 'stall.return.request')!
 
-/** The number a shopper reads on their order page and packing slip. */
-const orderNumber = (order: Order) => order.id.slice(0, 8)
 const plain = (value: string) => value.trim().replace(/^#/, '').toLowerCase()
 const matches = (order: Order, reference: string) => [
- order.id, orderNumber(order), order.shipment?.reference,
+ order.id, order.id.slice(0, 8), orderNumber(order), order.shipment?.reference,
  ...(order.shipment?.dispatches ?? []).flatMap(d => [d.reference, ...d.tracking.map(t => t.trackingCode)]),
 ].some(value => value && plain(value) === reference)
 
@@ -67,9 +67,11 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
     }, ['estimatedDelivery', 'returnsCloseAt'])),
     more: boolean, unmatchedOrders: count,
     delivery: { enum: ['current', 'last_recorded'] },
+    earlierOrders: list(fields({ number: string, system: string, placedAt: string, status: string, currency: { const: 'USD' }, totalCents: cents, refundedCents: cents,
+     items: list(fields({ sku: string, name: string, quantity: count })) })),
     returnPolicy: fields({ windowDays: count, condition: string, feeCents: cents, returnShipping: string }),
     next: string,
-   }, ['returnPolicy', 'next']),
+   }, ['earlierOrders', 'returnPolicy', 'next']),
    async run({ customerEmail, reference }, ctx) {
     const actor = await businessActor(door, ctx, find)
     const email = String(customerEmail).trim().toLowerCase()
@@ -116,11 +118,18 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
      }
     }))
     const policy = stored?.value
+    // Paid orders the shop brought along from its old system. Nothing can be sent, returned or refunded on them here.
+    const past = (await historicalOrders(env.DB, email)).filter(order => order.paid && (wanted === null || plain(order.source.recordId) === wanted))
+    const earlier = past.slice(0, 10).map(order => ({ number: order.source.recordId, system: order.source.system, placedAt: order.createdAt, status: order.status, currency: 'USD', totalCents: order.totalCents,
+     refundedCents: order.refunds.reduce((sum, r) => sum + (r.status === 'succeeded' ? r.amountCents : 0), 0), items: order.lines.map(({ sku, name, quantity }) => ({ sku, name, quantity })) }))
     return { result: {
-     orders, more: matched.length > shown.length || results.length > recorded.length,
+     orders, more: matched.length > shown.length || results.length > recorded.length || past.length > earlier.length,
      unmatchedOrders: history.length - matched.length, delivery: current ? 'current' : 'last_recorded',
+     ...(earlier.length ? { earlierOrders: earlier } : {}),
      ...(policy ? { returnPolicy: { windowDays: policy.windowDays, condition: policy.condition, feeCents: policy.feeCents, returnShipping: policy.returnShipping } } : {}),
-     ...(orders.length ? {} : { next: history.length
+     ...(orders.length ? {} : { next: earlier.length
+      ? 'earlierOrders were sold and sent by the shop before it moved here. Answer from them. A return, refund or change on one is made by a person, in the system it names.'
+      : history.length
       ? 'This mailbox has paid orders, but none with that reference. Look again without the reference, or ask the customer to check it. Do not say whose order it is.'
       : 'This mailbox has no paid order here. Ask the customer to write from the address they ordered with. Do not search an address they only mention.' }),
     } }

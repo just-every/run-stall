@@ -18,7 +18,7 @@ function slip(order: Order, heading: 'h1' | 'h2', reference?: string) {
  }).join('')
  const address = to ? `<p>Ship to:<br>${esc(to.name)}<br>${esc(to.address.line1)}${to.address.line2 ? `<br>${esc(to.address.line2)}` : ''}
   <br>${esc(to.address.city)}, ${esc(to.address.state)} ${esc(to.address.postal_code)}<br>${esc(to.address.country)}</p>` : '<p>No shipping address recorded.</p>'
- return `<section class="slip"><${heading}>Packing slip</${heading}><p>Order ${esc(order.id)} · ${esc(order.createdAt.slice(0, 10))}</p>
+ return `<section class="slip"><${heading}>Packing slip</${heading}><p>Order ${order.movedFrom?.recordId ? `${esc(order.movedFrom.recordId)} · ` : ''}${esc(order.id)} · ${esc(order.createdAt.slice(0, 10))}</p>
   ${reference ? `<p>Tracking reference: ${esc(reference)}</p>` : ''}${address}
   ${shopper?.note ? `<p>Order note: ${esc(shopper.note)}</p>` : ''}
   ${shopper?.giftMessage ? `<p>Gift message: ${esc(shopper.giftMessage)}</p>` : ''}

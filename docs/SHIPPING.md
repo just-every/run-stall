@@ -8,6 +8,7 @@ Select **New profile** (or **Edit** beside a profile).
 
 - **Zones** limit the ZIP codes the profile's shipped services serve, one zone per line as `East coast: 0, 1, 2, 3`. A prefix is one to five leading digits. No zones means every US ZIP code.
 - Each **service** has a code (such as `ups-ground`), a name shoppers see and a rate: **Free**, **Flat**, **By weight** or **By price**. Bands are `limit=charge` lines in rising order (grams for weight, dollars for price); the first band at or above the basket's total applies, and a basket past the last band is not offered that service. A **handling fee** is added once per profile in the basket and a **surcharge** once per item. Weight bands use each product's or variant's **Weight · g**; a profile priced by weight cannot rate an item with no weight.
+- A service can name the **zones** it serves. Use one service per region to charge a different rate in each. A service without zones serves every zone of the profile.
 - A profile with **no shipped service** is pickup-only or local-delivery-only.
 - **Allow local pickup** and **Allow local delivery** say whether the profile's items may be received those ways.
 

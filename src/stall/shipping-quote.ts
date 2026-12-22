@@ -17,7 +17,10 @@ export function postalCodeOf(value: unknown): string | undefined {
  if (typeof value !== 'string' || !/^\d{5}(-\d{4})?$/.test(value.trim())) fail('SHIPPING_ZIP', 'Enter a five-digit US ZIP code.', 400)
  return value.trim().slice(0, 5)
 }
-const serves = (profile: Profile, zip: string | undefined) => !profile.zones.length || (zip !== undefined && profile.zones.some(zone => zone.zipPrefixes.some(prefix => zip.startsWith(prefix))))
+const covers = (zones: Profile['zones'], zip: string | undefined) => zip !== undefined && zones.some(zone => zone.zipPrefixes.some(prefix => zip.startsWith(prefix)))
+const serves = (profile: Profile, zip: string | undefined) => !profile.zones.length || covers(profile.zones, zip)
+/** The services a profile offers at this ZIP code: those tied to a zone apply only inside it. */
+const offeredTo = (profile: Profile, zip: string | undefined) => profile.services.filter(service => !service.zones || covers(profile.zones.filter(zone => service.zones!.includes(zone.name)), zip))
 
 /** One service's charge for a profile's own items: its rate once for the group, plus handling and a per-item surcharge. */
 function charge(service: Service, group: Group): number | string {
@@ -90,7 +93,7 @@ async function shippingOptions(db: D1Database, lines: Line[], postalCode?: strin
   const zone = all.every(group => group.profile.calendar) ? await businessTimeZone(db) : undefined
   const day = zone && localParts(at, zone).date
   const schedules = zone && day ? all.map(group => shippingSchedule(group.profile.calendar!, at, day, zone)) : []
-  const offered = all.map(group => new Map(group.profile.services.map(service => [service.code, { service, price: charge(service, group) }])))
+  const offered = all.map(group => new Map(offeredTo(group.profile, postalCode).map(service => [service.code, { service, price: charge(service, group) }])))
   for (const [code, first] of offered[0]) {
    const options = offered.flatMap(map => map.get(code) ?? [])
    if (options.length !== all.length) continue

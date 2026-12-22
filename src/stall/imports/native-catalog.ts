@@ -5,19 +5,21 @@ import { canonicalJson, sha256, planD1Import,
 import type { Actor, ProductValue } from '../model'
 import { strictObject } from '../facts'
 import { collectionValue } from '../collections'
-import { checkListing } from '../listing-checks'
+import { checkListing, checkListingIdentity } from '../listing-checks'
 import { sellables } from '../listing'
 import { pierState } from '../pier'
 import { parseCSV, productImportDestination } from './csv'
 import { authorizeProductImport, importAuthority, productImportPrincipal } from './context'
+import { shopifyCatalog, shopifyCatalogFile, shopifyPhotos, photoId } from './shopify'
 import { importError, stableId, validateProductValue } from './validation'
 import { catalogTargets } from './native-targets'
 import { nativeCatalogJob, createNativeCatalogJob, publishNativeCatalog } from './native-journal'
 
 export const catalogMapping = 'stall-catalog-v1'
 export type CatalogInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[]; reviewedAt?: string }
+/** Files this path reads: the native Kind,ID,Value catalog, and a product export as Shopify downloads it. */
 export const nativeCatalogFile = (csv: unknown) => typeof csv === 'string' &&
- /^(?:\uFEFF)?(?:"Kind"|Kind),(?:"ID"|ID),(?:"Value"|Value)(?:\r\n|\r|\n|$)/.test(csv)
+ (/^(?:\uFEFF)?(?:"Kind"|Kind),(?:"ID"|ID),(?:"Value"|Value)(?:\r\n|\r|\n|$)/.test(csv) || shopifyCatalogFile(csv))
 
 export function catalogContext(db: D1Database, actor: Actor, namespace: string, reversing = false): D1ImportContext {
  return { destination: productImportDestination, namespace, mappingVersion: catalogMapping, reversalPolicy: 'preserve-conflicts',
@@ -35,8 +37,23 @@ export function catalogProduct(input: unknown, id: string): Omit<ProductValue, '
  if (p.publication !== 'scheduled' && p.publishAt !== undefined) importError('CATALOG_PUBLICATION', 'Only scheduled products carry a publish time.')
  return { ...plain, active, ...(p.publication === 'archived' ? { archived: true as const } : {}), ...(p.publication === 'scheduled' ? { publishAt: new Date(p.publishAt as string).toISOString() } : {}) }
 }
-function source(input: CatalogInput): SourceBundle {
- const { csv } = input, namespace = stableId(input.namespace ?? 'stall-catalog', 'namespace')
+type CatalogSource = SourceBundle & { missingPhotos?: string[] }
+async function shopifySource(db: D1Database, csv: string, namespace: string): Promise<CatalogSource> {
+ const ids = shopifyPhotos(csv).map(photoId)
+ const held = ids.length ? (await db.prepare('SELECT id FROM st_media WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all<{ id: string }>()).results : []
+ const { records, diagnostics, missingPhotos } = shopifyCatalog(csv, new Set(held.map(row => row.id)))
+ const hash = sha256(csv), artifact = 'shopify-products.csv'
+ return { missingPhotos, records: records.map(({ id, row, value, rejection }) => {
+  const payload = (rejection ? { rejection, kind: 'product', id } : { kind: 'product', id, value }) as Json
+  return { namespace, kind: catalogMapping, sourceId: `product:${id}`, payload, payloadHash: sha256(canonicalJson(payload)), artifactHash: hash, location: { artifact, row } }
+ }), diagnostics: [
+  { severity: 'warning', code: 'CATALOG_REPLACEMENT', message: 'Each product replaces the complete Stall record with the same ID. Applying this exact review publishes the products that are active and published in Shopify and stocked in Pier.' }, ...diagnostics,
+ ], artifacts: [{ name: artifact, sha256: hash, size: Buffer.byteLength(csv), original: { status: 'available', base64: Buffer.from(csv).toString('base64') } }] }
+}
+async function source(db: D1Database, input: CatalogInput): Promise<CatalogSource> {
+ const shopify = shopifyCatalogFile(input.csv)
+ const { csv } = input, namespace = stableId(input.namespace ?? (shopify ? 'shopify' : 'stall-catalog'), 'namespace')
+ if (shopify) return shopifySource(db, csv, namespace)
  if (typeof csv !== 'string' || Buffer.byteLength(csv, 'utf8') > 256 * 1024 || Buffer.from(csv).toString('utf8') !== csv) importError('CSV_SIZE', 'Use a UTF-8 catalog file of at most 256 KiB.')
  const rows = parseCSV(csv, true), header = rows.shift()?.cells
  if (canonicalJson(header) !== canonicalJson(['Kind', 'ID', 'Value']) || !rows.length) importError('CSV_HEADERS', 'Use Kind,ID,Value with at least one record.')
@@ -60,17 +77,19 @@ function source(input: CatalogInput): SourceBundle {
  ],
   artifacts: [{ name: artifact, sha256: hash, size: Buffer.byteLength(csv), original: { status: 'available', base64: Buffer.from(csv).toString('base64') } }] }
 }
-async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {
+/** Identity and stock are checked for every record still to come; the files a listing shows only for the batch being written. */
+async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0, batch = Infinity) {
  const native = await catalogTargets().list(env.DB, productImportDestination)
  const pending = plan.entries.slice(checkpoint).flatMap(e => e.effects)
  const products = native.filter(row => row.targetKind === 'product').map(row => ({ id: row.targetId, value: row.value as unknown as ProductValue, revision: row.revision }))
  const combined = products.filter(p => !pending.some(e => e.targetKind === 'product' && e.targetId === p.id))
  for (const effect of pending.filter(e => e.targetKind === 'product')) combined.push({ id: effect.targetId, value: effect.value as unknown as ProductValue, revision: 'reviewed' })
  let stock: any
- for (const effect of pending) {
+ for (const [index, effect] of pending.entries()) {
   if (effect.targetKind === 'product') {
    const product = effect.value as unknown as ProductValue
-   await checkListing(env.DB, product, combined)
+   if (index < batch) await checkListing(env.DB, product, combined)
+   else checkListingIdentity(product, combined)
    if (product.active) {
     const live = sellables(product)
     const physical = live.filter(entry => !entry.variant?.digitalFile)
@@ -81,12 +100,36 @@ async function validatePlan(env: Bindings, plan: ImportPlan, checkpoint = 0) {
  }
 }
 
+/** One product that cannot be listed must not hold up the rest of a shop: reject it, or bring it in as a draft. */
+async function settleShopify(env: Bindings, bundle: SourceBundle, native: { targetKind: string; targetId: string; value: unknown; revision: string }[]) {
+ const payloads = bundle.records.map(record => record.payload as any).filter(payload => !payload.rejection)
+ const incoming = new Set(payloads.map(payload => payload.id))
+ const accepted = native.filter(row => row.targetKind === 'product' && !incoming.has(row.targetId)).map(row => ({ id: row.targetId, value: row.value as ProductValue, revision: row.revision }))
+ const stock = new Set((await pierState(env)).items?.filter((item: any) => !item.archived).map((item: any) => item.sku)), unstocked: string[] = []
+ for (const payload of payloads) {
+  try {
+   const { media, ...details } = payload.value.details
+   const product = catalogProduct(payload.value, payload.id)
+   // The files were found by one query above, so this check needs no query of its own.
+   await checkListing(env.DB, { ...product, details }, accepted)
+   const absent = sellables(product).filter(({ sku }) => !stock.has(sku)).map(({ sku }) => sku)
+   if (payload.value.publication === 'published' && absent.length) { payload.value.publication = 'draft'; unstocked.push(`${payload.id} (${absent.join(', ')})`) }
+   accepted.push({ id: payload.id, value: product as ProductValue, revision: 'reviewed' })
+  } catch (error) {
+   payload.rejection = `${payload.value.name}: ${error instanceof Error ? error.message : 'Invalid product.'}`
+  }
+ }
+ if (unstocked.length) bundle.diagnostics.push({ severity: 'warning', code: 'SHOPIFY_PIER', message: `${unstocked.length} published products arrive as drafts because Pier has no active item for a SKU. Add the items, then preview this file again: ${unstocked.slice(0, 12).join('; ')}${unstocked.length > 12 ? ` and ${unstocked.length - 12} more` : ''}.` })
+}
+const maxPlanBytes = 1_800_000
+
 async function prepare(env: Bindings, actor: Actor, input: CatalogInput) {
  await authorizeProductImport(env.DB, actor)
- const bundle = source(input)
+ const bundle = await source(env.DB, input), { missingPhotos } = bundle
  const namespace = `${catalogMapping}:${bundle.records[0].namespace}:${bundle.artifacts[0].sha256}`
  const context = catalogContext(env.DB, actor, namespace)
  const native = await context.storage.targets.list(env.DB, productImportDestination)
+ if (shopifyCatalogFile(input.csv)) await settleShopify(env, bundle, native)
  const known = new Set([...native.filter(p => p.targetKind === 'product').map(p => p.targetId),
   ...bundle.records.filter(r => (r.payload as any).kind === 'product').map(r => (r.payload as any).id)])
  const reviewedAt = input.reviewedAt ?? new Date().toISOString()
@@ -118,18 +161,20 @@ async function prepare(env: Bindings, actor: Actor, input: CatalogInput) {
   const p = record.payload as any
   return p.rejection ? { effects: [], rejection: p.rejection } : { effects: [{ targetKind: p.kind, targetId: p.id, value: p.value, ...(p.previous ? { expectedRevision: p.previous.revision } : {}) }] }
  } }, context)
- await validatePlan(env, plan)
- return { plan, context, reviewedAt }
+ if (Buffer.byteLength(canonicalJson(plan)) > maxPlanBytes) importError('CSV_SIZE', 'This review is too large to keep in one job. Split the file and import each part in turn.')
+ // A Shopify file has had its files and listings checked product by product.
+ await validatePlan(env, plan, 0, shopifyCatalogFile(input.csv) ? 0 : Infinity)
+ return { plan, context, reviewedAt, missingPhotos }
 }
 export async function previewCatalog(env: Bindings, actor: Actor, input: CatalogInput) {
- const { plan, reviewedAt } = await prepare(env, actor, { ...input, reviewedAt: undefined })
- return { plan, reviewedAt, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics }
+ const { plan, reviewedAt, missingPhotos } = await prepare(env, actor, { ...input, reviewedAt: undefined })
+ return { plan, reviewedAt, fingerprint: plan.fingerprint, counts: plan.counts, diagnostics: plan.diagnostics, ...(missingPhotos?.length ? { missingPhotos } : {}) }
 }
 export async function applyCatalog(env: Bindings, actor: Actor, input: CatalogInput) {
  await authorizeProductImport(env.DB, actor, true)
  if (typeof input.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(input.fingerprint)) importError('IMPORT_APPROVAL', 'Supply the exact reviewed fingerprint.')
  const prior = await nativeCatalogJob(env.DB, input.fingerprint, true)
- const bundle = source(input), namespace = `${catalogMapping}:${bundle.records[0].namespace}:${bundle.artifacts[0].sha256}`
+ const bundle = await source(env.DB, input), namespace = `${catalogMapping}:${bundle.records[0].namespace}:${bundle.artifacts[0].sha256}`
  let plan: ImportPlan
  if (prior) {
   if (prior.job.namespace !== namespace) importError('IMPORT_REVIEW_CHANGED', 'Resume using the exact original source and namespace.')
@@ -143,7 +188,7 @@ export async function applyCatalog(env: Bindings, actor: Actor, input: CatalogIn
  if (!Array.isArray(input.excludedRows ?? []) || canonicalJson([...(input.excludedRows ?? [])].sort((a, b) => a - b)) !== canonicalJson(rejected) || !plan.counts.mapped) importError('IMPORT_EXCLUSIONS', 'Exclude exactly the rejected rows shown in the dry run.')
  if (plan.diagnostics.some(d => d.severity === 'error' && d.code !== 'REJECTED')) importError('IMPORT_DIAGNOSTICS', 'Resolve catalog conflicts before applying.')
  if (prior?.job.state === 'completed') return prior.job
- await validatePlan(env, plan, prior?.job.checkpoint ?? 0)
+ await validatePlan(env, plan, prior?.job.checkpoint ?? 0, 10)
  return publishNativeCatalog(env, actor, prior ?? await createNativeCatalogJob(env, actor, plan))
 }
 
