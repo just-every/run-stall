@@ -20,7 +20,7 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  const resource = await shop.api(new URL(metadata).pathname, undefined, { as: '' })
  assert.equal(resource.resource, shop.origin + '/mcp')
  assert.deepEqual(resource.scopes_supported, ['catalog:prepare', 'catalog:publish', 'catalog:read', 'catalog:refresh',
-  'collections:publish', 'fulfillment:dispatch', 'orders:find', 'orders:list', 'orders:read', 'refunds:prepare', 'returns:accept', 'returns:prepare', 'returns:read', 'returns:request', 'sales:read',
+  'collections:publish', 'fulfillment:dispatch', 'orders:find', 'orders:list', 'orders:read', 'refunds:prepare', 'returns:accept', 'returns:prepare', 'returns:read', 'returns:request', 'sales:export', 'sales:read',
   'shipping:publish', 'storefront:read', 'storefront:refresh', 'work:read'])
  t.diagnostic('Anonymous /mcp returned 401 with the resource-metadata challenge')
 
@@ -31,7 +31,7 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.deepEqual(names, ['stall.catalog.list', 'stall.catalog.read'])
  for (const name of ['stall.storefront.inspect', 'stall.storefront.refresh', 'stall.shipping.set', 'stall.collection.save',
   'stall.catalog.prepare', 'stall.order.list', 'stall.shipment.dispatch', 'stall.return.list', 'stall.return.accept', 'stall.return.prepare_refund',
-  'stall.catalog.inspect', 'stall.catalog.publish', 'stall.catalog.refresh', 'stall.sales.reconcile', 'stall.order.read', 'stall.refund.prepare']) {
+  'stall.catalog.inspect', 'stall.catalog.publish', 'stall.catalog.refresh', 'stall.sales.export', 'stall.sales.reconcile', 'stall.order.read', 'stall.refund.prepare']) {
   const refused = await rpc(shop, 'tools/call', { name, arguments: {} }, grant.token)
   assert.equal(refused.status, 403)
   assert.equal((await refused.json()).error.data.code, 'insufficient_scope')

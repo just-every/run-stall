@@ -52,6 +52,7 @@ out in `_notice`.
 | `stall.return.list` | `returns:read` | Page through request IDs, order IDs, revisions, case and inspection states. Use caseId for one request. Keep exceptions with staff. |
 | `stall.return.prepare_refund` | `returns:prepare` | Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment. |
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
+| `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Sends no mail to the customer. Recheck the order before recovery. |
 | `stall.shipping.set` | `shipping:publish` | Set the one flat domestic shipping charge in USD cents at the shippingRevision from stall.storefront.inspect. Shops with their own services, zones or profiles keep them with staff. |
@@ -431,6 +432,47 @@ same fields. Never present those figures as income.
 The tool reads Stall's saved records only. It returns no individual orders or
 customer or payment identifiers. Check processor payouts and current warehouse
 stock separately.
+
+## Carry sales to a bookkeeping tool
+
+Request `sales:export`. `stall.sales.export` lists each sale and each refund in the
+`rer-sales/1` shape. Another tool can take the answer as it is.
+
+```json
+{"name":"stall.sales.export","arguments":{"from":"2026-12-01","to":"2026-12-31"}}
+```
+
+1. Give the whole answer, unchanged, to the bookkeeping tool, such as Pantry's
+   `pantry.sales.record`. Do not add, round or convert anything.
+2. If `next` is not null, call again with the same `from` and `to` and `next` as
+   `cursor`. Record that page too. Stop when `next` is null.
+3. Tell the owner what is in `leftOut`.
+
+A page holds up to 25 records in order of date, then ID. A repeated call gives the same
+page while the records are unchanged. `id` and `number` never change, so a page
+recorded twice can be recognized.
+
+- Amounts are whole numbers in the smallest unit of the record's own `currency`.
+  Never add two currencies together.
+- `gross` is what the customer paid for a line, after discounts and with tax.
+  `tax` is the part of `gross` that is tax, or null when the shop recorded none.
+  Null is unknown, not zero. `taxRate` is a percentage such as `"8.875"`, or null when
+  one recorded rate does not explain the line.
+- `lines` add up to `total` exactly. `total` is the payment or the refund. Postage is a
+  `shipping` line.
+- `date` is the day of payment in the shop's time zone. For a payment staff recorded it
+  is the day they received it. A refund has the day a person approved it, which can be in a
+  later period than its sale. `saleId` and `saleNumber` name the sale.
+- `payment.reference` is the Stripe payment (`pi_`) or refund (`re_`). It is null for
+  payments staff recorded, because their notes can name a person.
+- `reason` is the kind of refund, never the text staff wrote. A `goodwill` refund is one
+  `other` line. It leaves recorded tax as it was, so its `tax` is 0.
+
+`leftOut` gives the ID and reason of each record in the period that is not in the
+figures. Test payments, store credit, orders paid in another shop and imported history
+moved no money here. A refund that is still pending appears here until it is complete, so
+read its period again later. A record whose parts do not add up to its amount
+is for a person to check. Drafted, failed and canceled refunds are not listed.
 
 ## Refund from a verified support case
 

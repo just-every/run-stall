@@ -417,6 +417,47 @@ The tool reads Stall's saved records only. It returns no individual orders or
 customer or payment identifiers. Check processor payouts and current warehouse
 stock separately.
 
+## Carry sales to a bookkeeping tool
+
+Request \`sales:export\`. \`stall.sales.export\` lists each sale and each refund in the
+\`rer-sales/1\` shape. Another tool can take the answer as it is.
+
+\`\`\`json
+{"name":"stall.sales.export","arguments":{"from":"2026-12-01","to":"2026-12-31"}}
+\`\`\`
+
+1. Give the whole answer, unchanged, to the bookkeeping tool, such as Pantry's
+   \`pantry.sales.record\`. Do not add, round or convert anything.
+2. If \`next\` is not null, call again with the same \`from\` and \`to\` and \`next\` as
+   \`cursor\`. Record that page too. Stop when \`next\` is null.
+3. Tell the owner what is in \`leftOut\`.
+
+A page holds up to 25 records in order of date, then ID. A repeated call gives the same
+page while the records are unchanged. \`id\` and \`number\` never change, so a page
+recorded twice can be recognized.
+
+- Amounts are whole numbers in the smallest unit of the record's own \`currency\`.
+  Never add two currencies together.
+- \`gross\` is what the customer paid for a line, after discounts and with tax.
+  \`tax\` is the part of \`gross\` that is tax, or null when the shop recorded none.
+  Null is unknown, not zero. \`taxRate\` is a percentage such as \`"8.875"\`, or null when
+  one recorded rate does not explain the line.
+- \`lines\` add up to \`total\` exactly. \`total\` is the payment or the refund. Postage is a
+  \`shipping\` line.
+- \`date\` is the day of payment in the shop's time zone. For a payment staff recorded it
+  is the day they received it. A refund has the day a person approved it, which can be in a
+  later period than its sale. \`saleId\` and \`saleNumber\` name the sale.
+- \`payment.reference\` is the Stripe payment (\`pi_\`) or refund (\`re_\`). It is null for
+  payments staff recorded, because their notes can name a person.
+- \`reason\` is the kind of refund, never the text staff wrote. A \`goodwill\` refund is one
+  \`other\` line. It leaves recorded tax as it was, so its \`tax\` is 0.
+
+\`leftOut\` gives the ID and reason of each record in the period that is not in the
+figures. Test payments, store credit, orders paid in another shop and imported history
+moved no money here. A refund that is still pending appears here until it is complete, so
+read its period again later. A record whose parts do not add up to its amount
+is for a person to check. Drafted, failed and canceled refunds are not listed.
+
 ## Refund from a verified support case
 
 1. Verify the shopper and order through the company's trusted support

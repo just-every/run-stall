@@ -204,7 +204,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "c0d9be4e242fa9e64dd49baabda9db93eeaab9fbf62ea3e4088f2ba2dd91f369",
+      "sha256": "2e849450302727b5aa5ecd98cc746a9c526b2a061c277420db32f23c6db5e211",
       "executable": false
     },
     "AGENTS.md": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "613feecf222992c4e6730819ea7e092128781fefe2d93f9f0cb92ced5750fb9c",
+      "sha256": "2574b977d2275a94d9cb9cc25f66decf732282f2dae9b29023ac813fa5a8d643",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -1000,7 +1000,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "e862d8d18379b2549b55414e66e70a3e59343d9e16a549a73308a079114d17e0",
+      "sha256": "92b8b2ea45c76ee13309f7bb6758759f4f204d1cd07fbb1114b1bc6a8f13fbca",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3856,7 +3856,7 @@
       "executable": false
     },
     "src/stall/agent-door.ts": {
-      "sha256": "72a76217af75e619372ec3ec151417e26e3875c7bf21407c84c36a23a8a9228e",
+      "sha256": "aa83315552f148337cd208ff97896c25b0b44cefdb33ee11d5a752c57e195b49",
       "executable": false
     },
     "src/stall/agent-operations.ts": {
@@ -3869,6 +3869,10 @@
     },
     "src/stall/agent-refunds.ts": {
       "sha256": "bee543e7fc28d248dada9286abcfc3fe33d65b6d1f1c74a541aa2e5960a12648",
+      "executable": false
+    },
+    "src/stall/agent-sales-export.ts": {
+      "sha256": "8056c02ccd53e713d2b3e7bf448b5482fb43e25f41c375d5492a1ae2ec90798b",
       "executable": false
     },
     "src/stall/agent-sales.ts": {
@@ -5104,7 +5108,7 @@
       "executable": false
     },
     "tests/agent-sales.test.mjs": {
-      "sha256": "7415eca455bc495b3efb2a5171a77655f80abdd834885571250978e8e522598b",
+      "sha256": "5be66bc1ab107eaa3e6700601162797d5e34866e8a05d0bd2db65f731731ac64",
       "executable": false
     },
     "tests/agent-scopes.mjs": {
@@ -5116,7 +5120,7 @@
       "executable": false
     },
     "tests/api/agent-door.test.mjs": {
-      "sha256": "131fd154cb5120d1b4b3fceb4fc43d4aca637ffdbd864a5a317fc840fadc4f29",
+      "sha256": "eedbdde08941b432db0a899ffad899d8df47b34cc5ba46eae8dc0700060ccc62",
       "executable": false
     },
     "tests/api/analytics-fixture.mjs": {
