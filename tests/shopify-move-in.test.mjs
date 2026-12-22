@@ -7,7 +7,7 @@ import { appendFile, writeFile } from 'node:fs/promises'
 import test from 'node:test'
 import surface from '../agent-surface.json' with { type: 'json' }
 import { company, csv } from '../examples/shopify-move-in/company.mjs'
-import { prepare } from '../examples/shopify-move-in/prepare.mjs'
+import { prepare, rows } from '../examples/shopify-move-in/prepare.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { installation } from './api/harness.mjs'
 import { solidPng, stripeEdge } from './api/network.mjs'
@@ -16,6 +16,25 @@ import { pierInstallation } from './api/pier.mjs'
 const sum = values => values.reduce((total, value) => total + value, 0)
 const trace = process.env.MOVE_IN_TRACE
 const exportsOf = files => ({ customers: files['customers_export.csv'], orders: files['orders_export.csv'], inventory: files['inventory_export.csv'], products: files['products_export.csv'] })
+
+test('An order the old shop still owes something on stays there, and opening stock starts from Available', () => {
+ const { files, settings } = company('2026-12-21', { fixed: true }), source = exportsOf(files), stay = settings.openReturn.order
+ const plain = prepare(source, [stay]), all = rows(source.orders), [unpaid, cancelled, returned] = plain.history.flat().filter(order => order.status === 'shipped')
+ const mend = { [unpaid.recordId]: { 'Financial Status': 'pending' }, [cancelled.recordId]: { 'Cancelled at': cancelled.createdAt }, [returned.recordId]: { 'Cancelled at': returned.createdAt, 'Financial Status': 'refunded', 'Refunded Amount': String(returned.totalCents / 100) } }
+ const orders = csv(Object.keys(all[0]), all.map(row => row['Financial Status'] ? { ...row, ...mend[row.Name] } : row))
+ const mended = prepare({ ...source, orders }, [stay.replace('#', '')]), stays = Object.fromEntries(mended.finish.map(({ order, paidCents, why }) => [order, [paidCents, why]]))
+ assert.deepEqual(stays[unpaid.recordId], [0, 'is not paid'], 'sent is not the same as paid')
+ assert.deepEqual(stays[cancelled.recordId], [cancelled.totalCents, 'is cancelled but not fully refunded. Refund it in Shopify.'])
+ assert.equal(mended.history.flat().find(order => order.recordId === returned.recordId).status, 'cancelled')
+ const { source: sold, ...parts } = mended.totals
+ assert.equal(sold.paidCents, sum([parts.history, parts.open, parts.finishInShopify, parts.keptForTheBooks].map(part => part.paidCents)), 'the paid money still adds up')
+ assert.ok(mended.finish.some(entry => entry.order === stay), 'the name works without its #')
+ assert.throws(() => prepare(source, ['#18940']), /No order in the export is called 18940/)
+ assert.deepEqual(plain.stock.map(row => row.afterOpenOrders >= 0 ? row.afterOpenOrders : 0), plain.stock.map(row => Math.max(0, row.shopifyAvailable)), 'what can be sold is what Shopify calls Available')
+ assert.throws(() => prepare({ ...source, inventory: source.inventory.replace('Available (not editable)', 'Something else') }, [stay]), /no Available count/)
+ assert.ok(plain.consent.flat().some(row => row.channel === 'sms' && row.status === 'unsubscribed'), 'a no to texts comes along')
+ assert.ok(plain.consent.flat().every(row => row.status === 'unsubscribed'), 'nobody is subscribed by a file without proof')
+})
 
 test('A whole Shopify shop moves in, its unsent orders ship once and its old addresses still lead somewhere', { timeout: 240_000 }, async t => {
  const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
@@ -30,12 +49,13 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
  const kid = 'shop', keys = { [kid]: await crypto.subtle.exportKey('jwk', publicKey) }, issuer = 'https://business.example.test', installationId = randomUUID(), business = randomUUID()
  const person = { email: 'owner@example.test', sub: randomUUID() }
- const shop = await installation({ built: true, bindings: { ...pier.bindings, STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
+ const shop = await installation({ built: true, bindings: origin => ({ ...pier.bindings, STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
   RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys),
-  RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: 'self-host', subject: installationId, email: person.email, keys }) },
+  RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, email: person.email, keys }) }),
  outboundService: async request => {
   const url = new URL(request.url)
-  if (url.hostname === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: url.searchParams.get('type') === 'A' ? [{ type: 1, data: '23.227.38.33' }] : [] })
+  if (url.hostname === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: url.searchParams.get('type') === 'A' ? [{ type: 1, data: url.searchParams.get('name') === 'inside.example.test' ? '10.0.0.5' : '23.227.38.33' }] : [] })
+  if (url.pathname === '/film.mp4') return new Response(Buffer.from('\0\0\0\x18ftypmp42\0\0\0\0'))
   if (url.hostname === 'cdn.shopify.com') { assert.equal(url.searchParams.get('width'), '1600'); return new Response(photo, { headers: { 'content-type': 'image/png' } }) }
   return edge.handle(request)
  } })
@@ -43,7 +63,7 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
 
  // The owner's agent gets the signed door and nothing else.
  const iat = Math.floor(Date.now() / 1000)
- await shop.api('/api/rer/business-settings', { settings: await signJws(privateKey, kid, 'rer-business-settings+jwt', { v: 1, iss: issuer, aud: 'self-host', sub: installationId, business, email: person.email, owner_id: person.sub,
+ await shop.api('/api/rer/business-settings', { settings: await signJws(privateKey, kid, 'rer-business-settings+jwt', { v: 1, iss: issuer, aud: shop.origin, sub: installationId, business, email: person.email, owner_id: person.sub,
   jti: randomUUID(), iat, exp: iat + 300, rev: 1, values: {}, logo: null, team: null }) }, { as: '' })
  const context = { signer: { privateKey, kid, issuer, installationId }, business, origin: shop.origin, person, surface, seq: 0, revision: 0, agentId: randomUUID(), consent: randomUUID(), now: () => Date.now() }
  await shop.api('/api/rer/agent-policy', { policy: (await policyEnvelope(context, autonomousPolicy())).policy }, { as: '' })
@@ -72,6 +92,14 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  for (const reason of ['has no SKU', 'is on linen-throw and linen-candle', 'priced "0.00"', 'Gift cards do not move']) assert.ok(first.diagnostics.some(entry => entry.message.includes(reason)), reason)
  assert.deepEqual((await shop.api('/api/stall/state')).products, [], 'looking changes nothing')
  const second = await look(files['products_export.csv'])
+ for (const url of ['http://cdn.shopify.com/a.png', 'https://127.0.0.1/a.png', 'https://[::1]/a.png', 'https://localhost/a.png', 'https://inside.example.test/a.png', 'https://user:pass@cdn.shopify.com/a.png'])
+  assert.ok((await shop.request('/api/stall/media/copy', { method: 'POST', body: { url } })).status >= 400, url)
+ assert.equal((await shop.api('/api/stall/media/copy', { url: 'https://cdn.shopify.com/film.mp4' }, { status: 409 })).error.code, 'MEDIA_TYPE')
+ assert.equal((await shop.db.prepare('SELECT count(*) AS n FROM st_media').first()).n, 0, 'nothing refused is kept')
+ const spare = shop.db.prepare("INSERT INTO st_media SELECT printf('00000000-0000-8000-8000-%012d',value),'image','image/png',1,'AA==','2026-01-01' FROM json_each(?)")
+ await spare.bind(JSON.stringify(Array.from({ length: 2000 }, (_, i) => i))).run()
+ assert.equal((await shop.api('/api/stall/media/copy', { url: second.missingPhotos[0] }, { status: 409 })).error.code, 'MEDIA_WAITING')
+ await shop.db.prepare("DELETE FROM st_media WHERE id LIKE '00000000-%'").run()
  for (const url of second.missingPhotos) await shop.api('/api/stall/media/copy', { url })
  const review = await look(files['products_export.csv']), excludedRows = rejected(review).map(entry => entry.source.location.row)
  assert.deepEqual([review.missingPhotos, excludedRows.length], [undefined, 2], 'only the free sample and the gift card stay behind')

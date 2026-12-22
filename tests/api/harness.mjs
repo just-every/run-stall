@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os';
 import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
 import { clockHeader,clockModule } from './clock.mjs';
+// Resend, and a stand-in for the managed relay.
+const mailHosts=['api.resend.com','mail-relay.example.test'];
 export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,claimOwner,throughMigration,clock,onProgress=()=>{}}={}) {
  const root=source;
  onProgress('bundle');
@@ -16,9 +18,10 @@ export async function installation({bindings={},outboundService,mailResponse,sou
  const messages=[];
  // Fake only the external mail boundary; Pier remains the real pinned Worker.
  const mailEdge=async request=>{
-  if(new URL(request.url).hostname==='api.resend.com') {
+  const {hostname}=new URL(request.url);
+  if(mailHosts.includes(hostname)) {
    const message=await request.json();
-   messages.push(message);return await mailResponse?.(message)??Response.json({id:randomUUID()});
+   messages.push(message);return await mailResponse?.(message)??(hostname===mailHosts[0]?Response.json({id:randomUUID()}):Response.json({messageId:null},{status:202}));
   }
   // Node fetch supplies its own framing when forwarding the workerd request.
   const headers=Object.fromEntries([...request.headers].filter(([name])=>!['connection','transfer-encoding','content-length','host','expect'].includes(name)));
@@ -40,7 +43,7 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   modules:[...(clock?[{type:'ESModule',path:join(server,'clock.js'),contents:clockModule('./index.js')}]:[]),...['index.js',...chunks.map(file=>join('assets',file))].map(file=>({type:'ESModule',path:join(server,file)}))],
   assets:{directory:join(root,'dist/client'),binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}},
  }:{upstream:origin,script:bundled.outputFiles[0].text,...(assets?{assets:{directory:assets,binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}}}:{})};
- const options=withSetup=>convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,...(withSetup?{SETUP_TOKEN:setup}:{}),MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...(typeof bindings==='function'?bindings(origin):bindings)},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}});
+ const options=withSetup=>convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,...(withSetup?{SETUP_TOKEN:setup}:{}),MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...(typeof bindings==='function'?bindings(origin):bindings)},outboundService:async request=>{if(mailHosts.includes(new URL(request.url).hostname))return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}});
  
  const directory=await mkdtemp(join(tmpdir(),'stall-api-'));
  let mf;

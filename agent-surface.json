@@ -74,7 +74,7 @@
     {
       "name": "stall.order.find",
       "title": "Answer one customer's order question",
-      "description": "Find one verified mailbox's paid orders, optionally by order number, tracking code or shipment reference. Checks deliveries first. Returns items, parcels, requests, refunds and what the shop's policy allows. Tell only that mailbox.",
+      "description": "Find one verified mailbox's paid orders, optionally by order number, tracking code or shipment reference. Checks deliveries first. Returns items, parcels, mail sent, requests, refunds and what policy allows. Tell only that mailbox.",
       "scope": "orders:find",
       "readOnly": true,
       "classes": ["standard"],
@@ -155,7 +155,7 @@
     {
       "name": "stall.shipment.dispatch",
       "title": "Dispatch one fully reserved order",
-      "description": "Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Recheck the order before recovery.",
+      "description": "Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Sends no mail to the customer. Recheck the order before recovery.",
       "scope": "fulfillment:dispatch",
       "readOnly": false,
       "classes": ["external"],

@@ -8,6 +8,7 @@ import { readOrder } from '../store'
 import { checkoutSession, validateSession } from '../stripe'
 import { cartCreate, cartPublic, type CartContext, type NativeCart } from './cart'
 import { customerCommit } from './account'
+import { canWait, isStop, type MailRefusal } from '../order-notices'
 
 const day = 24 * 60 * 60 * 1000
 const linkLifetime = 7 * day
@@ -18,7 +19,7 @@ const allowed = `r.policy_version=${policy} AND NOT EXISTS (
 const source = `st_cart_recovery r JOIN st_shop_carts c ON c.id=r.cart_id AND c.owner_email IS NOT NULL`
 const unavailable = () => fail('RECOVERY_UNAVAILABLE', 'This basket link expired, was already used, or the reminder was canceled.', 404)
 type Snapshot = Pick<Line, 'sku' | 'unitCents' | 'quantity'>[]
-type Recovery = { cart_id: string; email_hash: string; snapshot_json: string; owner_email: string; revision: string; checkout_key: string | null; order_id: string | null; value_json: string }
+type Recovery = { cart_id: string; email_hash: string; snapshot_json: string; owner_email: string; revision: string; checkout_key: string | null; order_id: string | null; value_json: string; expires_at: number }
 
 export function reminderMailEnabled(env: Bindings) {
  return !!env.MAIL_FROM && env.AUTH_LOCAL !== 'true' && env.RER_DEMO !== '1' && !!operatorMail(env)
@@ -90,6 +91,15 @@ const noPayment = `NOT EXISTS (SELECT 1 FROM st_orders WHERE
  (id=c.order_id OR json_extract(value_json,'$.checkoutKey')=?) AND json_extract(value_json,'$.payment') IS NOT NULL
 )`
 
+/** The relay sent nothing. Someone who said stop gets no more marketing; a mail the owner's settings held back waits a day. */
+async function refusedReminder(env: Bindings, row: Recovery, refusal: MailRefusal, now: number) {
+ if (isStop(refusal)) await env.DB.batch([
+  env.DB.prepare("INSERT OR IGNORE INTO st_customer_suppressions VALUES(?,'email',?)").bind(row.email_hash, new Date(now).toISOString()),
+  cancelReminders(env.DB, row.email_hash),
+ ])
+ else if (canWait(refusal)) await env.DB.prepare('UPDATE st_cart_recovery SET token_hash=NULL,due_at=?,expires_at=? WHERE cart_id=?').bind(now + day, row.expires_at, row.cart_id).run()
+}
+
 export async function sendCartReminders(env: Bindings, now: number) {
  const sender = operatorMail(env)
  await env.DB.prepare('DELETE FROM st_cart_recovery WHERE expires_at<=?').bind(now).run()
@@ -135,6 +145,7 @@ export async function sendCartReminders(env: Bindings, now: number) {
 <p><a href="${unsubscribe.href}">Unsubscribe from checkout reminders and other marketing emails</a></p>`,
     headers: { 'Auto-Submitted': 'auto-generated' } })
    if (result.status === 'accepted') action = 'cart.reminder-accepted'
+   else if (result.refusal) { action = 'cart.reminder-refused'; await refusedReminder(env, row, result.refusal, now) }
   } catch { /* The attempted delivery stays claimed. */ }
   await systemAudit(env.DB, row.cart_id, action, 'scheduler').run()
  }

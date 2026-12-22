@@ -55,8 +55,9 @@ the files named below.
    order export equals history, open orders, orders that finish in Shopify and
    orders without an email address.
 4. **Stock.** Import the `pier-*.csv` files through Pier's reviewed import.
-   Opening stock is Shopify's **On hand** less **Unavailable**, never
-   **Available**: the paid orders that move reserve their own share.
+   Opening stock is what Shopify calls **Available**, plus the units in the
+   paid orders that move. Those orders reserve their own share, so what the
+   shop can sell stays Shopify's Available. A count below zero opens at zero.
 5. **Products.** Upload `products_export.csv` to **Shop desk → Move in**,
    preview, copy the photos, preview again and apply. Then the collections as a
    [native catalog file](#complete-native-catalog-files).
@@ -77,9 +78,47 @@ order that is already here; different details are refused, and so is an order
 that is also in the history. Its money stays with Shopify Payments: **refund it
 in Shopify** and record that refund in Stall.
 
-These finish in Shopify: orders to another country, unpaid, partly sent or
-partly refunded orders, and any order with a return on its way. Import each as
-history when it has settled. Leave Shopify open until then.
+These finish in Shopify: orders to another country, unpaid orders even when
+already sent, partly sent or partly refunded orders, cancelled orders whose
+money is not back with the customer, and any order with a return on its way.
+Name those last ones when you prepare; a name that is not in the export stops
+the script. Import each as history when it has settled. Leave Shopify open until then.
+
+### What does not come across
+
+- Orders to Canada or any other country. Stall ships within the United States.
+- Money. Payments and refunds of moved orders stay with Shopify Payments.
+- A yes to marketing without dated proof. Every no comes along, for email and,
+  when the customer export has that column, for texts.
+- Gift cards, free products, and products without their own SKU.
+- Customer phone numbers, notes and default addresses.
+- Redirects to other sites or to content pages. The preview names them.
+- Menus, pages, themes, apps, metafields and videos. Copy those by hand.
+
+Copying photos fetches public HTTPS addresses only and keeps images only. At
+most 2,000 copied photos, or 400 MiB, can wait for a product to use them. Apply
+the import, then copy the rest.
+
+This was tested with one invented shop. Its files follow Shopify's help pages.
+They are not a real export, so check the totals of your own before you cut over.
+
+### Going back after a move
+
+Product imports can be undone from their journal. Moved orders and imported
+history have no bulk undo. v0.1.12 runs on the same store with migration 0067
+kept, and sends a moved order from the same reservation. While it runs:
+
+- It shows Stall's own order IDs, not the Shopify numbers, and an agent cannot
+  find an order by its Shopify number.
+- A refund of items on a moved order leaves out the sales tax. Do not prepare
+  one there.
+- Every regional shipping rate is offered to every address. Keep one rate that
+  is right for everyone, or close checkout.
+- Old addresses that lead to a collection or the whole shop answer 404.
+- It does not know which history belongs to a moved order. Do not import history.
+
+After the return to v0.1.13 the numbers, rates and addresses are back, and
+moving the same order again still returns the one already here.
 
 ## Move in from Shopify
 

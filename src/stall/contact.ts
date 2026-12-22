@@ -39,8 +39,7 @@ export async function submitContact(env: Bindings, request: Request, input: Reco
  const client = request.headers.has('CF-Connecting-IP') ? await clientKey(env, request) : null
  const now = Date.now()
  const suppressed = env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true'
- // The managed RER relay does not support Reply-To.
- const sender = !suppressed && env.MAIL_PROVIDER !== 'rer' && env.MAIL_FROM ? operatorMail(env) : undefined
+ const sender = !suppressed && env.MAIL_FROM ? operatorMail(env) : undefined
  const initialStatus = suppressed ? 'suppressed' : sender ? 'forwarding' : 'unavailable'
 
  // Count and claim in one write. Only the first use of a submission ID can send mail.
@@ -66,10 +65,12 @@ export async function submitContact(env: Bindings, request: Request, input: Reco
  if (stored?.mailStatus === 'forwarding' && sender && env.MAIL_FROM) {
   let status: ContactMessage['mailStatus'] = 'failed'
   try {
+   // The managed relay takes no reply address, so the message itself says how to answer.
+   const relayed = env.MAIL_PROVIDER === 'rer'
    const result = await sender.send({
-    deliveryId: `stall-contact-${id}`, from: env.MAIL_FROM, to: [env.OWNER_EMAIL], replyTo: email,
+    deliveryId: `stall-contact-${id}`, from: env.MAIL_FROM, to: [env.OWNER_EMAIL], ...(relayed ? {} : { replyTo: email }),
     subject: 'New storefront message',
-    text: [`From: ${email}`, ...(orderReference ? [`Order reference: ${orderReference}`] : []), '', message].join('\n'),
+    text: [`From: ${email}`, ...(relayed ? [`To answer, write a new email to ${email}. A reply to this message does not reach them.`] : []), ...(orderReference ? [`Order reference: ${orderReference}`] : []), '', message].join('\n'),
     headers: { 'Auto-Submitted': 'auto-generated' },
    })
    if (result.status === 'accepted') status = 'sent'

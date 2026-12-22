@@ -183,6 +183,20 @@ async function checkPickupStock(env:Bindings,order:Order,dispatch?:ReturnType<ty
   fail('PICKUP_STOCK','Pier no longer holds the full original pickup reservation. Check the order in Pier.')
 }
 
+/** Persist the outcome without overwriting a collection or other concurrent edit. */
+export async function sendPendingPickup(env:Bindings,orderId:string) {
+ const {notice,refusal}=await sendPickupReady(env,await readOrder(env.DB,orderId))
+ const revision=crypto.randomUUID()
+ await env.DB.batch([
+  env.DB.prepare(`UPDATE st_orders SET value_json=json_set(value_json,'$.pickup.ready.notice',?,'$.revision',?${refusal?",'$.pickup.ready.refusal',json(?)":''}),revision=? WHERE id=? AND json_extract(value_json,'$.pickup.ready.notice')='pending'`)
+   .bind(notice,revision,...(refusal?[JSON.stringify(refusal)]:[]),revision,orderId),
+  changed(env.DB),
+  systemAudit(env.DB,orderId,`pickup.notice-${notice}`,'mail'),
+  env.DB.prepare('DELETE FROM st_guard'),
+ ])
+ return readOrder(env.DB,orderId)
+}
+
 export async function pickupCommand(env:Bindings,actor:Actor,type:'pickup.ready'|'pickup.collect',p:{orderId?:unknown;revision?:unknown}) {
  requirePerson(actor)
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
@@ -206,18 +220,8 @@ export async function pickupCommand(env:Bindings,actor:Actor,type:'pickup.ready'
    if(current.pickup) return current
    throw error
   }
-  // Only the writer that won the ready transition attempts mail. Persist
-  // the outcome without overwriting a collection or other concurrent edit.
-  const notice=await sendPickupReady(env,await readOrder(env.DB,order.id))
-  const revision=crypto.randomUUID()
-  await env.DB.batch([
-   env.DB.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.pickup.ready.notice',?,'$.revision',?),revision=? WHERE id=? AND json_extract(value_json,'$.pickup.ready.notice')='pending'")
-    .bind(notice,revision,revision,order.id),
-   changed(env.DB),
-   systemAudit(env.DB,order.id,`pickup.notice-${notice}`,'mail'),
-   env.DB.prepare('DELETE FROM st_guard'),
-  ])
-  return readOrder(env.DB,order.id)
+  // Only the writer that won the ready transition attempts mail.
+  return sendPendingPickup(env,order.id)
  }
 
  const pickup=order.pickup!

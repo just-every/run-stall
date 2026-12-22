@@ -3,6 +3,7 @@ import { operatorMail } from '../mail.server.mjs'
 import { digest } from './access'
 import { readOrder, saveOrder } from './store'
 import { shopName } from './storefront-brand'
+import { stopCodes, type MailRefusal } from './order-notices'
 import { shopCurrency, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 export const usd = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: shopCurrency.toUpperCase() }).format(cents / 100)
@@ -18,38 +19,56 @@ export function confirmationText(order: Order) {
   '', `Shipping: ${usd(shippingCents)}`, ...(promotion?[`Discount: ${usd(-promotion.discountCents)}`]:[]), `Total: ${usd(order.totalCents)}`,
   ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${usd(order.totalCents)}`, `Store credit remaining after purchase: ${usd(order.payment.remainingCreditCents)}`] : [])].join('\n')
 }
+/** What an earlier order mail to this mailbox was told, when that was to stop. The quotes keep a customer's own text from matching. */
+async function priorStop(env: Bindings, email: string): Promise<MailRefusal | undefined> {
+ for (const code of stopCodes) {
+  if (await env.DB.prepare("SELECT 1 FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=? AND instr(value_json,?)>0 LIMIT 1").bind(email.toLowerCase(), `"refusal":{"code":"${code}"`).first()) return { code }
+ }
+}
+type OrderMessage = { deliveryId: string; subject: string; text: string; html: string }
+/** One order mail to the customer. A mailbox that said stop is not written to again. */
+async function deliver(env: Bindings, order: Order, message: OrderMessage) {
+ const sender = operatorMail(env)
+ if (!sender || !env.MAIL_FROM || !order.customerEmail) return { status: 'rejected' as const, refusal: undefined }
+ const refusal = await priorStop(env, order.customerEmail)
+ if (refusal) return { status: 'rejected' as const, refusal }
+ return sender.send({ ...message, from: env.MAIL_FROM, to: [order.customerEmail], headers: { 'Auto-Submitted': 'auto-generated' } })
+}
+
+type PickupNotice = { notice: 'sent' | 'failed' | 'uncertain' | 'off'; refusal?: MailRefusal }
 /** The successful ready transition owns this attempt. Uncertain sends stay visible on the desk. */
-export async function sendPickupReady(env: Bindings, order: Order) {
+export async function sendPickupReady(env: Bindings, order: Order): Promise<PickupNotice> {
  try {
   const sender = operatorMail(env)
-  if (!sender && env.MAIL_PROVIDER === 'none') return 'off'
+  if (!sender && env.MAIL_PROVIDER === 'none') return { notice: 'off' }
   const place = order.shipping?.place
-  if (!sender || !env.MAIL_FROM || !order.customerEmail || order.erasedAt || !place) return 'failed'
+  if (!sender || !env.MAIL_FROM || !order.customerEmail || order.erasedAt || !place) return { notice: 'failed' }
   const text = [
    'Your order is ready for pickup.', '', place.name, place.address,
    place.hours && `Hours: ${place.hours}`, place.instructions && `Pickup instructions: ${place.instructions}`,
    '', `Order: ${order.id}`,
   ].filter(entry => entry !== undefined).join('\n')
-  const result = await sender.send({ deliveryId: `stall-pickup-ready-${order.id}`, from: env.MAIL_FROM, to: [order.customerEmail], subject: 'Your order is ready for pickup', text, html: plainHtml(text), headers: { 'Auto-Submitted': 'auto-generated' } })
-  if (result.status === 'accepted' || result.status === 'development') return 'sent'
-  return result.status === 'uncertain' ? 'uncertain' : 'failed'
+  const result = await deliver(env, order, { deliveryId: `stall-pickup-ready-${order.id}`, subject: 'Your order is ready for pickup', text, html: plainHtml(text) })
+  if (result.status === 'accepted' || result.status === 'development') return { notice: 'sent' }
+  return result.status === 'uncertain' ? { notice: 'uncertain' } : { notice: 'failed', ...(result.refusal ? { refusal: result.refusal } : {}) }
  } catch {
-  return 'uncertain'
+  return { notice: 'uncertain' }
  }
 }
 export async function sendConfirmation(env: Bindings, order: Order): Promise<Order> {
  if (order.confirmation?.status === 'sent' || order.erasedAt || !order.customerEmail) return order
- let status: 'sent' | 'failed' = 'failed', off = false
+ let status: 'sent' | 'failed' = 'failed', off = false, refusal: MailRefusal | undefined
  try {
   const sender = operatorMail(env)
   if (!sender && env.MAIL_PROVIDER === 'none') off = true
   if (sender && env.MAIL_FROM) {
    const text = confirmationText(order), html = `<pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`
-   const result = await sender.send({ deliveryId: `stall-confirmation-${order.id}`, from: env.MAIL_FROM, to: [order.customerEmail], subject: shopName === 'Stall' ? 'Your order is confirmed' : `Your ${shopName} order is confirmed`, text, html, headers: { 'Auto-Submitted': 'auto-generated' } })
+   const result = await deliver(env, order, { deliveryId: `stall-confirmation-${order.id}`, subject: shopName === 'Stall' ? 'Your order is confirmed' : `Your ${shopName} order is confirmed`, text, html })
    if (result.status === 'accepted' || result.status === 'development') status = 'sent'
+   refusal = result.refusal
   }
  } catch { /* The order stays paid; the recorded status shows the notice did not go out. */ }
- try { return await saveOrder(env, { ...order, confirmation: { status, at: new Date().toISOString(), ...(off ? { code: 'mail_off' as const } : {}) } }, status === 'sent' ? 'confirmation.sent' : 'confirmation.failed', undefined, order.bankTransfer?'system':'stripe') }
+ try { return await saveOrder(env, { ...order, confirmation: { status, at: new Date().toISOString(), ...(off ? { code: 'mail_off' as const } : {}), ...(refusal ? { refusal } : {}) } }, status === 'sent' ? 'confirmation.sent' : 'confirmation.failed', undefined, order.bankTransfer?'system':'stripe') }
  catch { return readOrder(env.DB, order.id) }
 }
 
@@ -71,7 +90,7 @@ async function changeTrackingNotice(env: Bindings, order: Order, dispatchId: str
   const shipment = order.shipment
   const dispatch = shipment?.dispatches?.find(record => record.id === dispatchId)
   if (!shipment || dispatch?.trackingNotice?.status !== from) break
-  if (from === 'queued' && (order.trackingMailRestored || order.erasedAt || !order.customerEmail || !dispatch.tracking.some(t => t.trackingCode || t.trackingUrl))) break
+  if (['queued', 'suppressed', 'failed'].includes(from) && (order.trackingMailRestored || order.erasedAt || !order.customerEmail || !dispatch.tracking.some(t => t.trackingCode || t.trackingUrl))) break
   const dispatches = shipment.dispatches!.map(record => record.id === dispatchId ? { ...record, trackingNotice: notice } : record)
   try {
    return { order: await saveOrder(env, { ...order, shipment: { ...shipment, dispatches } }, `shipment.tracking-email-${notice.status}`, actor, 'mail'), changed: true }
@@ -90,23 +109,23 @@ export async function sendTrackingNotices(env: Bindings, order: Order, actor?: A
  if (actor?.agent || order.trackingMailRestored || order.erasedAt || !order.customerEmail) return order
  const queued = order.shipment?.dispatches?.filter(dispatch => dispatch.trackingNotice?.status === 'queued')
  if (!queued?.length) return order
- const sender = operatorMail(env), from = env.MAIL_FROM
- if (!sender || !from) return order
- for (const dispatch of queued) {
-  const deliveryId = `stall-tracking-${await digest(JSON.stringify([order.id, dispatch.id]))}`
-  const claim = await changeTrackingNotice(env, order, dispatch.id, 'queued', { status: 'uncertain', at: new Date().toISOString() }, actor)
-  order = claim.order
-  if (!claim.changed) continue
-  const current = order.shipment!.dispatches!.find(record => record.id === dispatch.id)!
-  let result: Awaited<ReturnType<typeof sender.send>>
-  try {
-   result = await sender.send({ deliveryId, from, to: [order.customerEmail!], ...trackingMessage(current, order), headers: { 'Auto-Submitted': 'auto-generated' } })
-  } catch { continue }
-  if (result.status === 'uncertain') continue
-  const status = result.status === 'accepted' ? 'submitted' : result.status === 'development' ? 'suppressed' : 'failed'
-  const notice = { status, at: new Date().toISOString(), ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}) } as const
-  // The result belongs to the already-authorized attempt, even if its operator has since signed out.
-  order = (await changeTrackingNotice(env, order, dispatch.id, 'uncertain', notice)).order
- }
+ if (!operatorMail(env) || !env.MAIL_FROM) return order
+ for (const dispatch of queued) order = await sendTracking(env, order, dispatch.id, 'queued', actor)
  return order
+}
+
+/** Claim one parcel's tracking mail, then send it once. */
+export async function sendTracking(env: Bindings, order: Order, dispatchId: string, from: TrackingNotice['status'], actor?: Actor): Promise<Order> {
+ const deliveryId = `stall-tracking-${await digest(JSON.stringify([order.id, dispatchId]))}`
+ const claim = await changeTrackingNotice(env, order, dispatchId, from, { status: 'uncertain', at: new Date().toISOString() }, actor)
+ order = claim.order
+ if (!claim.changed) return order
+ const current = order.shipment!.dispatches!.find(record => record.id === dispatchId)!
+ let result: Awaited<ReturnType<typeof deliver>> & { providerMessageId?: string | null }
+ try { result = await deliver(env, order, { deliveryId, ...trackingMessage(current, order) }) } catch { return order }
+ if (result.status === 'uncertain') return order
+ const status = result.status === 'accepted' ? 'submitted' : result.status === 'development' ? 'suppressed' : 'failed'
+ const notice = { status, at: new Date().toISOString(), ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}), ...(result.refusal ? { refusal: result.refusal } : {}) } as const
+ // The result belongs to the already-authorized attempt, even if its operator has since signed out.
+ return (await changeTrackingNotice(env, order, dispatchId, 'uncertain', notice)).order
 }

@@ -4,8 +4,10 @@ import { defineTool, ToolRefusal, type JsonSchema, type ToolDefinition } from '.
 import { businessActor, type BusinessDoor } from './agent-authority'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { canceledOrder, Problem } from './model'
+import { noticeSchema, noticeView } from './order-notices'
 import { authorizeCommand } from './permissions'
 import { refundCommand } from './refunds'
+import { movedSchema, movedView } from './source-orders'
 import { readOrder } from './store'
 
 const uuid = { type: 'string', format: 'uuid' }
@@ -43,12 +45,13 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
    ...surface.tools.find(tool => tool.name === 'stall.order.read')!,
    classes: ['standard'], target, classify,
    inputSchema: fields({ orderId: uuid }),
-   outputSchema: fields({
+   outputSchema: { ...fields({
     orderId: uuid, revision: uuid, currency: { const: 'USD' }, totalCents: cents,
     status: { enum: ['paid', 'shortfall', 'reserved', 'shipped', 'picked_up', 'canceled'] }, netRecordedCents: cents, pendingRefundsCents: cents,
     refunds: { type: 'array', items: fields(receipt) }, test: { type: 'boolean' },
     lines: { type: 'array', items: fields({ sku, quantity: count, unitCents: cents, refundedQuantity: cents }) },
-   }),
+    mail: noticeSchema, movedFrom: movedSchema,
+   }), required: ['orderId', 'revision', 'currency', 'totalCents', 'status', 'netRecordedCents', 'pendingRefundsCents', 'refunds', 'test', 'lines', 'mail'] },
    async run({ orderId }, { db }) {
     const order = await paidOrder(db, String(orderId))
     const refunds = order.refunds.map(({ id, amountCents, status }) => ({ refundId: id, amountCents, status }))
@@ -60,6 +63,7 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
     return { result: {
      orderId, revision: order.revision, currency: order.currency.toUpperCase(), totalCents: order.totalCents,
      status: canceledOrder(order) ? 'canceled' : order.status, netRecordedCents: order.totalCents - sum('succeeded'), pendingRefundsCents: sum('pending'), refunds, test: analyticsTestOrder(order), lines,
+     mail: noticeView(order), ...movedView(order),
     } }
    },
   }),

@@ -22,3 +22,7 @@ export const notInHistory = (db: D1Database, ref: SourceRef) => db.prepare(`${gu
 
 /** The number the customer was given: the old shop's for an order that moved, otherwise the start of our own. */
 export const orderNumber = (order: Pick<Order, 'id' | 'movedFrom'>) => order.movedFrom?.recordId ?? order.id.slice(0, 8)
+
+/** For an agent: where a moved order was paid, because that is also where its refund is paid. */
+export const movedSchema = { type: 'object' as const, additionalProperties: false, required: ['system', 'refunds'], properties: { system: { type: 'string' }, refunds: { type: 'string' } } }
+export const movedView = ({ movedFrom }: Pick<Order, 'movedFrom'>) => movedFrom ? { movedFrom: { system: movedFrom.system, refunds: `The payment is in ${movedFrom.system}. A person pays a refund there; Stall only records it.` } } : {}

@@ -6,6 +6,7 @@ import type { StaffRole } from './permissions'
 import type { ProductDetails } from './product-details'
 import type { PromotionSnapshot } from './promotions/model'
 import type { AnalyticsSnapshot } from './analytics/model'
+import type { MailRefusal } from './order-notices'
 export class Problem extends Error {
  constructor(public code:string, message:string, public status=409) { super(message) }
 }
@@ -19,7 +20,7 @@ export type Line={productSku?:string;variant?:Record<string,string>;personalizat
 export const physicalLines=(lines:Line[])=>lines.filter(line=>!line.digitalFile)
 export type RefundKind='lines'|'shipping'|'goodwill'|'address_change'|'cancellation'
 export type Refund={kind?:RefundKind;returnCaseId?:string;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change'|'cancellation';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff'|'store_credit';label?:string}
-export type TrackingNotice={status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}
+export type TrackingNotice={refusal?:MailRefusal;status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}
 export type ShipmentLine={orderLineId:string;itemId:string;quantity:string}
 export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];trackingNotice?:TrackingNotice;lines?:ShipmentLine[];parcel?:{id:string;preparedBy:string;approval:Approval;batchId?:string}}
 export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;batchId?:string;pierShipmentId?:string;dispatches?:PierDispatch[];fulfilledSkus?:string[];lines?:ShipmentLine[]}
@@ -34,7 +35,7 @@ export const shopCountry='US'
 export type DeliveryEstimate={earliest:string;latest:string}
 export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'|'digital'};postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];estimate?:DeliveryEstimate;place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
 export type OrderPickup={
- ready:{by:string;at:string;notice:'pending'|'sent'|'failed'|'uncertain'|'off'}
+ ready:{by:string;at:string;refusal?:MailRefusal;notice:'pending'|'sent'|'failed'|'uncertain'|'off'}
  collection?:Approval & {completedAt?:string;dispatchId?:string}
 }
 export type Assignment={id:string;assigneeId:string|null;by:string;at:string}
@@ -52,7 +53,7 @@ export type Substitution={
 )
 /** A paid order another shop took and this one fulfils. Its tax and discount are what the customer paid there. */
 export type MovedFrom={system:string;recordId?:string;discountCents:number;taxCents:number}
-export type Order={movedFrom?:MovedFrom;bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off'};trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:typeof shopCurrency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[]}
+export type Order={movedFrom?:MovedFrom;bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off';refusal?:MailRefusal};trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:typeof shopCurrency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[]}
 // Imported history, staff-recorded sales and store-credit orders carry no processor payment confirmation.
 export function hasReceipt(order: Order): order is Order & { payment: Extract<Payment, { sessionId: string }> } {
  return !!order.payment && typeof order.payment.sessionId === 'string'

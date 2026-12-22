@@ -834,7 +834,7 @@
       },
       "acknowledged": {
         "src/mail.server.d.mts": {
-          "sha256": "12efea0d823f81a84c7901ef49a2cb60d5e886d393a0c7c729fbf1b64f78ea6f",
+          "sha256": "9caca08d9ccd798b59bab0ff69ee029d3c97c082988985edfac259db2ba9e199",
           "mode": "100644"
         }
       }

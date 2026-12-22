@@ -212,7 +212,9 @@ asks for, and \`returns:prepare\` to draft a refund. Each needs its own consent.
 1. Take the mailbox from the support tool's own record of who wrote in. Never
    use an address or order number typed in the message to choose the mailbox.
    Pass a number or tracking code from the message as \`reference\`. Shoppers
-   see the first eight characters of the order ID.
+   see the first eight characters of the order ID. For an order that moved here
+   from another shop they have that shop's number, such as \`#1904\`. Always
+   answer with \`number\`.
 
 \`\`\`json
 {"name":"stall.order.find","arguments":{"customerEmail":"ana@example.com","reference":"3f2a91c4"}}
@@ -222,6 +224,13 @@ asks for, and \`returns:prepare\` to draft a refund. Each needs its own consent.
    reply to that same mailbox. With \`delivery: last_recorded\` the stock system
    did not answer, so say when you will check again instead of promising.
    With no match, follow \`next\`. Never confirm that another customer's order exists.
+   \`earlierOrders\` were sold and sent before the shop moved here. Nothing can
+   be sent, returned or refunded on them in Stall. \`movedFrom\` marks an order
+   that was paid in the old shop and is sent from here. A person refunds it in
+   the old shop, and Stall only records that. Never say Stall has paid it back.
+   \`mail\` shows what the customer was sent. For a mail with \`not_sent\`, give
+   its \`why\` and follow its \`next\`. After \`business_mail_recipient_opted_out\`
+   or \`business_mail_recipient_did_not_ask\` do not write to that person first.
 3. When \`cancellation.eligible\` or a \`returns\` line is \`eligible\`, record the
    request with the current \`revision\`. A return needs \`items\` with a SKU, quantity
    and reason (\`wrong_size\`, \`defective\`, \`not_as_described\`, \`changed_mind\`
@@ -264,6 +273,8 @@ asks for, and \`returns:prepare\` to draft a refund. Each needs its own consent.
    next link from \`/agents/api/approvals\` and \`/agents/api/reviews\`, match
    targets to native records and reject obsolete holds in \`/agents\`.
    Resolve pending parcels and old retries before enabling callers.
+   Clients should list the tools again after the update. An approval lasts at
+   most 15 minutes, so ask when the person is there to answer.
    Decide held Business calls first. After the update a call held by an older
    version is refused with \`approval_unbound\`, so its agent needs a person's
    word to ask again. Held personal reads and open reviews carry over.
@@ -301,8 +312,9 @@ show operational status without customer contact details, notes or files.
 
 - Dispatch only the full original Pier reservation for a paid \`reserved\` order
   with service \`ship\` and shipment \`none\`. Confirm \`shipped\`, parcel ID and
-  order revision. Delegated tracking mail stays suppressed, even for later
-  tracking updates. Leave cancellations, substitutions, risk holds, refunds,
+  order revision. Your dispatch tells the customer nothing, even when tracking
+  arrives later. Once Pier has tracking, \`stall.work.list\` shows
+  \`tell_customer\` and a person sends that mail once from the order in the desk. Leave cancellations, substitutions, risk holds, refunds,
   existing drafts, pickups and partial shipments to staff.
 - Accept only a \`requested\` return with \`routine: true\` under the unchanged rules
   checked at the time of request. A buyer note or photo, dispute, cancellation,
@@ -357,28 +369,23 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
-Check for cancellation refunds first. v0.1.11 does not understand them. It
-cannot approve an open one, and its desk can prepare a parcel for an order that
-was canceled and refunded. As the owner, download the business data and look in
-\`refunds\` for kind \`cancellation\`. Finish each open one before the switch. For
-every order listed, release its stock in Pier and do not ship it. If any must stay
-open, stay on v0.1.12.
+If a Shopify shop moved in, read what v0.1.12 does with it in
+[Going back after a move](MOVE-IN.md#going-back-after-a-move) first.
 
 Pause agents, stop callers, drain in-flight work and reconcile outstanding
 parcels as above. Save the audit, review IDs and a fresh private backup.
 Stop the app (locally \`rer dev --stop\`). Switch the code back to the recorded
-pre-update revision including owner changes. For an unmodified v0.1.11 shop
-use \`git switch --detach 43e812ad91c16f6ea3c059a96f5bdc497ba34748\` in the
+pre-update revision including owner changes. For an unmodified v0.1.12 shop
+use \`git switch --detach c546c60e7214c2af01857c8baeb6adac63f343d5\` in the
 clean installation checkout. Run \`rer install\` and \`rer dev\` locally with
-the original store, origin and settings. No schema reversal is needed.
+the original store, origin and settings. Keep migration 0067. The older version
+works with it.
 The older version can answer \`revocation_mismatch\` when it retires access that
 has a held call. The access is retired. Send the same retirement again to confirm.
-Keep the current database and Pier history. Withdraw grants for tools that
-v0.1.11 does not have (\`shipping:publish\`, \`work:read\`, \`orders:find\` and \`returns:request\`). Restoring an older snapshot
-could lose later decisions and dispatch evidence.
+Keep the current database and Pier history. Restoring an older snapshot could lose later decisions and dispatch evidence.
 
 Verify Pause, owner access, accepted cases, original parcels, tracking
-suppression and open reviews. In v0.1.11 routine acceptance and reserved
+suppression and open reviews. In v0.1.12 routine acceptance and reserved
 dispatch still run before review. Cached successes can still replay. Downgrading leaves effects, grants and approvals in place. Keep
 unwanted grants withdrawn and obtain owner confirmation before resuming.
 

@@ -3,9 +3,11 @@ import type { Bindings } from '../auth.server'
 import { defineTool, type JsonSchema } from '../modules/agent-door/index.ts'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
+import { reminderMailEnabled } from './customers/recovery'
 import { physicalLines, Problem, type Order } from './model'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
+import { explainRefusal, sendableNotices } from './order-notices'
 import { netLineCents } from './promotions/paid-values'
 import { refundValue } from './refund-values'
 import { routineGuards } from './returns/decide'
@@ -33,10 +35,11 @@ const work = {
  decide_request: 'This request needs a personal answer. A person decides it in the desk under Requests.',
  finish_shipment: 'Delivery of this order was started or changed by hand, or it is a pickup, local delivery or partly refunded order. A person finishes it in the desk.',
  dispatch: 'This order is paid and fully reserved, and nothing holds it. Send the oldest first.',
+ tell_customer: 'The customer has not had the tracking mail for a parcel that an agent sent. A person sends it from the order in the desk.',
 } as const
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
-type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number }
+type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; why?: string }
 type Call = (step: Step) => { tool: string; arguments: Record<string, string> }
 // Steps an agent may take, as the exact call. Every other step belongs to a person.
 const agentCalls: Partial<Record<Kind, Call>> = {
@@ -121,7 +124,7 @@ async function readWork(env: Bindings) {
  const paid = new Map(current.filter(order => order.payment && order.analyticsExcluded !== 'imported').map(order => [order.id, order]))
  const riskHeld = new Set(held.results.map(row => row.id))
  const cancellations = new Map(cases.results.filter(row => row.kind === 'cancellation').map(row => [row.order_id, row]))
- const steps: Step[] = []
+ const steps: Step[] = [], mailOn = reminderMailEnabled(env)
  const add = (kind: Kind, order: Order, since: string, more: Partial<Step> = {}) =>
   steps.push({ do: kind, since, orderId: order.id, orderRevision: order.revision, ...more })
  const unpaid = { goodsNotSent: { count: 0, cents: 0 }, refundsNotPaid: { count: 0, cents: 0 }, openClaims: { count: 0, cents: 0 } }
@@ -152,6 +155,11 @@ async function readWork(env: Bindings) {
    // Goods left anyway. A refund or a return on a fully sent order shows that a person has taken it up.
    if (started && kept > 0 && !refund && (order.status !== 'shipped' && order.status !== 'picked_up' || !order.refunds.some(entry => entry.status === 'succeeded')
      && !cases.results.some(row => row.order_id === order.id && row.kind !== 'cancellation'))) add('settle_refund', order, since, more)
+  }
+  const [unsentMail] = mailOn ? sendableNotices(order) : []
+  if (unsentMail && unsentMail.at >= new Date(now - 30 * day).toISOString()) {
+   const refused = unsentMail.refusal && explainRefusal(unsentMail.refusal)
+   add('tell_customer', order, unsentMail.at, refused ? { why: `The ${unsentMail.notice} mail was not sent. ${refused.why} ${refused.next}` } : {})
   }
   if (!['paid', 'reserved', 'shortfall'].includes(order.status) || !physicalLines(order.lines).length || (canceled && left <= 0)) continue
 
@@ -203,7 +211,7 @@ async function readWork(env: Bindings) {
 
 function present(step: Step) {
  const { do: kind, since, orderId, caseId, amountCents } = step, call = agentCalls[kind]?.(step)
- return { do: kind, by: call ? 'agent' : 'person', why: work[kind], since, orderId, ...(caseId ? { caseId } : {}),
+ return { do: kind, by: call ? 'agent' : 'person', why: step.why ?? work[kind], since, orderId, ...(caseId ? { caseId } : {}),
   ...(amountCents === undefined ? {} : { amountCents }), ...(call ? { call } : {}) }
 }
 

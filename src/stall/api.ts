@@ -49,6 +49,7 @@ import { reconcileOrder } from './orders'
 import { checkout } from './checkout'
 import { uploadMedia,mediaResponse } from './media'
 import { copyMedia } from './media-copy'
+import { sendOrderMail } from './order-mail-command'
 import { uploadDigitalFile } from './digital-files'
 import { checkoutDownloadCookie,downloadResponse } from './downloads'
 import { uploadPersonalization,uploadResponse } from './personalization'
@@ -295,6 +296,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['shipment.prepare','shipment.approve'].includes(type)) result=await shipmentCommand(env,actor,type,payload)
    else if(type==='shipment.batch.review') result=await reviewBatch(env,actor,payload.orders)
    else if(type==='shipment.batch.approve') result=await approveBatch(env,actor,text(payload.id,'Packing batch'),text(payload.revision,'Batch revision'))
+   else if(type==='order.mail.send') result=await sendOrderMail(env,actor,payload)
    else if(type==='pickup.ready'||type==='pickup.collect') result=await pickupCommand(env,actor,type,payload)
    else if(['substitution.propose','substitution.approve'].includes(type)) result=await substitutionCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)

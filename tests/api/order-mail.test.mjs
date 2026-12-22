@@ -1,0 +1,76 @@
+// Mail through the managed relay: what its refusals mean for a shop, and a contact form it cannot give a reply address.
+import assert from 'node:assert/strict'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import test from 'node:test'
+import { installation } from './harness.mjs'
+import { deliverWebhook, publish, purchase, stripeEdge } from './network.mjs'
+import { volumeStock } from './volume-stock.mjs'
+
+test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 120_000 }, async () => {
+ const stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
+ let refusal
+ const h = await installation({ outboundService: edge.handle, mailResponse: () => refusal && Response.json(refusal, { status: 403 }), bindings: {
+  PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
+  MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: 'https://mail-relay.example.test/send' } })
+ try {
+  const message = { submissionId: randomUUID(), email: 'shopper@example.test', message: 'Is the blue mug dishwasher safe?' }
+  await h.api('/api/stall/contact', message, { as: '', status: 202 })
+  const [arrived] = h.messages, [kept] = (await h.api('/api/stall/contact/inbox')).messages
+  assert.deepEqual([h.messages.length, arrived.to, kept.mailStatus], [1, 'owner@example.test', 'sent'])
+  assert.match(arrived.text, /From: shopper@example\.test\nTo answer, write a new email to shopper@example\.test\./)
+  assert.ok(arrived.text.endsWith(message.message) && !('replyTo' in arrived))
+
+  await publish(h, 'MUG-BLUE', 'Blue ceramic mug', 2450)
+  const order = async id => (await h.api('/api/stall/state')).orders.find(entry => entry.id === id)
+  const buy = async (email, answer) => {
+   refusal = answer
+   const bought = await purchase(h, edge, { email, skus: ['MUG-BLUE'], quantities: [1] })
+   assert.equal((await deliverWebhook(h, secret, edge.pay(bought.session.id))).response.status, 200)
+   return order(bought.orderId)
+  }
+  const send = (value, options) => h.command('order.mail.send', { orderId: value.id, revision: value.revision, notice: 'confirmation' }, options)
+
+  // Kept while the owner has mail to customers off, then sent once.
+  let held = await buy('later@example.test', { error: { code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off', to: 'later@example.test' } })
+  assert.deepEqual([held.confirmation.status, held.confirmation.refusal], ['failed', { code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off' }])
+  held = await send(held)
+  assert.equal(held.confirmation.refusal.reason, 'outside_mail_off', 'still off, still kept')
+  refusal = undefined
+  held = await send(held)
+  assert.equal(held.confirmation.status, 'sent')
+  assert.equal((await send(held, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
+
+  // A reply address the owner can fix behaves the same way.
+  const address = await buy('address@example.test', { code: 'business_mail_reply_address_forbidden' })
+  refusal = undefined
+  assert.equal((await send(address)).confirmation.status, 'sent')
+
+  // Stop means stop, on this order and on the next.
+  for (const code of ['business_mail_recipient_opted_out', 'business_mail_recipient_did_not_ask']) {
+   const email = `${code}@example.test`, first = await buy(email, { error: code }), count = h.messages.length
+   assert.equal((await send(first, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
+   assert.deepEqual((await buy(email)).confirmation.refusal, { code })
+   assert.equal(h.messages.length, count, 'nobody writes to them again')
+  }
+
+  // A basket reminder waits for the owner, and a stop ends all marketing mail to that person.
+  const remind = async (email, answer) => {
+   const id = randomUUID(), hash = createHash('sha256').update(email).digest('hex'), at = Date.now()
+   await h.db.batch([
+    h.db.prepare("INSERT INTO st_shop_carts(id,owner_email,revision,value_json,updated_at) VALUES(?,?,'1','{\"lines\":[]}','2026-01-01')").bind(id, email),
+    h.db.prepare("INSERT INTO st_cart_recovery(cart_id,cart_revision,email_hash,policy_version,snapshot_json,due_at,expires_at) VALUES(?,'1',?,'1','[]',?,?)").bind(id, hash, at - 1, at + 86_400_000 * 5),
+   ])
+   refusal = answer
+   assert.equal((await (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '* * * * *' })).outcome, 'ok')
+   return { row: await h.db.prepare('SELECT token_hash,due_at FROM st_cart_recovery WHERE cart_id=?').bind(id).first(), stopped: !!await h.db.prepare("SELECT 1 FROM st_customer_suppressions WHERE email_hash=? AND channel='email'").bind(hash).first() }
+  }
+  const waiting = await remind('basket@example.test', { code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off' })
+  assert.ok(waiting.row.token_hash === null && waiting.row.due_at > Date.now() && !waiting.stopped)
+  assert.deepEqual(await remind('basket-stop@example.test', { code: 'business_mail_recipient_opted_out' }), { row: null, stopped: true })
+
+  // A code nobody has met yet stays readable, and nothing but the code is kept.
+  const unknown = await buy('unknown@example.test', { code: 'business_mail_new_rule', detail: 'private words' })
+  assert.deepEqual(unknown.confirmation.refusal, { code: 'business_mail_new_rule' })
+  assert.equal((await send(unknown, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
+ } finally { await h.close() }
+})

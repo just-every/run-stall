@@ -7,11 +7,12 @@ import { historicalOrders } from './customers/order-history'
 import { withConnections } from './connections'
 import { exactRevision } from './fulfilment'
 import { actorLabel, canceledOrder, fail, type Order } from './model'
+import { noticeSchema, noticeView } from './order-notices'
 import { customerCases, openCase, orderCases } from './returns/cases'
 import { eligibility } from './returns/eligibility'
 import { loadPolicy, reasons } from './returns/policy'
 import { refreshShipments } from './shipment-sync'
-import { orderNumber } from './source-orders'
+import { movedSchema, movedView, orderNumber } from './source-orders'
 import { readOrder } from './store'
 
 const uuid = { type: 'string', format: 'uuid' }
@@ -63,8 +64,9 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
      cancellation: fields({ eligible: boolean, reason: string }, ['reason']),
      returns: list(fields({ sku: string, eligible: boolean, quantity: count, reasons: list(string) })),
      returnsCloseAt: string, requests: list(caseFields),
-     refunds: list(fields({ refundId: uuid, status: string, amountCents: cents })),
-    }, ['estimatedDelivery', 'returnsCloseAt'])),
+     refunds: list(fields({ refundId: uuid, status: string, amountCents: cents })), mail: noticeSchema,
+     movedFrom: movedSchema,
+    }, ['estimatedDelivery', 'returnsCloseAt', 'movedFrom'])),
     more: boolean, unmatchedOrders: count,
     delivery: { enum: ['current', 'last_recorded'] },
     earlierOrders: list(fields({ number: string, system: string, placedAt: string, status: string, currency: { const: 'USD' }, totalCents: cents, refundedCents: cents,
@@ -114,7 +116,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
       returns: canceled ? [] : view.lines.map(({ sku, eligible, remaining, reasons }) => ({ sku, eligible, quantity: remaining, reasons })),
       ...(view.returnsOpen?.endsAt ? { returnsCloseAt: view.returnsOpen.endsAt } : {}),
       requests: requests.map(caseView),
-      refunds: order.refunds.map(({ id, status, amountCents }) => ({ refundId: id, status, amountCents })),
+      refunds: order.refunds.map(({ id, status, amountCents }) => ({ refundId: id, status, amountCents })), mail: noticeView(order), ...movedView(order),
      }
     }))
     const policy = stored?.value

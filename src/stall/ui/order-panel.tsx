@@ -21,6 +21,7 @@ import { pickupLabels, pickupSummary } from '../pickup'
 import { PickupPlace } from './pickup'
 import { deliveryEstimateLabel } from './shipping-options'
 import { ParcelClaims } from './parcel-claims'
+import { UnsentMail } from './order-mail'
 import { DeskSubstitution } from './substitution'
 
 type Editing = 'shipment' | 'refund' | null
@@ -77,7 +78,7 @@ function Dispatches({ order }: { order: Order }) {
     {shipment.trackingNotice && <p className="st-small">
       {shipment.trackingNotice.status === 'queued' && order.erasedAt ? 'Tracking email skipped after customer erasure'
        : shipment.trackingNotice.status === 'queued' && order.trackingMailRestored ? 'Tracking email was queued at the time of export'
-       : shipment.trackingNotice.status === 'suppressed' && shipment.parcel?.approval.by.startsWith('agent:') ? 'Tracking email suppressed for delegated dispatch (no email permission)'
+       : shipment.trackingNotice.status === 'suppressed' && shipment.parcel?.approval.by.startsWith('agent:') ? 'No tracking email: an agent sent this parcel'
        : trackingNoticeLabel[shipment.trackingNotice.status]} · <When at={shipment.trackingNotice.at} />
     </p>}
   </div>)}</>
@@ -172,7 +173,8 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
     <section className="st-panel-block"><h3>Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})</h3>
       <ul className="st-items">{order.lines.map(line => { const gap = line.itemId ? short[line.itemId] : undefined; return <li key={line.sku}><div><span>{line.name}</span><small>{line.sku}{line.digitalFile && ' · Digital download'}</small>{line.description && <small>{line.description}</small>}{line.variant && <small>{Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')}</small>}{line.personalization?.map(answer => <small key={answer.key}>{answer.label}: {answer.fileId ? <a href={`/api/stall/uploads/${answer.fileId}`} target="_blank" rel="noreferrer">{answer.value}</a> : answer.value}{answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}</small>)}</div><span className="st-num">{money(line.unitCents)}</span><span className="st-qty">× {line.quantity}</span><span className="st-num">{money(line.quantity * line.unitCents)}</span>{gap && <p className="st-short">Short in Pier ({gap.reserved} of {gap.quantity} reserved)</p>}</li> })}</ul>
     </section>
-    <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
+    <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : order.confirmation.refusal ? '' : `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
+    <UnsentMail order={order} busy={busy} run={run} canApprove={canApprove} />
     <section className="st-panel-block st-sums">
       <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(order.shippingCents ?? 0)}</span></p>
       {order.shipping?.estimate && <p className="st-small">Estimated delivery at checkout {deliveryEstimateLabel(order.shipping.estimate)}</p>}

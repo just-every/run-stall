@@ -111,7 +111,8 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const error = result => result._meta['com.runeditrun/error']?.code
  const snapshot = { orderId, revision: order.revision, currency: 'USD', status: 'shipped',
   totalCents: 4900, netRecordedCents: 4900, pendingRefundsCents: 0, refunds: [], test: false,
-  lines: [{ sku, quantity: 2, unitCents: 2450, refundedQuantity: 0 }] }
+  lines: [{ sku, quantity: 2, unitCents: 2450, refundedQuantity: 0 }],
+  mail: [{ notice: 'confirmation', status: 'sent', at: order.confirmation.at }] }
  assert.equal(error(await lookup({ email: 'buyer@example.test' })), 'invalid_arguments')
  assert.equal(error(await lookup({ orderId: randomUUID() })), 'not_found')
  assert.equal(error(await lookup({ orderId: unpaid.orderId })), 'not_found')
@@ -709,6 +710,16 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  assert.deepEqual(tracked.shipment.dispatches, [{ ...receipt, tracking: [{ trackingCode: 'TEST-TRACK' }] }])
  assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)
  assert.equal(shop.messages.length, 0)
+ // The agent sees that nobody told the customer. A person sends that mail, once.
+ const [untold] = (await run('order.read', { orderId }, await token('orders:read'))).mail.filter(entry => entry.notice === 'tracking')
+ assert.deepEqual([untold.status, untold.next], ['not_sent', 'A person sends the tracking mail from the order.'])
+ const tell = { orderId, notice: 'tracking', dispatchId: tracked.shipment.dispatches[0].id }
+ const told = await Promise.all([tracked.revision, tracked.revision].map(revision => shop.request('/api/stall/commands', { method: 'POST', body: { type: 'order.mail.send', payload: { ...tell, revision } } })))
+ assert.deepEqual(told.map(response => response.status).sort(), [200, 409])
+ const mailed = (await shop.api('/api/stall/state')).orders.find(o => o.id === orderId)
+ assert.equal(mailed.shipment.dispatches[0].trackingNotice.status, 'submitted')
+ assert.equal((await shop.command('order.mail.send', { ...tell, revision: mailed.revision }, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
+ assert.deepEqual(shop.messages.map(message => message.subject), ['Track your shipment'])
  await policy([], { revoked: { agents: [], consents: [context.consent] } })
  await invoke('order.list', {}, reader, 401)
  await invoke('return.list', {}, cases, 401)
@@ -812,6 +823,23 @@ test('The work list follows a cancellation and an item refund without a refused 
  const { shop, edge, sku, act, order, buy, at, ask, caseRow, accept, send, leave, approve, work } = await supportShop(t)
  const ana = await buy('ana@example.test')
  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
+ // Each relay refusal gives an agent its own reason and next step. Only a mail the owner can release becomes work.
+ const mailSaid = refusal => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json(?)) WHERE id=?").bind(JSON.stringify({ status: refusal ? 'failed' : 'sent', at: new Date().toISOString(), ...(refusal ? { refusal } : {}) }), ana).run()
+ for (const [refusal, why, next, waits] of [
+  [{ code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off' }, /not turned on mail to customers/, /Keep the mail/, true],
+  [{ code: 'business_mail_reply_address_forbidden' }, /reply address/, /owner fixes the reply address/, true],
+  [{ code: 'business_mail_recipient_opted_out' }, /told the shop to stop/, /Never write to them again/, false],
+  [{ code: 'business_mail_recipient_did_not_ask' }, /did not ask/, /Do not write to them again/, false],
+  [{ code: 'business_mail_new_rule' }, /business_mail_new_rule/, /Nothing was sent/, false],
+ ]) {
+  await mailSaid(refusal)
+  const [told] = (await act('order.read', { orderId: ana })).mail, [found] = (await act('order.find', { customerEmail: 'ana@example.test' })).orders
+  assert.deepEqual([told.notice, told.status, told.code, told.reason], ['confirmation', 'not_sent', refusal.code, refusal.reason])
+  assert.match(told.why, why); assert.match(told.next, next)
+  assert.deepEqual(found.mail, [told])
+  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent'], ...(waits ? [['tell_customer', 'person']] : [])])
+ }
+ await mailSaid()
  const canceling = await ask(ana, 'cancellation')
  assert.deepEqual(await work(ana), { steps: [['decide_request', 'person']], call: undefined, owed: [4900, 0, 4900], sold: 2 })
  await shop.api('/api/stall/contact', { submissionId: randomUUID(), email: 'ana@example.test', orderReference: ana, message: 'Please cancel' }, { as: '', status: 202 })
