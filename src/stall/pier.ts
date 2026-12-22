@@ -111,15 +111,19 @@ async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWr
    guard?.checkStock(state)
   },guard?.claim)
 }
+// Pier keeps sales in US dollars. It reserves another currency's goods without a price or
+// payment, so an amount never appears there under the wrong currency; Stall keeps the money.
+const sharesMoney=(o:Order)=>o.currency==='usd'
+const pierMoney=(o:Order)=>sharesMoney(o)?{currency:o.currency.toUpperCase()}:{}
 export async function reserveOrder(env:Bindings,o:Order) {
  assertOriginalPier(env,o)
  const lines=physicalLines(o.lines)
- const result=await commandWork(env,o,{commandId:originalReservationWork(o.id),type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:lines.flatMap(l=>{const cents=netLineCents(o,l),unit=Math.floor(cents/l.quantity),extra=cents%l.quantity;return [{itemId:l.itemId,quantity:l.quantity-extra,price:unit},{itemId:l.itemId,quantity:extra,price:unit+1}].filter(b=>b.quantity>0).map(b=>({...b,quantity:String(b.quantity),price:(b.price/100).toFixed(2)}))})}},o.id)
+ const result=await commandWork(env,o,{commandId:originalReservationWork(o.id),type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',...pierMoney(o),lines:lines.flatMap(l=>{if(!sharesMoney(o))return [{itemId:l.itemId,quantity:String(l.quantity)}];const cents=netLineCents(o,l),unit=Math.floor(cents/l.quantity),extra=cents%l.quantity;return [{itemId:l.itemId,quantity:l.quantity-extra,price:unit},{itemId:l.itemId,quantity:extra,price:unit+1}].filter(b=>b.quantity>0).map(b=>({...b,quantity:String(b.quantity),price:(b.price/100).toFixed(2)}))})}},o.id)
  if(typeof result?.id!=='string') fail('PIER_RESPONSE','Pier did not return the reserved order. Reconcile the same order to recover it.',502)
  // Pier's order contains merchandise only. Allocate that portion of the verified
  // charge to it; the separate shipping charge and gross payment remain in Stall.
  const merchandiseCents=lines.reduce((sum,line)=>sum+netLineCents(o,line),0)
- if(o.payment?.intentId) await commandWork(env,o,{commandId:`stall-payment-${o.id}`,type:'order.channelPayment',payload:{orderId:result.id,payment:{provider:'stripe',reference:o.payment.intentId,amount:(merchandiseCents/100).toFixed(2),currency:o.currency.toUpperCase(),paidAt:o.payment.paidAt,orderReference:o.id}}},o.payment.intentId)
+ if(o.payment?.intentId&&sharesMoney(o)) await commandWork(env,o,{commandId:`stall-payment-${o.id}`,type:'order.channelPayment',payload:{orderId:result.id,payment:{provider:'stripe',reference:o.payment.intentId,amount:(merchandiseCents/100).toFixed(2),currency:o.currency.toUpperCase(),paidAt:o.payment.paidAt,orderReference:o.id}}},o.payment.intentId)
  return result
 }
 /** An accepted exchange sets the replacement aside under its own deterministic Pier command; replay after a lost response returns the original reservation. */
@@ -132,7 +136,7 @@ export async function reserveExchange(env:Bindings,o:Order,caseId:string,lines:{
   if(!item?.itemId||(!journaled&&BigInt(line.quantity)*SCALE>decimal(item.available))) fail('EXCHANGE_STOCK',`${line.sku} is no longer available in the requested quantity. Refuse the exchange or offer a return.`)
   return {itemId:item.itemId,quantity:line.quantity,unitCents:line.unitCents}
  })
- const result=await commandWork(env,o,{commandId,type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',currency:o.currency.toUpperCase(),lines:wanted.map(l=>({itemId:l.itemId,quantity:String(l.quantity),price:(l.unitCents/100).toFixed(2)}))}},caseId)
+ const result=await commandWork(env,o,{commandId,type:'order.create',payload:{customerId:o.pierCustomerId,channel:'stall',...pierMoney(o),lines:wanted.map(l=>({itemId:l.itemId,quantity:String(l.quantity),...(sharesMoney(o)?{price:(l.unitCents/100).toFixed(2)}:{})}))}},caseId)
  if(typeof result?.id!=='string'||!fullyReserved(result,wanted as unknown as Line[])) fail('PIER_RESPONSE','Pier did not reserve the full replacement. Try the same decision again to recover it.',502)
  return {pierOrderId:result.id as string,lines:lines.map(({sku,quantity})=>({sku,quantity}))}
 }

@@ -1,3 +1,4 @@
+import { currencyCode } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type ToolContext, type ToolDefinition } from '../modules/agent-door/index.ts'
@@ -71,7 +72,7 @@ export function publicationTools(env: Bindings, door: BusinessDoor) {
    outputSchema: { type: 'object', additionalProperties: false, required: ['sku', 'revision'], properties: { sku, revision } },
    summary: args => ({ target: { id: String(args.sku), name: String(args.name) },
     items: [args.revision ? 'Draft against ' + args.revision : 'Draft a new product', String(args.description)],
-    amount: { value: Number(args.unitCents) / 100, currency: 'USD' } }),
+    amount: { value: Number(args.unitCents) / 100, currency: currencyCode } }),
    async run(args, ctx) {
     const product = await writeCatalog(env, args, ctx, door, prepare)
     return { result: { sku: product.id, revision: product.revision } }

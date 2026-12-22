@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { canonicalJson, sha256, type SourceBundle } from '../../modules/import-kit/src/d1/index';
 import { isProductCSVValueError, parseCSV, productCSVBytes, productPriceCents } from './csv';
 import { plainDescription } from './description';
@@ -87,7 +88,7 @@ export function wooCommerceProductSource(csv: string, namespace = defaultNamespa
     diagnostics: [
       {
         severity: 'warning', code: 'IMPORT_WOOCOMMERCE_LISTINGS',
-        message: 'WooCommerce simple products stage as unpublished drafts at their regular prices. Confirm the source uses USD and the SKUs match Pier. The report below lists populated columns that stay in the original CSV and descriptions converted to plain text.',
+        message: `WooCommerce simple products stage as unpublished drafts at their regular prices. Confirm the source uses ${currencyCode} and the SKUs match Pier. The report below lists populated columns that stay in the original CSV and descriptions converted to plain text.`,
       },
       ...[...omitted].map(([field, rows]) => ({
         severity: 'warning' as const, code: wooCommerceCoverageCode, field,

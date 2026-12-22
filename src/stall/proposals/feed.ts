@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { productPath } from '../shop-paths'
 import type { Bindings } from '../../auth.server'
 import { sellables } from '../listing'
@@ -26,7 +27,7 @@ export function channelMapping(value: Omit<ProductValue, 'draft'>, origin: strin
  const link = `${origin}${productPath(handleOf(value))}`
  const items: FeedItem[] = sellables(value).map(item => ({
   id: item.sku, item_group_id: value.sku, title: item.label ? `${value.name} — ${item.label}` : value.name,
-  description: value.description, price: `${(item.unitCents / 100).toFixed(2)} USD`,
+  description: value.description, price: `${(item.unitCents / 100).toFixed(2)} ${currencyCode}`,
   link: item.variant ? `${link}?${new URLSearchParams({ variant: item.sku })}` : link,
   ...(image ? { image_link: `${origin}/api/stall/media/${item.variant?.mediaId ?? image.id}` } : {}),
   ...(item.variant ? { attributes: item.variant.options } : {})

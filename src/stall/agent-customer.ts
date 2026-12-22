@@ -1,3 +1,4 @@
+import { currencyCode } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema } from '../modules/agent-door/index.ts'
@@ -56,7 +57,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
     orders: list(fields({
      orderId: uuid, number: string, revision: uuid, placedAt: string, status: string, service: string,
      estimatedDelivery: fields({ earliest: string, latest: string }),
-     currency: { const: 'USD' }, totalCents: cents, refundedCents: cents,
+     currency: { const: currencyCode }, totalCents: cents, refundedCents: cents,
      items: list(fields({ sku: string, name: string, quantity: count })),
      parcels: list(fields({ shippedAt: string, deliveryStatus: string, tracking: list(fields({ code: string, url: string }, ['code', 'url'])),
       items: list(fields({ sku: string, quantity: count })) }, ['shippedAt', 'deliveryStatus'])),
@@ -99,7 +100,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
       status: canceled ? 'canceled' : order.shipment?.dispatches?.length && order.status !== 'shipped' ? 'partly_shipped' : order.status,
       service: order.shipping?.service.kind ?? 'ship',
       ...(estimate ? { estimatedDelivery: { earliest: estimate.earliest, latest: estimate.latest } } : {}),
-      currency: 'USD', totalCents: order.totalCents,
+      currency: currencyCode, totalCents: order.totalCents,
       refundedCents: order.refunds.reduce((sum, r) => sum + (r.status === 'succeeded' ? r.amountCents : 0), 0),
       items: order.lines.map(({ sku, name, quantity }) => ({ sku, name, quantity })),
       parcels: (order.shipment?.dispatches ?? []).map(d => ({

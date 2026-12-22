@@ -16,6 +16,29 @@ and desk palette. Setup preserves the storefront copy when saving name or color.
 the file format. To change artwork, replace the corresponding files in
 `public/brand`. Save the actual source revision with each installation backup.
 
+## Set the currency and delivery countries
+
+A shop sells in US dollars and delivers within the United States unless
+`src/branding.json` says otherwise. For an Australian shop that also posts to
+New Zealand, add:
+
+```json
+"market": { "currency": "aud", "shipsTo": ["AU", "NZ"] }
+```
+
+`currency` is `usd`, `aud` or `nzd`. `shipsTo` lists `US`, `AU` or `NZ`, with the
+shop's home country first. Set it before publishing the first price and keep it:
+saved prices are plain cents, and a change does not convert them. The market
+applies to the storefront, checkout, staff-recorded sales, refunds, order mail,
+receipts and the agent tools. Stripe collects a delivery address only in the
+country the shopper was quoted for. Give a country its own rate under
+[Shipping profiles](SHIPPING.md#delivery-countries).
+
+Outside US dollars, Pier reserves and dispatches the stock without a price or
+payment, because it keeps sales in US dollars. Stripe Tax and store credit are
+also US-dollar only and refuse to start. Stall records no GST and its receipt is
+not a tax invoice. Set the **Shop time zone** in Settings as well.
+
 ## Carry a catalog value through the shop
 
 | Use | Editor | Shop listing | Shop search | Business export |

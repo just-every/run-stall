@@ -1,3 +1,5 @@
+import { addressCountries } from '../market'
+import { placeValue } from '../delivery-address'
 import { pickupSummary } from '../pickup'
 import { historicalOrders } from './order-history'
 import { customerCases } from '../returns/cases'
@@ -68,10 +70,8 @@ export async function account(env:Bindings,a:Actor,refreshReviewFulfillment=fals
  return {email,returnCases,orders:[...history.map(order=>({...customerOrder(order),reviewLines:reviewLines.get(order.id)??[]})),...await historicalOrders(env.DB,email)].sort((x,y)=>y.createdAt.localeCompare(x.createdAt)||y.id.localeCompare(x.id)),addresses,requests,giftBalanceStatus:'recorded_ledger',authentication:'native_verified_email_invitation',registration:'individual_owner_review_required'}
 }
 export function addressValue(p:any) {
- if(!p||typeof p!=='object'||Array.isArray(p)||!['US','CA'].includes(p.country)) fail('INPUT','Choose a US or Canadian address.',400)
- const value={name:text(p.name,'Recipient',200),line1:text(p.line1,'Address line 1',200),line2:p.line2?text(p.line2,'Address line 2',200):'',city:text(p.city,'City',100),state:text(p.state,'State or province',2).toUpperCase(),postal_code:text(p.postal_code,'Postal code',10).toUpperCase(),country:p.country as string}
- if(!/^[A-Z]{2}$/.test(value.state)||(value.country==='US'?!/^\d{5}(-\d{4})?$/.test(value.postal_code):! /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTVWXYZ] ?\d[ABCEGHJ-NPRSTVWXYZ]\d$/.test(value.postal_code))) fail('INPUT','Enter a valid two-letter state/province and postal code.',400)
- return value
+ const {city,state,postal_code,country}=placeValue(p,addressCountries,{state:'State or province',...(['US','CA'].includes(p?.country)?{place:'Enter a valid two-letter state/province and postal code.'}:{})})
+ return {name:text(p.name,'Recipient',200),line1:text(p.line1,'Address line 1',200),line2:p.line2?text(p.line2,'Address line 2',200):'',city,state,postal_code,country}
 }
 export async function saveAddress(env:Bindings,a:Actor,p:any,remove=false) {
  if(!p||Object.keys(p).some(k=>!['id','revision','address'].includes(k))) fail('INPUT','Supply only the address and its current revision.',400)

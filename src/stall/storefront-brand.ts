@@ -1,4 +1,5 @@
 import { ink } from '../base/theme-frame'
+import { currencyWords, shopCurrency } from './market'
 import branding from '../branding.json'
 
 const brand: { name: string; primaryColor: string; storefront?: { heading?: string; description?: string } } = branding
@@ -7,7 +8,7 @@ export const shopName = brand.name
 export const shopTitle = (page: string) => `${page} · ${shopName}`
 export const storefrontCopy = {
   heading: brand.storefront?.heading ?? 'Choose something good.',
-  description: brand.storefront?.description ?? 'Available products, current stock, and a clear total in US dollars.',
+  description: brand.storefront?.description ?? `Available products, current stock, and a clear total in ${currencyWords[shopCurrency]}.`,
 }
 
 const accent = brand.primaryColor

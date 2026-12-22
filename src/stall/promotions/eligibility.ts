@@ -62,7 +62,7 @@ export async function qualification(env:Bindings,code:unknown,address:string,sub
   if(!await customerEligible(env,rule,address,context?.verifiedEmail))deny('CUSTOMER_ELIGIBILITY','This promotion requires a currently verified eligible customer account.')
   if(rule.type==='free_shipping') {
    if(shippingKind!=='ship'||shippingCents<=0)deny('NO_SHIPPING_CHARGE','This promotion requires a paid shipping service.')
-   if(rule.countries.length&&!rule.countries.includes(context?.country??'US'))deny('COUNTRY','This shipping destination is not eligible.')
+   if(rule.countries.length&&!rule.countries.includes(context?.country??context?.shipping.country??'US'))deny('COUNTRY','This shipping destination is not eligible.')
    if(rule.zones.length&&!rule.zones.some(z=>context?.shipping.postalCode?.startsWith(z)))deny('SHIPPING_ZONE','This shipping zone is not eligible.')
    if(rule.maximumRateCents!==null&&shippingCents>rule.maximumRateCents)deny('SHIPPING_RATE','This shipping rate exceeds the promotion maximum.')
   }

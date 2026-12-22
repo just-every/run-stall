@@ -1,3 +1,4 @@
+import { postalName } from './market'
 import { transferInstructions } from './bank-transfer'
 import { analyticsTestSession } from './analytics/test-mode'
 import { paidTaxAddress,requireTaxDestination } from './tax/commerce-provider'
@@ -61,13 +62,13 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  if(order.status===status&&JSON.stringify(order.reservation)===JSON.stringify(reservation)) return order
  return saveOrder(env,{...order,reservation,status},full?'stock.reserved':'stock.shortfall',actor)
 }
-/** Stripe collects the delivery address after the shopper was quoted for one ZIP
- * code. Stock is reserved only for that destination; another needs a fresh quote
+/** Stripe collects the delivery address after the shopper was quoted for one postal
+ * code and country. Stock is reserved only for that destination; another needs a fresh quote
  * and checkout, so staff refund this payment instead. */
 function requireQuotedDestination(order:Order) {
-
- const quoted=order.shipping?.service.kind==='pickup'?undefined:order.shipping?.postalCode
- if(quoted!==undefined&&order.shippingDetails?.address.postal_code.slice(0,5)!==quoted) fail('DESTINATION_CHANGED','The delivery address paid in Stripe is outside the ZIP code this order was quoted for. Refund this payment; the shopper checks out again for that address.',409)
+ if(!order.shipping||order.shipping.service.kind==='pickup')return
+ const {country,postalCode}=order.shipping,paid=order.shippingDetails?.address
+ if((country&&paid?.country!==country)||(postalCode!==undefined&&paid?.postal_code.trim().slice(0,5)!==postalCode)) fail('DESTINATION_CHANGED',`The delivery address paid in Stripe is outside the ${postalName(country??'US')} this order was quoted for. Refund this payment; the shopper checks out again for that address.`,409)
 }
 export async function refreshRisk(env:Bindings,order:Order) {
  if(order.payment?.source==='staff'||!order.payment?.intentId||!await riskEnabled(env.DB)) return {observed:false}

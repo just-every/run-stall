@@ -1,3 +1,4 @@
+import { cityLine, currencyCode } from '../market'
 import { useRef,useState,type FormEvent } from 'react'
 import { errorMessage,money,request } from './api'
 import { Notice } from './primitives'
@@ -36,7 +37,7 @@ export function HistoricalOrderImport({canManage,onImported}:{canManage:boolean;
  }
  if(!canManage)return null
  return <details className="st-panel st-stack" style={{overflowWrap:'anywhere'}}><summary>Import historical orders</summary>
-  <p>Bring in past USD orders from a named source. Matching source and order references skip exact duplicates; different facts require reconciliation. These records appear in the verified customer’s history and paid customer totals.</p>
+  <p>Bring in past {currencyCode} orders from a named source. Matching source and order references skip exact duplicates; different facts require reconciliation. These records appear in the verified customer’s history and paid customer totals.</p>
   <p className="st-small">Importing records moves no money, reserves no stock and sends no messages. It creates no customer sign-in account.</p>
   <form className="st-stack" aria-label="Import historical orders" onSubmit={event=>void inspect(event)}>
    <label>Historical source system<input required maxLength={100} value={source} disabled={busy} onChange={event=>{setSource(event.target.value);resetReview()}} placeholder="Previous shop"/></label>
@@ -53,7 +54,7 @@ export function HistoricalOrderImport({canManage,onImported}:{canManage:boolean;
      <p>{row.email} · <When at={order.createdAt}/> · {order.status.replaceAll('_',' ')} · {order.paid?'Recorded as paid':'Recorded as unpaid'}</p>
      <dl className="st-definition"><div><dt>Original total</dt><dd>{money(order.totalCents)}</dd></div><div><dt>Shipping</dt><dd>{money(order.shippingCents)}</dd></div><div><dt>Tax</dt><dd>{money(order.taxCents)}</dd></div><div><dt>Succeeded refunds</dt><dd>{money(refunded)}</dd></div></dl>
      <ul>{order.lines.map((line,index)=><li key={index}>{line.name} · {line.sku} · {line.quantity} × {money(line.unitCents)}</li>)}</ul>
-     {order.shippingDetails&&<address>{order.shippingDetails.name}<br/>{order.shippingDetails.address.line1}<br/>{order.shippingDetails.address.line2&&<>{order.shippingDetails.address.line2}<br/></>}{order.shippingDetails.address.city}, {order.shippingDetails.address.state} {order.shippingDetails.address.postal_code} · {order.shippingDetails.address.country}</address>}
+     {order.shippingDetails&&<address>{order.shippingDetails.name}<br/>{order.shippingDetails.address.line1}<br/>{order.shippingDetails.address.line2&&<>{order.shippingDetails.address.line2}<br/></>}{cityLine(order.shippingDetails.address)} · {order.shippingDetails.address.country}</address>}
      {!!order.refunds.length&&<ul aria-label={`Historical refunds for ${order.source.recordId}`}>{order.refunds.map(refund=><li key={refund.id}>{refund.id} · {money(refund.amountCents)} · {refund.status}</li>)}</ul>}
      {order.shipment?.dispatches.map((dispatch,index)=><p key={index}>Shipment: {dispatch.deliveryStatus} · <When at={dispatch.shippedAt}/>{dispatch.tracking.map((tracking,index)=><span key={index}>{tracking.trackingCode&&<> · Tracking: {tracking.trackingCode}</>}{tracking.trackingUrl&&<> · <a href={tracking.trackingUrl} target="_blank" rel="noreferrer">Track historical shipment</a></>}</span>)}</p>)}
     </li>

@@ -1,3 +1,4 @@
+import { adjectives, cityLine, currencyCode, delivers, postalKey, shipsTo } from '../market'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AddressFields, blankAddress } from './address-book'
 import { money, request, errorMessage } from './api'
@@ -6,7 +7,7 @@ import { CheckoutAnswers, useCheckoutAnswers } from './checkout-answers'
 import type { Cart, CartLine, CartShopper } from './customer-types'
 import { Notice } from './primitives'
 import { PromotionCode, usePromotionCode } from './promotion-code'
-import { deliveryEstimateLabel, ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
+import { deliveryEstimateLabel, destination, ShippingChoice, useShippingQuote } from './shipping-options'
 import type { Item } from './shop'
 import { TaxCheckout, useTaxCheckout } from './tax-checkout'
 
@@ -109,10 +110,10 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
   const questions = useCheckoutAnswers(cart.value.shopper)
   const digitalOnly = cart.value.lines.every(line => items.some(item => item.sku === line.sku && item.digital))
   const hasDownloads = cart.value.lines.some(line => items.some(item => item.sku === line.sku && item.digital))
-  const us = address.country === 'US'
-  const zip = zipOf(address.postal_code)
-  const delivery = useShippingQuote(us || digitalOnly ? cart.value.lines : [], digitalOnly ? '' : address.postal_code, cart.value.shipping?.service)
-  const shipping = delivery.chosen && { service: delivery.chosen.code, quote: delivery.chosen.quote, ...(digitalOnly ? {} : { postalCode: zip }) }
+  const served = delivers(address.country)
+  const zip = postalKey(address.country, address.postal_code)
+  const delivery = useShippingQuote(served || digitalOnly ? cart.value.lines : [], digitalOnly ? '' : address.postal_code, cart.value.shipping?.service, address.country)
+  const shipping = delivery.chosen && { service: delivery.chosen.code, quote: delivery.chosen.quote, ...(digitalOnly ? {} : { ...destination(address.country), postalCode: zip }) }
   const purchase = { lines: cart.value.lines, customerEmail: email.trim(), shipping }
   const promotion = usePromotionCode(purchase, cart.value.promotionCode)
   const promotionCode = promotion.code.trim()
@@ -179,7 +180,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
 
   async function reviewOrder(event: FormEvent) {
     event.preventDefault()
-    if (busy || !questions.definition || ((us || digitalOnly) && (!shipping || (!digitalOnly && !zip) || tax.blocked || promotion.blocked))) return
+    if (busy || !questions.definition || ((served || digitalOnly) && (!shipping || (!digitalOnly && !zip) || tax.blocked || promotion.blocked))) return
     setWorking(true)
     changed()
     try {
@@ -187,7 +188,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
         lines: cart.value.lines, customerEmail: email.trim(), shopper: details(), shipping,
         promotionCode: promotionCode || undefined,
         ...(bankTransfer ? { paymentMethod: 'bank_transfer' as const } : {}),
-        ...(tax.quote && (us || digitalOnly) ? { taxQuoteId: tax.quote.quoteId, taxTotalCents: tax.quote.totalCents } : {}),
+        ...(tax.quote && (served || digitalOnly) ? { taxQuoteId: tax.quote.quoteId, taxTotalCents: tax.quote.totalCents } : {}),
       })
       if (saved) setReview(await request<Review>('/api/stall/cart/review', cartReference(saved)))
     } catch (error) {
@@ -224,12 +225,12 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
       {!digitalOnly && <fieldset className="st-stack" disabled={busy}><legend>Delivery address</legend>
         <AddressFields value={address} change={value => { setAddress(value); changed() }} />
       </fieldset>}
-      {us || digitalOnly ? <>
-        <ShippingChoice state={delivery} zip={address.postal_code} busy={busy} />
+      {served || digitalOnly ? <>
+        <ShippingChoice state={delivery} zip={address.postal_code} country={address.country} busy={busy} />
         {delivery.unasked && shipping && <div className="st-row"><span>{delivery.chosen?.name}</span><strong>{money(delivery.chosen!.cents)}</strong></div>}
         <PromotionCode state={promotion} busy={busy} changed={changed} />
         <TaxCheckout state={tax} disabled={busy || !shipping || !email || (!digitalOnly && (!zip || !address.line1 || !address.city || !address.state)) || promotion.blocked} useDeliveryAddress={!digitalOnly} />
-      </> : <Notice>This shop accepts payments for US addresses only. You can save your Canadian address and basket.</Notice>}
+      </> : <Notice>This shop accepts payments for {adjectives(shipsTo, 'and')} addresses only. You can save your Canadian address and basket.</Notice>}
       {offerBankTransfer && (checkoutReady
         ? <label>Payment method<select value={paymentMethod} disabled={busy} onChange={event => { setPaymentMethod(event.target.value); changed() }}><option value="stripe">Stripe</option><option value="bank_transfer">Bank transfer</option></select></label>
         : <p>Payment method · Bank transfer</p>)}
@@ -242,7 +243,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
         {reminder.pending && <button type="button" className="st-secondary" disabled={busy} onClick={() => void cancelReminder()}>Cancel pending basket reminder</button>}
       </div>}
       {!!creditCents && !hasDownloads && <button type="button" className="st-secondary" disabled={busy} onClick={() => void useStoreCredit()}>Use store credit · {money(creditCents)} available</button>}
-      <button disabled={busy || !questions.definition || !!questions.problem || ((us || digitalOnly) && (!paymentReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
+      <button disabled={busy || !questions.definition || !!questions.problem || ((served || digitalOnly) && (!paymentReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
     </form>}
     {review && <>
       <ReviewedOrder data={review.review} heading={reviewHeading} />
@@ -260,7 +261,7 @@ function ReviewedOrder({ data, heading }: { data: Review['review']; heading: Rea
   return <div className="st-stack" aria-label="Reviewed order totals">
     <h3 ref={heading} tabIndex={-1}>Review your order</h3>
     <p>{data.customerEmail}</p>
-    {address && <address>{address.name}<br />{address.line1}<br />{address.line2 && <>{address.line2}<br /></>}{address.city}, {address.state} {address.postal_code} · {address.country}</address>}
+    {address && <address>{address.name}<br />{address.line1}<br />{address.line2 && <>{address.line2}<br /></>}{cityLine(address)} · {address.country}</address>}
     {data.shopper?.note && <p>Order note: {data.shopper.note}</p>}
     {data.shopper?.giftMessage && <p>Gift message: {data.shopper.giftMessage}</p>}
     {data.shopper?.giftReceipt && <p>Gift receipt requested</p>}
@@ -272,7 +273,7 @@ function ReviewedOrder({ data, heading }: { data: Review['review']; heading: Rea
     <div className="st-row"><span>Shipping · {data.shipping.service.name}</span><strong>{money(data.shippingCents)}</strong></div>
     {data.shipping.estimate && <p className="st-small">Estimated delivery {deliveryEstimateLabel(data.shipping.estimate)}</p>}
     <div className="st-row"><span>Tax · {data.taxStatus === 'calculated' ? 'calculated' : 'no tax recorded'}</span><strong>{money(data.taxCents)}</strong></div>
-    <div className="st-total"><span>Total · USD</span><strong>{money(data.payableCents)}</strong></div>
+    <div className="st-total"><span>Total · {currencyCode}</span><strong>{money(data.payableCents)}</strong></div>
     <p className="st-small">{data.paymentMethod === 'bank_transfer'
       ? 'Transfer instructions appear after you place your order. The shop records receipt before preparing your order.'
       : 'Payment opens on Stripe’s secure checkout. Your order is confirmed after payment is verified.'}</p>

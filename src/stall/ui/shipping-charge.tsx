@@ -1,3 +1,4 @@
+import { adjectives,currencyCode,flatShippingName,shipsTo } from '../market'
 import { useEffect,useState } from 'react'
 import type { Run } from './types'
 import { Notice,Section } from './primitives'
@@ -15,11 +16,11 @@ export function ShippingCharge({shippingCents,busy,run}:{shippingCents:number;bu
  return <Section title="Shipping charge"><form className="st-stack" aria-label="Shipping charge" onSubmit={event=>{
   event.preventDefault()
   const shippingCents=cents(amount)
-  if(shippingCents===null) { setError('Enter a USD amount from 0 to 999999.99, with at most two decimal places.');return }
+  if(shippingCents===null) { setError(`Enter a ${currencyCode} amount from 0 to 999999.99, with at most two decimal places.`);return }
   setError('');void run('shipping.configure',{shippingCents})
  }}>
-  <p>Charge one flat amount for domestic US shipping on new checkouts. Set zero for free shipping. Existing checkouts and orders keep their original charge.</p>
-  <label>Domestic shipping · USD<input name="shippingAmount" type="number" min="0" max="999999.99" step="0.01" inputMode="decimal" required value={amount} disabled={busy} onChange={event=>{setAmount(event.target.value);setError('')}} /></label>
+  <p>Charge one flat amount for {shipsTo.length > 1 ? `shipping to ${adjectives(shipsTo, 'and')} addresses` : `domestic ${adjectives(shipsTo, 'and')} shipping`} on new checkouts. Set zero for free shipping. Existing checkouts and orders keep their original charge.</p>
+  <label>{flatShippingName} · {currencyCode}<input name="shippingAmount" type="number" min="0" max="999999.99" step="0.01" inputMode="decimal" required value={amount} disabled={busy} onChange={event=>{setAmount(event.target.value);setError('')}} /></label>
   {error && <Notice error>{error}</Notice>}
   <div className="st-actions"><button disabled={busy}>Save shipping charge</button></div>
  </form></Section>

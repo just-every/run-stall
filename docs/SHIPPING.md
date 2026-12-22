@@ -11,7 +11,13 @@ Select **New profile** (or **Edit** beside a profile).
 - A profile with **no shipped service** is pickup-only or local-delivery-only.
 - **Allow local pickup** and **Allow local delivery** say whether the profile's items may be received those ways.
 
-The earlier single flat charge is the General profile's one "Domestic shipping" service. **Settings → Shipping charge** keeps editing it while the General profile stays that simple; once you give General more services or zones, Settings points you here.
+The earlier single flat charge is the General profile's one "Domestic shipping" service (named "Shipping" in a shop with several delivery countries). **Settings → Shipping charge** keeps editing it while the General profile stays that simple; once you give General more services or zones, Settings points you here.
+
+## Delivery countries
+
+A shop whose [market](EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries) lists more than one country chooses, for each service, where it **delivers to**. A service delivers to every country until you choose. For its own New Zealand rate, an Australian shop saves two services: one for Australia and one for New Zealand. A basket sees only the services for its address, and a country with no service is refused before payment. In a profile's saved value this is `services[].countries`, such as `["NZ"]`.
+
+Zones hold the home country's postal codes. A profile with zones ships to another country only through a service that names it.
 
 ## Delivery estimates
 
@@ -35,7 +41,7 @@ The shop asks for a ZIP code when it needs one and lists the offered services wi
 
 Each quote carries the profile revisions it used. Editing a profile or reassigning a product changes the revision, so an open quote is refused at checkout and the shopper reviews the new option and total. Passing a cutoff that changes the estimated dates also requires a fresh review. The product page shows the estimate for the chosen item and quantity after any required options are filled in. The paid order keeps the profile revisions, service, ZIP code, charge and quoted dates shown at checkout. The order desk and records export show the saved dates.
 
-Stripe collects the delivery address after quote review. If the paid address has a different ZIP code from the reviewed quote, Stall holds stock reservation. The merchant refunds the payment, and the shopper checks out again with the correct ZIP. Pickup orders collect no shipping address.
+Stripe collects the delivery address after quote review. If the paid address has a different ZIP code or country from the reviewed quote, Stall holds stock reservation. The merchant refunds the payment, and the shopper checks out again with the correct ZIP. Pickup orders collect no shipping address.
 
 ## Assigning products
 

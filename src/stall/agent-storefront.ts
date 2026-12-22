@@ -1,3 +1,4 @@
+import { currencyCode } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, type ToolDefinition } from '../modules/agent-door/index.ts'
@@ -83,7 +84,7 @@ export function storefrontTools(env: Bindings, door: BusinessDoor) {
     properties: { revision: shippingRevision, shippingCents } },
    outputSchema: { type: 'object', additionalProperties: false, required: ['shippingCents', 'revision'], properties: { shippingCents, revision } },
    summary: args => ({ target: { id: 'shop' }, items: ['Set the general flat domestic shipping charge'],
-    amount: { value: Number(args.shippingCents) / 100, currency: 'USD' } }),
+    amount: { value: Number(args.shippingCents) / 100, currency: currencyCode } }),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, shipping)
     authorizeCommand(actor, 'shipping.configure')

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { errorMessage, money, request } from './api'
 import { Notice } from './primitives'
 
-type Input = { lines: { sku: string; quantity: number; personalization?: Record<string, string> }[]; customerEmail: string; shipping?: { service: string; postalCode?: string; quote: string }; subtotal?: number; shippingCents?: number }
+type Input = { lines: { sku: string; quantity: number; personalization?: Record<string, string> }[]; customerEmail: string; shipping?: { service: string; country?: string; postalCode?: string; quote: string }; subtotal?: number; shippingCents?: number }
 type Quote = { applicable: boolean; message: string; discountCents: number; totalCents: number;promotion?:{kind:string};lineDiscounts?:{sku:string;discountCents:number}[];explanations?:{id:string;applied:boolean;reason:string}[] }
 export function usePromotionCode(input: Input, initialCode = '') {
   const [code, setCode] = useState(initialCode), [result, setResult] = useState<{ key: string; quote?: Quote; error?: string }>(), [loading, setLoading] = useState(false)

@@ -2,7 +2,7 @@ import { useEffect,useRef,useState } from 'react'
 import { errorMessage,money,request } from './api'
 import { Notice } from './primitives'
 
-type Purchase={lines:{sku:string;quantity:number;personalization?:Record<string,string>}[];customerEmail:string;shipping?:{service:string;postalCode?:string;quote:string};promotionCode?:string}
+type Purchase={lines:{sku:string;quantity:number;personalization?:Record<string,string>}[];customerEmail:string;shipping?:{service:string;country?:string;postalCode?:string;quote:string};promotionCode?:string}
 type Mode={enabled:boolean;requiresReview?:boolean;shopperConsent:string}
 type Quote={quoteId:string;calculationId:string;taxCents:number;totalCents:number;expiresAt:number;exempt:boolean;jurisdictions:{level:string;name:string;state:string;ratePercent:string;amountCents:number}[];unallocatedTaxCents:number}
 type Destination={line1:string;line2:string;city:string;state:string;postal_code:string;country:'US'}

@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useEffect,useState,type FormEvent } from 'react'
 import { request,errorMessage } from './api'
 import { Notice,Section } from './primitives'
@@ -21,7 +22,7 @@ export function ReturnPolicy({busy,run}:{busy:boolean;run:Run}) {
   {loaded&&<form className="st-stack" aria-label="Return policy" onSubmit={e=>void save(e)}>
    <label>Return window in days after dispatch<input type="number" min={0} max={365} value={windowDays} onChange={e=>setWindowDays(e.target.value)} /></label>
    <label>Required condition<textarea maxLength={500} value={condition} onChange={e=>setCondition(e.target.value)} /></label>
-   <label>Return fee in USD (shown to shoppers)<input type="number" min={0} step="0.01" value={fee} onChange={e=>setFee(e.target.value)} /></label>
+   <label>Return fee in {currencyCode} (shown to shoppers)<input type="number" min={0} step="0.01" value={fee} onChange={e=>setFee(e.target.value)} /></label>
    <label>Who pays return shipping<input maxLength={300} value={shipping} onChange={e=>setShipping(e.target.value)} /></label>
    <label>Final-sale SKUs, separated by commas<input value={finalSale} onChange={e=>setFinalSale(e.target.value)} /></label>
    <label className="st-check"><input type="checkbox" checked={exchanges} onChange={e=>setExchanges(e.target.checked)} />Offer exchanges for another size or variant from current stock</label>

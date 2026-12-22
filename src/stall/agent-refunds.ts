@@ -1,3 +1,4 @@
+import { currencyCode } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema, type ToolDefinition } from '../modules/agent-door/index.ts'
@@ -44,7 +45,7 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
    classes: ['standard'], target, classify,
    inputSchema: fields({ orderId: uuid }),
    outputSchema: fields({
-    orderId: uuid, revision: uuid, currency: { const: 'USD' }, totalCents: cents,
+    orderId: uuid, revision: uuid, currency: { const: currencyCode }, totalCents: cents,
     status: { enum: ['paid', 'shortfall', 'reserved', 'shipped', 'picked_up', 'canceled'] }, netRecordedCents: cents, pendingRefundsCents: cents,
     refunds: { type: 'array', items: fields(receipt) }, test: { type: 'boolean' },
     lines: { type: 'array', items: fields({ sku, quantity: count, unitCents: cents, refundedQuantity: cents }) },
@@ -76,7 +77,7 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
    outputSchema: fields({ orderId: uuid, revision: uuid, ...receipt }),
    summary: args => ({ target: { id: String(args.orderId) }, ...(Array.isArray(args.lines)
     ? { items: (args.lines as { sku: string; quantity: number }[]).map(line => `Refund ${line.quantity} × ${line.sku} at the price paid`) }
-    : { amount: { value: Number(args.amountCents) / 100, currency: 'USD' } }) }),
+    : { amount: { value: Number(args.amountCents) / 100, currency: currencyCode } }) }),
    async run(args, ctx) {
     const { db } = ctx
     const actor = await businessActor(door, ctx, proposal)

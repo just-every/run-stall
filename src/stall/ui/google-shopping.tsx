@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useEffect, useState } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import type { GoogleShoppingFeed } from '../proposals/model'
@@ -37,7 +38,7 @@ export function GoogleShopping({ close }: { close: () => void }) {
 
  return <HydrationUnit><Section title="Google Shopping feed">
   <p>Approve Google Shopping mappings under each product’s Merchandising proposals. Download the feed for manual upload to Google Merchant Center. Shoppers finish purchases on your storefront. Set shipping and tax in Merchant Center.</p>
-  <p>Each download checks the current published products, USD prices and Pier stock again.</p>
+  <p>Each download checks the current published products, {currencyCode} prices and Pier stock again.</p>
   <div className="st-actions">
    <button className="st-secondary" onClick={close}>Back to products</button>
    <button className="st-secondary" disabled={loading || downloading} onClick={() => { setLoading(true); setError(''); setVersion(value => value + 1) }}>Refresh feed review</button>

@@ -1,3 +1,4 @@
+import { shopCurrency,type Currency } from '../market'
 import type { Bindings } from '../../auth.server'
 import { audit,commit,digest } from '../access'
 import { email,fail,integer,Problem,text,type Actor } from '../model'
@@ -6,7 +7,7 @@ import { addressValue,customerCommit,requireProvenEmail } from './account'
 import { directoryAuthority } from './directory'
 
 type HistoryLine={sku:string;name:string;quantity:number;unitCents:number}
-export type HistoricalOrder={id:string;createdAt:string;status:string;totalCents:number;currency:'usd';paid:boolean;lines:HistoryLine[];shippingCents:number;taxCents:number;shippingDetails?:{name:string;address:ReturnType<typeof addressValue>};refunds:{id:string;status:string;amountCents:number;lines:never[]}[];shipment:null|{status:string;dispatches:{shippedAt:string;deliveryStatus:string;tracking:{trackingCode?:string;trackingUrl?:string}[]}[]};source:{system:string;recordId:string};imported:true}
+export type HistoricalOrder={id:string;createdAt:string;status:string;totalCents:number;currency:Currency;paid:boolean;lines:HistoryLine[];shippingCents:number;taxCents:number;shippingDetails?:{name:string;address:ReturnType<typeof addressValue>};refunds:{id:string;status:string;amountCents:number;lines:never[]}[];shipment:null|{status:string;dispatches:{shippedAt:string;deliveryStatus:string;tracking:{trackingCode?:string;trackingUrl?:string}[]}[]};source:{system:string;recordId:string};imported:true}
 type Row={id:string;source_key:string;email:string|null;revision:string;value_json:string}
 const json=(value:unknown)=>Response.json(value,{headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
 function exact(value:any,keys:string[]) {
@@ -73,7 +74,7 @@ async function normalize(p:any) {
    const address=addressValue(r.address)
    shippingDetails={name:address.name,address}
   }
-  const value:HistoricalOrder={id:'history-'+sourceKey,createdAt:stamp(r.createdAt),status:r.status,totalCents,currency:'usd',paid:r.paid,lines,shippingCents,taxCents,...(shippingDetails?{shippingDetails}:{}),refunds,shipment:tracking(r.tracking),source:{system:source,recordId},imported:true}
+  const value:HistoricalOrder={id:'history-'+sourceKey,createdAt:stamp(r.createdAt),status:r.status,totalCents,currency:shopCurrency,paid:r.paid,lines,shippingCents,taxCents,...(shippingDetails?{shippingDetails}:{}),refunds,shipment:tracking(r.tracking),source:{system:source,recordId},imported:true}
   return {id:value.id,sourceKey,email:mailbox,value}
  }))
 }

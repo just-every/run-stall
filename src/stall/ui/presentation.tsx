@@ -77,7 +77,6 @@ export function useBusinessTime() {
     whenLabel: (value: string | number, now?: number) => whenLabel(value, now, timeZone),
   }), [timeZone])
 }
-export const countryName = (code?: string) => code === 'US' ? 'United States' : code ?? ''
 /** "Ana Ruiz" and "Denver, CO" for a person, from the delivery details Stripe collected. */
 export function placeLine(address?: { city?: string; state?: string }) { return [address?.city, address?.state].filter(Boolean).join(', ') }
 export function initials(name: string) { return name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || '?' }

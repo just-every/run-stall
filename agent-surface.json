@@ -29,7 +29,7 @@
     {
       "name": "stall.catalog.prepare",
       "title": "Prepare a storefront product",
-      "description": "Draft a new physical SKU or change name, description and USD price at the exact published revision. Preserve details. Publishing also requires catalog:publish.",
+      "description": "Draft a new physical SKU or change name, description and price in the shop's currency at the exact published revision. Preserve details. Publishing also requires catalog:publish.",
       "scope": "catalog:prepare",
       "readOnly": false,
       "classes": ["standard"],
@@ -47,7 +47,7 @@
     {
       "name": "stall.catalog.read",
       "title": "Read a catalog product",
-      "description": "Read the name, USD price and draft status for an exact product SKU.",
+      "description": "Read the name, price in the shop's currency and draft status for an exact product SKU.",
       "scope": "catalog:read",
       "readOnly": true,
       "classes": ["standard"],
@@ -101,7 +101,7 @@
     {
       "name": "stall.refund.prepare",
       "title": "Prepare a refund for review",
-      "description": "Draft a refund against the exact order revision: purchased items by SKU and quantity (Stall computes the amount), or a goodwill amount in USD cents. The order must have been sent. A person must approve in Stall. Recheck the refund ID with stall.order.read.",
+      "description": "Draft a refund against the exact order revision: purchased items by SKU and quantity (Stall computes the amount), or a goodwill amount in cents of the shop's currency. The order must have been sent. A person must approve in Stall. Recheck the refund ID with stall.order.read.",
       "scope": "refunds:prepare",
       "readOnly": false,
       "classes": ["standard"],
@@ -164,7 +164,7 @@
     {
       "name": "stall.shipping.set",
       "title": "Set the flat shipping charge",
-      "description": "Set the one flat domestic shipping charge in USD cents at the shippingRevision from stall.storefront.inspect. Shops with their own services, zones or profiles keep them with staff.",
+      "description": "Set the one flat shipping charge, in cents of the shop's currency, for every delivery country at the shippingRevision from stall.storefront.inspect. Shops with their own services, zones or profiles keep them with staff.",
       "scope": "shipping:publish",
       "readOnly": false,
       "classes": ["external"],

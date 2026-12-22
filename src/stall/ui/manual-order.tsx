@@ -1,7 +1,8 @@
+import { adjectives, countryName, currencyCode, homeCountry, placeRules, postalKey, shipsTo, type Country } from '../market'
 import { useEffect, useState } from 'react'
 import type { Run, State } from './types'
 import { errorMessage, money, request } from './api'
-import { ShippingChoice, useShippingQuote, zipOf } from './shipping-options'
+import { ShippingChoice, useShippingQuote } from './shipping-options'
 import { useBusinessTime, When } from './presentation'
 import { staffPaymentLabel } from '../payment-labels'
 import type { InvoiceLink, OrderDraft } from '../order-draft-model'
@@ -30,7 +31,7 @@ export function ManualOrder({busy,run,close,draft,onDraftSaved}:{busy:boolean;ru
  const [quantities,setQuantities]=useState<Record<string,string>>(()=>Object.fromEntries((draft?.lines??[]).map(line=>[line.sku,String(line.quantity)])))
  const [customer,setCustomer]=useState(()=>({
   customerEmail:draft?.customerEmail??'',name:draft?.shippingDetails.name??'',line1:draft?.shippingDetails.address.line1??'',
-  line2:draft?.shippingDetails.address.line2??'',city:draft?.shippingDetails.address.city??'',state:draft?.shippingDetails.address.state??'',postal_code:draft?.shippingDetails.address.postal_code??'',
+  line2:draft?.shippingDetails.address.line2??'',city:draft?.shippingDetails.address.city??'',state:draft?.shippingDetails.address.state??'',postal_code:draft?.shippingDetails.address.postal_code??'',country:draft?.shippingDetails.address.country??homeCountry,
  }))
  const [instructions,setInstructions]=useState(draft?.paymentInstructions??''),payment=usePayment(timeZone)
  const [reviewed,setReviewed]=useState<number|null>(null),[key]=useState(()=>crypto.randomUUID())
@@ -42,15 +43,15 @@ export function ManualOrder({busy,run,close,draft,onDraftSaved}:{busy:boolean;ru
  },[])
  const lines=items.filter(item=>Number(quantities[item.sku])>0).map(item=>({sku:item.sku,quantity:Number(quantities[item.sku])}))
  const missing=(draft?.lines??[]).filter(line=>!items.some(item=>item.sku===line.sku)&&Number(quantities[line.sku])>0)
- const options=useShippingQuote(lines,customer.postal_code,draft?.shipping.service.code),service=options.chosen
+ const options=useShippingQuote(lines,customer.postal_code,draft?.shipping.service.code,customer.country),service=options.chosen
  const currentTotal=lines.reduce((sum,line)=>sum+line.quantity*items.find(item=>item.sku===line.sku)!.unitCents,0)+(service?.cents??0)
  const total=reviewed??currentTotal,disabled=busy||reviewed!==null
  const heading=drafting?draft?'Edit draft order':'New draft order':'Record a paid sale'
- const field=(name:keyof typeof customer,label:string,required=true)=><label>{label}<input required={required} value={customer[name]} maxLength={name==='state'?2:name==='postal_code'?10:200} type={name==='customerEmail'?'email':'text'} onChange={event=>setCustomer({...customer,[name]:event.target.value})} disabled={disabled} /></label>
+ const field=(name:keyof typeof customer,label:string,required=true)=><label>{label}<input required={required} value={customer[name]} maxLength={name==='state'?placeRules(customer.country as Country).stateLimit:name==='postal_code'?10:200} type={name==='customerEmail'?'email':'text'} onChange={event=>setCustomer({...customer,[name]:event.target.value})} disabled={disabled} /></label>
  function save() {
   if(!service)return
   const {customerEmail,name,...address}=customer
-  const selection={customerEmail,name,address:{...address,country:'US'},lines,expectedTotalCents:total,shipping:{service:service.code,quote:service.quote}}
+  const selection={customerEmail,name,address,lines,expectedTotalCents:total,shipping:{service:service.code,quote:service.quote}}
   if(drafting) {
    void run('order.draft.save',{...selection,paymentInstructions:instructions,...(draft?{draftId:draft.id,revision:draft.revision}:{})},result=>onDraftSaved?.(result as OrderDraft))
    return
@@ -64,19 +65,20 @@ export function ManualOrder({busy,run,close,draft,onDraftSaved}:{busy:boolean;ru
   {drafting?<p>Save the reviewed total and share an invoice when ready. Stock is reserved when you record payment.</p>:<p>{staffPaymentLabel}. Enter a sale already paid outside Stall. No confirmation or receipt is sent.</p>}
   {catalogueProblem&&<Notice error>{catalogueProblem}</Notice>}
   <form className="st-stack" onSubmit={event=>{event.preventDefault();save()}}>
-   <fieldset className="st-stack" disabled={disabled}><legend>Published items · current USD prices</legend>
+   <fieldset className="st-stack" disabled={disabled}><legend>Published items · current {currencyCode} prices</legend>
     {items.map(item=><label key={item.sku}>{item.name} · {money(item.unitCents)}<input aria-label={`Manual quantity for ${item.name}`} type="number" min="0" max="1000" step="1" value={quantities[item.sku]??'0'} onChange={event=>setQuantities({...quantities,[item.sku]:event.target.value})} /></label>)}
     {missing.map(line=><div key={line.sku} className="st-row"><span>{line.name} is no longer available in the catalog.</span><button type="button" className="st-secondary" onClick={()=>setQuantities({...quantities,[line.sku]:'0'})}>Remove {line.sku}</button></div>)}
    </fieldset>
-   {field('customerEmail','Customer email')}{field('name','Customer name')}{field('line1','Address line 1')}{field('line2','Address line 2',false)}{field('city','City')}{field('state','US state')}{field('postal_code','ZIP code')}
+   {field('customerEmail','Customer email')}{field('name','Customer name')}{field('line1','Address line 1')}{field('line2','Address line 2',false)}{field('city','City')}{customer.country==='NZ'?field('state','Region',false):field('state',`${adjectives([customer.country as Country],'and')} state`)}{field('postal_code',customer.country==='US'?'ZIP code':'Postcode')}
+   {shipsTo.length>1&&<label>Country<select value={customer.country} disabled={disabled} onChange={event=>setCustomer({...customer,country:event.target.value})}>{shipsTo.map(code=><option key={code} value={code}>{countryName(code)}</option>)}</select></label>}
    {drafting?<label>Payment instructions<textarea value={instructions} maxLength={2000} disabled={busy} placeholder="Tell the customer how to pay the shop" onChange={event=>setInstructions(event.target.value)} /></label>:<PaymentFields payment={payment} disabled={disabled} timeZone={timeZone} />}
-   <ShippingChoice state={options} zip={customer.postal_code} setZip={value=>setCustomer({...customer,postal_code:value})} busy={disabled} />
+   <ShippingChoice state={options} zip={customer.postal_code} country={customer.country} setZip={value=>setCustomer({...customer,postal_code:value})} busy={disabled} />
    <p>Shipping: {service?`${service.name} · ${money(service.cents)}`:'choose an option above'} · No tax recorded</p>
    <p><strong>{drafting?'Invoice total':'Total paid'}: {money(total)}</strong></p>
    {drafting&&draft?.invoiceExpiresAt&&<p>Saving changes invalidates the previous invoice link.</p>}
    {!drafting&&reviewed!==null&&<p>Confirm these items, customer, delivery address, received date and payment record. Stock will be reserved in Pier. Shipment still requires approval.</p>}
    <div className="st-actions">
-    <button disabled={busy||!lines.length||lines.length>50||!!missing.length||total<50||!service||!zipOf(customer.postal_code)||options.loading}>{drafting?'Save draft order':reviewed!==null?'Record paid sale':'Review paid sale'}</button>
+    <button disabled={busy||!lines.length||lines.length>50||!!missing.length||total<50||!service||!postalKey(customer.country,customer.postal_code)||options.loading}>{drafting?'Save draft order':reviewed!==null?'Record paid sale':'Review paid sale'}</button>
     {!drafting&&reviewed!==null&&<button type="button" className="st-secondary" disabled={busy} onClick={()=>setReviewed(null)}>Edit sale</button>}
     <button type="button" className="st-secondary" disabled={busy} onClick={close}>{drafting?'Cancel draft edit':'Close manual order'}</button>
    </div>

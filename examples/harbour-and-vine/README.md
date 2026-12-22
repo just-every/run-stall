@@ -5,10 +5,10 @@ across Carlton and Northcote. Carlton handles the online order queue for both
 sites. Customers browse by wine style. The duty lead reviews paid bottle orders
 still awaiting fulfillment after 24 hours.
 
-This is a local adaptation rehearsal. Stall's checkout uses USD and its
-shipping and tax paths are US-oriented. Use synthetic stock and orders for the
-example. Australian checkout, alcohol-sale requirements and live provider
-operation are outside this example.
+This is a local adaptation rehearsal that keeps Stall's default US market. To
+sell in Australian dollars, [set the shop's market](../../docs/EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries)
+before publishing. Use synthetic stock and orders for the example. GST,
+alcohol-sale requirements and live provider operation are outside it.
 
 ## Apply the storefront
 

@@ -1,4 +1,5 @@
 // Shipping profiles, the pickup place and local-delivery area, and which products use which profile.
+import { postalName } from '../market'
 import { useState } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import type { Run, ShippingState } from './types'
@@ -25,7 +26,7 @@ export function ShippingView({ data, busy, run, reload }: { data: ShippingState;
         <td>{entry.id === 'general' ? <Badge value="Default" /> : used(entry.id)}</td>
         <td><div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => setEditing(entry.id)}>Edit<span className="st-sr-only"> {entry.value.name}</span></button>{entry.id !== 'general' && <button className="st-secondary" disabled={busy} onClick={() => void run('shipping.profile.delete', { id: entry.id, revision: entry.revision })}>Remove<span className="st-sr-only"> {entry.value.name}</span></button>}</div></td>
       </tr>)}</tbody></table></div>
-      <p className="st-small">Shipping a basket to a ZIP code your zones do not cover is refused before payment. Carrier-calculated rates need a shipping provider (SHIP-001).</p>
+      <p className="st-small">Shipping a basket to a {postalName()} your zones do not cover is refused before payment. Carrier-calculated rates need a shipping provider (SHIP-001).</p>
     </div>)}
     {tab === 'places' && <PlacesEditor key={`${data.places.pickup?.revision}${data.places.delivery?.revision}`} places={data.places} busy={busy} run={run} />}
     {tab === 'products' && <AssignProducts data={data} reload={reload} />}

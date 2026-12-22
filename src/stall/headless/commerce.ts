@@ -4,7 +4,7 @@ import { digest,changed,systemAudit } from '../access'
 import { checkout } from '../checkout'
 import { fail,Problem,text,type Order } from '../model'
 import { selectLines,priceLines } from '../order-selection'
-import { postalCodeOf,quoteShipping } from '../shipping-quote'
+import { destinationOf,quoteShipping } from '../shipping-quote'
 import { confirmReturn } from '../payments'
 import { readOrder } from '../store'
 import { appGuard,customerGuard,fenced,rate,type App,type Customer } from './auth'
@@ -91,9 +91,9 @@ export async function ownOrders(env:Bindings,a:App,c:Customer,url:URL) {
 }
 
 export async function cartQuote(env:Bindings,a:App,c:Customer,id:string,p:any) {
- const found=await cart(env,a,c,id),lines=JSON.parse(found.value_json),quote=await quoteShipping(env.DB,await priceLines(env,lines),postalCodeOf(p.postalCode))
+ const found=await cart(env,a,c,id),lines=JSON.parse(found.value_json),quote=await quoteShipping(env.DB,await priceLines(env,lines),destinationOf(p))
  const promotion=p.shipping!==undefined||quote.services.length===1
-  ? await promotionQuote(env,{lines,customerEmail:c.actor.email,promotionCode:p.promotionCode,shipping:p.shipping??{postalCode:p.postalCode}},c.actor.email.toLowerCase())
+  ? await promotionQuote(env,{lines,customerEmail:c.actor.email,promotionCode:p.promotionCode,shipping:p.shipping??{...(p.country!==undefined?{country:p.country}:{}),postalCode:p.postalCode}},c.actor.email.toLowerCase())
   : undefined
  await fenced(env,a,c);return {...quote,...(promotion?{promotion}:{})}
 }

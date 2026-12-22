@@ -1,0 +1,53 @@
+import branding from '../branding.json'
+
+/** What this shop charges in and where it delivers: `market` in src/branding.json. */
+export type Country = 'US' | 'CA' | 'AU' | 'NZ'
+export type Currency = 'usd' | 'aud' | 'nzd'
+type Rules = { name: string; adjective: string; article: 'a' | 'an'; postal: RegExp; state: RegExp; stateLimit: number; hint: string }
+const rules: Record<Country, Rules> = {
+ US: { name: 'United States', adjective: 'US', article: 'a', postal: /^\d{5}(-\d{4})?$/, state: /^[A-Z]{2}$/, stateLimit: 2, hint: 'Use a two-letter US state and a US ZIP code.' },
+ CA: { name: 'Canada', adjective: 'Canadian', article: 'a', postal: /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTVWXYZ] ?\d[ABCEGHJ-NPRSTVWXYZ]\d$/, state: /^[A-Z]{2}$/, stateLimit: 2, hint: 'Use a two-letter Canadian province and postal code.' },
+ AU: { name: 'Australia', adjective: 'Australian', article: 'an', postal: /^\d{4}$/, state: /^(ACT|NSW|NT|QLD|SA|TAS|VIC|WA)$/, stateLimit: 3, hint: 'Use an Australian state such as NSW or TAS and a four-digit postcode.' },
+ // A New Zealand address needs no region.
+ NZ: { name: 'New Zealand', adjective: 'New Zealand', article: 'a', postal: /^\d{4}$/, state: /^.{0,60}$/, stateLimit: 60, hint: 'Use a four-digit New Zealand postcode.' },
+}
+export const currencyWords: Record<Currency, string> = { usd: 'US dollars', aud: 'Australian dollars', nzd: 'New Zealand dollars' }
+const currencies: Currency[] = ['usd', 'aud', 'nzd'], destinations: Country[] = ['US', 'AU', 'NZ']
+
+function market(input: { currency?: string; shipsTo?: string[] } = {}) {
+ const { currency = 'usd', shipsTo = ['US'] } = input
+ if (!currencies.includes(currency as Currency)) throw Error(`src/branding.json market.currency must be one of ${currencies.join(', ')}.`)
+ if (!Array.isArray(shipsTo) || !shipsTo.length || new Set(shipsTo).size !== shipsTo.length || shipsTo.some(code => !destinations.includes(code as Country)))
+  throw Error(`src/branding.json market.shipsTo must list each delivery country once, home first, from ${destinations.join(', ')}.`)
+ return { currency: currency as Currency, shipsTo: shipsTo as Country[] }
+}
+export const { currency: shopCurrency, shipsTo } = market((branding as { market?: { currency?: string; shipsTo?: string[] } }).market)
+export const currencyCode = shopCurrency.toUpperCase()
+export const homeCountry = shipsTo[0]
+/** A US shop's customers may also keep a Canadian address in their address book. */
+export const addressCountries: Country[] = shipsTo.includes('US') ? [...shipsTo, 'CA'] : shipsTo
+export const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: currencyCode }).format(cents / 100)
+
+export const delivers = (country: unknown): country is Country => shipsTo.includes(country as Country)
+export const countryName = (code?: string) => code && Object.hasOwn(rules, code) ? rules[code as Country].name : code ?? ''
+export const adjectives = (countries: Country[], joiner: 'and' | 'or') => countries.map(code => rules[code].adjective).join(` ${joiner} `)
+/** "a US or Canadian address", "an Australian or New Zealand address". */
+export const anAddress = (countries: Country[], noun = 'address') => `${rules[countries[0]].article} ${adjectives(countries, 'or')} ${noun}`
+export const flatShippingName = shipsTo.length > 1 ? 'Shipping' : 'Domestic shipping'
+export const postalName = (country: string = homeCountry) => country === 'US' ? 'ZIP code' : 'postcode'
+export const postalHint = (country: Country) => country === 'US' ? 'Enter a five-digit US ZIP code.' : `Enter a four-digit ${rules[country].adjective} postcode.`
+export const placeName = (country: Country, postalCode: string) => country === 'US' ? `ZIP ${postalCode}` : `${rules[country].name} ${postalCode}`
+
+/** The part of a postal code that rates and destinations compare; undefined when it is not complete. */
+export function postalKey(country: string, value: unknown): string | undefined {
+ const code = typeof value === 'string' ? value.trim() : ''
+ return delivers(country) && rules[country].postal.test(code) ? code.slice(0, 5) : undefined
+}
+export const placeRules = (country: Country) => rules[country]
+export const validPlace = (address: { state: string; postal_code: string; country: string }) => Object.hasOwn(rules, address.country) &&
+ rules[address.country as Country].state.test(address.state.toUpperCase()) && rules[address.country as Country].postal.test(address.postal_code)
+export const cityLine = (address: { city: string; state: string; postal_code: string }) => `${address.city}${address.state ? `, ${address.state}` : ''} ${address.postal_code}`
+
+/** Four digits name a place in both Australia and New Zealand, so a quote carries its country.
+ * Quotes and orders without one are US deliveries. */
+export const countryPart = (country: Country): { country?: Country } => country === 'US' && homeCountry === 'US' ? {} : { country }

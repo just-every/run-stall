@@ -1,3 +1,4 @@
+import { cityLine, currencyCode } from '../market'
 import { HistoricalOrderImport } from './customer-history-import'
 import { MerchantCustomerBalances } from './customer-balances'
 import { RegistrationRequests } from './customer-registration'
@@ -88,7 +89,7 @@ function MerchantAddresses({ customer, addresses, busy, save }: { customer: Cust
   return <section className="st-stack" aria-label="Customer addresses"><h3>Saved addresses</h3><p className="st-small">Each saved address stays with its named mailbox. Changes here do not replace addresses recorded on past orders.</p>
     {!addresses.length && <p>No saved addresses.</p>}
     {addresses.map(saved => <article key={saved.id} className="st-stack" aria-label={`Saved address for ${saved.address.name}`}>
-      <p>{saved.email}</p><address>{saved.address.name}<br />{saved.address.line1}<br />{saved.address.line2 && <>{saved.address.line2}<br /></>}{saved.address.city}, {saved.address.state} {saved.address.postal_code}<br />{saved.address.country}</address>
+      <p>{saved.email}</p><address>{saved.address.name}<br />{saved.address.line1}<br />{saved.address.line2 && <>{saved.address.line2}<br /></>}{cityLine(saved.address)}<br />{saved.address.country}</address>
       <div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => { setEditing(saved); setAddress(saved.address); setMailbox(saved.email) }}>Edit saved address</button><button className="st-secondary" disabled={busy} onClick={() => void save({ customerId: customer.id, customerRevision: customer.revision, email: saved.email, id: saved.id, revision: saved.revision }, 'Customer address removed.', 'DELETE')}>Remove saved address</button></div>
     </article>)}
     <details open={!!editing || !addresses.length}><summary>{editing ? 'Edit customer address' : 'Add customer address'}</summary>
@@ -108,7 +109,7 @@ function SegmentEditor({ segment, busy, save, close }: { segment?: Segment; busy
     <div className="st-form-grid">
       <label>Segment name<input required maxLength={100} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label>
       <label>Required tag<input maxLength={40} value={tag} disabled={busy} onChange={event => setTag(event.target.value)} /></label>
-      <label>Minimum net lifetime value · USD<input required type="number" min="0" step="0.01" value={spent} disabled={busy} onChange={event => setSpent(event.target.value)} /></label>
+      <label>Minimum net lifetime value · {currencyCode}<input required type="number" min="0" step="0.01" value={spent} disabled={busy} onChange={event => setSpent(event.target.value)} /></label>
       <label>Minimum paid orders<input required type="number" min="0" max="1000000" step="1" value={orders} disabled={busy} onChange={event => setOrders(event.target.value)} /></label>
       <label>State or province · two letters<input maxLength={2} pattern="[A-Za-z]{2}" value={state} disabled={busy} onChange={event => setState(event.target.value.toUpperCase())} /></label>
     </div><p className="st-small">Every filled condition must match. Blank tag and state include all values. Membership recalculates from paid orders, succeeded refunds and saved addresses whenever the directory is refreshed.</p>
@@ -153,7 +154,7 @@ export function CustomerDirectory({ canManage, canReviewRegistration=false, quer
       </section>
       <div className="st-form-grid">{query === undefined && <label>Search customers<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>}<label>Customer segment<select aria-label="Customer segment" value={segmentId} onChange={event => setSegmentId(event.target.value)}><option value="">All customers</option>{data.segments.map(item => <option value={item.id} key={item.id}>{item.value.name} · {item.members.length}</option>)}</select></label></div>
       <p>{visible.length} customers shown{segment ? ` in ${segment.value.name}` : ''}</p>
-      <p className="st-small">Paid order count includes recorded payments. Net lifetime value is paid USD totals less succeeded refunds; pending refunds do not reduce it. Refresh to include new orders and refunds.</p>
+      <p className="st-small">Paid order count includes recorded payments. Net lifetime value is paid {currencyCode} totals less succeeded refunds; pending refunds do not reduce it. Refresh to include new orders and refunds.</p>
       {!visible.length && <p>No customers match this view.</p>}
       <div className="st-stack" aria-label="Customer directory">{visible.map(customer => <article className="st-panel st-stack" key={customer.id} aria-label={`Customer ${customer.emails[0]}`}>
         <h2>{labelOf(customer)}</h2><p style={{ overflowWrap: 'anywhere' }}>{customer.emails.join(', ')}</p><p>Tags: {customer.tags.join(', ') || 'None'}</p>

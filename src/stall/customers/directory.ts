@@ -1,3 +1,4 @@
+import { shopCurrency } from '../market'
 import { historyBusinessRecords } from './order-history'
 import type { Bindings } from '../../auth.server'
 import { audit,changed,commit,digest,live } from '../access'
@@ -28,7 +29,7 @@ export async function directory(env:Bindings,a:Actor) {
  })
  const saved=segments.results.map(({value_json,...s})=>{const value=JSON.parse(value_json);return {...s,value,members:customers.filter(c=>(!value.tag||c.tags.includes(value.tag))&&c.lifetimeValueCents>=value.minimumSpentCents&&c.orderCount>=value.minimumOrders&&(!value.state||c.states.includes(value.state))).map(c=>c.id)}})
  await live(env,a)
- return {customers,segments:saved,currency:'usd',orderCountBasis:'paid_orders',lifetimeValueBasis:'paid_total_less_succeeded_refunds',ownership:'Only the independently verified mailbox grants customer order access; directory merges grant none.'}
+ return {customers,segments:saved,currency:shopCurrency,orderCountBasis:'paid_orders',lifetimeValueBasis:'paid_total_less_succeeded_refunds',ownership:'Only the independently verified mailbox grants customer order access; directory merges grant none.'}
 }
 function importRows(p:any) {
  if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>200)fail('INPUT','Import 1 to 200 customer rows.',400)

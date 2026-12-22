@@ -1,3 +1,5 @@
+import { anAddress,shipsTo } from './market'
+import { placeValue } from './delivery-address'
 import type { Bindings } from '../auth.server'
 import { audit,changed,commit,digest,live } from './access'
 import { actorLabel,email,fail,integer,Problem,requirePerson,requireSupplier,shopCurrency,text,type Actor,type Order,type ManualPayment } from './model'
@@ -61,9 +63,8 @@ export async function recordBankTransfer(env:Bindings,actor:import('./model').Ac
 
 function recipient(p:any):Recipient {
  const customerEmail=email(p.customerEmail),name=text(p.name,'Customer name',200),address=p.address
- if(!address||address.country!=='US') fail('INPUT','Manual orders require a US shipping address.',400)
- const shippingDetails={name,address:{line1:text(address.line1,'Address line 1',200),line2:address.line2?text(address.line2,'Address line 2',200):'',city:text(address.city,'City',100),state:text(address.state,'State',2).toUpperCase(),postal_code:text(address.postal_code,'ZIP code',10),country:'US'}}
- if(!/^[A-Z]{2}$/.test(shippingDetails.address.state)||!/^\d{5}(-\d{4})?$/.test(shippingDetails.address.postal_code)) fail('INPUT','Use a two-letter US state and a US ZIP code.',400)
+ const {city,state,postal_code,country}=placeValue(address,shipsTo,{country:`Manual orders require ${anAddress(shipsTo,'shipping address')}.`})
+ const shippingDetails={name,address:{line1:text(address.line1,'Address line 1',200),line2:address.line2?text(address.line2,'Address line 2',200):'',city,state,postal_code,country}}
  return {customerEmail,shippingDetails}
 }
 
@@ -81,8 +82,8 @@ async function paymentInput(env:Bindings,p:any,total:number):Promise<PaymentInpu
  return {method,receivedOn,amountCents,reference}
 }
 
-async function priceManual(env:Bindings,selection:ReturnType<typeof selectLines>,expectedTotalCents:number,shipping:unknown,postalCode:string) {
- const priced=await priceSelection(env,selection,expectedTotalCents,{...(shipping&&typeof shipping==='object'?shipping:{}),postalCode})
+async function priceManual(env:Bindings,selection:ReturnType<typeof selectLines>,expectedTotalCents:number,shipping:unknown,to:{country:string;postal_code:string}) {
+ const priced=await priceSelection(env,selection,expectedTotalCents,{...(shipping&&typeof shipping==='object'?shipping:{}),country:to.country,postalCode:to.postal_code})
  if(priced.lines.some(line=>line.digitalFile)) fail('DIGITAL_CHECKOUT','Digital files are delivered through verified Stripe checkout.',400)
  if(priced.lines.some(line=>line.personalization?.some(answer=>answer.fileId))) fail('PERSONALIZATION','A file upload can be attached only through the shop’s own checkout.',400)
  return priced
@@ -116,7 +117,7 @@ export async function createManualOrder(env:Bindings,actor:Actor,p:any):Promise<
  const existing=()=>env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<{id:string}>()
  const prior=await existing()
  if(prior) return reservePaid(env,await resumePaid(env.DB,prior.id,requestDigest),actor)
- const priced=await priceManual(env,selection,expectedTotalCents,p.shipping,shippingDetails.address.postal_code)
+ const priced=await priceManual(env,selection,expectedTotalCents,p.shipping,shippingDetails.address)
  let order=paidOrder(actor,{customerEmail,shippingDetails,...priced,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!},payment,checkoutKey,requestDigest)
  try {await commit(env.DB,actor,insertPaid(env.DB,actor,order))}
  catch(error) {
@@ -154,7 +155,7 @@ async function saveDraft(env:Bindings,actor:Actor,p:any) {
  const to=recipient(p),id=p.draftId===undefined?crypto.randomUUID():text(p.draftId,'Draft ID',100)
  const expected=integer(p.expectedTotalCents,'Reviewed total cents',50,99999999)
  const paymentInstructions=p.paymentInstructions===''||p.paymentInstructions===undefined?'':text(p.paymentInstructions,'Payment instructions',2000)
- const priced=await priceManual(env,selection,expected,p.shipping,to.shippingDetails.address.postal_code)
+ const priced=await priceManual(env,selection,expected,p.shipping,to.shippingDetails.address)
  const value:DraftValue={...to,...priced,paymentInstructions,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!}
  const revision=crypto.randomUUID(),saved=JSON.stringify(value),editing=p.draftId!==undefined
  const write=editing
