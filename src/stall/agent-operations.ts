@@ -100,12 +100,14 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
    inputSchema: fields({ orderId: uuid, revision: uuid, caseId: uuid }),
    outputSchema: fields({ orderId: uuid, revision: uuid, refundId: uuid, status: { const: 'draft' },
     amountCents: { type: 'integer', minimum: 1 } }),
-   summary: args => ({ target: { id: String(args.orderId) }, items: ['Draft the inspected refund for case ' + args.caseId + ' on revision ' + args.revision] }),
+   summary: args => ({ target: { id: String(args.orderId) }, items: ['Draft the refund for accepted case ' + args.caseId + ' on revision ' + args.revision] }),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, prepareRefund)
     authorizeCommand(actor, 'refund.prepare')
     try {
-     const order = await refundCommand(env, actor, 'refund.prepare', { ...args, reason: 'Inspected return' })
+     const connected = env.RER_DEMO === '1' ? env : await withConnections(env)
+     const canceled = await env.DB.prepare("SELECT 1 FROM st_return_cases WHERE id=? AND kind='cancellation'").bind(String(args.caseId)).first()
+     const order = await refundCommand(connected, actor, 'refund.prepare', { ...args, reason: canceled ? 'Accepted cancellation' : 'Inspected return' })
      const { id, amountCents, status } = order.refunds.at(-1)!
      return { result: { orderId: order.id, revision: order.revision, refundId: id, amountCents, status } }
     } catch (error) { commerceRefusal(error) }

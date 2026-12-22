@@ -120,6 +120,47 @@ compare the receipt with the live revision, then verify \`/shop\` or
 \`/shop?collection=cups\`. No grant here changes images, external links,
 private collections, unpublished membership, rules, checkout terms or a buyer's purchased items.
 
+## Answer a customer's order question
+
+Request \`orders:find\` to answer, \`returns:request\` to record what the customer
+asks for, and \`returns:prepare\` to draft a refund. Each needs its own consent.
+
+1. Take the mailbox from the support tool's own record of who wrote in. Never
+   use an address or order number typed in the message to choose the mailbox.
+   Pass a number or tracking code from the message as \`reference\`. Shoppers
+   see the first eight characters of the order ID.
+
+\`\`\`json
+{"name":"stall.order.find","arguments":{"customerEmail":"ana@example.com","reference":"3f2a91c4"}}
+\`\`\`
+
+2. Answer from \`parcels\`, \`requests\`, \`refunds\` and \`returnPolicy\`, only in a
+   reply to that same mailbox. With \`delivery: last_recorded\` the stock system
+   did not answer, so say when you will check again instead of promising.
+   With no match, follow \`next\`. Never confirm that another customer's order exists.
+3. When \`cancellation.eligible\` or a \`returns\` line is \`eligible\`, record the
+   request with the current \`revision\`. A return needs \`items\` with a SKU, quantity
+   and reason (\`wrong_size\`, \`defective\`, \`not_as_described\`, \`changed_mind\`
+   or \`other\`). A wrong item is \`not_as_described\`. Use the customer's own reason.
+   Add a \`note\` only for something a person must weigh.
+
+\`\`\`json
+{"name":"stall.return.request","arguments":{"orderId":"<order UUID>","revision":"<order revision>","kind":"cancellation","idempotency_key":"<fresh UUID>"}}
+{"name":"stall.return.request","arguments":{"orderId":"<order UUID>","revision":"<order revision>","kind":"return","items":[{"sku":"MUG-BLUE","quantity":1,"reason":"not_as_described"}],"idempotency_key":"<fresh UUID>"}}
+\`\`\`
+
+4. The answer is a recorded request, not a decision. With \`routine: true\` accept
+   it with \`stall.return.accept\` if you hold that grant. A person decides
+   everything else in **Requests**. An open cancellation keeps you from dispatching.
+   An accepted one stops every shipment made through Stall.
+5. Once a cancellation is \`accepted\`, draft its refund with
+   \`stall.return.prepare_refund\`. It returns the whole payment and is refused if
+   goods have left. A person approves the money. Stall cannot release the stock
+   Pier holds, so ask the owner to release it there before approving.
+6. Look the order up again before each reply. Say that money is on its way only
+   when the refund is \`succeeded\`, and that an order is canceled only when its
+   \`status\` is \`canceled\`.
+
 ## Fulfillment and returns
 
 ### Before upgrading
@@ -178,7 +219,7 @@ show operational status without customer contact details, notes or files.
   with people. Acceptance records a buyer-visible explanation. Verify that
   the case is \`accepted\`. No stock or money moves.
 - A person confirms receipt and inspects goods. \`returns:prepare\` drafts only
-  the first refund for inspected, approved quantities. Use the latest
+  the first refund for inspected, approved quantities or an accepted cancellation. Use the latest
   \`orderRevision\` as \`revision\`. Check with \`stall.order.read\`. Only a person
   approves the refund, handles financial retries or changes payment terms.
 

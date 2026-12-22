@@ -72,9 +72,18 @@
       "clauses": ["STORE-002", "AGENT-001"]
     },
     {
+      "name": "stall.order.find",
+      "title": "Answer one customer's order question",
+      "description": "Find one verified mailbox's paid orders, optionally by order number, tracking code or shipment reference. Checks deliveries first. Returns items, parcels, requests, refunds and what the shop's policy allows. Tell only that mailbox.",
+      "scope": "orders:find",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["ORDER-001", "AGENT-001"]
+    },
+    {
       "name": "stall.order.list",
       "title": "Find paid orders",
-      "description": "Page through paid order IDs, revisions and fulfillment states. Use orderId for one current record. No buyer or payment details.",
+      "description": "Page through every customer's paid order IDs, revisions and fulfillment states. Use orderId for one record. Takes no customer filter: for a customer's question use stall.order.find.",
       "scope": "orders:list",
       "readOnly": true,
       "classes": ["standard"],
@@ -118,12 +127,21 @@
     },
     {
       "name": "stall.return.prepare_refund",
-      "title": "Draft a refund for inspected goods",
-      "description": "Draft the first refund for staff-approved units on an inspected return. Stall calculates the amount. A person must approve payment.",
+      "title": "Draft a refund for an accepted request",
+      "description": "Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment.",
       "scope": "returns:prepare",
       "readOnly": false,
       "classes": ["standard"],
       "clauses": ["RETURN-002", "AGENT-001"]
+    },
+    {
+      "name": "stall.return.request",
+      "title": "Record a customer's cancellation or return request",
+      "description": "Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money.",
+      "scope": "returns:request",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["RETURN-001", "AGENT-001"]
     },
     {
       "name": "stall.sales.reconcile",
@@ -214,6 +232,13 @@
       "id": "prepare", "tool": "stall.catalog.prepare",
       "args": { "sku": { "$fixture": "newProduct", "pointer": "/sku" }, "name": "Cup", "description": "Small cup", "unitCents": 1200 },
       "target": { "kind": "product", "id": { "$fixture": "newProduct", "pointer": "/sku" } },
+      "expect": [{ "class": "standard" }]
+    },
+    { "id": "question", "tool": "stall.order.find", "args": { "customerEmail": { "$fixture": "question", "pointer": "/email" }, "reference": { "$fixture": "question", "pointer": "/id" } }, "expect": [{ "class": "standard" }] },
+    {
+      "id": "ask", "tool": "stall.return.request",
+      "args": { "orderId": { "$from": "question", "pointer": "/orders/0/orderId" }, "revision": { "$from": "question", "pointer": "/orders/0/revision" }, "kind": "cancellation" },
+      "target": { "kind": "order", "id": { "$fixture": "question", "pointer": "/id" } },
       "expect": [{ "class": "standard" }]
     },
     { "id": "orders", "tool": "stall.order.list", "args": { "orderId": { "$fixture": "reserved", "pointer": "/id" } }, "expect": [{ "class": "standard" }] },

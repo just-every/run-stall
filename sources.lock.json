@@ -204,7 +204,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "584b134a043c2356cef1251b499f28fd5ab48c026dbbdf0465852311ea1546e5",
+      "sha256": "66fd0a7551e76ca9c57084194ea478263266a7ba5cdddec9df27f5ab49bcf64b",
       "executable": false
     },
     "AGENTS.md": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "6a98452ca0cc110d4ebf2b2f4316cf1254026e2335a2c459dca9ea70a1674e00",
+      "sha256": "c560a468773c85e9a7ee6ed3a46a05873fdc2180c584b90c56a77b93626ccc0f",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -312,7 +312,7 @@
       "executable": false
     },
     "docs/RETURNS.md": {
-      "sha256": "7c20c41641d61fedb4419e094583661200fedb8331f72157570671982819aa38",
+      "sha256": "8ce2fdf321da04222f348d5d6a86fc2cdb575b3d366309999e0bc38ac7dce251",
       "executable": false
     },
     "docs/RISK-REVIEW.md": {
@@ -976,7 +976,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "42fbdfdd0e2ff2531f7047cf6b45a64c8df94fae407c372dad67dfa861ebcfd9",
+      "sha256": "6dd78d9496b529edd04d482cc98b5df8b8f82793c5b03382b1ae200f65135e62",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3771,12 +3771,16 @@
       "sha256": "9949aa2bf8ac18aa6d8b42f75923d4e6a51ba1d9057eff1afa4c540569bdea36",
       "executable": false
     },
+    "src/stall/agent-customer.ts": {
+      "sha256": "68906bb32cae2383b270b7490d546e35aa86b5b4d2d5dc5cd34901acbfda4f3d",
+      "executable": false
+    },
     "src/stall/agent-door.ts": {
-      "sha256": "29a6662c52196fabc30921977d0e44221ec40047d6729cb27a351c5e0c51ede7",
+      "sha256": "bca4594490bcc8262c5db933c84c713c087a5f9d023916713b1012e1356c840e",
       "executable": false
     },
     "src/stall/agent-operations.ts": {
-      "sha256": "8ec0683edd802b4b31c2e593c02132dd117df6183bca606f5566c59201fb8166",
+      "sha256": "b2b0a67bd8e66d47e1e1b083410854c6fa83c8ff49ee0150af984d6603db41b7",
       "executable": false
     },
     "src/stall/agent-publication.ts": {
@@ -3816,7 +3820,7 @@
       "executable": false
     },
     "src/stall/analytics/money.ts": {
-      "sha256": "f4b35334b441c8ca355281d72b3f91ce62791cf8c6e267332d1c9522d43b7f90",
+      "sha256": "027f76f17924d06791378efaa2987211046ca23a19f8493d33c0f65dc2cb455a",
       "executable": false
     },
     "src/stall/analytics/report-api.ts": {
@@ -3964,7 +3968,7 @@
       "executable": false
     },
     "src/stall/erasure.ts": {
-      "sha256": "339d1ae49fb609f2d46515deac72658a9f846016962fb909e95725124f6c0d9d",
+      "sha256": "f78c9c56a60a99dd0ec9e3e8d042dc709a3081bd3c33ef253b0cff2da7c96d01",
       "executable": false
     },
     "src/stall/exports.ts": {
@@ -4116,11 +4120,11 @@
       "executable": false
     },
     "src/stall/model.ts": {
-      "sha256": "c5c2b358bc64d45ffc9e655b40ecafafb36f4e29ca746f2ad334f5218ace110d",
+      "sha256": "1a5d210ad8b119935f3f7c4f3be5df6b9e5d0721d617c6b412456719a7a07a1f",
       "executable": false
     },
     "src/stall/operations.ts": {
-      "sha256": "ce45a5c89c54bcfb6852f40b672a4673c3af50477c78290ec88f135fcbed1191",
+      "sha256": "2bfbe75d5209864433deff26e3a9a9dc35e881f43da0bca0db5aedaf78886ce0",
       "executable": false
     },
     "src/stall/ops-providers.ts": {
@@ -4168,7 +4172,7 @@
       "executable": false
     },
     "src/stall/payments.ts": {
-      "sha256": "0e532ae08c2ae0af07307d2b6ef4a6a57ddfb0790db2a17caf3a81e42f5727a2",
+      "sha256": "92a8207c2dcceb240f2f15a3456fcc66f6d93a931af90975e6dce1595666e704",
       "executable": false
     },
     "src/stall/permissions.ts": {
@@ -4288,11 +4292,11 @@
       "executable": false
     },
     "src/stall/refund-values.ts": {
-      "sha256": "9521d794bcda05a593f4ec7495559ef57d60890e79eb68153591de7b783d7820",
+      "sha256": "d2d9eac78221ed8a5f36515c4a2adf2bf0def151c9d95650ff073ec13bc2f1a6",
       "executable": false
     },
     "src/stall/refunds.ts": {
-      "sha256": "367f5185474624ea943e535b1b23aeff105472f00158d2b76d8ecfbe122a70cc",
+      "sha256": "0a0be13b1dfbf0f91d86b73d6004f85dc16cd2fc2d0d0f1dfc827b63bf9670ad",
       "executable": false
     },
     "src/stall/returns/attachments.ts": {
@@ -4300,15 +4304,15 @@
       "executable": false
     },
     "src/stall/returns/cases.ts": {
-      "sha256": "0d2275d80f94bb0704bee7a70798287b0e54fe768a2d373c3874d123a857251e",
+      "sha256": "aeb4494e602fae58b2b882dcd34261c1b81fd8b3e096b26093b6adffe72fb769",
       "executable": false
     },
     "src/stall/returns/decide.ts": {
-      "sha256": "f2edcbd51121ccfc663aa060297decd7bd3bf82f125eb080adf9b2413805e447",
+      "sha256": "a9fbdf05a91e35dfd8bc95fca9313862e358fadb579726e16d70bdf479d6a115",
       "executable": false
     },
     "src/stall/returns/eligibility.ts": {
-      "sha256": "6784d8b9431155ab76c1f1e35f65a5ba8895035ded1948205eedbe4789b20bfe",
+      "sha256": "d308022b94dfd388d2bd0733e0a5f716b77387b6061ddf2b25bd7fc0add16c2a",
       "executable": false
     },
     "src/stall/returns/index.ts": {
@@ -4360,7 +4364,7 @@
       "executable": false
     },
     "src/stall/risk.ts": {
-      "sha256": "ec9f98d3141eabb4e385ce66c3fbd947f0c62012a1ef06d740433c021d707e9b",
+      "sha256": "3432f9bbba0c11e013d9c7ddd4a209dd6bb7cef259f654ef1a03480a41c9d23d",
       "executable": false
     },
     "src/stall/search-report.ts": {
@@ -4420,7 +4424,7 @@
       "executable": false
     },
     "src/stall/substitutions.ts": {
-      "sha256": "167e8420e034550c14bc39a30c9925400beb80977c784bd5eb0671bfa182bd3a",
+      "sha256": "fe00dd3f6a411efc28ea75cf8079e7297df50ab171b1d9aae33bb15cd5cf6ff7",
       "executable": false
     },
     "src/stall/tax/commerce-provider.ts": {
@@ -4456,7 +4460,7 @@
       "executable": false
     },
     "src/stall/tax/transactions-refunds.ts": {
-      "sha256": "5a883476fb35343660504adf22f0da5c04e05bda7fdfdadb6e5a0f18f14407a1",
+      "sha256": "997a2ae595e78292f3deab2448752277a67fcb0b3cd4e4b2581f8d988cd4e25f",
       "executable": false
     },
     "src/stall/tax/transactions.ts": {
@@ -4696,7 +4700,7 @@
       "executable": false
     },
     "src/stall/ui/order-panel.tsx": {
-      "sha256": "6c87f5e409d8d58cb9ab630c5b9f018362cb316fb57630146b492b892b9a11bd",
+      "sha256": "2af95f58880f8827b7a1f6f028795efecd47c75132a189de04bcf8b710259787",
       "executable": false
     },
     "src/stall/ui/order-return.tsx": {
@@ -4704,7 +4708,7 @@
       "executable": false
     },
     "src/stall/ui/order-status.ts": {
-      "sha256": "b054ed1eca885827cac2cfd72c011449020e3297d41aa0a400c234d8423fca01",
+      "sha256": "9683494857cccb2c884e2021fe03988f91a154f937eeb9c3b10a9450e60e96c9",
       "executable": false
     },
     "src/stall/ui/orders.tsx": {
@@ -4796,7 +4800,7 @@
       "executable": false
     },
     "src/stall/ui/refund-form.tsx": {
-      "sha256": "173905eefda6ecf80d170a9f84545744789c67ddca1b243111e9ceb5922ad66a",
+      "sha256": "1c2a0aaf1beedb5273c94876e19890c5891d5c9acca518be0a644bca0015b834",
       "executable": false
     },
     "src/stall/ui/reorder-cart.tsx": {
@@ -4808,7 +4812,7 @@
       "executable": false
     },
     "src/stall/ui/return-cases.tsx": {
-      "sha256": "ba76d0d45288de58e2213520446ddeba201bb091ac5c120da56abe70895783b9",
+      "sha256": "b8fe0fa31bcd676dbf23610b35b039bf1e4362188914da0422db9910c525863e",
       "executable": false
     },
     "src/stall/ui/return-help.tsx": {
@@ -4972,11 +4976,11 @@
       "executable": false
     },
     "src/stall/workflows/snapshot.ts": {
-      "sha256": "d16e78f2ce8101a5b5ebc595e81feac6a4e06871303d1419ad81b3ad7ad70175",
+      "sha256": "1aa363f09762f458ec93184aef00ebf98c25019fc5231c48e089f9ef9abb9047",
       "executable": false
     },
     "src/stall/workflows/sources.ts": {
-      "sha256": "3abb9628ef1997f0fd66a16dfe2af217da5f95f79a5e687e36edb2091cd725ac",
+      "sha256": "27ed6939a6c59114d9b438d9fa6372bc595514b41a1c7ead3002c570c8a98f2d",
       "executable": false
     },
     "src/stall/workflows/time.ts": {
@@ -4984,11 +4988,11 @@
       "executable": false
     },
     "tests/agent-fixture.mjs": {
-      "sha256": "c52f2b76f540122e72d54c8a67ccf07cecdef0be283cce4be9d8f66a89a30a6a",
+      "sha256": "01b84a49c9cca5b12e92e7f98301db6ba7cc4ef327799e897f6ebc823b4e331c",
       "executable": false
     },
     "tests/agent-sales.test.mjs": {
-      "sha256": "d7f4be3c1c47bbfb29d5637158a07af7cb47b5de1e22ed2541d4f7708ae32c33",
+      "sha256": "7e140cdfa4a6d4524ea16a38ee6cdcfabc31715d26044a33ce6bf1740abdcb46",
       "executable": false
     },
     "tests/agent-scopes.mjs": {
@@ -4996,11 +5000,11 @@
       "executable": false
     },
     "tests/agent-stock.mjs": {
-      "sha256": "cbcd122e523267230fd9ddb77a3c2f9fb20b9862ff0042398ccb7058350ee9a9",
+      "sha256": "6edacbfcdd05c94ca223bf98df63165d3795fc8880cc9d4505bc2700ce5c4f3d",
       "executable": false
     },
     "tests/api/agent-door.test.mjs": {
-      "sha256": "b25998de238ccf1619b60fac1b474f857187d6c4dd1e2e3acfc6c5ef595499e3",
+      "sha256": "3da0d7509a6fc3fe7536c1b7bdc110c0a18d5355ba369265047da863c1d5d450",
       "executable": false
     },
     "tests/api/analytics-fixture.mjs": {
@@ -5084,7 +5088,7 @@
       "executable": false
     },
     "tests/api/operations.test.mjs": {
-      "sha256": "6babaf13253dc664e4369395d5564120ed6357d4ce45c89c55d1709844a90d65",
+      "sha256": "029d55c6602bdaba9ce15463c15e55f860d6f16c2b6261160279132fca636288",
       "executable": false
     },
     "tests/api/order-drafts.test.mjs": {
@@ -5116,7 +5120,7 @@
       "executable": false
     },
     "tests/api/returns.test.mjs": {
-      "sha256": "cfd22d6624c2a5df24630464857dc93e4e37f76e8f2f35d2b6b3773029fbbeb8",
+      "sha256": "b5d37269deea70601f568ae0fc8bd27cd281d544542524892f77d06926e61272",
       "executable": false
     },
     "tests/api/reviews.test.mjs": {

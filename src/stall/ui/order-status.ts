@@ -2,6 +2,7 @@
 // recorded state (src/stall/model.ts); nothing here changes an order.
 import type { Order } from './types'
 import { humanLabel } from './presentation'
+import { canceledOrder } from '../model'
 import { pickupLabels, pickupSummary } from '../pickup'
 
 export function unresolvedRefund(order: Order) {
@@ -17,6 +18,7 @@ const digitalTaxPending = (order: Order) => digitalOnly(order) && order.status =
 
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
+  if (canceledOrder(order)) return null
   if (order.bankTransfer && !order.payment) return order.bankTransferArchived ? null : 'Awaiting bank transfer'
   if (order.shipment?.status === 'partial') return 'Partly shipped'
   if (order.substitution?.status === 'accepted' && !order.shipment) return 'Replacement draft'
@@ -46,8 +48,8 @@ export const pendingWork = (order: Order) => order.substitution?.status !== 'acc
 
 export const orderTabs = [
   { id: 'needs', label: 'Needs action', counted: true, keep: (order: Order) => needs(order) !== null },
-  { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => ['paid', 'reserved', 'shortfall'].includes(order.status) && !digitalOnly(order) },
-  { id: 'pickup', label: 'Pickup queue', counted: true, keep: (order: Order) => order.shipping?.service.kind === 'pickup' && ['paid', 'reserved', 'shortfall'].includes(order.status) && !['pending', 'partial', 'shipped'].includes(order.shipment?.status ?? '') },
+  { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => !canceledOrder(order) && ['paid', 'reserved', 'shortfall'].includes(order.status) && !digitalOnly(order) },
+  { id: 'pickup', label: 'Pickup queue', counted: true, keep: (order: Order) => !canceledOrder(order) && order.shipping?.service.kind === 'pickup' && ['paid', 'reserved', 'shortfall'].includes(order.status) && !['pending', 'partial', 'shipped'].includes(order.shipment?.status ?? '') },
   { id: 'shipped', label: 'Shipped', counted: false, keep: (order: Order) => order.status === 'shipped' },
   { id: 'refunds', label: 'Refunds', counted: false, keep: (order: Order) => order.refunds.length > 0 },
   { id: 'checkout', label: 'Awaiting payment', counted: false, keep: (order: Order) => ['awaiting_payment', 'checkout_pending'].includes(order.status) },
@@ -62,6 +64,7 @@ export function paymentPill(order: Order): [string, Tone] {
   return refunded >= order.totalCents ? ['Refunded', undefined] : refunded > 0 ? ['Partly refunded', undefined] : ['Paid', 'good']
 }
 export function fulfilmentPill(order: Order): [string, Tone] {
+  if (canceledOrder(order)) return ['Canceled', undefined]
   const need = needs(order)
   if (need) return [need, ['Refund failed', 'Refund canceled'].includes(need) ? 'bad' : 'need']
   const pickup = pickupSummary(order)
@@ -88,7 +91,8 @@ export function matches(order: Order, query: string) {
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
   if (digitalTaxPending(order)) return 'Payment received. Resolve the sales tax transaction before the buyer can download files.'
-  return order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'
+  return canceledOrder(order) ? (order.reservation ? 'Canceled and refunded. Release the stock Pier still holds for this order.' : 'Canceled and refunded.')
+    : order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'
     : order.substitution?.status === 'accepted' && !order.shipment ? 'The shopper accepted replacement goods. Review the replacement shipment draft.'
     : order.bankTransferArchived ? 'This restored order is historical. Record any outstanding receipt on the original installation.'
     : order.bankTransfer && !order.payment ? 'Awaiting bank transfer. Record receipt of the exact total before reserving stock.'

@@ -23,13 +23,14 @@ export function refundTaxAllocation(order:{promotion?:Order['promotion'];tax?:Or
  if(refund.kind==='goodwill')return undefined
  const committed=order.refunds.filter(r=>['pending','succeeded'].includes(r.status))
  let shippingCents=0,shippingTaxCents=0,shippingJurisdictions:TaxJurisdiction[]=[],lines:TaxItem[]=[]
- if(refund.kind==='shipping') {
-  shippingCents=refund.amountCents
+ if(refund.kind==='shipping'||(refund.kind==='cancellation'&&order.shippingCents)) {
+  shippingCents=refund.kind==='shipping'?refund.amountCents:order.shippingCents!
   const before=committed.filter(r=>r.kind==='shipping').reduce((n,r)=>n+(r.taxAllocation?.shippingCents??r.amountCents),0),total=order.shippingCents??0
   if(!total||before+shippingCents>total)fail('REFUND_LIMIT','The shipping refund exceeds shipping paid.')
   shippingTaxCents=share(order.tax.shippingTaxCents,before,shippingCents,total)
   shippingJurisdictions=attribute(shippingTaxCents,order.tax.shippingJurisdictions,committed.map(r=>r.taxAllocation?.shippingJurisdictions??[]),j=>share(j.taxableCents,before,shippingCents,total))
- } else lines=refund.lines.map(line=>{
+ }
+ if(refund.kind!=='shipping')lines=refund.lines.map(line=>{
   const source=order.lines.find(l=>l.sku===line.sku)!,index=order.lines.indexOf(source),tax=order.tax!.lines.find(l=>l.reference==='line-'+index)
   if(!tax?.providerLineId)fail('TAX_RECOVERY','Recover the original tax transaction’s purchased line references.')
   const before=committed.reduce((n,r)=>n+(r.lines.find(l=>l.sku===line.sku)?.quantity??0),0)

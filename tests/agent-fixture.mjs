@@ -20,9 +20,9 @@ export default async function prepare({ request, origin, cookie, fixtures, email
   lines: [{ sku, quantity: 2 }], expectedTotalCents: 4900, amountCents: 4900, method: 'cash', receivedOn: '2025-01-01',
  })
  const sale = await purchase('buyer@example.test'), returned = await purchase(email), reserved = await purchase('buyer@example.test')
- const inspected = await purchase(email)
- await fixtures.set('https://stock.example.test', { orders: [sale.reservation, inspected.reservation, returned.reservation, reserved.reservation],
-  reserved: reserved.reservation.id, at: new Date().toISOString() })
+ const inspected = await purchase(email), question = await purchase('question@example.test')
+ await fixtures.set('https://stock.example.test', { orders: [sale.reservation, inspected.reservation, returned.reservation, reserved.reservation, question.reservation],
+  reserved: reserved.reservation.id, held: question.reservation.id, at: new Date().toISOString() })
  await command('order.reconcile', { orderId: returned.id })
  const policy = await request(new URL('/api/stall/return-policy', origin).href)
  if (!(await policy.json()).configured)
@@ -50,6 +50,6 @@ export default async function prepare({ request, origin, cookie, fixtures, email
  const current = (await state.json()).products.find(product => product.id === sku)
  if (!await command('product.prepare', { sku, revision: current.revision, name: 'Stoneware mug', description: 'Blue glaze', unitCents: 2450, active: true }))
   throw Error('Could not prepare the exact publication fixture')
- return { values: { sale: { id: sale.id }, reserved: { id: reserved.id },
+ return { values: { sale: { id: sale.id }, reserved: { id: reserved.id }, question: { id: question.id, email: 'question@example.test' },
   inspected: { caseId, orderId: inspected.id, revision: shipped.revision }, request: { id: requestId }, newProduct: { handle: crypto.randomUUID(), sku: 'CUP-' + crypto.randomUUID() } } }
 }

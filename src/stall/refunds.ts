@@ -2,7 +2,7 @@ import { paidTaxAddress,requireTaxDestination,taxTestMode } from './tax/commerce
 import { ensureRefundTax } from './tax/transactions'
 import { refundAuthority } from './permissions'
 import type { Bindings } from '../auth.server'
-import { actorLabel,approval,fail,requirePerson,shopCurrency,text,type Actor,type Order,type Refund } from './model'
+import { actorLabel,approval,caseRefundDraft,fail,requirePerson,shopCurrency,text,type Actor,type Order,type Refund } from './model'
 import { createRefund,retrieveRefund } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { refundValue } from './refund-values'
@@ -11,6 +11,8 @@ import { staffRefundLabel,storeCreditRefundLabel } from './payment-labels'
 import { observedStripeWork } from './integration-work'
 import { live } from './access'
 import { canRetryReturnRefund,returnRefundQuantities } from './returns/inspection'
+import { fulfillmentStarted } from './returns/eligibility'
+import { observeShipment } from './shipment-sync'
 import { refundCredit } from './customers/balances'
 function refundResult(order:Order,r:Refund,result:any):Refund {
  if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==r.amountCents||result.currency!==shopCurrency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
@@ -19,6 +21,12 @@ function refundResult(order:Order,r:Refund,result:any):Refund {
 async function paidAtReviewedAddress(env:Bindings,order:Order) {
  try {await requireTaxDestination(env,order.tax!,paidTaxAddress(order));return true}
  catch(error:any) {if(error?.code==='TAX_DESTINATION_CHANGED')return false;throw error}
+}
+/** A cancellation is refunded only while the warehouse still holds the goods. */
+async function unsent(env:Bindings,actor:Actor,order:Order) {
+ order=await observeShipment(env,actor,order)
+ if(fulfillmentStarted(order)) fail('FULFILLMENT_STARTED','Goods already left for this order, so its cancellation cannot be refunded. Use a return, or refund the items on the order.')
+ return order
 }
 async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
  if(actor.businessTool!=='stall.return.prepare_refund'||!actor.businessConsent||!actor.businessGuards) requirePerson(actor)
@@ -32,7 +40,8 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
  const caseId=text(p.caseId,'Return case',100),reason=text(p.reason,'Refund reason',500)
  const retryId=p.retryRefundId===undefined?undefined:text(p.retryRefundId,'Refund to retry',100)
  if(order.erasedAt) fail('NOT_FOUND','Return case not found.',404)
- const lines=await returnRefundQuantities(env.DB,caseId,order.id)
+ const cancellation=!!await env.DB.prepare("SELECT 1 FROM st_return_cases WHERE id=? AND order_id=? AND kind='cancellation' AND state='accepted'").bind(caseId,order.id).first()
+ const lines=cancellation?[]:await returnRefundQuantities(env.DB,caseId,order.id)
  function existingRefund(current:Order) {
   const attempts=current.refunds.filter(refund=>refund.returnCaseId===caseId)
   const previous=retryId===undefined?-1:attempts.findIndex(refund=>refund.id===retryId)
@@ -44,9 +53,10 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
  }
  if(existingRefund(order)) return order
  exactRevision(order,p)
+ if(cancellation) order=await unsent(env,actor,order)
  if(order.refunds.some(r=>r.status==='pending'||(r.returnCaseId&&r.status==='draft')))
   fail('REFUND_PENDING','Complete review or reconciliation of the open refund before preparing another.')
- const draft:Refund={id:crypto.randomUUID(),...refundValue(order,{kind:'lines',lines}),returnCaseId:caseId,reason,status:'draft',preparedBy:actorLabel(actor)}
+ const draft:Refund={id:crypto.randomUUID(),...refundValue(order,cancellation?{kind:'cancellation'}:{kind:'lines',lines}),returnCaseId:caseId,reason,status:'draft',preparedBy:actorLabel(actor)}
  try {
   return await saveOrder(env,{...order,refunds:[...order.refunds.filter(r=>r.status!=='draft'),draft]},'refund.prepared',actor)
  } catch(error) {
@@ -70,7 +80,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  const fulfilled=order.shipment?.status==='shipped'||order.status==='picked_up'
  if(!order.payment||(remedy&&fulfilled)) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Confirm payment before preparing a refund.')
  const requiresShipment=()=>fail('REFUND','Ship the paid order before refunding physical items or shipping. Digital items can be refunded after payment.')
- if(type!=='refund.prepare'&&!remedy&&!fulfilled&&!digitalRefund(order,target))requiresShipment()
+ if(type!=='refund.prepare'&&!remedy&&!fulfilled&&target?.kind!=='cancellation'&&!digitalRefund(order,target))requiresShipment()
  if(!remedy&&!fulfilled&&order.tax&&!order.tax.transactionId) fail('TAX_RECOVERY','Resolve the original sales tax transaction or use the different-address refund before refunding individual items.')
  if(type==='refund.prepare') {
   if(p.caseId!==undefined) return prepareReturnRefund(env,actor,order,p)
@@ -78,7 +88,8 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
   exactRevision(order,p)
   if(actor.businessConsent && order.refunds.some(r=>r.status==='draft')) fail('REFUND_PENDING','Review the existing refund first.')
   if(order.refunds.some(r=>r.status==='pending')) fail('REFUND_PENDING','Reconcile the pending refund before preparing another.')
-  if(order.refunds.some(r=>r.returnCaseId&&r.status==='draft')) fail('REFUND_PENDING','Review the return case’s prepared refund before preparing another.')
+  if(caseRefundDraft(order)) fail('REFUND_PENDING','Review the return case’s prepared refund before preparing another.')
+  if(p.kind==='cancellation') fail('REFUND_KIND','Prepare this refund from the accepted cancellation request.')
   const components=refundValue(order,p)
   if(!remedy&&!fulfilled&&!digitalRefund(order,components))requiresShipment()
   if(components.kind==='address_change'&&await paidAtReviewedAddress(env,order))fail('REFUND_KIND','The address paid in Stripe matches the reviewed tax address. Fulfil the order instead.',409)
@@ -94,6 +105,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  const allowCreate=refund.status==='draft'
  if(refund.status==='draft') {
   exactRevision(order,p)
+  if(refund.kind==='cancellation') order=await unsent(env,actor,order)
   refund={...refund,status:'pending',approval:approval(actor,order.revision),startedAt:new Date().toISOString()}
   order=await saveOrder(env,{...order,refunds:order.refunds.map(r=>r.id===refund!.id?refund!:r)},'refund.approved',actor)
  } else {

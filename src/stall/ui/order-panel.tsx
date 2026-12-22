@@ -9,7 +9,7 @@ import { Badge, RecordDetail } from './primitives'
 import { countryName, humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { parcelQuantity, RecoverForm, remainingQuantity, ShipForm } from './order-forms'
-import type { ShipmentLine } from '../model'
+import { caseRefundDraft, type ShipmentLine } from '../model'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
 import { OrderAssignment } from './order-assignment'
@@ -103,11 +103,11 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
       {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} /></>
-        : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">From a return inspection</a></>}</p>
+        : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">{refund.kind==='cancellation'?'From an accepted cancellation':'From a return inspection'}</a></>}</p>
         : !retry && order.shipment?.status !== 'pending' && <p>{statusLine(order)}</p>}
       {order.shipment?.status === 'pending' && <p>{order.shipment.approval?.by.startsWith('agent:') ? 'Delegated dispatch awaiting Pier confirmation. Check the original parcel before resuming under current authority.' : 'Approval recorded. Pier confirmation is pending. Reconcile to retry safely.'}</p>}
       {order.refunds.some(refund => refund.status === 'pending') && <p>{order.payment?.source==='store_credit'?'Reconcile this order to complete the approved store credit refund.':'Reconcile this order to retrieve Stripe’s latest refund result.'}</p>}
-      {retry && <p>Stripe did not complete the refund. {unresolved.returnCaseId ? <a href="#requests">Prepare a replacement on the return case</a> : 'Prepare a new refund if one is still owed.'}</p>}
+      {retry && <p>Stripe did not complete the refund. {unresolved.returnCaseId ? <a href="#requests">Prepare a replacement on the request</a> : 'Prepare a new refund if one is still owed.'}</p>}
     </div></div>}
     {order.bankTransfer && !order.bankTransferArchived && !order.erasedAt && !order.payment && canApprove && can('order.bank-transfer.receive') && <BankTransferReceipt order={order} busy={busy} run={run} />}
     {!need && <p className="st-next">{statusLine(order)}</p>}
@@ -205,7 +205,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
     {canApprove && <OrderHistory orderId={order.id} revision={order.revision} busy={busy} />}
     {footer}
     <details className="st-more"><summary>More actions</summary>
-      {!!order.payment && can('refund.prepare') && !order.refunds.some(refund=>refund.returnCaseId&&refund.status==='draft') && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
+      {!!order.payment && can('refund.prepare') && !caseRefundDraft(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
       {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />
     </details>

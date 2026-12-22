@@ -706,6 +706,59 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  assert.equal(stock.shipments.size, 1)
 })
 
+test('An agent answers one customer, records a cancellation and drafts its whole refund for a person', async t => {
+ const { shop, stock, edge, secret, sku, product, run, invoke, token } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const buy = async email => {
+  const { orderId, session } = await purchase(shop, edge, { email, skus: [sku], quantities: [2] })
+  await deliverWebhook(shop, secret, edge.pay(session.id))
+  return orderId
+ }
+ const ana = 'ana@example.test', mine = await buy(ana), other = await buy('ben@example.test')
+ const support = await token('orders:find returns:request returns:prepare returns:read')
+ const find = (reference, customerEmail = ana) => run('order.find', { customerEmail, ...(reference ? { reference } : {}) }, support)
+ const [order] = (await find('#' + mine.slice(0, 8).toUpperCase(), 'ANA@example.test')).orders
+ assert.deepEqual([order.orderId, order.status, order.cancellation.eligible], [mine, 'reserved', true])
+ // Another customer's number reads exactly like one that does not exist.
+ const foreign = await find(other)
+ assert.deepEqual(foreign.orders, [])
+ assert.deepEqual(foreign, await find('no-such-order'))
+ const ask = write({ orderId: mine, revision: order.revision, kind: 'cancellation' })
+ const asked = await run('return.request', ask, support), caseId = asked.request.caseId
+ assert.equal(asked.request.state, 'requested')
+ assert.equal((await run('return.request', write(ask), support)).request.caseId, caseId)
+ const row = async () => (await run('return.list', { caseId }, support)).cases[0]
+ const { revision, orderRevision } = await row()
+ assert.equal(refusal(await invoke('return.accept', write({ caseId, revision, orderRevision }))), 'person_required')
+ const refund = { orderId: mine, caseId, revision: orderRevision }
+ assert.equal(refusal(await invoke('return.prepare_refund', write(refund), support)), 'not_found')
+ assert.equal((await shop.api('/api/stall/returns')).cases[0].channel, 'agent')
+ await shop.command('return.decide', { caseId, revision, decision: 'accept', explanation: 'Not packed yet' })
+ const parcel = await shop.command('shipment.prepare', { orderId: mine, revision: orderRevision, reference: 'Late' }, { status: 409 })
+ assert.equal(parcel.error.code, 'CANCELLATION_ACCEPTED')
+ const draft = await run('return.prepare_refund', write(refund), support)
+ assert.deepEqual([draft.status, draft.amountCents], ['draft', order.totalCents])
+ assert.equal(edge.refunds.size, 0)
+ const approval = { orderId: mine, revision: draft.revision, refundId: draft.refundId }
+ await shop.command('refund.approve', approval)
+ const [done] = (await find()).orders
+ assert.deepEqual([done.status, done.refundedCents, done.refunds[0].status], ['canceled', order.totalCents, 'succeeded'])
+ assert.equal(shop.messages.filter(m => !/confirmed/.test(m.subject)).length, 0)
+
+ // Goods that left the warehouse after the draft stop the payment.
+ const late = (await find(undefined, 'ben@example.test')).orders[0]
+ const second = await run('return.request', write({ orderId: other, revision: late.revision, kind: 'cancellation' }), support)
+ const pending = (await run('return.list', { caseId: second.request.caseId }, support)).cases[0]
+ await shop.command('return.decide', { caseId: pending.caseId, revision: pending.revision, decision: 'accept', explanation: 'Not packed yet' })
+ const held = await run('return.prepare_refund', write({ orderId: other, caseId: pending.caseId, revision: pending.orderRevision }), support)
+ const theirs = (await shop.api('/api/stall/orders')).orders.find(o => o.id === other)
+ stock.shipments.set('gone', { id: 'gone', orderId: theirs.reservation.id, reference: 'Gone', createdAt: new Date().toISOString(),
+  lines: theirs.reservation.lines.map(l => ({ orderLineId: l.id, itemId: l.itemId, quantity: l.quantity })) })
+ const refused = await shop.command('refund.approve', { orderId: other, revision: held.revision, refundId: held.refundId }, { status: 409 })
+ assert.equal(refused.error.code, 'FULFILLMENT_STARTED')
+ assert.equal(edge.refunds.size, 1)
+})
+
 test('Delegated dispatch reconciles only its exact Pier receipt after a lost reply and on later refresh', async t => {
  const { shop, stock, edge, sale, product, run, invoke } = await operationsShop(t)
  await run('catalog.publish', write(await run('catalog.prepare', product)))

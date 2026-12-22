@@ -7,7 +7,7 @@ export default {
    const orders = [], shipments = []
    for (const order of fixture?.orders ?? []) {
     const parcel = dispatched.get(order.id)
-    if (!parcel && order.id === fixture.reserved) { orders.push({ ...order, customerId: 'shop' }); continue }
+    if (!parcel && [fixture.reserved, fixture.held].includes(order.id)) { orders.push({ ...order, customerId: 'shop' }); continue }
     orders.push({ ...order, lines: order.lines.map(line => ({ ...line, reserved: '0', dispatched: line.quantity })) })
     shipments.push(parcel ?? {
      id: 'parcel-' + order.id, reference: 'Warehouse dispatch', orderId: order.id, createdAt: fixture.at,

@@ -7,6 +7,7 @@ import { money } from './api'
 
 export function refundDescription(refund: Refund, order: Order) {
  return refund.kind === 'shipping' ? 'Shipping only · no items returned' : refund.kind === 'goodwill' ? 'Goodwill · no items returned'
+  : refund.kind === 'cancellation' ? 'Whole payment · canceled before anything was sent'
   : refund.kind === 'address_change' ? 'Whole payment · paid to a different address, never fulfilled'
   : refund.lines.map(line => `${order.lines.find(item => item.sku === line.sku)?.name ?? line.sku} × ${line.quantity}`).join(', ')
 }

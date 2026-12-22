@@ -5,7 +5,7 @@ import { fail, integer, text, type Order, type Refund, type RefundKind } from '.
 /** Pending money is already committed; failed/canceled attempts free its budget. */
 export function refundValue(order: Order, input: any): Pick<Refund, 'kind'|'lines'|'amountCents'|'taxTreatment'|'accountingCategory'|'taxAllocation'> {
  const kind: RefundKind = input.kind ?? 'lines'
- if (!['lines', 'shipping', 'goodwill', 'address_change'].includes(kind)) fail('REFUND_KIND', 'Choose purchased items, shipping, goodwill or a payment to a different address.', 400)
+ if (!['lines', 'shipping', 'goodwill', 'address_change', 'cancellation'].includes(kind)) fail('REFUND_KIND', 'Choose purchased items, shipping, goodwill or a payment to a different address.', 400)
  const committed = order.refunds.filter(refund => ['pending', 'succeeded'].includes(refund.status))
  let lines: Refund['lines'] = [], amountCents: number
  if (kind === 'lines') {
@@ -22,6 +22,11 @@ export function refundValue(order: Order, input: any): Pick<Refund, 'kind'|'line
    return { sku, quantity }
   })
   amountCents = lines.reduce((sum, line) => sum + refundedLineCents(order,line.sku,line.quantity), 0)
+ } else if (kind === 'cancellation') {
+  if (input.lines !== undefined || input.amountCents !== undefined) fail('INPUT', 'Refunding a cancellation returns the whole payment.', 400)
+  if (committed.length) fail('REFUND_LIMIT', 'Part of this payment was already refunded. Settle the rest of this cancellation with a person.')
+  lines = order.lines.map(({ sku, quantity }) => ({ sku, quantity }))
+  amountCents = order.totalCents - (order.tax?.taxCents ?? 0)
  } else if (kind === 'address_change') {
   if ((input.lines !== undefined && (!Array.isArray(input.lines) || input.lines.length)) || input.amountCents !== undefined) fail('INPUT', 'Refunding a payment to a different address returns the whole payment.', 400)
   if (!order.tax || !order.payment || order.tax.transactionId || order.reservation || committed.length) fail('REFUND_KIND', 'Only an unfulfilled, unrefunded taxed payment with no recorded tax transaction can be refunded for a different address.', 409)

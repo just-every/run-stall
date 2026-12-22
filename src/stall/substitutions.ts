@@ -85,7 +85,7 @@ export async function acceptSubstitution(env:Bindings,shopper:Actor,order:Order,
   shipmentDraft:{id:crypto.randomUUID(),offerId,lines,stockCheckedAt:stock.observedAt}}
  const before=[
   customerSessionGuard(env.DB,shopper),
-  db.prepare(`INSERT INTO st_guard(value) SELECT EXISTS(${sql}) AND NOT ${riskBlock('?')}`).bind(...args,order.id,order.id,order.id),
+  db.prepare(`INSERT INTO st_guard(value) SELECT EXISTS(${sql}) AND NOT ${riskBlock('?')}`).bind(...args,order.id,order.id,order.id,order.id),
  ]
  if(!order.reservation) before.push(db.prepare(`INSERT INTO st_guard(value) SELECT NOT ${originalReservationAttempted}`).bind(originalReservationWork(order.id)))
  try {
