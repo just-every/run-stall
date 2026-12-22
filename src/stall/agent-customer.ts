@@ -1,4 +1,3 @@
-import { currencyCode } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema } from '../modules/agent-door/index.ts'
@@ -20,6 +19,7 @@ const uuid = { type: 'string', format: 'uuid' }
 const string = { type: 'string' }
 const boolean = { type: 'boolean' }
 const cents = { type: 'integer', minimum: 0 }
+const currency = { type: 'string', pattern: '^[A-Z]{3}$' }
 const count = { type: 'integer', minimum: 0 }
 const text = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength })
 const list = (items: JsonSchema) => ({ type: 'array', items })
@@ -58,7 +58,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
     orders: list(fields({
      orderId: uuid, number: string, revision: uuid, placedAt: string, status: string, service: string,
      estimatedDelivery: fields({ earliest: string, latest: string }),
-     currency: { const: currencyCode }, totalCents: cents, refundedCents: cents,
+     currency, totalCents: cents, refundedCents: cents,
      items: list(fields({ sku: string, name: string, quantity: count })),
      parcels: list(fields({ shippedAt: string, deliveryStatus: string, tracking: list(fields({ code: string, url: string }, ['code', 'url'])),
       items: list(fields({ sku: string, quantity: count })) }, ['shippedAt', 'deliveryStatus'])),
@@ -70,7 +70,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
     }, ['estimatedDelivery', 'returnsCloseAt', 'movedFrom'])),
     more: boolean, unmatchedOrders: count,
     delivery: { enum: ['current', 'last_recorded'] },
-    earlierOrders: list(fields({ number: string, system: string, placedAt: string, status: string, currency: { const: currencyCode }, totalCents: cents, refundedCents: cents,
+    earlierOrders: list(fields({ number: string, system: string, placedAt: string, status: string, currency, totalCents: cents, refundedCents: cents,
      items: list(fields({ sku: string, name: string, quantity: count })) })),
     returnPolicy: fields({ windowDays: count, condition: string, feeCents: cents, returnShipping: string }),
     next: string,
@@ -104,7 +104,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
       status: canceled ? 'canceled' : order.shipment?.dispatches?.length && order.status !== 'shipped' ? 'partly_shipped' : order.status,
       service: order.shipping?.service.kind ?? 'ship',
       ...(estimate ? { estimatedDelivery: { earliest: estimate.earliest, latest: estimate.latest } } : {}),
-      currency: currencyCode, totalCents: order.totalCents,
+      currency: order.currency.toUpperCase(), totalCents: order.totalCents,
       refundedCents: order.refunds.reduce((sum, r) => sum + (r.status === 'succeeded' ? r.amountCents : 0), 0),
       items: order.lines.map(({ sku, name, quantity }) => ({ sku, name, quantity })),
       parcels: (order.shipment?.dispatches ?? []).map(d => ({
@@ -123,7 +123,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
     const policy = stored?.value
     // Paid orders the shop brought along from its old system. Nothing can be sent, returned or refunded on them here.
     const past = (await historicalOrders(env.DB, email)).filter(order => order.paid && (wanted === null || plain(order.source.recordId) === wanted))
-    const earlier = past.slice(0, 10).map(order => ({ number: order.source.recordId, system: order.source.system, placedAt: order.createdAt, status: order.status, currency: currencyCode, totalCents: order.totalCents,
+    const earlier = past.slice(0, 10).map(order => ({ number: order.source.recordId, system: order.source.system, placedAt: order.createdAt, status: order.status, currency: order.currency.toUpperCase(), totalCents: order.totalCents,
      refundedCents: order.refunds.reduce((sum, r) => sum + (r.status === 'succeeded' ? r.amountCents : 0), 0), items: order.lines.map(({ sku, name, quantity }) => ({ sku, name, quantity })) }))
     return { result: {
      orders, more: matched.length > shown.length || results.length > recorded.length || past.length > earlier.length,

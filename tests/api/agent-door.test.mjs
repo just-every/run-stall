@@ -12,6 +12,12 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  t.after(() => shop.close())
  await shop.command('product.prepare', { sku: 'CUP-BLUE', name: 'Blue cup', description: '', unitCents: 1500, active: true })
  await shop.command('product.prepare', { sku: 'CUP-WHITE', name: 'White cup', description: '', unitCents: 1800, active: true })
+ // A product that exists is prepared again only against its current revision, and the refusal says where to read it.
+ const change = { sku: 'CUP-WHITE', name: 'White cup', description: 'Porcelain', unitCents: 1800, active: true }
+ const { error } = await shop.command('product.prepare', change, { status: 409 })
+ assert.equal(error.code, 'CHANGED'); assert.match(error.message, /CUP-WHITE.*GET \/api\/stall\/state.*revision/)
+ const { revision } = (await shop.api('/api/stall/state')).products.find(product => product.id === change.sku)
+ await shop.command('product.prepare', { ...change, revision })
  const unauthenticated = await rpc(shop, 'tools/list', {})
  assert.equal(unauthenticated.status, 401)
  const metadata = shop.origin + '/.well-known/oauth-protected-resource/mcp'

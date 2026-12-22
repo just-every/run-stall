@@ -76,7 +76,7 @@ try {
  const answers=join(directory,'company.json')
  const firstProduct={sku:'OPS-RESTORE-DRAFT',name:'Recovery drill product',description:'A product matched to its Pier stock code.',unitCents:1875}
  await writeFile(answers,JSON.stringify({OWNER_EMAIL:'owner@stall.test',company:{
-  name:'Juniper & Clay',timeZone:'America/Chicago',products:[firstProduct],
+  name:'Juniper & Clay',timeZone:'Australia/Melbourne',products:[firstProduct],
  }}),{mode:0o600})
  await run(['setup','--answers',answers,'--non-interactive','--json'])
  dev=await startOwnedDev({launcher,checkout,env:environment})
@@ -89,6 +89,7 @@ try {
  assert.ok(plan.stdout.includes('deploy'))
  await dev.assertRunning()
  const cookie=await signIn(event),before=await state(ready,cookie)
+ assert.equal(before.timeZone,'Australia/Melbourne','Setup must give a new shop the company time zone')
  const draft=before.products.find(product=>product.id===firstProduct.sku)
  assert.equal(draft?.value.draft?.name,firstProduct.name,'Setup must prepare a reviewable draft against the supplied Pier SKU')
  assert.equal(draft?.value.active,false)

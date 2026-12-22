@@ -1,11 +1,11 @@
-import { countryName, currencyCode, placeName, taxName } from '../market'
+import { countryName, placeName, taxName } from '../market'
 import { BankTransferReceipt } from './bank-transfer'
 import { Tooltip } from './tooltip'
 import { useCan } from './authority'
 // Keep the next step with the customer and include parcel quantities at approval.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Approval, Order, Run } from './types'
-import { money } from './api'
+import { money as inCurrency } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
@@ -25,6 +25,7 @@ import { ParcelClaims } from './parcel-claims'
 import { UnsentMail } from './order-mail'
 import { DeskSubstitution } from './substitution'
 
+const moneyOf = (order: Order) => (cents: number) => inCurrency(cents, order.currency)
 type Editing = 'shipment' | 'refund' | null
 
 const pickupNotice = {
@@ -95,7 +96,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
       editButton.current?.focus()
     }
   }, [editing])
-  const person = usePerson(), need = needs(order), draft = draftOf(order)
+  const money = moneyOf(order), person = usePerson(), need = needs(order), draft = draftOf(order)
   const shipment = draft?.kind === 'shipment' ? order.shipment : undefined, refund = draft?.kind === 'refund' ? draft.refund : undefined
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
     : refund && canApprove && can('refund.approve') ? <button disabled={busy} onClick={() => void run('refund.approve', { orderId: order.id, revision: order.revision, refundId: refund.id })}>Approve {money(refund.amountCents)} refund · revision {shortId(order.revision)}</button> : null
@@ -159,7 +160,7 @@ export function OrderPanel({ previous, next, ...details }: OrderDetailsProps & {
 }
 
 function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: OrderDetailsProps) {
-  const can=useCan()
+  const can=useCan(), money = moneyOf(order)
   const { shortTime } = useBusinessTime()
   const person = usePerson(), short = shortBy(order), details = order.shippingDetails, address = details?.address
   const [editing, setEditing] = useState<Editing>(null)
@@ -182,7 +183,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
       {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ${placeName(order.shipping.country ?? 'US', order.shipping.postalCode)}`, !!order.shipping.profiles.length && `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
       {order.tax&&<><p><span>Sales tax</span><span className="st-money">{money(order.tax.taxCents)}</span></p><details><summary>Tax calculation and transaction</summary><dl className="st-definition"><div><dt>Calculation</dt><dd>{order.tax.calculationId}</dd></div><div><dt>Tax transaction</dt><dd>{order.tax.transactionId??'Awaiting original transaction evidence'}</dd></div></dl></details></>}
       {order.movedFrom&&<>{!!order.movedFrom.discountCents&&<p><span>Discount</span><span className="st-money">−{money(order.movedFrom.discountCents)}</span></p>}{!!order.movedFrom.taxCents&&<p><span>{taxName} collected in {order.movedFrom.system}</span><span className="st-money">{money(order.movedFrom.taxCents)}</span></p>}<p className="st-small">Moved from {order.movedFrom.system}{order.movedFrom.recordId&&` order ${order.movedFrom.recordId}`}. The payment is there, so refund it there and record the refund here.</p></>}
-      <p><span>Order total · {currencyCode}</span><strong>{money(order.totalCents)}</strong></p>
+      <p><span>Order total · {order.currency.toUpperCase()}</span><strong>{money(order.totalCents)}</strong></p>
       <p><span>Payment</span><span>{order.payment?.source==='staff' ? `Recorded ${shortTime(order.payment.paidAt)}` : order.payment ? `Paid ${shortTime(order.payment.paidAt)} · ${order.payment.source==='store_credit'?'Store credit':'Stripe'}` : order.bankTransferArchived ? 'Historical unpaid bank transfer' : order.bankTransfer ? 'Awaiting bank transfer' : humanLabel(order.status)}</span></p>
       {order.payment?.source==='staff'&&<p className="st-small">{staffPaymentLabel}</p>}
       {order.manualPayment&&<p><span>{order.manualPayment.method.replace('_',' ')} · received {order.manualPayment.receivedOn}</span><span>{order.manualPayment.reference}</span></p>}

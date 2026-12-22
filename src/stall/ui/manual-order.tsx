@@ -95,7 +95,7 @@ function DraftPayment({draft,busy,run,close}:{draft:OrderDraft;busy:boolean;run:
   const {method,receivedOn,reference}=payment
   void run('order.draft.record',{draftId:draft.id,revision:draft.revision,amountCents:draft.totalCents,method,receivedOn,reference}).then(saved=>{if(saved)close()})
  }}>
-  <p>{staffPaymentLabel}. Record the {money(draft.totalCents)} received outside Stall.</p>
+  <p>{staffPaymentLabel}. Record the {money(draft.totalCents,draft.currency)} received outside Stall.</p>
   <PaymentFields payment={payment} disabled={busy||reviewed} timeZone={timeZone} />
   {reviewed&&<p>Confirm that you received the full amount. Stall will close the invoice and reserve the items in Pier.</p>}
   <div className="st-actions">
@@ -125,11 +125,11 @@ export function DraftOrders({state,busy,run}:{state:State;busy:boolean;run:Run})
   {editing!==undefined?<ManualOrder draft={editing} busy={busy} run={run} close={()=>setEditing(undefined)} onDraftSaved={draft=>show(draft.id)} />
    :!selected?<p>No draft orders yet.</p>:<>
     <label>Choose a draft<select value={selected.id} disabled={busy} onChange={event=>show(event.target.value)}>
-     {drafts.map(draft=><option key={draft.id} value={draft.id}>{draft.shippingDetails.name} · {money(draft.totalCents)} · {stateLabels[draft.invoiceState]}</option>)}
+     {drafts.map(draft=><option key={draft.id} value={draft.id}>{draft.shippingDetails.name} · {money(draft.totalCents,draft.currency)} · {stateLabels[draft.invoiceState]}</option>)}
     </select></label>
     <p>Invoice status: <strong>{stateLabels[selected.invoiceState]}</strong>{selected.invoiceExpiresAt&&selected.invoiceState!=='paid'&&<> · <When at={selected.invoiceExpiresAt} /></>}</p>
-    <ul className="st-lines">{selected.lines.map(line=><li key={line.sku}><span>{line.name} × {line.quantity}</span><strong>{money(line.unitCents*line.quantity)}</strong></li>)}</ul>
-    <p>Shipping {money(selected.shippingCents)} · <strong>Total {money(selected.totalCents)}</strong></p>
+    <ul className="st-lines">{selected.lines.map(line=><li key={line.sku}><span>{line.name} × {line.quantity}</span><strong>{money(line.unitCents*line.quantity,selected.currency)}</strong></li>)}</ul>
+    <p>Shipping {money(selected.shippingCents,selected.currency)} · <strong>Total {money(selected.totalCents,selected.currency)}</strong></p>
     {selected.orderId?<div className="st-stack">
       {needsReservation&&<><p>Payment is recorded. The stock reservation is still pending.</p>
        <button className="st-secondary" disabled={busy} onClick={()=>void run('order.draft.reserve',{draftId:selected.id,revision:selected.revision})}>Retry stock reservation</button></>}

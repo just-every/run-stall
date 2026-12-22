@@ -13,7 +13,7 @@ export async function workflowSnapshot(env:Bindings,actor:Actor) {
  const all=isManager(actor),where=all?'1=1':'t.assignee_id=?',params=all?[]:[actor.id]
  const [list,tasks,counts,notifications,staff,requests,timeZone,drafts]=await Promise.all([
   all?rules(env):Promise.resolve([]),
-  env.DB.prepare(`SELECT ${taskColumns},o.revision AS orderRevision,json_extract(o.value_json,'$.status') AS orderStatus,json_extract(o.value_json,'$.shipment.status') AS shipmentStatus,json_extract(o.value_json,'$.totalCents') AS totalCents,
+  env.DB.prepare(`SELECT ${taskColumns},o.revision AS orderRevision,json_extract(o.value_json,'$.status') AS orderStatus,json_extract(o.value_json,'$.shipment.status') AS shipmentStatus,json_extract(o.value_json,'$.totalCents') AS totalCents,json_extract(o.value_json,'$.currency') AS currency,
    (SELECT json_group_array(json_object('sku',json_extract(l.value,'$.sku'),'name',json_extract(l.value,'$.name'),'quantity',json_extract(l.value,'$.quantity'))) FROM json_each(o.value_json,'$.lines') l) AS orderLines,
    ${riskBlock('o.id')} AS riskBlocked,
    EXISTS(SELECT 1 FROM st_workflow_rules r WHERE r.id=t.rule_id AND r.revision=t.rule_revision AND r.state='active' AND ${authoritySql()}) AS ruleAvailable,
@@ -28,10 +28,10 @@ export async function workflowSnapshot(env:Bindings,actor:Actor) {
  ])
  await live(env,actor)
  const total=counts.results.reduce((n,r)=>n+r.count,0)
- return {rules:list.map(r=>({...r,source:sourceSupport(r.value.trigger)})),tasks:tasks.results.map(({orderRevision,orderStatus,shipmentStatus,totalCents,orderLines,riskBlocked,ruleAvailable,assigneeAvailable,...t})=>{
+ return {rules:list.map(r=>({...r,source:sourceSupport(r.value.trigger)})),tasks:tasks.results.map(({orderRevision,orderStatus,shipmentStatus,totalCents,currency,orderLines,riskBlocked,ruleAvailable,assigneeAvailable,...t})=>{
   const draft=drafts.results.find(d=>d.taskId===t.id)??null
   const canReview=permits(actor,'fulfillment')&&t.action==='draft_followup'&&t.sourceKind==='order'
   const reason=t.status!=='open'?'The task must be open.':!ruleAvailable?'The rule is paused, changed or needs local activation.':!assigneeAvailable?'The responsible staff member needs active access.':!orderRevision?'The current order is unavailable.':riskBlocked?'Fulfillment is stopped by a risk review or an accepted cancellation.':shipmentStatus?'Review the existing shipment in the order desk.':orderStatus!=='reserved'?'The order must be paid and fully reserved.':null
-  return {...t,humanApprovalRequired:t.action!=='task',shipmentDraft:draft,shipmentPreparation:canReview?{available:!draft&&!reason,reason,orderId:t.sourceId,revision:orderRevision,status:orderStatus,totalCents,lines:JSON.parse(orderLines??'[]')}:null}
+  return {...t,humanApprovalRequired:t.action!=='task',shipmentDraft:draft,shipmentPreparation:canReview?{available:!draft&&!reason,reason,orderId:t.sourceId,revision:orderRevision,status:orderStatus,totalCents,currency,lines:JSON.parse(orderLines??'[]')}:null}
  }),notifications:notifications.results,staff:staff.results,requests:requests.results,timeZone,canManage:all,counts:counts.results,total,limit:100,truncated:total>100,limits:{dispatchPerRun:100,rules:100},unsupported:['Automatic return restock','Sales accounting integrations','Automatic outbound or commercial actions']}
 }

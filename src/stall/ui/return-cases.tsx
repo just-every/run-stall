@@ -10,7 +10,7 @@ import type { Run } from './types'
 
 export type StaffCase=ReturnCase&{
  revision:string;channel:string;decidedBy:string|null;orderRevision:string;receivedLines:{sku:string;quantity:number}[]
- inspection:Inspection|null;linkedRefund:Pick<Refund,'id'|'amountCents'|'status'>|null;policyAtRequest:{feeCents?:number}
+ inspection:Inspection|null;linkedRefund:Pick<Refund,'id'|'amountCents'|'status'>&{currency?:string}|null;policyAtRequest:{feeCents?:number}
 }
 const orderLink=(id:string)=>`#orders/${encodeURIComponent(id)}`
 type Group=Omit<InspectionGroup,'condition'|'disposition'>&{condition:InspectionGroup['condition']|'';disposition:InspectionGroup['disposition']|''}
@@ -70,7 +70,7 @@ function CaseRefund({item,reload,run,label,children}:{item:StaffCase;reload:()=>
   finally{setBusy(false)}
  }
  return <>
-  {refund&&<p>Linked refund {money(refund.amountCents)} · <Badge value={refund.status} /> {['draft','pending'].includes(refund.status)&&
+  {refund&&<p>Linked refund {money(refund.amountCents,refund.currency)} · <Badge value={refund.status} /> {['draft','pending'].includes(refund.status)&&
    <a href={orderLink(item.orderId)}>{refund.status==='draft'?'Review and approve on the order':'Reconcile on the order'}</a>}</p>}
   {(!refund||retry)&&<form className="st-stack" onSubmit={event=>void prepare(event)}>
     {children}

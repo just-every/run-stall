@@ -20,7 +20,7 @@ export. Use up to 200 rows and 256 KiB per file. [WooCommerce's export guide](ht
 
 Run a dry run, review the changes, explicitly exclude any rejected rows, and
 select **Apply reviewed import**. Use **Resume apply** until complete. Stall
-stages physical **simple** products with a positive USD **Regular price**, an
+stages physical **simple** products with a positive **Regular price**, an
 existing or planned Pier **SKU**, a **Name**, and a plain-text **Description**
 (falling back to **Short description**). Product **ID** identifies the source row
 in the preview and journal. Rows with missing SKUs, duplicate IDs or SKUs, and
@@ -57,8 +57,10 @@ time zone before step 3. `prepare.mjs` reads that market. It writes the
 currency on every order (`movedFrom.currency` on an open order, `currency` on a
 history row), and Stall refuses an order in any currency but the shop's own. An
 order without one is in US dollars. A Shopify price outside the United States
-usually holds its tax already, such as GST. Those orders keep their full totals;
-how much of each was tax stays in the export.
+usually holds its tax already, such as GST. Those orders keep their full totals
+and say `taxCents: null`, which means not recorded; how much of each was tax stays
+in the export. A shop outside US dollars also reads an omitted `taxCents` as not
+recorded. In a US dollar shop an omitted one is 0.
 
 1. **Export.** Products, customers, orders and redirects as "plain CSV", and
    inventory with all states. No export holds collection membership, shipping

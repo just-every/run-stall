@@ -4,7 +4,7 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 
 | Command | Payload | Effect |
 | --- | --- | --- |
-| `product.prepare` | `sku,name,description,unitCents,active` | Prepare listing metadata/price. Integer cents, USD. |
+| `product.prepare` | `sku,name,description,unitCents,active,revision?,details?,publishAt?,archived?` | Prepare listing metadata/price in integer cents of the shop's currency. Omit `revision` only for a new SKU. For one that exists, send its current `revision` from `products` in `GET /api/stall/state`; without it the call answers 409 `CHANGED`. Omitted details stay as they are. |
 | `product.approve` | `sku,revision` | Person publishes the exact prepared revision after Pier validation. |
 | `collection.save` / `collection.delete` | `handle,title,description,kind:"manual"\|"rule",skus` or `match,rules`, `published?,sort?,revision?` | Person saves or removes a hand-picked or rule-based collection (revision-checked). |
 | `menu.save` | `name:"main"\|"footer",items,revision?` | Person saves a menu of up to twelve items, one sub-level. |
@@ -24,9 +24,9 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 | `order.note.add` | `orderId,revision,text` | Signed-in owner/admin appends an attributable internal note (up to 2,000 characters). |
 | `order.note.redact` | `orderId,revision,noteId,reason` | Owner replaces note text and records redaction attribution/reason. |
 | `order.tag.add` / `order.tag.remove` | `orderId,revision,tag` | Signed-in owner/admin adds/removes an internal plain-text tag (up to 50 tags, 40 characters each). |
-| `order.manual` | `idempotencyKey,customerEmail,name,address,lines,expectedTotalCents,amountCents,method,receivedOn,reference?` | Owner/admin records an already-paid US sale at current published prices and configured shipping, then reserves in Pier. Amounts are equal integer cents; method is cash/check/bank_transfer/other; received date is a shop-zone date no later than today. Retain the UUIDv4 on retry. No provider-verified payment, message or tax calculation. |
+| `order.manual` | `idempotencyKey,customerEmail,name,address,lines,expectedTotalCents,amountCents,method,receivedOn,reference?` | Owner/admin records an already-paid sale, delivered in a country the shop ships to, at current published prices and configured shipping, then reserves in Pier. Amounts are equal integer cents; method is cash/check/bank_transfer/other; received date is a shop-zone date no later than today. Retain the UUIDv4 on retry. No provider-verified payment, message or tax calculation. |
 | `payment.bank-transfer.configure` | `revision,enabled,instructions` | The owner can offer bank transfer in the native storefront. Read the current revision from state and give plain-text instructions when enabling it. |
-| `order.bank-transfer.receive` | `orderId,revision,amountCents,receivedOn,reference?` | An authorized finance staff member, owner or admin records exact USD receipt on an existing order. Replay the same receipt or send only `orderId,revision` from the current paid order to recover the original Pier reservation. |
+| `order.bank-transfer.receive` | `orderId,revision,amountCents,receivedOn,reference?` | An authorized finance staff member, owner or admin records receipt of the exact total, in the order's currency, on an existing order. Replay the same receipt or send only `orderId,revision` from the current paid order to recover the original Pier reservation. |
 | `order.reconcile` | `orderId` | Person resumes or refreshes the same payment, reservation, shipping or refund effect. |
 | `customer.erase` | `email,confirm:"ERASE"` | Owner erases shipped customers' contact details and fences earlier backups. |
 

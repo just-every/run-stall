@@ -28,7 +28,7 @@ function ProductDetailsPage({ handle, reviews, preview }: { handle: string; revi
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
   const [pickedOptions, setPicked] = useState<Record<string, string> | null>(null), [shown, setShown] = useState(0), [answers, setAnswers] = useState<Answers>({}), [quantity, setQuantity] = useState('1')
   const [busy, setBusy] = useState(false), [added, setAdded] = useState('')
-  useEffect(() => { request<Catalogue>('/api/stall/catalogue').then(setCatalogue, failure => setError(errorMessage(failure))).finally(() => setLoading(false)) }, [])
+  useEffect(() => { request<Catalogue>('/api/stall/catalogue').then(setCatalogue, () => setError('The shop does not take orders yet. Please try again later.')).finally(() => setLoading(false)) }, [])
   const product = catalogue?.products.find(entry => entry.handle === handle)
   const stocked = product ? catalogue!.items.filter(item => product.skus.includes(item.sku)) : []
   const options = product?.options ?? []

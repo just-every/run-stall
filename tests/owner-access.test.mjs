@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { archive, installation, restore } from './api/harness.mjs'
-import { policyEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
+import surface from '../agent-surface.json' with { type: 'json' }
+import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { ownerSigninDigest } from '../src/modules/operator-auth/owner-signin-grant.mjs'
 
 const issuer = 'https://business.example.test', installationId = randomUUID()
@@ -10,7 +11,8 @@ const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA
 const keys = { [kid]: await crypto.subtle.exportKey('jwk', publicKey) }
 const bindings = origin => ({
  RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys),
- RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, email, keys }),
+ // A hosted Business names no owner here. The shop's claimed owner decides whose settings it takes.
+ RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, keys }),
 })
 const iat = Math.floor(Date.now() / 1000), exp = iat + 300
 const claims = aud => ({ v: 1, iss: issuer, aud, email, installationId, iat, exp, jti: randomUUID() })
@@ -65,11 +67,25 @@ try {
 
  const business = randomUUID(), tokenId = randomUUID()
  // Signed settings bind the Business before its first policy.
- const settings = await signJws(privateKey, kid, 'rer-business-settings+jwt', { v: 1, iss: issuer, aud: origin, sub: installationId,
-  business, email, owner_id: randomUUID(), jti: randomUUID(), iat, exp, rev: 1, values: {}, logo: null, team: null })
- await shop.api('/api/rer/business-settings', { settings }, { as: '' })
- const { policy } = await policyEnvelope({ signer: { issuer, installationId, privateKey, kid }, business, origin, seq: 0, revision: 0 }, null, { revision: null })
- await shop.api('/api/rer/agent-policy', { policy }, { as: '' })
+ const person = { email, sub: randomUUID() }
+ const deliver = async (person, status) => shop.api('/api/rer/business-settings', {
+  settings: await signJws(privateKey, kid, 'rer-business-settings+jwt', { v: 1, iss: issuer, aud: origin, sub: installationId,
+   business, email: person.email, owner_id: person.sub, jti: randomUUID(), iat, exp, rev: 1, values: {}, logo: null, team: null }),
+ }, { as: '', status })
+ const context = { signer: { issuer, installationId, privateKey, kid }, business, origin, person,
+  surface, seq: 0, revision: 0, agentId: randomUUID(), consent: randomUUID() }
+ const adopt = async (document, change, status = 200) => shop.api('/api/rer/agent-policy', { policy: (await policyEnvelope(context, document, change)).policy }, { as: '', status })
+ assert.equal((await deliver({ email: 'other@example.test', sub: randomUUID() }, 403)).error, 'invalid_settings')
+ await adopt(null, { revision: null }, 409)
+ await deliver(person, 200)
+ await adopt(null, { revision: null })
+ await adopt(autonomousPolicy(), { seq: 2 })
+ const bearer = await accessToken(context, { scope: 'catalog:read' })
+ const { result: listed } = await shop.api('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'stall.catalog.list', arguments: {} } },
+  { as: '', headers: { accept: 'application/json, text/event-stream', authorization: 'Bearer ' + bearer } })
+ assert.equal(listed.isError, false, JSON.stringify(listed))
+ assert.deepEqual(listed.structuredContent.products, [])
+ console.log('Settings of another owner were refused. Settings of the claimed owner were taken, a policy adopted and one agent read allowed.')
  const revoke = async installation => {
   const revocation = await signJws(privateKey, kid, 'rer-agent-access-revocation+jwt', {
    iss: issuer, aud: origin, business, installation_id: installation, token_id: tokenId, token_exp: exp, iat, exp,

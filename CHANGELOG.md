@@ -1,5 +1,34 @@
 # Changes
 
+## 0.1.14 — 2026-12-22
+
+Stall accepts the settings Business sends again. v0.1.13 refused them, because it expected an owner email that Business does not configure. Stall now takes the settings of the owner who claimed the shop. After updating, open this shop in Business and deliver its settings again.
+
+A shop can sell in US, Australian or New Zealand dollars and deliver to those countries, set once as market in src/branding.json. A shop that sets none works as before, in US dollars to US addresses. Every order keeps the currency it was paid in on its page, mail, receipt, refund and reports. A paid order in another currency is named beside a total, never converted or added to it. Tax nobody recorded is shown as not recorded, with one exception listed below.
+
+An agent can list each sale, refund and postage line with the tax inside it, ready for a bookkeeping tool. This needs its own new permission, sales:export.
+
+A new shop takes its time zone from setup. The shop page no longer tells visitors to connect Pier: it says only that the shop does not take orders yet.
+
+Limits: Stripe Tax, store credit and gift balances are US only. No GST is recorded, so a receipt is not an Australian tax invoice. Pier gets no price for an order in another currency than US dollars. Changing a shop's market does not convert saved prices. The products file of Shopify names no currency. Tested with invented shops and stand-ins for Stripe and Pier.
+
+Known money faults:
+
+- Earlier versions show an order in Australian or New Zealand dollars as US dollars, and can ask US shoppers for the same number in US dollars. Do not go back while such an order is open.
+- In a US dollar shop, a moved or imported order that leaves out taxCents still counts its tax as 0. Send taxCents: null when the tax is not known.
+- A promotion's budget counts cents whatever the currency. If you change the market, end the old promotions and create new ones.
+- The totals of stall.sales.reconcile include moved orders and store credit, which never reach this shop's payouts. Use the sales export to match payouts.
+
+Back up both stores and keys. No migration. Pause agents and stop callers. After the update deliver the settings again from the Business, then check that its agents can list a product. Clients should list the tools again. Grant sales:export only where the owner wants it: no existing grant gains it. stall.work.list can now name amounts in another currency in owedInOtherCurrencies: never add them to owedToCustomers. product.prepare on an existing SKU needs its current revision from products in GET /api/stall/state. A saved time zone stays as it is. For a shop outside the United States set market in src/branding.json before the first price, and follow docs/EXTEND-YOUR-SHOP.md.
+
+Undo is signed v0.1.13 on the same store. It refuses the settings from Business again. A shop that only ever sold in US dollars can go back after agents are paused, work is drained and parcels are reconciled. Do not go back while orders in Australian or New Zealand dollars are open. The previous release mails and shows them with a plain dollar sign as US dollars, sells the same prices as US dollars, refuses to record a paid checkout in another currency, and refunds the right money while showing REFUND_MISMATCH. If such a shop must go back, do this first on the new version:
+
+1. Turn off bank transfer and unpublish every product.
+2. Approve draft refunds, reconcile pending ones, record transfers that arrived, send waiting mail, reconcile paid orders, and wait until each open checkout is paid or expired.
+3. Disconnect Stripe in Settings. If the Stripe keys are Worker secrets, remove them too, because Disconnect does not.
+
+While on the old version do not record transfers, invoices or staff sales, send confirmations, approve refunds or connect Stripe. After coming back connect Stripe, turn on bank transfer and publish again. Follow docs/agents.md.
+
 ## 0.1.13 — 2026-12-22
 
 A whole Shopify shop can move in: products with variants and photos, collections, regional rates, customers, order history, old addresses, and the paid orders still to be sent, which keep their Shopify numbers. This was tested with one invented shop whose files follow Shopify’s help pages, not with a real export. What does not come across, first of all: selling to Canada or any other country, and refunds on moved orders, whose money stays with Shopify Payments, so they are paid in Shopify and only recorded in Stall. Opening stock starts from Shopify’s Available. Nobody is marked subscribed without dated proof. A message from the contact form now reaches the owner through the managed mail relay, with the shopper’s address in its text. When the relay refuses a mail, Stall shows people and agents the reason and the next step. A person can send the tracking mail for a parcel an agent sent. Agents still send no customer mail. The agent door refuses an approval that no longer matches the access it was asked under.

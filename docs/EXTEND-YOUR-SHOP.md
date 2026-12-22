@@ -35,10 +35,21 @@ which refuses orders in another currency. Stripe collects a delivery address onl
 country the shopper was quoted for. Give a country its own rate under
 [Shipping profiles](SHIPPING.md#delivery-countries).
 
+If a shop changes its market after it has sold something, each earlier order keeps
+the currency it was paid in. Totals in Reports, customers and promotions leave it
+out and name it beside them. A draft order must be edited and saved again before it
+can be shared or paid. A promotion's budget counts cents of both currencies, so end
+the old promotions and create new ones.
+
 Outside US dollars, Pier reserves and dispatches the stock without a price or
 payment, because it keeps sales in US dollars. Stripe Tax and store credit are
 also US-dollar only and refuse to start. Stall records no GST and its receipt is
-not a tax invoice. Set the **Shop time zone** in Settings as well.
+not a tax invoice.
+
+Give a new shop its time zone in the setup answers, as `company.timeZone` with an
+IANA name such as `Australia/Melbourne`. When `company` leaves it out, setup uses
+the zone of the computer it runs on and says so. A shop that already has a saved
+zone, products or history keeps its own: change that in **Settings → Shop time zone**.
 
 ## Carry a catalog value through the shop
 

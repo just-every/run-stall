@@ -1,4 +1,4 @@
-import { currencyCode, money } from '../market'
+import { money as inCurrency } from '../market'
 import pdfMake from 'pdfmake/build/pdfmake'
 import fonts from 'pdfmake/build/vfs_fonts'
 import { fail, hasReceipt, type Order } from '../model'
@@ -12,7 +12,7 @@ pdfMake.setUrlAccessPolicy(() => false)
 export async function receiptResponse(db: D1Database, order: Order): Promise<Response> {
  if (!hasReceipt(order)) fail('NOT_FOUND', 'No paid receipt is available for this order.', 404)
 
- const zone = await businessTimeZone(db)
+ const zone = await businessTimeZone(db), money = (cents: number) => inCurrency(cents, order.currency)
  const paid = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }).format(new Date(order.payment.paidAt))
  const subtotal = order.lines.reduce((sum, line) => sum + line.quantity * line.unitCents, 0)
  // discountCents includes shipping promotions. Show the original shipping charge
@@ -23,7 +23,7 @@ export async function receiptResponse(db: D1Database, order: Order): Promise<Res
   ['Shipping', money(shipping)],
   ['Discounts', money(0 - (order.promotion?.discountCents ?? 0))],
   ['Tax', order.tax ? money(order.tax.taxCents) : 'None recorded'],
-  [`Paid total (${currencyCode})`, money(order.totalCents)],
+  [`Paid total (${order.currency.toUpperCase()})`, money(order.totalCents)],
  ]
  const pdf = pdfMake.createPdf({
   pageSize: 'LETTER',
@@ -38,7 +38,7 @@ export async function receiptResponse(db: D1Database, order: Order): Promise<Res
     body: [
      ['Item', 'Qty', 'Unit price', 'Amount'].map(text => ({ text, bold: true })),
      ...order.lines.map(line => [
-      { text: [line.name, line.sku, ...lineDetail(line)].join('\n'), wordBreak: 'break-all' as const },
+      { text: [line.name, line.sku, ...lineDetail(line, order.currency)].join('\n'), wordBreak: 'break-all' as const },
       String(line.quantity), money(line.unitCents), money(line.unitCents * line.quantity),
      ]),
     ],

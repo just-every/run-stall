@@ -11,7 +11,7 @@ import { CustomFields } from './product-details'
 import { useEffect, useState } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import { request, errorMessage, money } from './api'
-import { Empty, Notice, ProviderLinks, Section } from './primitives'
+import { Empty, Notice, Section } from './primitives'
 import { useDiscovery } from './discovery'
 import { Facets, NoResults, Pager, ResultsBar, SearchBox } from './discovery-views'
 import { FooterMenu } from './menus'
@@ -79,15 +79,15 @@ function CreditCheckout({ id, close }: { id: string; close: () => void }) {
 
 function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: string }) {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null)
-  const [error, setError] = useState(''), [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false), [loading, setLoading] = useState(true)
   const [quantities, setQuantities] = useState<Record<string, string>>({})
   const [added, setAdded] = useState('')
   const basket = useBasket(!preview)
   const browse = useDiscovery(preview)
   async function load() {
-    setLoading(true); setError('')
+    setLoading(true); setFailed(false)
     try { setCatalogue(await request<Catalogue>('/api/stall/catalogue')); void browse.reload() }
-    catch (error) { setError(errorMessage(error)) }
+    catch { setFailed(true) }
     finally { setLoading(false) }
   }
   useEffect(() => { void load() }, [])
@@ -117,12 +117,12 @@ function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: stri
         {browse.problem && <Notice error>{browse.problem}</Notice>}
         {browse.result && <><ResultsBar result={browse.result} params={browse.params} go={browse.go} /><details className="st-filters" open={typeof matchMedia === 'undefined' ? true : !matchMedia('(max-width: 900px)').matches}><summary>Filters</summary><Facets result={browse.result} params={browse.params} go={browse.go} /></details></>}</div>}
       <p role="status" hidden={!loading}>Checking product availability…</p>
-      {error && <Notice error>{error}</Notice>}
-      {!loading && !catalogue && <Empty><h3>The shop is not ready for orders</h3><p>Live stock and payment connections need to be available before checkout can open. Please try again later.</p></Empty>}
-      {catalogue && !catalogue.checkoutReady && !catalogue.bankTransferAvailable && <Notice>Card payments are unavailable. The shop owner needs to connect Stripe checkout.</Notice>}
+      {/* The API's reason names the owner's providers, so a visitor never sees it here. */}
+      {failed && catalogue && <Notice error>Availability could not be refreshed. Please try again.</Notice>}
+      {!loading && !catalogue && <Empty><h3>The shop does not take orders yet</h3><p>Please try again later.</p></Empty>}
+      {!!items.length && !catalogue?.checkoutReady && !catalogue?.bankTransferAvailable && <Notice>The shop does not take orders yet.</Notice>}
       {catalogue && browse.result && browse.result.total === 0 && items.length > 0 && <NoResults preview={preview} result={browse.result} go={browse.go} />}
       {catalogue && !items.length && <Empty><h3>No products available yet</h3><p>The owner is preparing the catalog. Check back soon.</p></Empty>}
-      {!loading && (!catalogue || (!catalogue.checkoutReady && !catalogue.bankTransferAvailable) || !items.length) && <ProviderLinks />}
       <div className="st-shop-layout">
         <div className="st-stack">
         {added && <p role="status">{added} <a href="#basket">View basket</a></p>}

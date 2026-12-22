@@ -1,4 +1,4 @@
-import { anAddress,countryPart,postalLabel,shipsTo,type Country } from './market'
+import { anAddress,countryPart,currencyWords,postalLabel,shipsTo,unnamedTax,type Country } from './market'
 import { placeValue } from './delivery-address'
 import type { Bindings } from '../auth.server'
 import { audit,changed,commit,digest,live } from './access'
@@ -117,10 +117,12 @@ async function moveOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
  const placedAt=stamp(from.placedAt),selection=selectLines(p.lines),{customerEmail,shippingDetails}=recipient(p)
  if(Date.parse(placedAt)>Date.now()) fail('INPUT','The order was placed in the future.',400)
  const paid=new Map<string,number>(p.lines.map((line:any)=>[text(line.sku,'SKU',100),integer(line.unitCents,'Price paid in cents',0,99999999)]))
- const [shippingCents,discountCents,taxCents]=[[from.shippingCents,'Shipping cents'],[from.discountCents,'Discount cents'],[from.taxCents,'Tax cents']].map(([value,name])=>integer(value??0,name as string,0,99999999))
+ const [shippingCents,discountCents]=[[from.shippingCents,'Shipping cents'],[from.discountCents,'Discount cents']].map(([value,name])=>integer(value??0,name as string,0,99999999))
+ // null says the old shop's tax is inside the prices and how much it was is not recorded.
+ const namedTax=from.taxCents===undefined?unnamedTax:from.taxCents,taxCents=namedTax===null?null:integer(namedTax,'Tax cents',0,99999999)
  const goods=selection.map(line=>line.quantity*paid.get(line.sku)!),goodsCents=goods.reduce((sum,cents)=>sum+cents,0)
  const totalCents=integer(p.expectedTotalCents,'Total paid in cents',50,99999999)
- if(discountCents>goodsCents||goodsCents-discountCents+shippingCents+taxCents!==totalCents) fail('TOTAL_MISMATCH',`Order ${ref.recordId}: lines, shipping and tax, less the discount on the items, must equal the total paid.`,400)
+ if(discountCents>goodsCents||goodsCents-discountCents+shippingCents+(taxCents??0)!==totalCents) fail('TOTAL_MISMATCH',`Order ${ref.recordId}: lines, shipping and tax, less the discount on the items, must equal the total paid.`,400)
  const note=from.note?text(from.note,'Order note',2000):undefined,shippingName=from.shippingName?text(from.shippingName,'Shipping service',80):'Shipping'
  const receivedOn=new Intl.DateTimeFormat('en-CA',{timeZone:await businessTimeZone(env.DB),year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(placedAt))
  const payment:PaymentInput={method:'other',receivedOn,amountCents:totalCents,reference:`${ref.system} ${ref.recordId}`}
@@ -181,10 +183,15 @@ function staffDrafts(actor:Actor) {
  requireSupplier(actor);requirePerson(actor);authorize(actor,'finance')
 }
 
+/** A draft keeps the currency it was priced in, so its amounts are never taken for another one. */
+function draftInShopCurrency({currency='usd'}:Pick<DraftValue,'currency'>) {
+ if(currency!==shopCurrency) fail('CURRENCY_MISMATCH',`This draft is priced in ${currencyWords[currency]} and this shop sells in ${currencyWords[shopCurrency]}. Nothing is converted. Edit and save the draft to price it again.`)
+}
+
 function draftRecord(row:DraftRow):OrderDraft {
- const {customerEmail,shippingDetails,lines,shippingCents,shipping,totalCents,paymentInstructions}=JSON.parse(row.value_json) as DraftValue
+ const {customerEmail,shippingDetails,lines,shippingCents,shipping,totalCents,paymentInstructions,currency='usd'}=JSON.parse(row.value_json) as DraftValue
  const expires=row.invoice_expires_at
- return {customerEmail,shippingDetails,lines,shippingCents,shipping,totalCents,paymentInstructions,id:row.id,revision:row.revision,orderId:row.order_id,invoiceExpiresAt:expires===null?null:new Date(expires).toISOString(),
+ return {customerEmail,shippingDetails,lines,shippingCents,shipping,totalCents,paymentInstructions,currency,id:row.id,revision:row.revision,orderId:row.order_id,invoiceExpiresAt:expires===null?null:new Date(expires).toISOString(),
   invoiceState:row.order_id?'paid':expires===null?'unshared':expires<=Date.now()?'expired':row.invoice_opened_at?'opened':'shared'}
 }
 
@@ -205,7 +212,7 @@ async function saveDraft(env:Bindings,actor:Actor,p:any) {
  const expected=integer(p.expectedTotalCents,'Reviewed total cents',50,99999999)
  const paymentInstructions=p.paymentInstructions===''||p.paymentInstructions===undefined?'':text(p.paymentInstructions,'Payment instructions',2000)
  const priced=await priceManual(env,selection,expected,p.shipping,to.shippingDetails.address)
- const value:DraftValue={...to,...priced,paymentInstructions,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!}
+ const value:DraftValue={...to,...priced,currency:shopCurrency,paymentInstructions,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!}
  const revision=crypto.randomUUID(),saved=JSON.stringify(value),editing=p.draftId!==undefined
  const write=editing
   ? env.DB.prepare('UPDATE st_order_drafts SET revision=?,value_json=?,invoice_expires_at=NULL,invoice_opened_at=NULL WHERE id=? AND revision=? AND order_id IS NULL').bind(revision,saved,id,text(p.revision,'Draft revision',100))
@@ -224,6 +231,7 @@ const invoiceIntent=(env:Bindings,data:string)=>encode(`stall-invoice-v1\n${env.
 async function issueInvoice(env:Bindings,actor:Actor,row:DraftRow,p:any):Promise<InvoiceLink> {
  if(row.order_id) fail('INVOICE_PAID','Payment is already recorded for this draft.')
  const value:DraftValue=JSON.parse(row.value_json)
+ draftInShopCurrency(value)
  if(!value.paymentInstructions) fail('INSTRUCTIONS','Save payment instructions on the draft before creating an invoice link.',400)
  const key=await invoiceKey(env),now=Date.now(),current=row.invoice_expires_at
  const expiresIn=integer(p.expiresInSeconds??604800,'Invoice lifetime seconds',1,604800)
@@ -254,12 +262,14 @@ export async function publicInvoice(env:Bindings,token:string|null):Promise<Invo
  if(row.order_id) fail('INVOICE_PAID','Payment was recorded for this invoice. No further payment is due.')
  if(expires<=Date.now()||row.invoice_expires_at!==expires) fail('INVOICE_EXPIRED','This invoice link expired. Ask the shop for a new link before paying.',410)
  const value:DraftValue=JSON.parse(row.value_json)
+ if((value.currency??'usd')!==shopCurrency) fail('INVOICE_UPDATED','The shop changed its currency after sending this invoice. Ask the shop for a new link before paying.')
  return {lines:value.lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),
   shippingCents:value.shippingCents,totalCents:value.totalCents,paymentInstructions:value.paymentInstructions,expiresAt:new Date(expires).toISOString()}
 }
 
 async function recordDraftPayment(env:Bindings,actor:Actor,row:DraftRow,p:any) {
  const {paymentInstructions,...details}=JSON.parse(row.value_json) as DraftValue
+ if(!row.order_id) draftInShopCurrency(details)
  const payment=await paymentInput(env,p,details.totalCents)
  const requestDigest=await digest(JSON.stringify({revision:row.revision,...payment}))
  let order:Order

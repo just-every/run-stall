@@ -148,9 +148,11 @@ on a hosted backup. A database-only dump leaves object storage behind.
 
 ## Stall setup and data
 
-- In the private answers file, supply `company.name` and `OWNER_EMAIL`. Optional
+- In the private answers file, supply `company.name`, `company.timeZone` (an IANA
+  name such as `Australia/Melbourne`) and `OWNER_EMAIL`. Only a new shop takes the
+  zone; change an existing one in **Settings → Shop time zone**. Optional
   `company.products` entries take the exact Pier `sku`, `name`, `unitCents` in
-  USD and optional `description`. Read `src/first-run.json` and `ONBOARDING.md`.
+  the shop's currency and optional `description`. Read `src/first-run.json` and `ONBOARDING.md`.
 - Finish setup as the owner at `/setup`, then open `/app#products` for the first
   drafts or `/shop` for the storefront. Keep the exact SKU through approval.
 - Keep the catalogue id `stall`, the deployment project `commerce/stall` and

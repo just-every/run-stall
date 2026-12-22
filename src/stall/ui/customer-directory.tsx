@@ -1,4 +1,5 @@
-import { cityLine, currencyCode, homeCountry, stateLimit } from '../market'
+import { cityLine, currencyCode, homeCountry, stateLimit, type OtherCurrencyOrder } from '../market'
+import { OtherCurrencies } from './other-currencies'
 import { HistoricalOrderImport } from './customer-history-import'
 import { MerchantCustomerBalances } from './customer-balances'
 import { RegistrationRequests } from './customer-registration'
@@ -11,7 +12,7 @@ import { AddressFields, blankAddress } from './address-book'
 import type { Address } from './customer-types'
 
 type SavedAddress = { id: string; email: string; revision: string; address: Address }
-type Customer = { id: string; revision: string; name: string; emails: string[]; tags: string[]; notes: { id: string; text: string; by: string; at: string }[]; addresses?: SavedAddress[]; states: string[]; orderCount: number; paidCents: number; refundedCents: number; lifetimeValueCents: number }
+type Customer = { otherCurrencyOrders?: OtherCurrencyOrder[]; id: string; revision: string; name: string; emails: string[]; tags: string[]; notes: { id: string; text: string; by: string; at: string }[]; addresses?: SavedAddress[]; states: string[]; orderCount: number; paidCents: number; refundedCents: number; lifetimeValueCents: number }
 type Segment = { id: string; revision: string; members: string[]; value: { name: string; tag: string; minimumSpentCents: number; minimumOrders: number; state: string } }
 type Directory = { customers: Customer[]; segments: Segment[] }
 type Preview = { rows: { row: number; email: string; name: string; tags: string[]; status: string; customerId?: string }[]; fingerprint: string; newCount: number; duplicateCount: number }
@@ -159,6 +160,7 @@ export function CustomerDirectory({ canManage, canReviewRegistration=false, quer
       <div className="st-stack" aria-label="Customer directory">{visible.map(customer => <article className="st-panel st-stack" key={customer.id} aria-label={`Customer ${customer.emails[0]}`}>
         <h2>{labelOf(customer)}</h2><p style={{ overflowWrap: 'anywhere' }}>{customer.emails.join(', ')}</p><p>Tags: {customer.tags.join(', ') || 'None'}</p>
         <dl className="st-definition"><div><dt>Paid orders</dt><dd>{customer.orderCount}</dd></div><div><dt>Paid total</dt><dd>{money(customer.paidCents)}</dd></div><div><dt>Succeeded refunds</dt><dd>{money(customer.refundedCents)}</dd></div><div><dt>Net lifetime value</dt><dd>{money(customer.lifetimeValueCents)}</dd></div></dl>
+        <OtherCurrencies orders={customer.otherCurrencyOrders} />
         <p>Observed states and provinces: {customer.states.join(', ') || 'None recorded'}</p>
         <div className="st-actions"><button className="st-secondary" disabled={busy} aria-expanded={selected === customer.id} onClick={() => setSelected(selected === customer.id ? '' : customer.id)}>{selected === customer.id ? 'Close customer details' : 'Manage customer'}</button></div>
         {chosen?.id === customer.id && <div key={customer.revision} className="st-stack"><CustomerEditor customer={customer} busy={busy} save={apply} />{canManage && customer.addresses && <MerchantAddresses customer={customer} addresses={customer.addresses} busy={busy} save={(body, message, method) => apply(body, message, '/api/stall/customers/addresses', method)} />}{canManage && <MerchantCustomerBalances emails={customer.emails}/>} {canManage && <CustomerMerge source={customer} customers={data.customers} busy={busy} save={apply} />}</div>}

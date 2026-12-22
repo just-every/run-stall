@@ -36,4 +36,3 @@ export function Chrome({ logoUrl, preview, current = 'shop' }: { logoUrl?: strin
     {!preview && <HydrationUnit><AnalyticsConsent /></HydrationUnit>}
   </div>
 }
-export function ProviderLinks() { return <p className="st-small">Connect your stock provider and payments before taking orders. <a href="https://github.com/just-every/run-stall/blob/main/docs/CONNECTIONS.md" target="_blank" rel="noreferrer">Pier and Stripe connection guide</a> · <a href="https://docs.stripe.com/checkout/quickstart" target="_blank" rel="noreferrer">Stripe setup guide</a></p> }

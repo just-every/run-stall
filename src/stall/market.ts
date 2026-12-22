@@ -3,11 +3,12 @@ import branding from '../branding.json'
 /** What this shop charges in and where it delivers: `market` in src/branding.json. */
 export type Country = 'US' | 'CA' | 'AU' | 'NZ'
 export type Currency = 'usd' | 'aud' | 'nzd'
-type Rules = { name: string; adjective: string; article: 'a' | 'an'; postal: RegExp; state: RegExp; stateLimit: number; hint: string }
+type Rules = { name: string; adjective: string; article: 'a' | 'an'; postal: RegExp; state: RegExp; stateLimit: number; hint: string; stateNames?: Record<string, string> }
 const rules: Record<Country, Rules> = {
  US: { name: 'United States', adjective: 'US', article: 'a', postal: /^\d{5}(-\d{4})?$/, state: /^[A-Z]{2}$/, stateLimit: 2, hint: 'Use a two-letter US state and a US ZIP code.' },
  CA: { name: 'Canada', adjective: 'Canadian', article: 'a', postal: /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTVWXYZ] ?\d[ABCEGHJ-NPRSTVWXYZ]\d$/, state: /^[A-Z]{2}$/, stateLimit: 2, hint: 'Use a two-letter Canadian province and postal code.' },
- AU: { name: 'Australia', adjective: 'Australian', article: 'an', postal: /^\d{4}$/, state: /^(ACT|NSW|NT|QLD|SA|TAS|VIC|WA)$/, stateLimit: 3, hint: 'Use an Australian state such as NSW or TAS and a four-digit postcode.' },
+ AU: { name: 'Australia', adjective: 'Australian', article: 'an', postal: /^\d{4}$/, state: /^(ACT|NSW|NT|QLD|SA|TAS|VIC|WA)$/, stateLimit: 28, hint: 'Use an Australian state such as NSW or TAS and a four-digit postcode.',
+  stateNames: { 'AUSTRALIAN CAPITAL TERRITORY': 'ACT', 'NEW SOUTH WALES': 'NSW', 'NORTHERN TERRITORY': 'NT', QUEENSLAND: 'QLD', 'SOUTH AUSTRALIA': 'SA', TASMANIA: 'TAS', VICTORIA: 'VIC', 'WESTERN AUSTRALIA': 'WA' } },
  // A New Zealand address needs no region.
  NZ: { name: 'New Zealand', adjective: 'New Zealand', article: 'a', postal: /^\d{4}$/, state: /^.{0,60}$/, stateLimit: 60, hint: 'Use a four-digit New Zealand postcode.' },
 }
@@ -26,10 +27,20 @@ export const currencyCode = shopCurrency.toUpperCase()
 export const homeCountry = shipsTo[0]
 /** A US shop's customers may also keep a Canadian address in their address book. */
 export const addressCountries: Country[] = shipsTo.includes('US') ? [...shipsTo, 'CA'] : shipsTo
-export const money = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: currencyCode }).format(cents / 100)
-
+/** What an order from another system means when it names no tax: none in a US dollar shop, where tax is added on top; elsewhere not known, because prices hold it. */
+export const unnamedTax = shopCurrency === 'usd' ? 0 : null
+/** Orders keep the currency they were paid in. One that is not the shop's is written out, as in "USD 39.95". */
+export const money = (cents: number, currency: string = shopCurrency, useGrouping = true) => new Intl.NumberFormat('en-US',
+ { style: 'currency', currency, useGrouping, currencyDisplay: inShopCurrency({ currency }) ? 'symbol' : 'code' }).format(cents / 100)
 /** An amount without thousands separators, as packing slips and shipping notes print it. */
-export const plainMoney = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: currencyCode, useGrouping: false }).format(cents / 100)
+export const plainMoney = (cents: number, currency?: string) => money(cents, currency, false)
+export const inShopCurrency = ({ currency }: { currency: string }) => currency.toLowerCase() === shopCurrency
+export type OtherCurrencyOrder = { orderId: string; currency: string; totalCents: number }
+/** Orders in another currency are named beside a total, never added to it. Most shops have none. */
+export function otherCurrencyOrders(orders: { id: string; currency: string; totalCents: number }[]): { otherCurrencyOrders?: OtherCurrencyOrder[] } {
+ const others = orders.filter(order => !inShopCurrency(order))
+ return others.length ? { otherCurrencyOrders: others.map(({ id, currency, totalCents }) => ({ orderId: id, currency: currency.toUpperCase(), totalCents })) } : {}
+}
 
 export const delivers = (country: unknown): country is Country => shipsTo.includes(country as Country)
 export const countryName = (code?: string) => code && Object.hasOwn(rules, code) ? rules[code as Country].name : code ?? ''

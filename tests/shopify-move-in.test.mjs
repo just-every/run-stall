@@ -35,11 +35,12 @@ test('An order the old shop still owes something on stays there, and opening sto
  assert.ok(plain.consent.flat().some(row => row.channel === 'sms' && row.status === 'unsubscribed'), 'a no to texts comes along')
  assert.ok(plain.consent.flat().every(row => row.status === 'unsubscribed'), 'nobody is subscribed by a file without proof')
 
- // The same shop in Australia: its own dollars, GST inside every price, and New Zealand within reach.
+ // The same shop in Australia: its own dollars and New Zealand within reach. GST sits inside a price, so its amount is unknown, never zero.
  const abroad = exportsOf(company('2026-12-21', { fixed: true, country: 'AU' }).files), moved = prepare(abroad, [stay], 'Main', { currency: 'aud', shipsTo: ['AU', 'NZ'] })
  assert.deepEqual([moved.open.length, moved.finish.map(entry => entry.order)], [8, [stay]])
+ const taxed = new Set(rows(abroad.orders).filter(row => Number(row.Taxes) > 0).map(row => row.Name))
  for (const order of [...moved.open.map(({ movedFrom, ...order }) => ({ ...movedFrom, totalCents: order.expectedTotalCents, lines: order.lines })), ...moved.history.flat()]) {
-  assert.deepEqual([order.currency, order.taxCents], ['AUD', 0], order.recordId)
+  assert.deepEqual([order.currency, order.taxCents], ['AUD', taxed.has(order.recordId) ? null : 0], order.recordId)
   assert.equal(sum(order.lines.map(line => line.quantity * line.unitCents)) - (order.discountCents ?? 0) + order.shippingCents, order.totalCents, order.recordId)
  }
  const refused = prepare(abroad, [stay])

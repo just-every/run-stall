@@ -591,10 +591,31 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   for(const other of ['USD',undefined]) assert.equal((await h.command('order.manual',{...old,movedFrom:{...movedFrom,currency:other}},{status:400})).error.code,'CURRENCY_MISMATCH');
   const moved=await h.command('order.manual',old);
   assert.deepEqual([moved.status,moved.currency,moved.totalCents,moved.shipping.country],['reserved',currency,4400,'NZ']);
+  assert.equal(moved.movedFrom.taxCents,null,'tax nobody named is not known, and never zero');
   const past={recordId:'#0999',email:'moved@example.test',createdAt:'2026-07-01T10:00:00+10:00',currency:'AUD',status:'shipped',paid:true,lines:[{sku:'OLD',name:'Old wool',quantity:1,unitCents:2000}],totalCents:2000,address:tas},preview=(row,options)=>h.api('/api/stall/customers/history/preview',{source:'Shopify',rows:[row]},options);
   assert.equal((await preview({...past,currency:'NZD'},{status:400})).error.code,'CURRENCY_MISMATCH');
   await h.api('/api/stall/customers/history/apply',{source:'Shopify',rows:[past],confirmed:true,fingerprint:(await preview(past)).fingerprint});
-  assert.equal(JSON.parse((await h.db.prepare('SELECT value_json FROM st_customer_order_history').first()).value_json).currency,currency);
+  const history=JSON.parse((await h.db.prepare('SELECT value_json FROM st_customer_order_history').first()).value_json);
+  assert.deepEqual([history.currency,history.taxCents],[currency,null]);
+
+  // A state written in full is the same place as its code.
+  assert.equal((await h.command('order.manual',sale({...tas,state:'Tasmania'},7395))).shippingDetails.address.state,'TAS');
+
+  // An order from before the shop chose this market stays in US dollars. It is named beside each total, never added to one.
+  const analytics='/api/stall/analytics/report?from=2020-01-01&to=2030-12-31',buyer=async()=>(await h.api('/api/stall/customers')).customers.find(({emails})=>emails.includes('moved@example.test'));
+  const [report,customer]=[await h.api(analytics),await buyer()];
+  const earlier={...recorded,id:randomUUID(),revision:randomUUID(),checkoutKey:randomUUID(),currency:'usd',customerEmail:'moved@example.test'};
+  await h.db.prepare('INSERT INTO st_orders VALUES(?,?,?)').bind(earlier.id,JSON.stringify(earlier),earlier.revision).run();
+  const others=[{orderId:earlier.id,currency:'USD',totalCents:8395}],reportNow=await h.api(analytics),customerNow=await buyer();
+  assert.ok(!('otherCurrencyOrders' in report)&&!('otherCurrencyOrders' in customer));
+  assert.deepEqual([reportNow.totals,reportNow.otherCurrencyOrders],[report.totals,others]);
+  assert.deepEqual([customerNow.paidCents,customerNow.refundedCents,customerNow.otherCurrencyOrders],[customer.paidCents,customer.refundedCents,others]);
+  assert.match(await (await h.request('/api/stall/analytics/report.csv?from=2020-01-01&to=2030-12-31')).text(),new RegExp('other_currency_order.*'+earlier.id));
+  // A draft priced before the change is refused until it is priced again.
+  const draft=await h.command('order.draft.save',{customerEmail:'staff-sale@example.test',name:nz.name,address:nz,lines,expectedTotalCents:8395,paymentInstructions:'Pay by transfer'});
+  await h.db.prepare("UPDATE st_order_drafts SET value_json=json_remove(value_json,'$.currency')").run();
+  for(const [type,more] of [['order.draft.invoice',{}],['order.draft.record',{amountCents:8395,method:'cash',receivedOn:'2026-01-05'}]])
+   assert.equal((await h.command(type,{draftId:draft.id,revision:draft.revision,...more},{status:409})).error.code,'CURRENCY_MISMATCH',type);
 
   const batch=await h.command('shipment.batch.review',{orders:paid.map(({id},index)=>({orderId:id,reference:`AUPOST-${index}`}))});
   await h.command('shipment.batch.approve',{id:batch.id,revision:batch.revision});

@@ -38,7 +38,9 @@ use it to reconcile status changes while paging.
 
 Reports identify each immutable rule revision, reserved or verified paid order,
 shipping discount, order total, paid shipping, pending and succeeded refunds,
-and existing qualification and redemption events. All money is integer USD cents.
+and existing qualification and redemption events. All money is integer cents in
+the report's `currency`; paid orders in another currency are named in
+`otherCurrencyOrders` and left out of the totals.
 Gross paid includes verified paid orders only; net paid subtracts succeeded
 refunds only. Pending refunds remain separate. Neither refunds nor cancellation
 restore consumed budget. Codes, customer details, staff notes and provider
@@ -78,7 +80,7 @@ All JSON responses are non-cacheable. Errors have `{ "error": { "code": "...", "
 | `POST /carts` | `cart:write` | `{lines:[{sku,quantity,personalization?}]}`; returns `id,revision,lines,createdAt,locked`. Requires `Idempotency-Key`. |
 | `GET /carts/:id` | `cart:write` | Current customer's cart in this app. |
 | `PUT /carts/:id` | `cart:write` | `{revision,lines}`; compare-and-swap update. A stale revision fails. A prepared checkout locks the cart. |
-| `POST /carts/:id/quote` | `cart:write` | `{postalCode?}`; current basket shipping options and quote fingerprints. |
+| `POST /carts/:id/quote` | `cart:write` | `{postalCode?,country?}`; without `country` the shop's own country applies. Current basket shipping options and quote fingerprints. |
 | `POST /checkout/confirm` | `checkout:write` | `{orderId}`; confirms only this customer/app's checkout through the existing verified payment reconciliation. Repeating does not create another effect. |
 | `POST /checkout` | `checkout:write` | `{cartId,expectedTotalCents?,shipping?}`; returns `orderId,url,status`. Requires `Idempotency-Key`. |
 | `GET /orders?after=...` | `orders:read` | Own app orders, up to 50; `{orders,next}`. Pass the returned opaque `next` as `after`. |

@@ -1,3 +1,4 @@
+import type { Currency } from './market'
 import type { Line, Order, OrderShipping } from './model'
 
 export type DraftValue = {
@@ -7,6 +8,8 @@ export type DraftValue = {
  shippingCents: number
  shipping: OrderShipping
  totalCents: number
+ /** Drafts saved before shops had a market name none. Their prices are in US dollars. */
+ currency?: Currency
  paymentInstructions: string
  pierOrigin: string
  pierCustomerId: string
@@ -14,6 +17,7 @@ export type DraftValue = {
 
 export type OrderDraft = Omit<DraftValue,'pierOrigin'|'pierCustomerId'> & {
  id: string
+ currency: Currency
  revision: string
  invoiceState: 'unshared'|'shared'|'opened'|'expired'|'paid'
  invoiceExpiresAt: string|null

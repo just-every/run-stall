@@ -20,7 +20,7 @@ export function BankTransferSettings({ settings,busy,run }:{settings:NonNullable
 }
 
 export function BankTransferReceipt({ order,busy,run }:{order:Order;busy:boolean;run:Run}) {
- const {timeZone}=useBusinessTime()
+ const {timeZone}=useBusinessTime(),currencyCode=order.currency.toUpperCase()
  const [amount,setAmount]=useState('')
  const [reference,setReference]=useState('')
  const [receivedOn,setReceivedOn]=useState(()=>new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))
@@ -28,7 +28,7 @@ export function BankTransferReceipt({ order,busy,run }:{order:Order;busy:boolean
   event.preventDefault()
   void run('order.bank-transfer.receive',{orderId:order.id,revision:order.revision,amountCents:Math.round(Number(amount)*100),receivedOn,reference})
  }}>
-  <p>Match the transfer to order reference <strong>{order.id}</strong> and the exact total of <strong>{money(order.totalCents)} {currencyCode}</strong>.</p>
+  <p>Match the transfer to order reference <strong>{order.id}</strong> and the exact total of <strong>{money(order.totalCents,order.currency)} {currencyCode}</strong>.</p>
   <label>Amount received ({currencyCode})<input required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxLength={10} value={amount} disabled={busy} onChange={event=>setAmount(event.target.value)} /></label>
   <label>Payment received on<input type="date" required value={receivedOn} disabled={busy} onChange={event=>setReceivedOn(event.target.value)} /></label>
   <label>Payment reference (optional)<input maxLength={500} value={reference} disabled={busy} onChange={event=>setReference(event.target.value)} /></label>

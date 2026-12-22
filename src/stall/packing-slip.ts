@@ -11,10 +11,10 @@ function slip(order: Order, heading: 'h1' | 'h2', reference?: string) {
   const variant = Object.entries(line.variant ?? {}).map(([name, value]) => `${name}: ${value}`).join(', ')
   const answers = (line.personalization ?? []).map(answer => {
    const value = answer.fileId ? `<a href="/api/stall/uploads/${esc(answer.fileId)}">${esc(answer.value)}</a>` : esc(answer.value)
-   const addOn = showPrices && answer.addOnCents ? ` (+${plainMoney(answer.addOnCents)} each)` : ''
+   const addOn = showPrices && answer.addOnCents ? ` (+${plainMoney(answer.addOnCents, order.currency)} each)` : ''
    return `<br><small>${esc(answer.label)}: ${value}${addOn}</small>`
   }).join('')
-  return `<tr><td>${esc(line.sku)}</td><td>${esc(line.name)}${variant ? `<br><small>${esc(variant)}</small>` : ''}${answers}</td><td>${line.quantity}</td>${showPrices ? `<td>${plainMoney(line.unitCents)}</td>` : ''}</tr>`
+  return `<tr><td>${esc(line.sku)}</td><td>${esc(line.name)}${variant ? `<br><small>${esc(variant)}</small>` : ''}${answers}</td><td>${line.quantity}</td>${showPrices ? `<td>${plainMoney(line.unitCents, order.currency)}</td>` : ''}</tr>`
  }).join('')
  const address = to ? `<p>Ship to:<br>${esc(to.name)}<br>${esc(to.address.line1)}${to.address.line2 ? `<br>${esc(to.address.line2)}` : ''}
   <br>${esc(cityLine(to.address))}<br>${esc(to.address.country)}</p>` : '<p>No shipping address recorded.</p>'

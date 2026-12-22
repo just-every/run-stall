@@ -895,6 +895,20 @@ test('The work list follows a cancellation and an item refund without a refused 
  await accept(await ask(di, 'cancellation'))
  assert.deepEqual(await work(di), { steps: [['settle_refund', 'person']], call: undefined, owed: [0, 4400, 4400], sold: 4 })
  assert.equal((await order(di)).refunds.length, 1)
+
+ // An order from before the shop changed its market keeps its currency. Its debt is a sum of its own.
+ const { owedToCustomers: here } = await act('work.list'), eve = await buy('eve@example.test')
+ await shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.currency','aud') WHERE id=?").bind(eve).run()
+ const none = { count: 0, cents: 0 }, whole = { count: 1, cents: 4900 }
+ const waiting = await act('work.list')
+ assert.deepEqual([waiting.owedToCustomers, waiting.owedInOtherCurrencies],
+  [here, [{ currency: 'AUD', goodsNotSent: whole, refundsNotPaid: none, openClaims: none, totalCents: 4900 }]])
+ await accept(await ask(eve, 'cancellation'))
+ await act('return.prepare_refund', write((await work(eve)).call.arguments))
+ const { steps } = await act('work.list'), { finish_refund: step } = Object.fromEntries(steps.filter(step => step.orderId === eve).map(step => [step.do, step]))
+ assert.deepEqual([step.amountCents, step.currency], [4900, 'AUD'])
+ assert.ok(steps.filter(step => step.orderId !== eve).every(step => !('currency' in step)))
+ assert.equal((await act('order.read', { orderId: eve })).currency, 'AUD')
 })
 
 test('Cancellation, item and goodwill refunds on one payment never return more than was paid', async t => {
@@ -1285,7 +1299,7 @@ test('A refused call names every wrong argument, and an unknown one stops a writ
  assert.equal((await run('refund.prepare', { ...refund, lines: [{ sku, quantity: 1 }] }, support)).status, 'draft')
 })
 
-test('A new shop reaches its first test sale, one refunded item and readable totals through the agent door', async t => {
+test('A new shop reaches its first test sale, one refunded item, readable totals and exact bookkeeping through the agent door', async t => {
  const { shop, stock, edge, sku, context, secret, token, run, invoke, product, policy } = await operationsShop(t)
  const reader = await token('storefront:read'), shipper = await token('shipping:publish')
  const support = await token('orders:read refunds:prepare')
@@ -1339,9 +1353,11 @@ test('A new shop reaches its first test sale, one refunded item and readable tot
   discountsCents: 0, shippingCollectedCents: 600, shippingCostCents: 0, dispatchedOrdersWithoutShippingCost: 1,
   products: [{ sku, name: 'Blue cup', unitsSold: 2, unitsRefunded: 1, netSalesCents: 2450 }] }])
  assert.equal(stock.shipments.size, 1)
+ await reachesBookkeeping(t)
 })
 
-test('Sales, refunds and postage reach bookkeeping with exact tax, one page at a time', async t => {
+// Sales, refunds and postage reach bookkeeping with exact tax, one page at a time.
+async function reachesBookkeeping(t) {
  const { shop, stock, edge, sku, secret, context, invoke, run, token, product, sale, sales, policy } = await operationsShop(t)
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const bearer = await token('sales:export')
@@ -1444,10 +1460,11 @@ test('Sales, refunds and postage reach bookkeeping with exact tax, one page at a
  assert.deepEqual([cash.total, cash.date, cash.payment], [4900, '2025-01-01', { provider: 'other', reference: null }])
  assert.doesNotMatch(JSON.stringify([march, april, recent, cash]), /Pat|Jones|@|Test (Customer|Buyer)|Lane/)
 
- // A cancellation returns every line of its sale. Imported history is named, never counted.
+ // A cancellation returns every line of its sale. Paid history from another system is named, never counted.
  const canceled = await place(taxed, order => ({ ...paidOn('2026-06-01T15:00:00.000Z')(order), refunds: [{ id: randomUUID(), kind: 'cancellation',
   lines: [{ sku, quantity: 3 }], amountCents: 7524, reason: 'Pat Jones', status: 'succeeded', preparedBy: 'staff', startedAt: '2026-06-02T15:00:00.000Z' }] }))
- await shop.db.prepare("INSERT INTO st_customer_order_history VALUES('history-1','one',NULL,'one',?)").bind(JSON.stringify({ createdAt: '2026-06-02T15:00:00.000Z' })).run()
+ for (const [id, paid] of [['history-1', true], ['history-unpaid', false]])
+  await shop.db.prepare("INSERT INTO st_customer_order_history VALUES(?,?,NULL,'one',?)").bind(id, id, JSON.stringify({ createdAt: '2026-06-02T15:00:00.000Z', paid })).run()
  const june = await read('2026-06-01', '2026-06-02')
  assert.deepEqual([june.refunds[0].saleId, june.refunds[0].reason, june.refunds[0].total], [canceled, 'cancellation', 7524])
  assert.deepEqual(june.refunds[0].lines, june.sales[0].lines)
@@ -1477,7 +1494,7 @@ test('Sales, refunds and postage reach bookkeeping with exact tax, one page at a
  await policy([], { revoked: { agents: [], consents: [context.consent] } })
  await invoke('sales.export', {}, bearer, 401)
  assert.deepEqual([edge.calls.length, stock.shipments.size, shop.messages.length], before)
-})
+}
 
 for (const mode of ['autonomous', 'review']) test(`A policy change at the Pier boundary stops a new attempt and preserves the original parcel after a lost reply (${mode})`, async t => {
  let intervene

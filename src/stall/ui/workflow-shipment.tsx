@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { money } from './api'
 import { Notice } from './primitives'
 import { shortId } from './presentation'
-export type ShipmentTask={id:string;shipmentDraft:{shipmentId:string;reference:string;draftRevision:string}|null;shipmentPreparation:{available:boolean;reason:string|null;orderId:string;revision:string|null;status:string|null;totalCents:number|null;lines:{sku:string;name:string;quantity:number}[]}|null}
+export type ShipmentTask={id:string;shipmentDraft:{shipmentId:string;reference:string;draftRevision:string}|null;shipmentPreparation:{available:boolean;reason:string|null;orderId:string;revision:string|null;status:string|null;totalCents:number|null;currency:string|null;lines:{sku:string;name:string;quantity:number}[]}|null}
 export function WorkflowShipment({task,busy,run,refresh}:{task:ShipmentTask;busy:boolean;run:(type:string,payload:unknown)=>Promise<boolean>;refresh:()=>Promise<void>}) {
  const [reference,setReference]=useState(''),[refreshing,setRefreshing]=useState(false)
  const prep=task.shipmentPreparation,draft=task.shipmentDraft
@@ -10,7 +10,7 @@ export function WorkflowShipment({task,busy,run,refresh}:{task:ShipmentTask;busy
  if(!prep) return null
  return <form className="st-stack" aria-label="Prepare workflow shipment draft" onSubmit={e=>{e.preventDefault();void run('workflow.task.prepare-shipment',{id:task.id,revision:prep.revision,reference})}}>
   <h5>Review shipment draft</h5>
-  <p>Order {shortId(prep.orderId)} · {prep.status??'Status unavailable'} · {typeof prep.totalCents==='number'?money(prep.totalCents):'Total unavailable'}</p>
+  <p>Order {shortId(prep.orderId)} · {prep.status??'Status unavailable'} · {typeof prep.totalCents==='number'?money(prep.totalCents,prep.currency??undefined):'Total unavailable'}</p>
   <ul>{prep.lines.map(l=><li key={l.sku}>{l.quantity} × {l.name} ({l.sku})</li>)}</ul>
   {prep.reason&&<Notice error>{prep.reason}</Notice>}
   <label>Shipment reference<input required maxLength={160} value={reference} onChange={e=>setReference(e.target.value)} /></label>

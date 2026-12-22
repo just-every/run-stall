@@ -1,4 +1,4 @@
-import { shopCurrency,type Currency } from '../market'
+import { shopCurrency,unnamedTax,type Currency } from '../market'
 import type { Bindings } from '../../auth.server'
 import { audit,commit,digest } from '../access'
 import { email,fail,integer,Problem,text,type Actor } from '../model'
@@ -8,7 +8,7 @@ import { directoryAuthority } from './directory'
 import { liveSourceOrders,noLiveSourceOrder,requireShopCurrency } from '../source-orders'
 
 type HistoryLine={sku:string;name:string;quantity:number;unitCents:number}
-export type HistoricalOrder={id:string;createdAt:string;status:string;totalCents:number;currency:Currency;paid:boolean;lines:HistoryLine[];shippingCents:number;taxCents:number;discountCents?:number;shippingDetails?:{name:string;address:ReturnType<typeof addressValue>};refunds:{id:string;status:string;amountCents:number;lines:never[]}[];shipment:null|{status:string;dispatches:{shippedAt:string;deliveryStatus:string;tracking:{trackingCode?:string;trackingUrl?:string}[]}[]};source:{system:string;recordId:string};imported:true}
+export type HistoricalOrder={id:string;createdAt:string;status:string;totalCents:number;currency:Currency;paid:boolean;lines:HistoryLine[];shippingCents:number;taxCents:number|null;discountCents?:number;shippingDetails?:{name:string;address:ReturnType<typeof addressValue>};refunds:{id:string;status:string;amountCents:number;lines:never[]}[];shipment:null|{status:string;dispatches:{shippedAt:string;deliveryStatus:string;tracking:{trackingCode?:string;trackingUrl?:string}[]}[]};source:{system:string;recordId:string};imported:true}
 type Row={id:string;source_key:string;email:string|null;revision:string;value_json:string}
 const json=(value:unknown)=>Response.json(value,{headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
 function exact(value:any,keys:string[]) {
@@ -56,8 +56,8 @@ async function normalize(p:any) {
    exact(line,['sku','name','quantity','unitCents'])
    return {sku:text(line.sku,'SKU',100),name:text(line.name,'Purchased product name',200),quantity:integer(line.quantity,'Quantity',1,1000000),unitCents:integer(line.unitCents,'Original unit cents',0,99999999)}
   })
-  const shippingCents=integer(r.shippingCents??0,'Shipping cents',0,99999999),taxCents=integer(r.taxCents??0,'Tax cents',0,99999999),totalCents=integer(r.totalCents,'Original total cents',0,99999999),discountCents=integer(r.discountCents??0,'Discount cents',0,99999999)
-  if(lines.reduce((sum,line)=>sum+line.quantity*line.unitCents,shippingCents+taxCents-discountCents)!==totalCents)fail('TOTAL_MISMATCH',`Order ${recordId}: lines, shipping and tax, less discountCents, must equal the original total.`,400)
+  const shippingCents=integer(r.shippingCents??0,'Shipping cents',0,99999999),namedTax=r.taxCents===undefined?unnamedTax:r.taxCents,taxCents=namedTax===null?null:integer(namedTax,'Tax cents',0,99999999),totalCents=integer(r.totalCents,'Original total cents',0,99999999),discountCents=integer(r.discountCents??0,'Discount cents',0,99999999)
+  if(lines.reduce((sum,line)=>sum+line.quantity*line.unitCents,shippingCents+(taxCents??0)-discountCents)!==totalCents)fail('TOTAL_MISMATCH',`Order ${recordId}: lines, shipping and tax, less discountCents, must equal the original total.`,400)
   if(r.refunds!==undefined&&(!Array.isArray(r.refunds)||r.refunds.length>100))fail('INPUT','Supply at most 100 historical refund rows.',400)
   const refundIds=new Set<string>()
   const refunds=(r.refunds??[]).map((refund:any)=>{

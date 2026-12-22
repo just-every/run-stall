@@ -1,6 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { audit,changed,commit,digest,live } from '../access'
-import { fail,integer,text,type Actor,type Refund } from '../model'
+import { shopCurrency } from '../market'
+import { fail,integer,text,type Actor,type Order,type Refund } from '../model'
 import { readOrder } from '../store'
 import type { CaseLine,CaseRow } from './eligibility'
 import { requireDecider } from './policy'
@@ -41,9 +42,9 @@ const receiptFor=(db:D1Database,caseId:string,orderId:string)=>
 export const parseInspection=(value:string|null):Inspection|null=>value?JSON.parse(value):null
 export const approvedQuantities=(inspection:Inspection)=>quantities(inspection.groups.filter(group=>group.approved))
 export const canRetryReturnRefund=(status:Refund['status'])=>status==='failed'||status==='canceled'
-export function linkedRefund(refundsJson:string|null,caseId:string) {
+export function linkedRefund(refundsJson:string|null,caseId:string,currency:Order['currency']) {
  const refund=(JSON.parse(refundsJson??'[]') as Refund[]).findLast(refund=>refund.returnCaseId===caseId)
- return refund?{id:refund.id,amountCents:refund.amountCents,status:refund.status,source:refund.source??'stripe',lines:refund.lines}:null
+ return refund?{id:refund.id,amountCents:refund.amountCents,...(currency===shopCurrency?{}:{currency}),status:refund.status,source:refund.source??'stripe',lines:refund.lines}:null
 }
 
 export async function inspectReturn(env:Bindings,actor:Actor,p:any) {

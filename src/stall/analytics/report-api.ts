@@ -25,6 +25,7 @@ export function analyticsCsv(report:AnalyticsReport) {
  const records:Record<string,unknown>[]=[]
  records.push({record:'period',from:report.period.from,to:report.period.to,timeZone:report.period.timeZone,start:report.period.start,endExclusive:report.period.endExclusive,currency:report.currency})
  records.push({record:'totals',...report.totals},{record:'funnel',...report.funnel})
+ for(const row of report.otherCurrencyOrders??[])records.push({record:'other_currency_order',...row})
  for(const row of report.channels)records.push({record:'channel',...row})
  for(const row of report.dates)records.push({record:'date',...row})
  for(const [key,value] of Object.entries(report.policy))records.push({record:'policy',dimension:key,value})

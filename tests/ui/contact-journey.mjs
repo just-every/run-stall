@@ -2,13 +2,17 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { chromium, expect } from '@playwright/test'
 import { installation } from '../api/harness.mjs'
+import { publish } from '../api/network.mjs'
+import { volumeStock } from '../api/volume-stock.mjs'
 import { finishCleanup } from '../owned-dev.mjs'
 
-// Run after rer build. Only the outbound mail provider is simulated.
+// Run after rer build. Only the outbound mail and stock providers are simulated.
 
-let h, browser, journeyError
+const stock = volumeStock(['MUG'])
+let h, browser, journeyError, stockAnswers = true
 try {
-  h = await installation({ built: true, outboundService: () => new Response(null, { status: 502 }) })
+  h = await installation({ built: true, bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop' },
+    outboundService: request => stockAnswers && new URL(request.url).hostname === 'stock.example.test' ? stock.forward(request) : new Response(null, { status: 502 }) })
   const { origin } = h
   browser = await chromium.launch({ headless: true, args: ['--use-mock-keychain', '--password-store=basic', '--ignore-certificate-errors'] })
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
@@ -21,6 +25,29 @@ try {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Page overflows at ${width}px`)
     }
   }
+
+  // Pier is connected and Stripe is not. A visitor learns only whether the shop takes orders.
+  const shopFront = page.locator('main'), provider = /Pier|Stripe|provider|connect/i, closed = 'The shop does not take orders yet'
+  await page.goto(origin + '/shop')
+  await expect(page.getByRole('heading', { name: 'No products available yet' })).toBeVisible()
+  await expect(shopFront).not.toContainText(closed)
+  await expect(shopFront).not.toContainText(provider)
+  await publish(h, 'MUG', 'Ceramic mug', 1600)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Ceramic mug' })).toBeVisible()
+  await expect(page.getByText(closed + '.', { exact: true })).toBeVisible()
+  await expect(shopFront).not.toContainText(provider)
+  await checkWidths()
+  stockAnswers = false
+  await page.getByRole('button', { name: 'Refresh availability' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Availability could not be refreshed. Please try again.')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: closed })).toBeVisible()
+  await expect(shopFront).not.toContainText(provider)
+  await page.goto(origin + '/shop/ceramic-mug')
+  await expect(page.getByRole('alert')).toHaveText(closed + '. Please try again later.')
+  await expect(shopFront).not.toContainText(provider)
+  stockAnswers = true
 
   await page.goto(origin + '/shop')
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Contact', exact: true }).click()
@@ -87,6 +114,12 @@ try {
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Finish setup' }).click()
   await page.waitForURL(url => url.pathname === '/app')
+  // The owner is told exactly which connections are missing, and keeps the guides.
+  await page.goto(origin + '/app#connections')
+  const connections = page.locator('#connections')
+  await expect(connections.getByText('Still to connect: Stripe checkout, Payment confirmations.', { exact: true })).toBeVisible()
+  await expect(connections.getByRole('link', { name: 'Pier and Stripe connection guide' })).toBeVisible()
+  await expect(connections.getByRole('link', { name: 'Stripe setup guide' })).toBeVisible()
   await page.goto(origin + '/app#requests')
   const inbox = page.getByRole('region', { name: 'Storefront messages' })
   const article = id => inbox.getByRole('article', { name: `Message ${id}`, exact: true })

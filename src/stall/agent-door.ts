@@ -39,12 +39,13 @@ export async function agentResponse(request: Request, original: Bindings) {
   '/api/rer/agent-policy', '/api/rer/agent-access/revoke', '/api/rer/agent-decisions', '/agents'].includes(path) && !path.startsWith('/agents/')) return null
 
  const env = runtimeBindings(original)
+ const auth = operatorAuth(env)
+ // Trust from a hosted Business carries no email. The team adapter names the claimed owner whose settings this shop takes.
  const settings = () => createBusinessSettings({
-  db: env.DB, trust: env.RER_BUSINESS_TRUST, business: setup.business as BusinessManifest,
+  db: env.DB, trust: env.RER_BUSINESS_TRUST, business: setup.business as BusinessManifest, team: auth.businessTeam,
  })
  if (settingsPath) return settings().handle(request)
 
- const auth = operatorAuth(env)
  const trust = ownerClaimTrust(env)
  const people = operatorAuthPeople({
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),

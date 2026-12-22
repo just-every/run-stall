@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AnalyticsReport } from '../analytics/report-model'
 import type { Product } from './types'
 import { errorMessage, money, request } from './api'
+import { OtherCurrencies } from './other-currencies'
 import { Empty, Notice } from './primitives'
 import { humanLabel, TimeZone } from './presentation'
 import { AnalyticsOrders } from './analytics-orders'
@@ -91,7 +92,7 @@ export function Analytics({ products }: { products: Product[] }) {
   </div><p>Both dates included · {timeZone}</p><div className="st-actions"><button disabled={busy}>{busy ? 'Loading reports…' : 'Apply filters'}</button><button type="button" className="st-secondary" disabled={busy} onClick={() => { const reset = initialDates(timeZone); setDraft(reset); void load(reset) }}>Reset filters</button></div></form></details>
   {applied && <div className="st-report-applied" aria-label="Applied report filters"><span>{applied.from} – {applied.to} · {report?.period.timeZone ?? timeZone}</span>{(['channel', 'product', 'variant', 'customer'] as const).filter(key => applied[key]).map(key => <span key={key}>{humanLabel(key)}: {key === 'channel' ? humanLabel(applied[key]) : applied[key]}</span>)}</div>}
   {error && <Notice error>{error}</Notice>}{busy && <p role="status">Loading reports…</p>}
-  {report && <>
+  {report && <><OtherCurrencies orders={report.otherCurrencyOrders} />
    <dl className="st-report-metrics"><Metric label="Net sales" value={money(report.totals.netSalesCents)} note="After discounts and refunds" /><Metric label="Paid orders" value={count(report.totals.paidOrders)} /><Metric label="Conversion" value={percent(report.totals.conversionRate)} note={`${count(report.totals.conversionOrders)} eligible paid orders · ${count(report.totals.sessions)} observed ${report.totals.sessions === 1 ? 'session' : 'sessions'}`} /><Metric label="Contribution margin" value={amount(report.totals.contributionMarginCents)} note={report.totals.contributionMarginCents === null ? 'Cost evidence incomplete' : 'From recorded costs'} /></dl>
    <nav className="st-report-tabs" aria-label="Report sections">{Object.entries(tabs).map(([key, label]) => <button key={key} className="st-secondary" aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key as Tab)}>{label}</button>)}</nav>
    {tab === 'sales' && <Sales report={report} />}{tab === 'traffic' && <Traffic report={report} />}{tab === 'best' && <BestSellers report={report} />}{tab === 'orders' && <AnalyticsOrders report={report} />}

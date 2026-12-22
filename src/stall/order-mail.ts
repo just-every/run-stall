@@ -3,21 +3,24 @@ import { operatorMail } from '../mail.server.mjs'
 import { digest } from './access'
 import { readOrder, saveOrder } from './store'
 import { shopName } from './storefront-brand'
-import { money } from './market'
+import { inShopCurrency, money, namesCountry } from './market'
 import { stopCodes, type MailRefusal } from './order-notices'
 import { type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 const plainHtml = (text: string) => `<pre style="font:inherit;white-space:pre-wrap">${text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)}</pre>`
-export const lineDetail = (line: Line) => [...(line.variant ? [Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')] : []),
- ...(line.personalization ?? []).map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}`)]
+export const lineDetail = (line: Line, currency: string) => [...(line.variant ? [Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')] : []),
+ ...(line.personalization ?? []).map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${money(answer.addOnCents, currency)} each)` : ''}`)]
 /** One plain-text confirmation once payment is verified. Durable outbox, delivery and bounce evidence belong to MAIL-001. */
 export function confirmationText(order: Order) {
  const promotion=order.bankTransfer?order.promotion:undefined
  const shippingCents=(order.shippingCents??0)+(promotion?.shippingDiscountCents??0)
- return [shopName === 'Stall' ? 'Thank you. Your payment is confirmed.' : `Thank you for shopping with ${shopName}. Your payment is confirmed.`, '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${money(line.quantity * line.unitCents)}`, ...lineDetail(line).map(detail => `   ${detail}`)]),
-  '', `Shipping: ${money(shippingCents)}`, ...(promotion?[`Discount: ${money(-promotion.discountCents)}`]:[]), `Total: ${money(order.totalCents)}`,
-  ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${money(order.totalCents)}`, `Store credit remaining after purchase: ${money(order.payment.remainingCreditCents)}`] : [])].join('\n')
+ const amount = (cents: number) => money(cents, order.currency)
+ // "$" alone reads as Australian dollars to an Australian buyer.
+ const named = namesCountry && order.currency === 'usd' && inShopCurrency(order) ? ' USD' : ''
+ return [shopName === 'Stall' ? 'Thank you. Your payment is confirmed.' : `Thank you for shopping with ${shopName}. Your payment is confirmed.`, '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${amount(line.quantity * line.unitCents)}`, ...lineDetail(line, order.currency).map(detail => `   ${detail}`)]),
+  '', `Shipping: ${amount(shippingCents)}`, ...(promotion?[`Discount: ${amount(-promotion.discountCents)}`]:[]), `Total: ${amount(order.totalCents)}${named}`,
+  ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${amount(order.totalCents)}`, `Store credit remaining after purchase: ${amount(order.payment.remainingCreditCents)}`] : [])].join('\n')
 }
 /** What an earlier order mail to this mailbox was told, when that was to stop. The quotes keep a customer's own text from matching. */
 async function priorStop(env: Bindings, email: string): Promise<MailRefusal | undefined> {

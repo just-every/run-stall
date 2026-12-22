@@ -1,3 +1,4 @@
+import type { Currency,OtherCurrencyOrder } from '../market'
 import type { Order } from '../model'
 export const dimensions=['source','medium','campaign','content','referrer','landingPage','device','location'] as const
 export type Dimension=typeof dimensions[number]
@@ -10,7 +11,7 @@ export type TrafficRow={value:string;sessions:number|null;paidOrders:number;netS
 export type ReportLine={sku:string;productSku:string;name:string;quantity:number;unitCents:number;refundedQuantity:number|null;grossSalesCents:number;netSalesCents:number}
 export type DrillOrder=Money & {id:string;createdAt:string;channel:string;customer:string|null;historical:boolean;test:boolean;conversion:boolean;lines:ReportLine[];analytics:Attribution|null;cost:CostRecord|null;references:{processor:string|null;processorRefunds:string[];taxTransaction:string|null;accounting:string[]};shopper:Order['shopper']|null;provenance:{source:string;sourceId:string;importedAt:string}|null}
 export type AnalyticsReport={
- currency:string;period:{from:string;to:string;timeZone:string;start:string;endExclusive:string};filters:Record<string,string>;
+ currency:string;otherCurrencyOrders?:OtherCurrencyOrder[];period:{from:string;to:string;timeZone:string;start:string;endExclusive:string};filters:Record<string,string>;
  totals:Money & {paidOrders:number;conversionOrders:number;sessions:number|null;conversionRate:number|null};
  channels:({value:string;paidOrders:number;conversionOrders:number} & Money)[];dates:({value:string;paidOrders:number;conversionOrders:number} & Money)[];
  bestSellers:{products:Seller[];variants:Seller[]};traffic:Record<Dimension,TrafficRow[]>;
@@ -18,5 +19,6 @@ export type AnalyticsReport={
  orders:DrillOrder[];excludedTestOrders:DrillOrder[];costConsent:boolean;policy:{traffic:string;attribution:string;conversion:string;dates:string;filters:string;refunds:string;costs:string;history:string;giftLiability:string;bots:string}
 }
 export type HistoricalLine={sku:string;productSku:string;name:string;quantity:number;unitCents:number;refundedCents:number;refundedQuantity:number|null}
-export type HistoricalSale={sourceId:string;createdAt:string;channel:string;lines:HistoricalLine[];shippingCents:number;taxCents:number;discountCents:number;totalCents:number;refundsCents:number;refundTaxCents:number;refundShippingCents:number;processorReference:string|null;accountingReference:string|null}
+/** A historical sale names its currency unless that is US dollars, which is all there was before shops had a market. */
+export type HistoricalSale={currency?:Currency;sourceId:string;createdAt:string;channel:string;lines:HistoricalLine[];shippingCents:number;taxCents:number;discountCents:number;totalCents:number;refundsCents:number;refundTaxCents:number;refundShippingCents:number;processorReference:string|null;accountingReference:string|null}
 export type HistoricalRow=HistoricalSale & {id:string;source:string;importedAt:string}

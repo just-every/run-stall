@@ -74,9 +74,10 @@ export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd
   }
   const lines = [...items.values()], goods = lines.reduce((sum, line) => sum + line.quantity * line.unitCents, 0)
   // Subtotal is after the discount on the items. What is left of the total besides tax is the shipping the customer paid.
-  // Outside the United States, Shopify's prices usually hold the tax already: Taxes then only says how much of the total it is.
+  // Outside the United States, Shopify's prices usually hold the tax already: Taxes then only says how much of the total it is,
+  // and the order says null, for not recorded.
   const subtotal = cents(first.Subtotal), taxes = cents(first.Taxes), inside = (!dollars || shipsTo[0] !== 'US') && taxes > 0 && total !== subtotal + cents(first.Shipping || '0') + taxes
-  const taxCents = inside ? 0 : taxes, discountCents = goods - subtotal, shippingCents = total - subtotal - taxCents
+  const taxCents = inside ? null : taxes, discountCents = goods - subtotal, shippingCents = total - subtotal - (taxCents ?? 0)
   const country = first['Shipping Country'], address = first['Shipping Address1'] ? { line1: first['Shipping Address1'], ...(first['Shipping Address2'] ? { line2: first['Shipping Address2'] } : {}), city: first['Shipping City'], state: first['Shipping Province'], postal_code: unquote(first['Shipping Zip']), country } : null
   totals.orders++
   const cancelled = !!first['Cancelled at'] || first['Financial Status'] === 'voided'

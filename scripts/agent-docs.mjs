@@ -94,6 +94,8 @@ morning, and again after each batch, with this call.
   \`refundsNotPaid\`, whether or not its refund is drafted. A claim is shown at the most
   it can cost. \`unpaidCheckouts\` covers the last seven days. Nothing is sold or owed on
   them. Test orders appear in \`steps\` and never in the money or stock figures.
+- Money is in the shop's currency. An order in another currency has its \`currency\` in
+  its step, and what is owed on it is in \`owedInOtherCurrencies\`. Never add the two.
 - \`stock\` comes from Pier. \`restock\` marks a product that is sold out, short for a
   paid order, or holds less than its last seven days of sales. If \`read\` is false the
   stock is unknown, not zero.
@@ -409,7 +411,11 @@ For sales, request \`sales:read\`, discover \`stall.sales.reconcile\` with
 The period covers order placement dates in the shop time zone, including both
 endpoints. The default is today and the previous 29 days. Each entry in
 \`currencies\` covers one currency. An empty array means no matching paid orders.
-Canceled, unpaid and imported sales are excluded. Test payments are never in
+Unpaid checkouts and imported order history are excluded. Every other paid order
+counts, including one that was canceled, paid with store credit or moved here from
+another shop, whose money is not in this shop's payouts. A canceled order leaves the
+net when its refund succeeds. \`stall.sales.export\` lists only money that reached
+this shop, by the day it was paid, so the two totals can differ. Test payments are never in
 \`currencies\`. When the period has any, \`testCurrencies\` reports them with the
 same fields. Never present those figures as income.
 
@@ -461,8 +467,8 @@ recorded twice can be recognized.
   \`other\` line. It leaves recorded tax as it was, so its \`tax\` is 0.
 
 \`leftOut\` gives the ID and reason of each record in the period that is not in the
-figures. Test payments, store credit, orders paid in another shop and imported history
-moved no money here. A refund that is still pending appears here until it is complete, so
+figures. Test payments, store credit, orders paid in another shop and paid imported
+history moved no money here. A refund that is still pending appears here until it is complete, so
 read its period again later. A record whose parts do not add up to its amount
 is for a person to check. Drafted, failed and canceled refunds are not listed.
 

@@ -12,7 +12,7 @@ import { StaffAccess } from './staff-access'
 // Settings: provider connections and the signed-in account for everyone; agent
 // access, the data archive and customer erasure for the owner.
 import type { Run, State } from './types'
-import { Badge, Notice, ProviderLinks, Section } from './primitives'
+import { Badge, Notice, Section } from './primitives'
 import { Portability } from './portability'
 import { AgentCredential } from './agent-credential'
 import { CustomerErasure } from './data'
@@ -33,6 +33,7 @@ export function Settings({ state, owner, busy, run, reload }: { state: State; ow
     const account = <Section title="Your staff account"><p>{state.actor.email} · {state.actor.staffRole?.replace('_',' ')}</p><p>Your permissions are checked on every action. Ask the owner to change your shop role.</p><a href="/auth/settings/identity">Account settings</a><Workflows settings={state} />{state.actor.staffRole==='administrator'&&<ShopTimeZone timeZone={state.timeZone??defaultTimeZone} busy={busy} run={run} />}</Section>
     return canEditTheme ? <div className="st-settings"><StorefrontThemeEditor />{account}</div> : account
   }
+  const missing = Object.entries(state.connections).flatMap(([name, ready]) => ready ? [] : [providers(state)[name]?.[0] ?? name])
   return <div className="st-settings">
     <h1>Settings</h1>
     {canEditTheme && <StorefrontThemeEditor />}
@@ -40,9 +41,9 @@ export function Settings({ state, owner, busy, run, reload }: { state: State; ow
       <p>Stall is <a href="https://github.com/just-every/run-stall/blob/main/LICENSE" target="_blank" rel="noreferrer">free and open source under the MIT license</a>. No Stall license key, subscription, seat, product, order or revenue limit is required. Connected providers and hosting charge you under their own pricing.</p>
       <ul className="st-connections">{Object.entries(state.connections).map(([name, ready]) => <li key={name}><div><strong>{providers(state)[name]?.[0] ?? name}</strong><small>{providers(state)[name]?.[1]}</small></div><Badge value={ready ? 'Configured' : 'Setup required'} tone={ready ? undefined : 'need'} /></li>)}</ul>
       <p>Pier holds stock and records what ships. Pick, pack and dispatch in Pier for warehouse work; Stall checks Pier when Orders refreshes and shows its shipment references and tracking. If you arrange delivery yourself, prepare and approve shipping in Stall to record that dispatch in Pier. Choose one place to dispatch each order.</p>
-      {!Object.values(state.connections).every(Boolean) && <Notice>External setup is incomplete. Checkout, stock reservation, payment confirmation and shipping require the corresponding provider connection.</Notice>}
+      {!!missing.length && <Notice>Still to connect: {missing.join(', ')}.</Notice>}
       {owner && <><ProviderBoundaries /><ConnectPier state={state} busy={busy} run={run} /><ConnectStripe state={state} busy={busy} run={run} /></>}
-      <ProviderLinks />
+      <p className="st-small"><a href="https://github.com/just-every/run-stall/blob/main/docs/CONNECTIONS.md" target="_blank" rel="noreferrer">Pier and Stripe connection guide</a> · <a href="https://docs.stripe.com/checkout/quickstart" target="_blank" rel="noreferrer">Stripe setup guide</a></p>
     </Section>
     {!state.actor.agent && <ShopTimeZone timeZone={state.timeZone ?? defaultTimeZone} busy={busy} run={run} />}
     {owner && (state.shippingCents == null ? <Section title="Shipping charge"><p>Shipping is priced by profiles. <a href="#shipping">Edit shipping profiles</a>.</p></Section> : <ShippingCharge shippingCents={state.shippingCents} busy={busy} run={run} />)}

@@ -8,7 +8,7 @@ Your stall never closes. Stall is a free, open source online shop for US makers 
 
 **The run site is at https://run-stall.com**, with the run page at https://run-stall.com/run. To see it locally, run `rer dev` and open `/run` on the run-site address RER prints as `RER_SITE`; its port can differ from the app's `RER_READY` port. A domain purchase does not block running or deploying your own shop.
 
-Give `rer setup --answers` a `company.products` array with each product's exact Pier `sku`, `name` and `unitCents` in USD.
+Give `rer setup --answers` a `company.products` array with each product's exact Pier `sku`, `name` and `unitCents` in the shop's currency.
 Stall opens the Shop desk with drafts. The owner's publication action checks those SKUs against Pier.
 
 Agents can list and read catalog products through the [MCP door](docs/agents.md). A paired Business can grant `catalog:publish` for exact person-prepared drafts. Adding `catalog:refresh` lets that agent draft and publish description changes on existing listings under company policy, with prices and terms fixed. Grant `catalog:prepare` separately to delegate new products or changes to names and prices. Other independent grants cover storefront copy, public manual collections, paid order and return queues, full dispatch, routine return acceptance and drafting refunds from inspected goods. Company policy controls review. A person still authorizes every refund.

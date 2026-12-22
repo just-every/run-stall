@@ -95,7 +95,7 @@ function CloseClaim({ order, claim, replacements, busy, run }: { order: Order; c
     <select name="resolution" defaultValue="" required>
      <option value="">Choose a refund or replacement</option>
      {!!refunds.length && <optgroup label="Completed refunds">{refunds.map(refund =>
-      <option key={refund.id} value={`refund:${refund.id}`}>{money(refund.amountCents)} · {refund.reason}</option>
+      <option key={refund.id} value={`refund:${refund.id}`}>{money(refund.amountCents, order.currency)} · {refund.reason}</option>
      )}</optgroup>}
      {!!replacements.length && <optgroup label="Shipped replacement orders">{replacements.map(replacement =>
       <option key={replacement.id} value={`replacement:${replacement.id}`}>Order {shortId(replacement.id)} · {replacement.reference}</option>
@@ -123,7 +123,7 @@ function ClaimRecord({ claim, order, desk, busy, run }: { claim: ParcelClaim; or
    <p className="st-claim-evidence">{resolution.decision}</p>
    {resolution.kind === 'replacement'
     ? <a href={`#orders/${encodeURIComponent(resolution.id)}`}>Replacement order {shortId(resolution.id)}</a>
-    : <p className="st-small">{refund ? `${money(refund.amountCents)} refund` : 'Refund'} · {shortId(resolution.id)}</p>}
+    : <p className="st-small">{refund ? `${money(refund.amountCents, order.currency)} refund` : 'Refund'} · {shortId(resolution.id)}</p>}
   </> : <>
    <ClaimAction title="Edit claim" label="Update parcel claim" submitLabel="Save claim" revision={claim.revision} busy={busy}
     save={(form, revision) => run('order.claim.update', { ...claimFields(form), orderId: order.id, claimId: claim.id, revision })}>

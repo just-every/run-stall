@@ -1,4 +1,4 @@
-import { currencyCode } from '../market'
+import { currencyCode,shopCurrency } from '../market'
 import type { Bindings } from '../../auth.server'
 import { audit,commit,digest } from '../access'
 import { fail,integer,text,type Actor } from '../model'
@@ -37,7 +37,7 @@ function parseSale(input:any):HistoricalSale {
  const gross=lines.reduce((n:number,line:any)=>n+line.quantity*line.unitCents,0)
  if(!Number.isSafeInteger(gross)||discountCents>gross||gross-discountCents+shippingCents+taxCents!==totalCents||refundsCents>totalCents)fail('HISTORY_TOTAL',`Historical ${currencyCode} totals or refunds do not reconcile.`,400)
  const reference=(key:string)=>input[key]===null||input[key]===undefined?null:text(input[key],key,200)
- return {sourceId:text(input.sourceId,'Immutable source ID',160),createdAt:instant(input.createdAt,'Historical timestamp'),channel:text(input.channel,'Historical channel',80),lines,shippingCents,taxCents,discountCents,totalCents,refundsCents,refundTaxCents,refundShippingCents,processorReference:reference('processorReference'),accountingReference:reference('accountingReference')}
+ return {...(shopCurrency==='usd'?{}:{currency:shopCurrency}),sourceId:text(input.sourceId,'Immutable source ID',160),createdAt:instant(input.createdAt,'Historical timestamp'),channel:text(input.channel,'Historical channel',80),lines,shippingCents,taxCents,discountCents,totalCents,refundsCents,refundTaxCents,refundShippingCents,processorReference:reference('processorReference'),accountingReference:reference('accountingReference')}
 }
 async function rejectLiveDuplicates(db:D1Database,rows:HistoricalSale[]) {
  const live=await orders(db),held=new Set<string>()

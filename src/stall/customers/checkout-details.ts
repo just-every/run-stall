@@ -1,7 +1,7 @@
-import { shopCurrency } from '../market'
+import { inShopCurrency,otherCurrencyOrders,shopCurrency } from '../market'
 import type { Bindings } from '../../auth.server'
 import { audit,changed,commit } from '../access'
-import { fail,requirePerson,text,type Actor } from '../model'
+import { fail,requirePerson,text,type Actor,type Order } from '../model'
 import { addressValue } from './account'
 export type CheckoutField={key:string;label:string;type:'text'|'choice'|'date';required:boolean;choices?:string[]}
 export type ShopperDetails={note?:string;giftMessage?:string;giftReceipt?:boolean;address?:ReturnType<typeof addressValue>;answers:Record<string,string>;fieldLabels:Record<string,string>;fieldsRevision:string}
@@ -44,6 +44,7 @@ export async function shopperDetails(db:D1Database,p:any):Promise<ShopperDetails
 export async function fieldReport(db:D1Database,key:string) {
  const found=(await db.prepare(`SELECT id,value_json FROM st_orders WHERE json_extract(value_json,'$.payment') IS NOT NULL AND json_type(value_json,'$.shopper.answers')='object' ORDER BY id`).all<any>()).results
  const groups=new Map<string,{answer:string;orderIds:string[];paidCents:number;refundedCents:number}>()
- for(const row of found) {const o=JSON.parse(row.value_json),answer=o.shopper.answers[key];if(typeof answer!=='string')continue;const value=groups.get(answer)??{answer,orderIds:[],paidCents:0,refundedCents:0};value.orderIds.push(row.id);value.paidCents+=o.totalCents;value.refundedCents+=o.refunds.filter((r:any)=>r.status==='succeeded').reduce((sum:number,r:any)=>sum+r.amountCents,0);groups.set(answer,value)}
- return {field:key,currency:shopCurrency,groups:[...groups.values()].sort((a,b)=>a.answer.localeCompare(b.answer)).map(g=>({...g,orderCount:g.orderIds.length,netCents:g.paidCents-g.refundedCents}))}
+ const answered=found.map(row=>JSON.parse(row.value_json) as Order).filter(o=>typeof o.shopper!.answers[key]==='string')
+ for(const o of answered.filter(inShopCurrency)) {const answer=o.shopper!.answers[key],value=groups.get(answer)??{answer,orderIds:[],paidCents:0,refundedCents:0};value.orderIds.push(o.id);value.paidCents+=o.totalCents;value.refundedCents+=o.refunds.filter(r=>r.status==='succeeded').reduce((sum,r)=>sum+r.amountCents,0);groups.set(answer,value)}
+ return {field:key,currency:shopCurrency,...otherCurrencyOrders(answered),groups:[...groups.values()].sort((a,b)=>a.answer.localeCompare(b.answer)).map(g=>({...g,orderCount:g.orderIds.length,netCents:g.paidCents-g.refundedCents}))}
 }

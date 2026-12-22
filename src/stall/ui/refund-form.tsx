@@ -1,10 +1,10 @@
-import { currencyCode, taxName } from '../market'
+import { taxName } from '../market'
 import { refundTaxAllocation } from '../tax/transactions-refunds'
 import { Notice } from './primitives'
 import { useState, type FormEvent } from 'react'
 import type { Refund, RefundKind } from '../model'
 import type { Order, Run } from './types'
-import { money } from './api'
+import { money as inCurrency } from './api'
 
 export function refundDescription(refund: Refund, order: Order) {
  return refund.kind === 'shipping' ? 'Shipping only · no items returned' : refund.kind === 'goodwill' ? 'Goodwill · no items returned'
@@ -16,6 +16,7 @@ function cents(value: string): number {
  return /^\d+(\.\d{1,2})?$/.test(value) ? Number(value.split('.')[0]) * 100 + Number((value.split('.')[1] ?? '').padEnd(2, '0')) : NaN
 }
 export function RefundForm({ order, busy, run, initial, onCancel }: { order: Order; busy: boolean; run: Run; initial?: Refund; onCancel?: () => void }) {
+ const currencyCode = order.currency.toUpperCase(), money = (cents: number) => inCurrency(cents, order.currency)
  const shipped = order.shipment?.status === 'shipped' || order.status === 'picked_up'
  const refundableLines = shipped ? order.lines : order.lines.filter(line => line.digitalFile)
  const [kind, setKind] = useState<RefundKind>(initial?.kind ?? 'lines')

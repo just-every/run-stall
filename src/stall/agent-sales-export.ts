@@ -119,7 +119,8 @@ function orderEntries(order: ReportOrder, dayOf: (at: string) => string): Entry[
 }
 
 async function historyEntries(db: D1Database, dayOf: (at: string) => string): Promise<Entry[]> {
- const { results } = await db.prepare(`SELECT id,json_extract(value_json,'$.createdAt') AS at FROM st_customer_order_history
+ // An order that was never paid is not money anywhere.
+ const { results } = await db.prepare(`SELECT id,json_extract(value_json,'$.createdAt') AS at FROM st_customer_order_history WHERE json_extract(value_json,'$.paid')
   UNION ALL SELECT id,json_extract(value_json,'$.createdAt') FROM st_analytics_history`).all<{ id: string; at: string }>()
  return results.map(({ id, at }) => ({ key: `${dayOf(at)}_${id}`, leftOut: { kind: 'sale', id, reason: importedHistory } }))
 }

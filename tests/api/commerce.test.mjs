@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash,createHmac,randomBytes,randomUUID } from 'node:crypto';
+import { build } from 'esbuild';
+import { withFirstRun } from '@runeditrun/rer/modules/first-run';
 import { installation,archive,restore } from './harness.mjs';
 import { pierInstallation } from './pier.mjs';
 import { stripeEdge,deliverWebhook,publish,purchase,sendFile,png } from './network.mjs';
@@ -1078,9 +1080,36 @@ test('ORDER-001: time zones and revision-checked staff assignments survive trans
   assert.equal(logs.length,3);
   assert.ok(logs.every(a=>a.actor===owner.id&&a.subject===original.id&&Number.isFinite(Date.parse(a.at))));
   destination=await installation();
+  // Setup's company zone goes to a new shop only, through rer's own once-per-content door.
+  const bundle=await build({entryPoints:['src/stall/first-run.ts'],bundle:true,write:false,format:'esm',platform:'node',target:'es2022',loader:{'.css':'text','.svg':'text'},
+   // Node has no cloudflare:workers. First run reads only the bindings passed to it.
+   plugins:[{name:'worker-env',setup:b=>{b.onResolve({filter:/^cloudflare:workers$/},({path})=>({path,namespace:'worker-env'}));b.onLoad({filter:/.*/,namespace:'worker-env'},()=>({contents:'export const env={}'}));}}]});
+  const {applyFirstRun}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  const firstRun=async(db,content)=>{await withFirstRun({fetch:()=>new Response()},{content,apply:applyFirstRun}).fetch(new Request('https://stall.test'),{DB:db});};
+  const zone=async()=>(await state(destination)).timeZone,db=destination.db;
+  await firstRun(db,{name:'No zone given'});
+  assert.equal(await zone(),'America/Chicago');
+  await assert.rejects(firstRun(db,{timeZone:'Mars/Crater'}),/Choose a supported IANA time zone/);
+  await assert.rejects(firstRun(db,{timeZone:'Europe/Paris',products:[{sku:' bad '}]}),/exact, unique Pier SKU/);
+  assert.equal(await db.prepare('SELECT 1 FROM st_preferences').first(),null,'refused answers leave no zone behind');
+  await db.prepare("INSERT INTO st_audit(id,subject,actor,action,at) VALUES('earlier','shop','owner','shop.configured','2026-01-01T00:00:00.000Z')").run();
+  await firstRun(db,{timeZone:'Europe/Berlin'});
+  assert.equal(await zone(),'America/Chicago','a shop with history keeps its own zone');
+  await db.prepare('DELETE FROM st_audit').run();
+  await db.prepare("INSERT INTO st_products(id,value_json,revision) VALUES('EARLIER','{}','one')").run();
+  await firstRun(db,{timeZone:'Europe/Madrid'});
+  assert.equal(await db.prepare('SELECT 1 FROM st_preferences').first(),null,'a shop with products keeps its own zone');
+  await db.prepare('DELETE FROM st_products').run();
+  await firstRun(db,{timeZone:'Australia/Melbourne',products:[{sku:'FIRST',name:'First draft',unitCents:900}]});
+  assert.equal(await zone(),'Australia/Melbourne');
+  assert.deepEqual((await state(destination)).products.map(p=>p.id),['FIRST']);
+  await firstRun(db,{timeZone:'Europe/London'});
+  assert.equal(await zone(),'Australia/Melbourne','a saved zone is never replaced');
+  // The installer's untouched rows, the zone included, still give way to a restored shop.
   await restore(destination,await archive(h));
   const restored=await state(destination);
   assert.equal(restored.timeZone,'Pacific/Auckland');
+  assert.ok(!restored.products.some(p=>p.id==='FIRST'));
   assert.deepEqual(restored.orders.find(o=>o.id===original.id).assignments,saved.assignments);
   assert.equal(restored.staff[staff.id],undefined);
   await destination.command('order.assign',{...payload,revision:restored.orders.find(o=>o.id===original.id).revision},{status:400});

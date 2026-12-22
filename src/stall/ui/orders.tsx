@@ -36,7 +36,7 @@ function OrderRow({ order, selected, now, onSelect, batch }: { order: Order; sel
     <td data-label="Time" className="st-muted-cell"><time dateTime={order.createdAt} title={businessTime(order.createdAt)}>{whenLabel(order.createdAt, now)}<small>{timeZoneLabel(order.createdAt)}</small></time></td>
     <td data-label="Customer" className="st-customer"><span className="st-customer-name">{order.shippingDetails?.name ?? (order.customerEmail ? <EmailLines email={order.customerEmail} /> : 'Customer details erased')}</span>{!pickupPlace && <small>{placeLine(order.shippingDetails?.address) || (order.shippingDetails ? '' : order.customerEmail ? 'No address yet' : '')}</small>}{order.payment?.source==='staff'&&<small>{staffPaymentLabel}</small>}</td>
     <td data-label="Items" className="st-muted-cell">{itemCount(order)}</td>
-    <td data-label="Total" className="st-num st-money">{money(order.totalCents)}</td>
+    <td data-label="Total" className="st-num st-money">{money(order.totalCents, order.currency)}</td>
     <td data-label="Payment"><Badge value={payment} tone={paymentTone}>{payment}</Badge></td>
     <td data-label="Fulfillment">{fulfilment === '—' ? '—' : <Badge value={fulfilment} tone={fulfilmentTone}>{fulfilment}</Badge>}</td>
     <td data-label="Shipping" className={`st-ship-cell${order.shipment || pickupPlace ? '' : ' is-empty'}`} title={order.shipment?.reference}>{pickupPlace ?? (order.shipment ? carrierOf(order.shipment.reference) : '—')}</td>

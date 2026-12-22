@@ -1,4 +1,4 @@
-import { currencyCode } from './market'
+import { currencyCode, inShopCurrency } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, type JsonSchema } from '../modules/agent-door/index.ts'
@@ -40,7 +40,7 @@ const work = {
 } as const
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
-type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; why?: string }
+type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string }
 type Call = (step: Step) => { tool: string; arguments: Record<string, string> }
 // Steps an agent may take, as the exact call. Every other step belongs to a person.
 const agentCalls: Partial<Record<Kind, Call>> = {
@@ -59,6 +59,9 @@ const fields = (properties: Record<string, JsonSchema>, required = Object.keys(p
  type: 'object' as const, additionalProperties: false, required, properties,
 })
 const amount = fields({ count, cents: count })
+const code = { type: 'string', pattern: '^[A-Z]{3}$' }
+const owedFields = (currency: JsonSchema) => fields({ currency, goodsNotSent: amount, refundsNotPaid: amount, openClaims: amount, totalCents: count })
+const nothingOwed = () => ({ goodsNotSent: { count: 0, cents: 0 }, refundsNotPaid: { count: 0, cents: 0 }, openClaims: { count: 0, cents: 0 } })
 
 /** What each unsent unit is worth to the customer. An order nobody has sent is owed in full. */
 function unsentCents(order: Order, paid: number) {
@@ -127,10 +130,14 @@ async function readWork(env: Bindings) {
  const cancellations = new Map(cases.results.filter(row => row.kind === 'cancellation').map(row => [row.order_id, row]))
  const steps: Step[] = [], mailOn = reminderMailEnabled(env)
  const add = (kind: Kind, order: Order, since: string, more: Partial<Step> = {}) =>
-  steps.push({ do: kind, since, orderId: order.id, orderRevision: order.revision, ...more })
- const unpaid = { goodsNotSent: { count: 0, cents: 0 }, refundsNotPaid: { count: 0, cents: 0 }, openClaims: { count: 0, cents: 0 } }
- const owe = (key: keyof typeof unpaid, order: Order, cents: number) => {
-  if (cents > 0 && !analyticsTestOrder(order)) { unpaid[key].count++; unpaid[key].cents += cents }
+  steps.push({ do: kind, since, orderId: order.id, orderRevision: order.revision, ...(inShopCurrency(order) ? {} : { currency: order.currency.toUpperCase() }), ...more })
+ // One sum for each currency. A shop whose market changed can still owe money in the old one.
+ const owed = new Map([[currencyCode, nothingOwed()]])
+ const owe = (key: keyof ReturnType<typeof nothingOwed>, order: Order, cents: number) => {
+  if (cents <= 0 || analyticsTestOrder(order)) return
+  const currency = order.currency.toUpperCase(), sums = owed.get(currency) ?? nothingOwed()
+  sums[key].count++; sums[key].cents += cents
+  owed.set(currency, sums)
  }
 
  for (const order of paid.values()) {
@@ -198,12 +205,13 @@ async function readWork(env: Bindings) {
  }
  steps.sort((a, b) => kinds.indexOf(a.do) - kinds.indexOf(b.do) || a.since.localeCompare(b.since) || a.orderId.localeCompare(b.orderId))
 
- const waiting = current.filter(order => !order.payment && !order.checkoutExpiredAt && !order.bankTransferArchived && order.createdAt >= recent && !analyticsTestOrder(order))
+ const [here, ...elsewhere] = [...owed].map(([currency, sums]) => ({ currency, ...sums, totalCents: Object.values(sums).reduce((sum, { cents }) => sum + cents, 0) }))
+ const waiting = current.filter(order => inShopCurrency(order)).filter(order => !order.payment && !order.checkoutExpiredAt && !order.bankTransferArchived && order.createdAt >= recent && !analyticsTestOrder(order))
  // Canceled goods were not sold and need no restocking.
  const live = [...paid.values()].filter(order => !analyticsTestOrder(order) && (cancellations.get(order.id)?.state !== 'accepted' || fulfillmentStarted(order)))
  return {
   observedAt: new Date(now).toISOString(), steps,
-  owedToCustomers: { currency: currencyCode, ...unpaid, totalCents: Object.values(unpaid).reduce((sum, { cents }) => sum + cents, 0) },
+  owedToCustomers: here, ...(elsewhere.length ? { owedInOtherCurrencies: elsewhere } : {}),
   unpaidCheckouts: { count: waiting.length, cents: waiting.reduce((sum, order) => sum + order.totalCents, 0) },
   messagesLast7Days: messages.results.filter(entry => entry.receivedAt >= now - 7 * day).length,
   stock: await readStock(env, live, now),
@@ -211,9 +219,9 @@ async function readWork(env: Bindings) {
 }
 
 function present(step: Step) {
- const { do: kind, since, orderId, caseId, amountCents } = step, call = agentCalls[kind]?.(step)
+ const { do: kind, since, orderId, caseId, amountCents, currency } = step, call = agentCalls[kind]?.(step)
  return { do: kind, by: call ? 'agent' : 'person', why: step.why ?? work[kind], since, orderId, ...(caseId ? { caseId } : {}),
-  ...(amountCents === undefined ? {} : { amountCents }), ...(call ? { call } : {}) }
+  ...(amountCents === undefined ? {} : { amountCents, ...(currency ? { currency } : {}) }), ...(call ? { call } : {}) }
 }
 
 export function workTool(env: Bindings) {
@@ -224,15 +232,15 @@ export function workTool(env: Bindings) {
   outputSchema: fields({
    observedAt: instant, total: count,
    steps: { type: 'array', items: fields({
-    do: { enum: kinds }, by: { enum: ['agent', 'person'] }, why: string, since: instant, orderId: uuid, caseId: uuid, amountCents: count,
+    do: { enum: kinds }, by: { enum: ['agent', 'person'] }, why: string, since: instant, orderId: uuid, caseId: uuid, amountCents: count, currency: code,
     call: fields({ tool: string, arguments: fields({ orderId: uuid, caseId: uuid, revision: uuid, orderRevision: uuid }, ['revision']) }),
    }, ['do', 'by', 'why', 'since', 'orderId']) },
-   owedToCustomers: fields({ currency: { const: currencyCode }, goodsNotSent: amount, refundsNotPaid: amount, openClaims: amount, totalCents: count }),
+   owedToCustomers: owedFields({ const: currencyCode }), owedInOtherCurrencies: { type: 'array', items: owedFields(code) },
    unpaidCheckouts: amount, messagesLast7Days: count,
    stock: fields({ read: { type: 'boolean' }, reason: string, products: { type: 'array', items: fields({
     sku: string, name: string, available: units, soldLast7Days: units, shortForPaidOrders: units, restock: { type: 'boolean' },
    }) } }, ['read', 'products']),
-  }),
+  }, ['observedAt', 'total', 'steps', 'owedToCustomers', 'unpaidCheckouts', 'messagesLast7Days', 'stock']),
   async run({ by, limit = 50 }) {
    const { steps, observedAt, ...rest } = await readWork(env)
    const rows = steps.map(present).filter(step => by === undefined || step.by === by)

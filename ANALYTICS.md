@@ -53,7 +53,8 @@ exact source, rows and totals, then explicitly applies that saved preview.
 The schema is `stall-analytics-history-v1`, with a source and rows containing an
 immutable sourceId, UTC createdAt, channel, merchandise lines, shippingCents,
 taxCents, discountCents, totalCents, refundsCents and optional original processor
-and accounting references. All monetary values are USD integer cents. Lines
+and accounting references. All monetary values are integer cents in
+the shop's currency. Lines
 supply SKU, parent product SKU, name, positive quantity and unitCents.
 Positive refunds additionally require explicit refundTaxCents,
 refundShippingCents and each line's refundedCents. Refunded quantities can remain

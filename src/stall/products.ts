@@ -78,7 +78,7 @@ export async function productCommand(env:Bindings,actor:Actor,type:string,p:any,
   await checkListing(env.DB,draft,await products(env.DB))
   value=current?{...current,draft}:unpublishedProduct(draft)
  } else if(type==='product.prepare') {
-  if(prior&&p.revision!==prior.revision) fail('CHANGED','Refresh this product before preparing a new version.')
+  if(prior&&p.revision!==prior.revision) fail('CHANGED',`${sku} already exists. Read its current revision from products in GET /api/stall/state, and send it as revision.`)
   const details=p.details===undefined?(prior?.value.draft??prior?.value)?.details:productDetails(p.details)
   const before=prior?.value.draft??prior?.value
   const archived=p.archived===undefined?before?.archived===true:p.archived===true

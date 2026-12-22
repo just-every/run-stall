@@ -17,19 +17,19 @@ export async function customerCases(db:D1Database,orderIds:string[]) {
  if(!orderIds.length) return []
  const ids=JSON.stringify(orderIds)
  const [rows,events,files]=await Promise.all([
-  db.prepare(`SELECT c.*,r.created_at AS goods_received_at,r.inspection_json,json_extract(o.value_json,'$.refunds') AS refunds_json
+  db.prepare(`SELECT c.*,r.created_at AS goods_received_at,r.inspection_json,json_extract(o.value_json,'$.refunds') AS refunds_json,json_extract(o.value_json,'$.currency') AS currency
    FROM st_return_cases c JOIN st_orders o ON o.id=c.order_id
    LEFT JOIN st_return_receipts r ON r.request_id=c.id AND r.order_id=c.order_id
    WHERE c.order_id IN (SELECT value FROM json_each(?)) AND json_extract(o.value_json,'$.erasedAt') IS NULL ORDER BY c.created_at DESC,c.id`)
-   .bind(ids).all<Row&{goods_received_at:string|null;inspection_json:string|null;refunds_json:string|null}>(),
+   .bind(ids).all<Row&{goods_received_at:string|null;inspection_json:string|null;refunds_json:string|null;currency:Order['currency']}>(),
   db.prepare('SELECT case_id,at,text FROM st_return_events WHERE case_id IN (SELECT id FROM st_return_cases WHERE order_id IN (SELECT value FROM json_each(?))) ORDER BY at,rowid').bind(ids).all<{case_id:string;at:string;text:string}>(),
   db.prepare('SELECT id,case_id,name,size FROM st_return_files WHERE case_id IN (SELECT id FROM st_return_cases WHERE order_id IN (SELECT value FROM json_each(?))) ORDER BY created_at,id').bind(ids).all<{id:string;case_id:string;name:string;size:number}>(),
  ])
  return rows.results.map(row=>{
-  const inspection=parseInspection(row.inspection_json),refund=linkedRefund(row.refunds_json,row.id)
+  const inspection=parseInspection(row.inspection_json),refund=linkedRefund(row.refunds_json,row.id,row.currency)
   return {id:row.id,orderId:row.order_id,kind:row.kind,mayDelegate:events.results.some(e=>e.case_id===row.id&&e.text===routineNotice),state:row.state,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,decidedAt:row.decided_at,decision:row.decision_note,
    replacementReserved:!!row.reservation_json,goodsReceivedAt:row.goods_received_at,inspectedAt:inspection?.at??null,
-   refund:refund?.status==='succeeded'?{status:refund.status,amountCents:refund.amountCents,source:refund.source,lines:refund.lines}:null,
+   refund:refund?.status==='succeeded'?{status:refund.status,amountCents:refund.amountCents,...(refund.currency?{currency:refund.currency}:{}),source:refund.source,lines:refund.lines}:null,
    attachments:files.results.filter(f=>f.case_id===row.id).map(({id,name,size})=>({id,name,size})),progress:events.results.filter(e=>e.case_id===row.id).map(({at,text})=>({at,text}))}
  })
 }

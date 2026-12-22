@@ -1,7 +1,6 @@
 // The shop verifies receipts for Stripe, store credit and bank transfer.
-import { currencyCode } from '../market'
 import { useEffect, useState } from 'react'
-import { request, errorMessage, money } from './api'
+import { request, errorMessage, money as inCurrency } from './api'
 import { Chrome, Notice, Section } from './primitives'
 import { OrderDownloads } from './order-downloads'
 import { CustomerAccount } from './customer-account'
@@ -9,7 +8,7 @@ import type { PickupSummary } from '../pickup'
 import { ShopperPickup } from './pickup'
 
 
-interface Summary { lines: { name: string; quantity: number; unitCents: number; detail: string[]; digital?: boolean }[]; shippingCents: number; discountCents?: number; taxCents?: number; totalCents: number; pickup?: PickupSummary; storeCredit?: { appliedCents: number; remainingCents: number } }
+interface Summary { currency: string; lines: { name: string; quantity: number; unitCents: number; detail: string[]; digital?: boolean }[]; shippingCents: number; discountCents?: number; taxCents?: number; totalCents: number; pickup?: PickupSummary; storeCredit?: { appliedCents: number; remainingCents: number } }
 type Confirmation = { status: string; summary: Summary; paymentMethod?: 'bank_transfer'; bankTransfer?: { instructions: string; reference: string } }
 type Outcome = { kind: 'checking' | 'cancelled' | 'none' } | { kind: 'complete'; result: Confirmation; orderId: string } | { kind: 'error'; message: string }
 
@@ -27,6 +26,7 @@ export function OrderReturn() {
   }, [])
   if (outcome.kind === 'none') return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><CustomerAccount /><a href="/shop">Return to the shop</a></main></div>
   const result=outcome.kind==='complete'?outcome.result:undefined
+  const currencyCode=result?.summary.currency.toUpperCase(),money=(cents:number)=>inCurrency(cents,result?.summary.currency)
   const paid=result?.status==='paid', bank=result?.paymentMethod==='bank_transfer'
   const title = paid ? 'Thank you, your payment is confirmed' : result?.bankTransfer ? 'Order placed · awaiting bank transfer' : outcome.kind === 'cancelled' ? 'Payment canceled' : 'Thanks for visiting the checkout'
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><Section title={title}>
