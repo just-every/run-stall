@@ -38,8 +38,10 @@ try {
  await kit.capture('taxed-checkout-review',page.locator('.st-checkout'))
  await page.getByRole('button', {name:'Edit order',exact:true}).click()
  await page.getByLabel('Address line 1',{exact:true}).fill('2 synthetic-stall-street')
- assert.equal(await disclosure.isChecked(),false)
+ // Payment is blocked by the render that has the new address. The page clears the consent one render later.
  assert.equal(await page.getByRole('button',{name:'Review order',exact:true}).isDisabled(),true)
+ await quote.getByRole('checkbox',{checked:false}).waitFor()
+ assert.equal(await disclosure.isChecked(),false)
  await disclosure.check();await quote.getByRole('button',{name:'Calculate sales tax',exact:true}).click()
  await quote.getByText('Tax by jurisdiction',{exact:true}).waitFor()
  await page.getByRole('button',{name:'Review order',exact:true}).click()

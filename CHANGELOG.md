@@ -1,5 +1,27 @@
 # Changes
 
+## 0.1.15 — 2026-12-22
+
+When an agent asks for a yes, you now have 30 days to answer, or as long as your company policy says. Before, the request died with the agent's key, after about five minutes, and a longer company wait was cut short too. A shorter wait that you chose still applies. No, Stop, Pause, unpairing and removing an agent, its access or its key still end a waiting request at once.
+
+Your yes is checked against the policy in force when you give it. If that policy forbids the act, nothing runs. If the policy changed and still asks you, the request you see runs; before, the agent had to ask again. An agent that sends the same request later gets the same request back, then its one receipt. The act runs once.
+
+Stall now accepts a Business agent key that lasts up to 24 hours. The limit was 15 minutes. A key issued for longer than 15 minutes ends when a newer policy is adopted.
+
+A policy already saved in the shop keeps the wait written in it, and the earlier setup form wrote one day. To get 30 days, set those waits to P30D in the policy document and save it. A Business policy keeps the wait the company set.
+
+Requests already waiting at the update keep their short deadline. Answered in time they run. Expired ones stay expired, and the agent asks again.
+
+Known money faults, unchanged from v0.1.14:
+
+- In a US dollar shop, a moved or imported order that leaves out taxCents still counts its tax as 0. Send taxCents: null when the tax is not known.
+- A promotion's budget counts cents whatever the currency. If you change the market, end the old promotions and create new ones.
+- The totals of stall.sales.reconcile include moved orders and store credit, which never reach this shop's payouts. Use the sales export to match payouts.
+
+Back up both stores and keys. No migration, setting or binding change. Update, then check that /.well-known/oauth-protected-resource/mcp shows bearer_max_lifetime_seconds 86400, and that a newly held call's approval.expires_at lies the policy's wait ahead.
+
+Undo is signed v0.1.14 on the same store. There is nothing to undo in the database. A request made on v0.1.15 stays listed there, but do not answer it: a yes given after the asking key ended closes it as approval_authority_lost, nothing runs, and it stays closed after going forward again. So after an undo, tell owners not to answer old requests. One left unanswered can be answered after going forward again, while its wait lasts. v0.1.14 refuses a Business key that lasts more than 15 minutes, so the Business has to read the shop's metadata again and issue short ones. Follow docs/agents.md.
+
 ## 0.1.14 — 2026-12-22
 
 Stall accepts the settings Business sends again. v0.1.13 refused them, because it expected an owner email that Business does not configure. Stall now takes the settings of the owner who claimed the shop. After updating, open this shop in Business and deliver its settings again.

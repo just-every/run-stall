@@ -30,9 +30,15 @@ policy adoption and signed discovery. A claim alone is insufficient. Missing
 address or scope support needs the issuer or deployment owner. Do not derive
 trust from submitted settings or enable imports to get commerce access.
 Repair can activate unexpired grants. Reverting trust leaves existing mappings
-in place. A held Business call ends when the access that asked for it expires or
-is retired, 15 minutes at most, so tell the approver at once. Pause, Stop and
-withdrawal end it too. A later Resume or new access does not bring it back.
+in place.
+
+A held Business call waits for its answer as long as company policy says, 30 days
+by default, even after the key that asked has expired. Tell the approver, then
+later send the identical arguments and \`idempotency_key\`, with a new key if the
+old one has expired. That returns the same request while it waits, and its one
+receipt once it has run. The yes is checked against the policy in force then. No,
+Pause, Stop, unpairing and retiring the agent, its access or its key end a waiting
+request at once. A later Resume or new access does not bring it back.
 
 A refused call says what to correct. \`invalid_arguments\` lists each wrong place in
 \`problems\` with what fits there. \`undeclared_arguments\` means the tool does not take a
@@ -283,11 +289,13 @@ asks for, and \`returns:prepare\` to draft a refund. Each needs its own consent.
    next link from \`/agents/api/approvals\` and \`/agents/api/reviews\`, match
    targets to native records and reject obsolete holds in \`/agents\`.
    Resolve pending parcels and old retries before enabling callers.
-   Clients should list the tools again after the update. An approval lasts at
-   most 15 minutes, so ask when the person is there to answer.
-   Decide held Business calls first. After the update a call held by an older
-   version is refused with \`approval_unbound\`, so its agent needs a person's
-   word to ask again. Held personal reads and open reviews carry over.
+   Clients should list the tools again after the update. An approval waits as
+   long as company policy says, 30 days by default. A request already waiting at
+   the update from v0.1.13 or v0.1.14 keeps its short deadline, and once that
+   passes the agent asks again. Coming from v0.1.12 or earlier, decide held
+   Business calls first. After that update a call held by the older version is
+   refused with \`approval_unbound\`, so its agent needs a person's word to ask
+   again. Held personal reads and open reviews carry over.
    Check \`RER_BUSINESS_TRUST\` too. If its \`audience\` is \`self-host\`, Business
    agents get HTTP 401 after the update until the audience is the shop's own
    origin and Business has sent settings signed for it. Then policy can arrive.
@@ -379,7 +387,15 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
-If a Shopify shop moved in, read what v0.1.12 does with it in
+Going back from v0.1.15 to v0.1.14 changes no data. A request that v0.1.15 is
+still holding stays listed. Do not answer it on the older version: a yes given
+after the asking key ended closes it as \`approval_authority_lost\`, nothing runs,
+and it stays closed after coming forward again. One left unanswered can be
+answered after coming forward, while its wait lasts. The older version also
+refuses a Business key that lasts more than 15 minutes, so the Business has to
+issue short ones again.
+
+For an earlier version the rest of this section applies. If a Shopify shop moved in, read what v0.1.12 does with it in
 [Going back after a move](MOVE-IN.md#going-back-after-a-move) first.
 
 Pause agents, stop callers, drain in-flight work and reconcile outstanding

@@ -38,11 +38,17 @@ export async function businessActor(door: BusinessDoor, ctx: ToolContext, tool: 
  const sponsor = await db.prepare("SELECT version FROM oa_operators WHERE id=? AND role='owner' AND status='active'")
   .bind(person.id).first<{ version: number }>()
  if (!sponsor) throw new ToolRefusal('sponsor_unavailable', 'The sponsoring owner is no longer available.')
+ // A person can say yes after the policy changed. The door decides again then and records that run, so an
+ // approved call is held to the policy of the yes, and every other call to the one it was admitted under.
+ const yes = ctx.approvers.length ? await db.prepare(`SELECT json_extract(row,'$.revision') AS revision FROM agent_door_audit
+  WHERE agent=? AND json_extract(row,'$.decision_id')=? AND json_extract(row,'$.approval.id') IS NOT NULL
+  AND json_extract(row,'$.outcome')='running' ORDER BY sequence DESC LIMIT 1`)
+  .bind(agent.id, ctx.operationId).first<{ revision: number }>() : null
  const guards = await accessFence(door, ctx)
  guards.push(db.prepare(`INSERT INTO st_guard(value) VALUES(EXISTS(
   SELECT 1 FROM agent_door_state JOIN bs_settings ON singleton=1 WHERE agent_door_state.id=1
   AND json_extract(document,'$.business')=json_extract(envelope,'$.business')
-  AND json_extract(envelope,'$.revision')=? AND json_extract(envelope,'$.seq')=?))`).bind(decision.revision, decision.seq))
+  AND json_extract(envelope,'$.revision')=? AND json_extract(envelope,'$.seq')=?))`).bind(yes?.revision ?? decision.revision, decision.seq))
  return { id: person.id, role: person.role, email: person.email, version: sponsor.version,
   agent: true, grantId: agent.id, businessConsent: consent, businessTool: tool.name, businessGuards: guards }
 }

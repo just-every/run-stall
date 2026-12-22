@@ -3,12 +3,13 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { checkNarrowGrants } from './agent-scopes.mjs'
 import surface from '../agent-surface.json' with { type: 'json' }
-import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
+import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
+import { checkApprovalWait } from './agent-approval-wait.mjs'
 import { installation } from './api/harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './api/network.mjs'
 import { volumeStock } from './api/volume-stock.mjs'
 
-async function signedShop(t, onStock) {
+async function signedShop(t, onStock, clock) {
  const sku = 'MUG-BLUE', stock = volumeStock([sku]), secret = randomUUID()
  const edge = stripeEdge({ forward: stock.forward, livemode: true })
  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
@@ -21,7 +22,7 @@ async function signedShop(t, onStock) {
   if (onStock && new URL(request.url).pathname === '/api/pier/state') await onStock()
   return edge.handle(request)
  }
- const shop = await installation({ built: true, outboundService, bindings: origin => ({
+ const shop = await installation({ built: true, outboundService, clock, bindings: origin => ({
   PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop',
   STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
   RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
@@ -36,7 +37,7 @@ async function signedShop(t, onStock) {
  })
  await shop.api('/api/rer/business-settings', { settings: await settings() }, { as: '' })
  const context = { signer: { privateKey, kid, issuer, installationId }, business, origin: shop.origin, person,
-  surface, seq: 0, revision: 0, agentId: randomUUID(), consent: randomUUID() }
+  surface, seq: 0, revision: 0, agentId: randomUUID(), consent: randomUUID(), now: clock }
  const { policy } = await policyEnvelope(context, autonomousPolicy())
  await shop.api('/api/rer/agent-policy', { policy }, { as: '' })
  const catalog = await accessToken(context, { scope: 'catalog:read' })
@@ -205,8 +206,8 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  t.diagnostic(JSON.stringify(final))
 })
 
-async function publishingShop(t, onStock) {
- const fixture = await signedShop(t, onStock)
+async function publishingShop(t, onStock, clock) {
+ const fixture = await signedShop(t, onStock, clock)
  const { context, shop, sku, rpc } = fixture
  const token = await accessToken(context, { scope: 'catalog:publish' })
  const name = 'stall.catalog.publish'
@@ -217,7 +218,13 @@ async function publishingShop(t, onStock) {
  }, opts)
  const args = revision => ({ sku, revision, idempotency_key: randomUUID() })
  const storefront = async () => (await shop.api('/api/stall/catalogue', undefined, { as: '' })).items
- let revision = 1, revoked
+ let revision = 1, revoked, adopted
+ // The Business signs the adopted policy again before the last envelope runs out.
+ const renew = async () => {
+  const next = await renewalEnvelope(context, adopted)
+  await shop.api('/api/rer/agent-policy', { policy: next.policy }, { as: '' })
+  adopted = next.payload
+ }
  const policy = async (rules, options = {}) => {
   // A signed withdrawal stays in every later policy.
   revoked = options.revoked ?? revoked
@@ -226,6 +233,7 @@ async function publishingShop(t, onStock) {
   if (rules.some(rule => rule.do === 'review')) document.reviewers = ['sponsor']
   const signed = await policyEnvelope(context, document, { revision: ++revision, seq: revision, ...(revoked ? { revoked } : {}), ...options })
   await shop.api('/api/rer/agent-policy', { policy: signed.policy }, { as: '' })
+  adopted = signed.payload
  }
  const reconsent = scope => { context.consent = randomUUID(); return accessToken(context, { scope }) }
  const hold = async (request, bearer) => {
@@ -235,7 +243,7 @@ async function publishingShop(t, onStock) {
   const { approval } = await shop.api(path)
   return async () => (await shop.api(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 })).approval
  }
- return { hold, reconsent, ...fixture, token, name, call, inspect, prepare, args, storefront, policy }
+ return { hold, reconsent, ...fixture, token, name, call, inspect, prepare, args, storefront, policy, renew }
 }
 const refusal = answer => answer.result._meta['com.runeditrun/error']?.code
 
@@ -334,6 +342,10 @@ test('Built Stall executes an exact personal approval and counts that publicatio
   { id: 'one', class: 'external', seed: 'stall', agent: context.agentId, max_per_day: 1, do: 'autonomous' }])
  assert.equal(refusal(await call(args(next.revision))), 'policy_blocked')
  assert.equal((await inspect()).publishedRevision, draft.revision)
+ // A held request waits as long as the company says, long after the bearer that asked has expired.
+ const time = { now: Date.now() }
+ let intervene
+ await checkApprovalWait(await operationsShop(t, () => intervene?.(), () => new Date(time.now).toISOString()), time, hook => intervene = hook)
 })
 
 test('A new Business policy during the Pier read fences the native publication and audit', async t => {
@@ -520,8 +532,8 @@ test('Delegated copy cannot publish after a sponsor change during the stock read
 
 const write = args => ({ ...args, idempotency_key: randomUUID() })
 
-async function operationsShop(t, onStock) {
- const fixture = await publishingShop(t, onStock)
+async function operationsShop(t, onStock, clock) {
+ const fixture = await publishingShop(t, onStock, clock)
  const { context, rpc, shop, sku } = fixture
  const token = scope => accessToken(context, { scope })
  const operator = await token('catalog:prepare catalog:publish orders:list fulfillment:dispatch returns:read returns:accept')
