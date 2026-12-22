@@ -25,7 +25,15 @@ policy adoption and signed discovery. A claim alone is insufficient. Missing
 address or scope support needs the issuer or deployment owner. Do not derive
 trust from submitted settings or enable imports to get commerce access.
 Repair can activate unexpired grants. Reverting trust leaves existing mappings
-in place. Resolve held decisions separately, even after a bearer expires.
+in place. A held Business call ends when the access that asked for it expires or
+is retired, 15 minutes at most, so tell the approver at once. Pause, Stop and
+withdrawal end it too. A later Resume or new access does not bring it back.
+
+A refused call says what to correct. `invalid_arguments` lists each wrong place in
+`problems` with what fits there. `undeclared_arguments` means the tool does not take a
+name you sent on a write. Nothing ran. `accepts` lists the names it takes. Correct the
+call and keep its `idempotency_key`. A read still answers and names what it left
+out in `_notice`.
 
 | Tool | Scope | What it returns |
 | --- | --- | --- |
@@ -271,6 +279,12 @@ asks for, and `returns:prepare` to draft a refund. Each needs its own consent.
    next link from `/agents/api/approvals` and `/agents/api/reviews`, match
    targets to native records and reject obsolete holds in `/agents`.
    Resolve pending parcels and old retries before enabling callers.
+   Decide held Business calls first. After the update a call held by an older
+   version is refused with `approval_unbound`, so its agent needs a person's
+   word to ask again. Held personal reads and open reviews carry over.
+   Check `RER_BUSINESS_TRUST` too. If its `audience` is `self-host`, Business
+   agents get HTTP 401 after the update until the audience is the shop's own
+   origin and Business has sent settings signed for it. Then policy can arrive.
 3. For work that must wait, elect prior approval or block it. Check wildcard
    and specific rules with the owner. Both tools count as one `external`
    action with a `known` counterparty. Use separate grants to distinguish
@@ -372,6 +386,8 @@ pre-update revision including owner changes. For an unmodified v0.1.11 shop
 use `git switch --detach 43e812ad91c16f6ea3c059a96f5bdc497ba34748` in the
 clean installation checkout. Run `rer install` and `rer dev` locally with
 the original store, origin and settings. No schema reversal is needed.
+The older version can answer `revocation_mismatch` when it retires access that
+has a held call. The access is retired. Send the same retirement again to confirm.
 Keep the current database and Pier history. Withdraw grants for tools that
 v0.1.11 does not have (`shipping:publish`, `work:read`, `orders:find` and `returns:request`). Restoring an older snapshot
 could lose later decisions and dispatch evidence.

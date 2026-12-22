@@ -42,17 +42,17 @@ export async function openShopWeek(note = () => {}) {
  const person = { email: 'owner@example.test', sub: randomUUID() }
  let shop
  try {
-  shop = await installation({ built: true, clock, outboundService: edge.handle, bindings: {
+  shop = await installation({ built: true, clock, outboundService: edge.handle, bindings: origin => ({
    ...pier.bindings, STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
    RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys),
-   RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: 'self-host', subject: installationId, email: person.email, keys }),
-  } })
+   RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, email: person.email, keys }),
+  }) })
  } catch (error) { await pier.close(); throw error }
 
  // The company: who owns the shop, what agents may do, and a consent for this one.
  const iat = Math.floor(now / 1000)
  await shop.api('/api/rer/business-settings', { settings: await signJws(privateKey, kid, 'rer-business-settings+jwt', {
-  v: 1, iss: issuer, aud: 'self-host', sub: installationId, business, email: person.email, owner_id: person.sub,
+  v: 1, iss: issuer, aud: shop.origin, sub: installationId, business, email: person.email, owner_id: person.sub,
   jti: randomUUID(), iat, exp: iat + 300, rev: 1, values: {}, logo: null, team: null }) }, { as: '' })
  const context = { signer: { privateKey, kid, issuer, installationId }, business, origin: shop.origin, person, surface,
   seq: 0, revision: 0, agentId: randomUUID(), consent: randomUUID(), now: () => now }
