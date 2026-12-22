@@ -164,7 +164,7 @@
     {
       "name": "stall.shipping.set",
       "title": "Set the flat shipping charge",
-      "description": "Set the one flat shipping charge, in cents of the shop's currency, for every delivery country at the shippingRevision from stall.storefront.inspect. Shops with their own services, zones or profiles keep them with staff.",
+      "description": "Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff.",
       "scope": "shipping:publish",
       "readOnly": false,
       "classes": ["external"],

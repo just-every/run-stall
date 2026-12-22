@@ -86,7 +86,9 @@ export function profileValue(input: unknown): Profile {
  const services = list(entry.services ?? [], 'Services', 0, 20).map(service)
  const unknown = services.flatMap(item => item.zones ?? []).find(name => zones.filter(zone => zone.name === name).length !== 1)
  if (unknown) fail('SHIPPING_PROFILE', `${unknown} must be the name of exactly one zone in this profile.`, 400)
- if (new Set(services.map(item => item.code)).size !== services.length) fail('SHIPPING_PROFILE', 'Each service code may appear once in a profile.', 400)
+ // One code may have its own rate in each country, so a basket across profiles still finds the same service in all of them.
+ const offered = services.flatMap(item => (item.countries ?? shipsTo).map(country => `${country} ${item.code}`))
+ if (new Set(offered).size !== offered.length) fail('SHIPPING_PROFILE', `Each service code may appear once in a profile${shipsTo.length > 1 ? ' for each delivery country' : ''}.`, 400)
  if (entry.pickup !== undefined && typeof entry.pickup !== 'boolean' || entry.delivery !== undefined && typeof entry.delivery !== 'boolean') fail('SHIPPING_PROFILE', 'Pickup and local delivery are on or off.', 400)
  const shipFrom = optional(entry.shipFrom, 'Ship-from location', 120)
  const value: Profile = { name: text(entry.name, 'Profile name', 80), ...(shipFrom ? { shipFrom } : {}), zones, services, pickup: entry.pickup !== false, delivery: entry.delivery !== false,

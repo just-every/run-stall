@@ -1,4 +1,4 @@
-import { currencyCode } from './market'
+import { countryName, currencyCode, money, shipsTo } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, type ToolDefinition } from '../modules/agent-door/index.ts'
@@ -8,7 +8,7 @@ import { collectionCommand, publishedMembership, type Collection } from './colle
 import { connectionDetails, withConnections } from './connections'
 import { authorizeCommand } from './permissions'
 import { pierConfigured } from './pier'
-import { configureShipping, simpleFlatCents } from './shipping-charge'
+import { configureShipping, countryRates, simpleFlatCents, type CountryRate } from './shipping-charge'
 import { shippingProfiles } from './shipping-profiles'
 import { paymentsReady } from './stripe'
 import { refreshStorefront, themeEditorState } from './theme.server'
@@ -23,12 +23,18 @@ const curated = {
 }
 const shippingCents = { type: 'integer', minimum: 0, maximum: 99999999 }
 const shippingRevision = { anyOf: [revision, { const: 'unsaved' }] }
+/** Only a shop that delivers to several countries can give each its own charge. */
+const severalCountries = shipsTo.length > 1
+const shippingRates = {
+ type: 'array', minItems: shipsTo.length, maxItems: shipsTo.length, description: `One charge for each delivery country: ${shipsTo.join(', ')}.`,
+ items: { type: 'object', additionalProperties: false, required: ['country', 'shippingCents'], properties: { country: { enum: shipsTo }, shippingCents } },
+}
 const flag = { type: 'boolean' }
 const selling = {
  type: 'object' as const, additionalProperties: false,
- required: ['pierConnected', 'cardPayments', 'bankTransfer', 'shippingCents', 'shippingRevision'],
+ required: ['pierConnected', 'cardPayments', 'bankTransfer', 'shippingCents', ...(severalCountries ? ['shippingRates'] : []), 'shippingRevision'],
  properties: { pierConnected: flag, cardPayments: { enum: ['off', 'test', 'live'] }, bankTransfer: flag,
-  shippingCents: { anyOf: [shippingCents, { type: 'null' }] }, shippingRevision },
+  shippingCents: { anyOf: [shippingCents, { type: 'null' }] }, ...(severalCountries ? { shippingRates: { anyOf: [shippingRates, { type: 'null' }] } } : {}), shippingRevision },
 }
 const target: ToolDefinition['target'] = () => ({ kind: 'storefront', id: 'shop' })
 const publish: ToolDefinition['classify'] = () => [{ class: 'external', facts: { measure: 1, counterparty: 'public' } }]
@@ -42,7 +48,7 @@ async function sellingState(env: Bindings) {
  const [general] = await shippingProfiles(env.DB)
  const { stripe } = await connectionDetails(env, connected)
  return { pierConnected: pierConfigured(connected), cardPayments: paymentsReady(connected) && stripe.mode || 'off',
-  bankTransfer: await bankTransferAvailable(env), shippingCents: simpleFlatCents(general.value), shippingRevision: general.revision }
+  bankTransfer: await bankTransferAvailable(env), shippingCents: simpleFlatCents(general.value), ...(severalCountries ? { shippingRates: countryRates(general.value) } : {}), shippingRevision: general.revision }
 }
 
 export function storefrontTools(env: Bindings, door: BusinessDoor) {
@@ -80,11 +86,14 @@ export function storefrontTools(env: Bindings, door: BusinessDoor) {
   defineTool({
    ...shipping, classes: ['external'], classify: publish,
    target: () => ({ kind: 'storefront', id: 'shop' }),
-   inputSchema: { type: 'object', additionalProperties: false, required: ['revision', 'shippingCents'],
-    properties: { revision: shippingRevision, shippingCents } },
-   outputSchema: { type: 'object', additionalProperties: false, required: ['shippingCents', 'revision'], properties: { shippingCents, revision } },
-   summary: args => ({ target: { id: 'shop' }, items: ['Set the general flat domestic shipping charge'],
-    amount: { value: Number(args.shippingCents) / 100, currency: currencyCode } }),
+   inputSchema: { type: 'object', additionalProperties: false, required: ['revision', ...(severalCountries ? [] : ['shippingCents'])],
+    properties: { revision: shippingRevision, shippingCents, ...(severalCountries ? { shippingRates } : {}) } },
+   outputSchema: { type: 'object', additionalProperties: false, required: [...(severalCountries ? [] : ['shippingCents']), 'revision'],
+    properties: { shippingCents, ...(severalCountries ? { shippingRates } : {}), revision } },
+   summary: args => ({ target: { id: 'shop' }, ...(Array.isArray(args.shippingRates)
+    ? { items: ['Set the general flat shipping charge for each country', ...(args.shippingRates as CountryRate[]).map(rate => `${countryName(rate.country)}: ${money(rate.shippingCents)}`)] }
+    : { items: [severalCountries ? 'Set one general flat shipping charge for every delivery country' : 'Set the general flat domestic shipping charge'],
+     ...(args.shippingCents === undefined ? {} : { amount: { value: Number(args.shippingCents) / 100, currency: currencyCode } }) }) }),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, shipping)
     authorizeCommand(actor, 'shipping.configure')

@@ -16,7 +16,9 @@ The earlier single flat charge is the General profile's one "Domestic shipping" 
 
 ## Delivery countries
 
-A shop whose [market](EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries) lists more than one country chooses, for each service, where it **delivers to**. A service delivers to every country until you choose. For its own New Zealand rate, an Australian shop saves two services: one for Australia and one for New Zealand. A basket sees only the services for its address, and a country with no service is refused before payment. In a profile's saved value this is `services[].countries`, such as `["NZ"]`.
+A shop whose [market](EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries) lists more than one country chooses, for each service, where it **delivers to**. A service delivers to every country until you choose. For its own New Zealand rate, an Australian shop saves two services: one for Australia and one for New Zealand. A basket sees only the services for its address, and a country with no service is refused before payment. In a profile's saved value this is `services[].countries`, such as `["NZ"]`. Both services may use the same code, so a basket across profiles finds that service in each of them.
+
+An agent with `shipping:publish` can do the same for flat charges: `stall.shipping.set` takes `shippingRates` with one charge for each delivery country. It keeps to the General profile, and refuses once a country there has several services, zones, bands or fees.
 
 Zones hold the home country's postal codes. A profile with zones ships to another country only through a service that names it.
 
@@ -58,4 +60,4 @@ Both show every change for review first; **Apply reviewed assignment** applies e
 
 ## Backup, export and access
 
-Profiles, places and assignments are included in the archive and in the **records** business export; each order's export shows its shipping service, ZIP code and profile revisions. Only a signed-in owner or administrator changes shipping; agents cannot.
+Profiles, places and assignments are included in the archive and in the **records** business export; each order's export shows its shipping service, ZIP code and profile revisions. Only a signed-in owner or administrator changes profiles, places and assignments. An agent can set only the General profile's flat charges, through `stall.shipping.set`.

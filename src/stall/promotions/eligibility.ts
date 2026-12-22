@@ -1,6 +1,6 @@
 import type { Bindings } from '../../auth.server'
 import { digest } from '../access'
-import { homeCountry,stateKey } from '../market'
+import { homeCountry,shopCurrency,stateKey } from '../market'
 import { email,fail,type Order,type Line,type OrderShipping } from '../model'
 import { priceSelection,selectLines } from '../order-selection'
 import { catalogue } from '../pier'
@@ -96,7 +96,7 @@ export async function purchasePromotion(env:Bindings,p:any,priced:Awaited<Return
 export async function promotionQuote(env:Bindings,p:any,verifiedEmail?:string) {
  const priced=await priceSelection(env,selectLines(p.lines),undefined,p.shipping),qualified=await qualification(env,p.promotionCode,email(p.customerEmail),priced.totalCents-priced.shippingCents,priced.shippingCents,priced.shipping.service.kind,{lines:priced.lines,shipping:priced.shipping,country:p.destination?.country,verifiedEmail})
  const {applicable,reason,message,discountCents}=qualified
- return {applicable,reason,message,discountCents,originalShippingCents:priced.shippingCents,shippingCents:priced.shippingCents-(qualified.applicable?qualified.snapshot.shippingDiscountCents??discountCents:0),totalCents:priced.totalCents-discountCents,currency:'usd',shipping:priced.shipping,...('explanations' in qualified?{explanations:qualified.explanations}:{}),...(qualified.applicable?{promotion:qualified.snapshot,lineDiscounts:qualified.snapshot.lineDiscounts}:{})}
+ return {applicable,reason,message,discountCents,originalShippingCents:priced.shippingCents,shippingCents:priced.shippingCents-(qualified.applicable?qualified.snapshot.shippingDiscountCents??discountCents:0),totalCents:priced.totalCents-discountCents,currency:shopCurrency,shipping:priced.shipping,...('explanations' in qualified?{explanations:qualified.explanations}:{}),...(qualified.applicable?{promotion:qualified.snapshot,lineDiscounts:qualified.snapshot.lineDiscounts}:{})}
 }
 export function reservePromotion(db:D1Database,order:Order,snapshot:PromotionSnapshot,customer:string) {
  return (snapshot.components??[{...snapshot,codeHash:undefined}]).map(component=>db.prepare("INSERT INTO st_promotion_allocations(order_id,promotion_id,promotion_revision,customer_key,discount_cents,status,reserved_at,code_hash) VALUES(?,?,?,?,?,'reserved',?,?)").bind(order.id,component.id,component.revision,customer,component.discountCents,order.createdAt,component.codeHash??null))

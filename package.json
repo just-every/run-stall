@@ -55,7 +55,7 @@
     "miniflare": "5.20260907.0-alpha",
     "typescript": "5.9.3",
     "unpdf": "2.2.3",
-    "vite": "8.2.2",
+    "vite": "8.2.6",
     "wrangler": "4.129.1"
   },
   "packageManager": "pnpm@10.12.4",

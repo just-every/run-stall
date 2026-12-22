@@ -54,7 +54,7 @@ out in `_notice`.
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Sends no mail to the customer. Recheck the order before recovery. |
-| `stall.shipping.set` | `shipping:publish` | Set the one flat shipping charge, in cents of the shop's currency, for every delivery country at the shippingRevision from stall.storefront.inspect. Shops with their own services, zones or profiles keep them with staff. |
+| `stall.shipping.set` | `shipping:publish` | Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff. |
 | `stall.storefront.inspect` | `storefront:read` | Read live shop headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection. |
 | `stall.storefront.refresh` | `storefront:refresh` | Change only heroTitle and heroText against the live publishedId when no theme draft exists. Verify the new revision and shop page. |
 | `stall.work.list` | `work:read` | List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts and stock to reorder. No buyer details. |
@@ -206,14 +206,22 @@ Supply `revision` for an existing public manual collection. Inspect again and
 compare the receipt with the live revision, then verify `/shop` or
 `/shop?collection=cups`.
 
-With `shipping:publish`, set the one flat domestic charge that the owner
-authorized. Pass `selling.shippingRevision` as read. A new shop returns
+With `shipping:publish`, set the flat charge that the owner authorized. Pass `selling.shippingRevision` as read. A new shop returns
 `unsaved`. Open checkout quotes are reviewed again by the shopper and paid orders keep
 their charge. When `selling.shippingCents` is null the shop has its own services
 or zones. Leave those, and profiles for particular products, to staff.
 
 ```json
 {"name":"stall.shipping.set","arguments":{"revision":"<shippingRevision>","shippingCents":600,"idempotency_key":"<fresh UUID>"}}
+```
+
+A shop that delivers to several countries also shows `selling.shippingRates`,
+the charge in each. To change one, send them all as `shippingRates` in place of
+`shippingCents`. There `shippingCents` is null once the charges differ. Only when
+both are null does the shop have its own services or zones.
+
+```json
+{"name":"stall.shipping.set","arguments":{"revision":"<shippingRevision>","shippingRates":[{"country":"AU","shippingCents":995},{"country":"NZ","shippingCents":1995}],"idempotency_key":"<fresh UUID>"}}
 ```
 
 No grant here changes images, external links,

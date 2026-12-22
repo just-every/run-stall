@@ -204,7 +204,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "497a430d2bcbab178dc425f84dbae91161a0b273d4f61cf5e31b5763c53e33ce",
+      "sha256": "a3f27126098a1b745131c83b5d40f5f5c0ee6caea4a0b52328c50d611be5b383",
       "executable": false
     },
     "AGENTS.md": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "231ddb4884c47da757844c3d1796de79072448a131a84c5bbddec8edb5a572c4",
+      "sha256": "88a0d15874f31b172bd028f5840f8ad6fa1d80facea62a07e25a02388a85dbfa",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -320,7 +320,7 @@
       "executable": false
     },
     "docs/SHIPPING.md": {
-      "sha256": "e2f211a6bf0f14843a42904cabb468ca171a025e7b6b11e3aeecdf9d140d8f8a",
+      "sha256": "66a1a7e4c0555a4d6945b6039e8bf78a1d92b592cabfea484cecfab1665b3c01",
       "executable": false
     },
     "docs/SHOPFRONT.md": {
@@ -748,7 +748,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "13f71c460b69ea1f42afd3ba7e097b6e6f744b3ef4e9b8c177f56cd71b4e82e1",
+      "sha256": "d209c985c975b28508e80dfff91b41e61a0f26a337c49370603ead6023b6c873",
       "executable": false
     },
     "packaging.json": {
@@ -756,7 +756,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "0e75e5ae8f29692f2f48a53085a0855080cdb865a4480a1d112c15b56723128a",
+      "sha256": "52a9fb5fac0cbf5cb89254ca1d8d4cceca94cf43bf1fda57850cc42ae5d919f7",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1004,7 +1004,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "e862d8d18379b2549b55414e66e70a3e59343d9e16a549a73308a079114d17e0",
+      "sha256": "08e8983e86ed56aa58614b02e5bcd46c372ca639722dea9d6dce4445abd81df6",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3880,7 +3880,7 @@
       "executable": false
     },
     "src/stall/agent-storefront.ts": {
-      "sha256": "e037a1f5309b4443baf39647588997bf90aa35c273ecabc619a7a58f80e4c413",
+      "sha256": "befc86c7ee148c8b18f4a5801a84c53f443ba8c421d083130887bd9a04c4ceab",
       "executable": false
     },
     "src/stall/agent-work.ts": {
@@ -4344,7 +4344,7 @@
       "executable": false
     },
     "src/stall/promotions/eligibility.ts": {
-      "sha256": "d659fee3a329fbec1c5430428f99895b948df1d78b98e57cd9ffeeab5bc1ee84",
+      "sha256": "83c45a21e67c599aa97ebc4b0d2adde93148df781e12c8525fb9c585ad026b21",
       "executable": false
     },
     "src/stall/promotions/holds.ts": {
@@ -4496,11 +4496,11 @@
       "executable": false
     },
     "src/stall/shipping-charge.ts": {
-      "sha256": "bcdc7a580cdc82481642d17682ac605bfc26705a619f4d7397fcdd032ce9ed48",
+      "sha256": "e5dc8520883afda8288c434d623ee3847e589da03882981e9286d6e5497c5085",
       "executable": false
     },
     "src/stall/shipping-profiles.ts": {
-      "sha256": "de316a7f8fe0fa7587dc7f2416935c70a2f706978a96a87ce71548898930c140",
+      "sha256": "c8bc30c43e255c0fb7634fe30c0e1524d1eedd7437d160f0b110131419e8fe21",
       "executable": false
     },
     "src/stall/shipping-quote.ts": {
@@ -4992,7 +4992,7 @@
       "executable": false
     },
     "src/stall/ui/shipping.tsx": {
-      "sha256": "6fe07e26fb1b14e5e40513eedb5a54688e9592262f093c27de4d96e0d62d03aa",
+      "sha256": "4933218824f1d8153e434d1c5c608682546d8a8f00ccb1622e6199d6831795ab",
       "executable": false
     },
     "src/stall/ui/shop.tsx": {
@@ -5264,7 +5264,7 @@
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "98cdc96c9d5460df7a5ad37071915dd04052db2a7124ab75839392935c0126b8",
+      "sha256": "c57dc763c5a7235121bacaaa2ef971e0075d7f972b7bab9b7034b6ed486d770c",
       "executable": false
     },
     "tests/api/squarespace-imports.mjs": {

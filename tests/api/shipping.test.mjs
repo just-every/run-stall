@@ -529,10 +529,30 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
  const h=await installation({market:{currency,shipsTo:['AU','NZ']},bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
  try {
   await publish(h,'WOOL-KELP','Hand-dyed wool',3200);
+  // One flat charge can differ by country, through the same command an agent's shipping tool runs.
+  const rates=(au,nz)=>({shippingRates:[{country:'NZ',shippingCents:nz},{country:'AU',shippingCents:au}]});
+  assert.match((await h.command('shipping.configure',{shippingRates:[{country:'AU',shippingCents:900}]},{status:400})).error.message,/AU, NZ/);
+  await h.command('shipping.configure',rates(900,1800));
+  await h.command('shipping.configure',rates(950,1900));
+  for(const [country,cents] of [['AU',950],['NZ',1900]]) {
+   const {services:[only,...rest]}=await h.api('/api/stall/shipping/quote',{lines:[{sku:'WOOL-KELP',quantity:1}],country},{as:''});
+   assert.deepEqual([only.code,only.cents,rest.length],['standard',cents,0]);
+  }
+  assert.equal((await state(h)).shippingCents,null);
+  await h.command('shipping.configure',{shippingCents:700});
+  assert.equal((await state(h)).shippingCents,700,'one charge everywhere is the simple case again');
+  const promotion={code:'WOOL10',startsAt:new Date(Date.now()-60000).toISOString(),endsAt:new Date(Date.now()+86400000).toISOString(),minimumBasketCents:0,maxUsesPerCustomer:1,maxTotalUses:10,maxShippingDiscountCents:10000,rule:{method:'code',type:'order',valueType:'percentage',value:1000}};
+  await h.api('/api/stall/promotions',promotion);
+  const offer=await h.api('/api/stall/promotions/quote',{lines:[{sku:'WOOL-KELP',quantity:1}],customerEmail:'buyer@example.test',promotionCode:'WOOL10',shipping:{country:'NZ',postalCode:'7010'}},{as:''});
+  assert.deepEqual([offer.applicable,offer.currency,offer.totalCents],[true,currency,3580]);
   const [general]=(await state(h)).shipping.profiles,service=(code,country,rate)=>({code,name:code,countries:[country],rate});
   const profile=services=>({id:'general',revision:general.revision,value:{name:'General',services}});
   await h.command('shipping.profile.save',profile([service('us-post','US',flat(100))]),{status:400});
+  const zoned=profile([service('au-post','AU',flat(995))]);
+  assert.match((await h.command('shipping.profile.save',{...zoned,value:{...zoned.value,zones:[{name:'Metro',zipPrefixes:['30000']}]}},{status:400})).error.message,/one to four digits/);
   await h.command('shipping.profile.save',profile([service('au-post','AU',flat(995)),service('nz-post','NZ',flat(1995))]));
+  await h.api('/api/stall/promotions',{...promotion,code:'TASFREE',rule:{method:'code',type:'free_shipping',zones:['7']}});
+  for(const [country,postalCode,applicable] of [['AU','7250',true],['NZ','7010',false]]) assert.equal((await h.api('/api/stall/promotions/quote',{lines:[{sku:'WOOL-KELP',quantity:1}],customerEmail:'buyer@example.test',promotionCode:'TASFREE',shipping:{country,postalCode}},{as:''})).applicable,applicable,'a postcode zone means the shop’s own country');
 
   const tas={name:'Maeve Example',line1:'14 Example Street',city:'Launceston',state:'TAS',postal_code:'7250',country:'AU'};
   const nz={name:'Aroha Example',line1:'3 Example Road',city:'Nelson',state:'',postal_code:'7010',country:'NZ'};

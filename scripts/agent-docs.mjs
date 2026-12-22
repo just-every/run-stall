@@ -191,14 +191,22 @@ Supply \`revision\` for an existing public manual collection. Inspect again and
 compare the receipt with the live revision, then verify \`/shop\` or
 \`/shop?collection=cups\`.
 
-With \`shipping:publish\`, set the one flat domestic charge that the owner
-authorized. Pass \`selling.shippingRevision\` as read. A new shop returns
+With \`shipping:publish\`, set the flat charge that the owner authorized. Pass \`selling.shippingRevision\` as read. A new shop returns
 \`unsaved\`. Open checkout quotes are reviewed again by the shopper and paid orders keep
 their charge. When \`selling.shippingCents\` is null the shop has its own services
 or zones. Leave those, and profiles for particular products, to staff.
 
 \`\`\`json
 {"name":"stall.shipping.set","arguments":{"revision":"<shippingRevision>","shippingCents":600,"idempotency_key":"<fresh UUID>"}}
+\`\`\`
+
+A shop that delivers to several countries also shows \`selling.shippingRates\`,
+the charge in each. To change one, send them all as \`shippingRates\` in place of
+\`shippingCents\`. There \`shippingCents\` is null once the charges differ. Only when
+both are null does the shop have its own services or zones.
+
+\`\`\`json
+{"name":"stall.shipping.set","arguments":{"revision":"<shippingRevision>","shippingRates":[{"country":"AU","shippingCents":995},{"country":"NZ","shippingCents":1995}],"idempotency_key":"<fresh UUID>"}}
 \`\`\`
 
 No grant here changes images, external links,
