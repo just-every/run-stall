@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useState } from 'react'
 import type { Listing, Media } from '../listing'
 import type { ProductDetails } from '../product-details'
@@ -36,7 +37,7 @@ export function useListing(initial?: ProductDetails) {
 export function ListingEditor({ input, sku, busy }: { input: ReturnType<typeof useListing>; sku: string; busy: boolean }) {
   return <div className="st-stack">
     <details onInvalidCapture={event => { event.currentTarget.open = true }}><summary>Shop listing: handle, categories, attributes and prices</summary><fieldset disabled={busy} className="st-stack"><legend>What shoppers see</legend>
-      <div className="st-editor-grid"><label>Handle (page address)<input maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={input.handle} placeholder="linen-tee" onChange={event => input.setHandle(event.target.value)} /></label><label>Compare-at price · USD<input inputMode="decimal" value={input.compareAt} placeholder="None" onChange={event => input.setCompareAt(event.target.value)} /></label></div>
+      <div className="st-editor-grid"><label>Handle (page address)<input maxLength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={input.handle} placeholder="linen-tee" onChange={event => input.setHandle(event.target.value)} /></label><label>Compare-at price · {currencyCode}<input inputMode="decimal" value={input.compareAt} placeholder="None" onChange={event => input.setCompareAt(event.target.value)} /></label></div>
       <label>Categories (comma separated)<input value={input.categories} onChange={event => input.setCategories(event.target.value)} /></label>
       <label>Tags (comma separated)<input value={input.tags} onChange={event => input.setTags(event.target.value)} /></label>
       <label>Customs description<input maxLength={200} value={input.customs} onChange={event => input.setCustoms(event.target.value)} /></label>
@@ -59,7 +60,7 @@ export function ListingView({ details }: { details?: ProductDetails }) {
       {details.seo?.title && <div><dt>SEO title</dt><dd>{details.seo.title}</dd></div>}
       {details.seo?.description && <div><dt>SEO description</dt><dd>{details.seo.description}</dd></div>}
       {details.handle && <div><dt>Handle</dt><dd>{details.handle}</dd></div>}
-      {details.compareAtCents !== undefined && <div><dt>Compare-at price · USD</dt><dd>{money(details.compareAtCents)}</dd></div>}
+      {details.compareAtCents !== undefined && <div><dt>Compare-at price · {currencyCode}</dt><dd>{money(details.compareAtCents)}</dd></div>}
       {details.categories && <div><dt>Categories</dt><dd>{details.categories.join(', ')}</dd></div>}
       {details.tags && <div><dt>Tags</dt><dd>{details.tags.join(', ')}</dd></div>}
       {details.attributes?.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}

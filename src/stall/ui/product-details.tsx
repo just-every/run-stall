@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useState } from 'react'
 import { customFieldValue, type CustomField, type ProductDetails } from '../product-details'
 import { money } from './api'
@@ -52,7 +53,7 @@ export function ProductDetailsEditor({ input, busy }: { input: Inputs; busy: boo
     <legend>Cost, shipping and custom fields</legend>
     <p className="st-small">Leave optional values blank when unknown. Dimensions need all three measurements. Custom fields appear on the listing and in shop search after publication.</p>
     <div className="st-editor-grid">
-      <label>Cost price · USD<input inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" value={values.cost} placeholder="Not set" onChange={event => change('cost', event.target.value)} /></label>
+      <label>Cost price · {currencyCode}<input inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" value={values.cost} placeholder="Not set" onChange={event => change('cost', event.target.value)} /></label>
       <label>Weight · g<input type="number" min="1" step="1" value={values.weight} placeholder="Not set" onChange={event => change('weight', event.target.value)} /></label>
       {(['length', 'width', 'height'] as const).map(name => <label key={name}>{name[0].toUpperCase() + name.slice(1)} · mm<input type="number" min="1" step="1" value={values[name]} placeholder="Not set" onChange={event => change(name, event.target.value)} /></label>)}
     </div>
@@ -78,7 +79,7 @@ export function CustomFields({ fields }: { fields?: CustomField[] }) {
 export function ProductDetailsView({ details }: { details?: ProductDetails }) {
   return <div className="st-stack">
     <dl>
-      <div><dt>Cost price · USD</dt><dd>{details?.costCents === undefined ? 'Not set' : money(details.costCents)}</dd></div>
+      <div><dt>Cost price · {currencyCode}</dt><dd>{details?.costCents === undefined ? 'Not set' : money(details.costCents)}</dd></div>
       <div><dt>Weight · g</dt><dd>{details?.weightGrams ?? 'Not set'}</dd></div>
       <div><dt>Dimensions · mm (length × width × height)</dt><dd>{details?.dimensionsMm ? `${details.dimensionsMm.length} × ${details.dimensionsMm.width} × ${details.dimensionsMm.height}` : 'Not set'}</dd></div>
       <div><dt>Tax category</dt><dd>{details?.taxCategory || 'Not set'}</dd></div>

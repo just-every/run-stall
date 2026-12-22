@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { audit, changed, commit, digest } from './access'
 import { fail, integer, requirePerson, text, type Actor } from './model'
 import { handleName } from './collections'
+import { delivers, flatShippingName, postalDigits, postalName, postalWord, shipsTo, type Country } from './market'
 import { products } from './store'
 import { sellables } from './listing'
 import { date, minute } from './workflows/time'
@@ -9,7 +10,7 @@ import { date, minute } from './workflows/time'
 export type Rate = { type: 'free' } | { type: 'flat'; cents: number } | { type: 'weight'; tiers: { upToGrams: number; cents: number }[] } | { type: 'price'; tiers: { upToCents: number; cents: number }[] }
 export type Transit = { minDays: number; maxDays: number }
 export type ShippingCalendar = { cutoff: string; handlingDays: number; businessDays: number[]; holidays: string[] }
-export type Service = { code: string; name: string; rate: Rate; handlingCents?: number; surchargeCents?: number; transit?: Transit; zones?: string[] }
+export type Service = { code: string; name: string; rate: Rate; handlingCents?: number; surchargeCents?: number; transit?: Transit; zones?: string[]; countries?: Country[] }
 export type Zone = { name: string; zipPrefixes: string[] }
 export type Profile = { name: string; shipFrom?: string; zones: Zone[]; services: Service[]; pickup: boolean; delivery: boolean; calendar?: ShippingCalendar }
 export type StoredProfile = { id: string; value: Profile; revision: string }
@@ -21,7 +22,7 @@ export const generalId = 'general'
 export const maxProfiles = 100
 const reservedCodes = ['pickup', 'local-delivery']
 // A shop that never saved a general profile ships free; saving one records its revision.
-const unsavedGeneral: StoredProfile = { id: generalId, revision: 'unsaved', value: { name: 'General', zones: [], services: [{ code: 'standard', name: 'Domestic shipping', rate: { type: 'free' } }], pickup: true, delivery: true } }
+const unsavedGeneral: StoredProfile = { id: generalId, revision: 'unsaved', value: { name: 'General', zones: [], services: [{ code: 'standard', name: flatShippingName, rate: { type: 'free' } }], pickup: true, delivery: true } }
 const object = (value: unknown, keys: string[], name: string): Record<string, unknown> => {
  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key))) fail('SHIPPING_PROFILE', `${name} must use only its documented fields.`, 400)
  return value as Record<string, unknown>
@@ -29,7 +30,7 @@ const object = (value: unknown, keys: string[], name: string): Record<string, un
 const list = (value: unknown, name: string, min: number, max: number) => Array.isArray(value) && value.length >= min && value.length <= max ? value : fail('SHIPPING_PROFILE', `${name} needs between ${min} and ${max} entries.`, 400)
 const optional = (value: unknown, name: string, limit: number) => value === undefined || value === '' ? undefined : text(value, name, limit)
 const prefixes = (value: unknown, name: string) => {
- const items = list(value, name, 1, 200).map(prefix => typeof prefix === 'string' && /^\d{1,5}$/.test(prefix) ? prefix : fail('SHIPPING_PROFILE', `${name} are ZIP code prefixes of one to five digits.`, 400))
+ const items = list(value, name, 1, 200).map(prefix => typeof prefix === 'string' && /^\d+$/.test(prefix) && prefix.length <= postalDigits ? prefix : fail('SHIPPING_PROFILE', `${name} are ${postalName()} prefixes of one to ${postalDigits === 5 ? 'five' : 'four'} digits.`, 400))
  if (new Set(items).size !== items.length) fail('SHIPPING_PROFILE', `${name} must not repeat a prefix.`, 400)
  return items
 }
@@ -51,12 +52,18 @@ function rate(input: unknown): Rate {
  return fail('SHIPPING_PROFILE', 'A rate is free, flat, weight-based or price-based.', 400)
 }
 function service(input: unknown): Service {
- const entry = object(input, ['code', 'name', 'rate', 'handlingCents', 'surchargeCents', 'transit', 'zones'], 'Service'), code = handleName(entry.code, 'Service code')
+ const entry = object(input, ['code', 'name', 'rate', 'handlingCents', 'surchargeCents', 'transit', 'zones', 'countries'], 'Service'), code = handleName(entry.code, 'Service code')
  if (code.length > 40 || reservedCodes.includes(code)) fail('SHIPPING_PROFILE', 'A service code is at most 40 characters and is not pickup or local-delivery.', 400)
  return { code, name: text(entry.name, 'Service name', 80), rate: rate(entry.rate),
   ...(entry.handlingCents !== undefined ? { handlingCents: integer(entry.handlingCents, 'Handling fee in cents', 0, 99999999) } : {}), ...(entry.surchargeCents !== undefined ? { surchargeCents: integer(entry.surchargeCents, 'Surcharge per item in cents', 0, 99999999) } : {}),
   ...(entry.transit !== undefined ? { transit: transitValue(entry.transit) } : {}),
-  ...(entry.zones !== undefined ? { zones: list(entry.zones, 'Service zones', 1, 20).map(name => text(name, 'Service zone', 60)) } : {}) }
+  ...(entry.zones !== undefined ? { zones: list(entry.zones, 'Service zones', 1, 20).map(name => text(name, 'Service zone', 60)) } : {}), ...(entry.countries !== undefined ? { countries: serviceCountries(entry.countries) } : {}) }
+}
+/** The delivery countries one service serves at its rate; without a list it serves them all. */
+function serviceCountries(input: unknown): Country[] {
+ const chosen = list(input, 'Service countries', 1, shipsTo.length)
+ if (new Set(chosen).size !== chosen.length || !chosen.every(delivers)) fail('SHIPPING_PROFILE', `A service's countries are chosen once each from ${shipsTo.join(', ')}.`, 400)
+ return shipsTo.filter(code => chosen.includes(code))
 }
 function transitValue(input: unknown): Transit {
  const entry = object(input, ['minDays', 'maxDays'], 'Transit time')
@@ -75,7 +82,7 @@ function calendarValue(input: unknown): ShippingCalendar {
 }
 export function profileValue(input: unknown): Profile {
  const entry = object(input, ['name', 'shipFrom', 'zones', 'services', 'pickup', 'delivery', 'calendar'], 'Shipping profile')
- const zones = entry.zones === undefined ? [] : list(entry.zones, 'Zones', 0, 20).map((zone): Zone => { const z = object(zone, ['name', 'zipPrefixes'], 'Zone'); return { name: text(z.name, 'Zone name', 60), zipPrefixes: prefixes(z.zipPrefixes, 'Zone ZIP prefixes') } })
+ const zones = entry.zones === undefined ? [] : list(entry.zones, 'Zones', 0, 20).map((zone): Zone => { const z = object(zone, ['name', 'zipPrefixes'], 'Zone'); return { name: text(z.name, 'Zone name', 60), zipPrefixes: prefixes(z.zipPrefixes, `Zone ${postalWord} prefixes`) } })
  const services = list(entry.services ?? [], 'Services', 0, 20).map(service)
  const unknown = services.flatMap(item => item.zones ?? []).find(name => zones.filter(zone => zone.name === name).length !== 1)
  if (unknown) fail('SHIPPING_PROFILE', `${unknown} must be the name of exactly one zone in this profile.`, 400)
@@ -105,7 +112,7 @@ export const pickupValue = (input: unknown): Pickup => {
 }
 export const deliveryValue = (input: unknown): Delivery => {
  const entry = object(input, ['zipPrefixes', 'feeCents', 'minimumCents', 'instructions'], 'Local delivery'), instructions = optional(entry.instructions, 'Delivery instructions', 500)
- return { zipPrefixes: prefixes(entry.zipPrefixes, 'Delivery area ZIP prefixes'), feeCents: integer(entry.feeCents, 'Delivery fee in cents', 0, 99999999), minimumCents: integer(entry.minimumCents ?? 0, 'Delivery minimum in cents', 0, 99999999), ...(instructions ? { instructions } : {}) }
+ return { zipPrefixes: prefixes(entry.zipPrefixes, `Delivery area ${postalWord} prefixes`), feeCents: integer(entry.feeCents, 'Delivery fee in cents', 0, 99999999), minimumCents: integer(entry.minimumCents ?? 0, 'Delivery minimum in cents', 0, 99999999), ...(instructions ? { instructions } : {}) }
 }
 
 /** Create or replace a profile, or remove an unused one. Every save mints a new revision that open quotes carry. */

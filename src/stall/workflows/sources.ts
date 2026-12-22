@@ -59,7 +59,7 @@ export async function matches(env:Bindings,value:RuleValue,zone:string,at:number
  return list.flatMap(o=>{
   if(value.trigger==='order'&&ownRevisions.has(`${o.id}:${o.revision}`)) return []
   if(o.erasedAt||(c.sku&&!o.lines.some(l=>l.sku===c.sku))||(c.status&&o.status!==c.status)||(c.minTotalCents!==undefined&&o.totalCents<c.minTotalCents)||(c.maxTotalCents!==undefined&&o.totalCents>c.maxTotalCents)) return []
-  let eventKey=`order:${o.id}:${o.revision}`,explanation=`Current order revision ${o.revision}; status ${o.status}, total ${o.totalCents} USD cents.`
+  let eventKey=`order:${o.id}:${o.revision}`,explanation=`Current order revision ${o.revision}; status ${o.status}, total ${o.totalCents} ${o.currency.toUpperCase()} cents.`
   if(value.trigger==='overdue_fulfillment') {
    if(!o.payment||canceledOrder(o)||!o.lines.some(line=>!line.digitalFile)||o.status==='shipped'||o.status==='picked_up'||o.shipment?.status==='shipped') return []
    const dates=(o.shipment?.dispatches??[]).flatMap(d=>d.shippedAt&&Number.isFinite(Date.parse(d.shippedAt))?[Date.parse(d.shippedAt)]:[])

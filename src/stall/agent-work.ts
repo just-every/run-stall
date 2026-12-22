@@ -1,3 +1,4 @@
+import { currencyCode } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, type JsonSchema } from '../modules/agent-door/index.ts'
@@ -202,7 +203,7 @@ async function readWork(env: Bindings) {
  const live = [...paid.values()].filter(order => !analyticsTestOrder(order) && (cancellations.get(order.id)?.state !== 'accepted' || fulfillmentStarted(order)))
  return {
   observedAt: new Date(now).toISOString(), steps,
-  owedToCustomers: { currency: 'USD', ...unpaid, totalCents: Object.values(unpaid).reduce((sum, { cents }) => sum + cents, 0) },
+  owedToCustomers: { currency: currencyCode, ...unpaid, totalCents: Object.values(unpaid).reduce((sum, { cents }) => sum + cents, 0) },
   unpaidCheckouts: { count: waiting.length, cents: waiting.reduce((sum, order) => sum + order.totalCents, 0) },
   messagesLast7Days: messages.results.filter(entry => entry.receivedAt >= now - 7 * day).length,
   stock: await readStock(env, live, now),
@@ -226,7 +227,7 @@ export function workTool(env: Bindings) {
     do: { enum: kinds }, by: { enum: ['agent', 'person'] }, why: string, since: instant, orderId: uuid, caseId: uuid, amountCents: count,
     call: fields({ tool: string, arguments: fields({ orderId: uuid, caseId: uuid, revision: uuid, orderRevision: uuid }, ['revision']) }),
    }, ['do', 'by', 'why', 'since', 'orderId']) },
-   owedToCustomers: fields({ currency: { const: 'USD' }, goodsNotSent: amount, refundsNotPaid: amount, openClaims: amount, totalCents: count }),
+   owedToCustomers: fields({ currency: { const: currencyCode }, goodsNotSent: amount, refundsNotPaid: amount, openClaims: amount, totalCents: count }),
    unpaidCheckouts: amount, messagesLast7Days: count,
    stock: fields({ read: { type: 'boolean' }, reason: string, products: { type: 'array', items: fields({
     sku: string, name: string, available: units, soldLast7Days: units, shortForPaidOrders: units, restock: { type: 'boolean' },

@@ -3,7 +3,7 @@ import { digest } from './access'
 import { fail, Problem } from './model'
 
 type Command =
- | { commandId:string; type:'order.create'; payload:{customerId:string;channel:'stall';currency:string;lines:{itemId:string;quantity:string;price:string}[]} }
+ | { commandId:string; type:'order.create'; payload:{customerId:string;channel:'stall';currency?:string;lines:{itemId:string;quantity:string;price?:string}[]} }
  | { commandId:string; type:'order.channelPayment'; payload:{orderId:string;payment:{provider:'stripe';reference:string;amount:string;currency:string;paidAt:string;orderReference:string}} }
  | { commandId:string; type:'dispatch.create'; payload:{orderId:string;shipmentReference:string;lines:{orderLineId:string;quantity:string}[]} }
 export const originalReservationWork=(orderId:string)=>`stall-reserve-${orderId}`

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHmac,randomUUID } from 'node:crypto';
 import zlib from 'node:zlib';
 // Only Stripe is simulated. Pier requests are forwarded to the real fixture Worker.
-export function stripeEdge({forward,livemode=false}={}) {
+export function stripeEdge({forward,livemode=false,currency='usd',countries=['US']}={}) {
  const sessions=new Map(),refunds=new Map(),writes=new Map();
  let nextTest=false,loseCheckoutResponse=false,loseRefundResponse=false,losePierType=null,refuseCheckout=false,failRefund=false;
  const pierCalls=[];
@@ -46,17 +46,17 @@ export function stripeEdge({forward,livemode=false}={}) {
   if(url.pathname==='/v1/checkout/sessions'&&refuseCheckout) {refuseCheckout=false;return Response.json({error:{type:'invalid_request_error'}},{status:400});}
   if(url.pathname==='/v1/checkout/sessions') {
    assert.equal(form.get('mode'),'payment');
-   // A free pickup collects no shipping address; every shipped order collects a US one.
-   assert.ok(form.get('shipping_address_collection[allowed_countries][0]')==='US'||!form.has('shipping_options[0][shipping_rate_data][fixed_amount][amount]'));
+   // A free pickup collects no shipping address; every shipped order collects one in the shop's market.
+   assert.ok(countries.includes(form.get('shipping_address_collection[allowed_countries][0]'))||!form.has('shipping_options[0][shipping_rate_data][fixed_amount][amount]'));
    assert.ok(![...form.keys()].some(k=>/card|payment_method_data/.test(k)));
    let total=0;
    for(let i=0;form.has(`line_items[${i}][quantity]`);i++) {
-    assert.equal(form.get(`line_items[${i}][price_data][currency]`),'usd');
+    assert.equal(form.get(`line_items[${i}][price_data][currency]`),currency);
     total+=Number(form.get(`line_items[${i}][quantity]`))*Number(form.get(`line_items[${i}][price_data][unit_amount]`));
    }
    total+=Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]')??0);
    const sessionLive=livemode&&!nextTest;nextTest=false;const id=(sessionLive?'cs_live_':'cs_test_')+randomUUID().replaceAll('-','');
-   value={id,created:Math.floor(Date.now()/1000),object:'checkout.session',livemode:sessionLive,mode:'payment',billing_address_collection:form.get('billing_address_collection'),shipping_address_collection:form.has('shipping_address_collection[allowed_countries][0]')?{allowed_countries:['US']}:null,client_reference_id:form.get('client_reference_id'),metadata:{stall_order_id:form.get('metadata[stall_order_id]')},amount_total:total,total_details:{amount_shipping:Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]')??0)},currency:'usd',status:'open',payment_status:'unpaid',payment_intent:null,url:'https://checkout.stripe.com/c/pay/'+id};
+   value={id,created:Math.floor(Date.now()/1000),object:'checkout.session',livemode:sessionLive,mode:'payment',billing_address_collection:form.get('billing_address_collection'),shipping_address_collection:form.has('shipping_address_collection[allowed_countries][0]')?{allowed_countries:[form.get('shipping_address_collection[allowed_countries][0]')]}:null,client_reference_id:form.get('client_reference_id'),metadata:{stall_order_id:form.get('metadata[stall_order_id]')},amount_total:total,total_details:{amount_shipping:Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]')??0)},currency,status:'open',payment_status:'unpaid',payment_intent:null,url:'https://checkout.stripe.com/c/pay/'+id};
    sessions.set(id,value);
   } else if(url.pathname==='/v1/refunds') {
    const intent=form.get('payment_intent'),amount=Number(form.get('amount'));
@@ -65,7 +65,7 @@ export function stripeEdge({forward,livemode=false}={}) {
    const existing=[...refunds.values()].filter(r=>r.payment_intent===intent&&r.status!=='failed').reduce((n,r)=>n+r.amount,0);
    assert.ok(existing+amount<=paid.amount_total);
    const id='re_'+randomUUID().replaceAll('-','');
-   value={id,created:Math.floor(Date.now()/1000),object:'refund',payment_intent:intent,amount,currency:'usd',metadata:{stall_order_id:form.get('metadata[stall_order_id]'),stall_refund_id:form.get('metadata[stall_refund_id]')},status:failRefund?'failed':'succeeded'};
+   value={id,created:Math.floor(Date.now()/1000),object:'refund',payment_intent:intent,amount,currency,metadata:{stall_order_id:form.get('metadata[stall_order_id]'),stall_refund_id:form.get('metadata[stall_refund_id]')},status:failRefund?'failed':'succeeded'};
    failRefund=false;
    refunds.set(id,value);
   } else assert.fail('Unexpected Stripe API request '+url.pathname);

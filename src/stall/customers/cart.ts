@@ -14,6 +14,7 @@ import { checkoutDownloadCookie } from '../downloads'
 import { purchasePromotion } from '../promotions/eligibility'
 import { promotionCode } from '../promotions/model'
 import { customerCommit,customerSessionGuard,requireProvenEmail } from './account'
+import { adjectives,countryName,currencyCode,delivers,shipsTo,shopCurrency } from '../market'
 import { creditBalance } from './balances'
 import { paidCheckoutResult } from '../payments'
 import { readOrder } from '../store'
@@ -101,11 +102,11 @@ export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
  if(['checkout_link','buy_button'].includes(value.source?.channel))await activeBuyLink(env,value.source.id)
  const selected=selectLines(value.lines),customerEmail=ctx.actor?.email.toLowerCase()??email(value.customerEmail),details=await shopperDetails(env.DB,value.shopper)
  const verified=ctx.actor?.email.toLowerCase()===customerEmail?customerEmail:undefined
- const address=details?.address,shipping={...(value.shipping??{}),...(address?.country==='US'?{postalCode:address.postal_code}:{})}
+ const address=details?.address,shipping={...(value.shipping??{}),...(address&&delivers(address.country)?{country:address.country,postalCode:address.postal_code}:{})}
  const priced=await priceSelection(env,selected,undefined,shipping)
  if(priced.shipping.service.kind!=='digital') {
   if(!value.storefront&&!address)fail('ADDRESS_REQUIRED','Choose a native delivery address before checkout review.',400)
-  if(address&&address.country!=='US')fail('DESTINATION_UNAVAILABLE','This shop’s current checkout serves US delivery only. Your Canadian address and basket are preserved.',400)
+  if(address&&!delivers(address.country))fail('DESTINATION_UNAVAILABLE',`This shop’s current checkout serves ${adjectives(shipsTo,'and')} delivery only. Your ${countryName(address.country)==='Canada'?'Canadian ':''}address and basket are preserved.`,400)
  }
  if(value.paymentMethod&&value.paymentMethod!=='stripe'&&priced.lines.some(line=>line.digitalFile))
   fail('DIGITAL_CHECKOUT','Digital files are delivered through verified Stripe checkout.',400)
@@ -115,6 +116,7 @@ export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
  const totalCents=tax?.totalCents??(priced.totalCents-(promotion?.discountCents??0))
  let credit
  if(value.paymentMethod==='store_credit') {
+  if(shopCurrency!=='usd')fail('CREDIT_UNAVAILABLE',`Store credit is kept in US dollars and cannot pay an order in ${currencyCode}.`)
   if(!ctx.actor)fail('CUSTOMER_AUTH','Sign in with your verified mailbox to pay with store credit.',403)
   credit=await creditBalance(env.DB,customerEmail)
   if(!credit||totalCents<=0||credit.creditCents<totalCents)fail('CREDIT_INSUFFICIENT','Your store credit must cover the full order total.')
@@ -122,7 +124,7 @@ export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
  const bankTransfer=value.paymentMethod==='bank_transfer'
  if(bankTransfer&&!await bankTransferAvailable(env))fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for this checkout.',409)
  const shopper=details?{...value.shopper,fieldsRevision:details.fieldsRevision}:undefined,review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,totalCents,payableCents:credit?0:totalCents,...(bankTransfer?{paymentMethod:'bank_transfer' as const}:{}),shopper:details,promotion:promotion?.snapshot??null,...(credit?{storeCredit:{appliedCents:totalCents,remainingCents:credit.creditCents-totalCents}}:{})}
- return {review,credit,digest:await digest(JSON.stringify(credit?{review,credit}:review)),intent:{...(bankTransfer?{paymentMethod:'bank_transfer' as const}:{}),...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,postalCode:priced.shipping.postalCode,quote:priced.shipping.quote},...(shopper?{shopper}:{}),...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
+ return {review,credit,digest:await digest(JSON.stringify(credit?{review,credit}:review)),intent:{...(bankTransfer?{paymentMethod:'bank_transfer' as const}:{}),...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,...(priced.shipping.country?{country:priced.shipping.country}:{}),postalCode:priced.shipping.postalCode,quote:priced.shipping.quote},...(shopper?{shopper}:{}),...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
 }
 async function review(env:Bindings,ctx:CartContext,p:any) {
  const row=(await cartRead(env,ctx,text(p.cartId,'Cart ID',100)))!

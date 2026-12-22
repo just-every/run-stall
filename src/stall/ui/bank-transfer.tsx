@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useEffect,useState } from 'react'
 import { money } from './api'
 import { Section } from './primitives'
@@ -13,7 +14,7 @@ export function BankTransferSettings({ settings,busy,run }:{settings:NonNullable
  }}>
   <label className="st-checkbox"><input type="checkbox" checked={enabled} disabled={busy} onChange={event=>setEnabled(event.target.checked)} />Offer bank transfer at checkout</label>
   <label>Payment instructions<textarea required={enabled} disabled={busy||!enabled} maxLength={2000} value={instructions} onChange={event=>setInstructions(event.target.value)} /></label>
-  <p className="st-small">Shoppers see these instructions, the exact USD total and an order reference after placing an order. Orders wait for staff to record receipt before stock is reserved. This option is unavailable while Stripe Tax is enabled.</p>
+  <p className="st-small">Shoppers see these instructions, the exact {currencyCode} total and an order reference after placing an order. Orders wait for staff to record receipt before stock is reserved. This option is unavailable while Stripe Tax is enabled.</p>
   <div className="st-actions"><button disabled={busy}>Save bank transfer settings</button></div>
  </form></Section>
 }
@@ -27,8 +28,8 @@ export function BankTransferReceipt({ order,busy,run }:{order:Order;busy:boolean
   event.preventDefault()
   void run('order.bank-transfer.receive',{orderId:order.id,revision:order.revision,amountCents:Math.round(Number(amount)*100),receivedOn,reference})
  }}>
-  <p>Match the transfer to order reference <strong>{order.id}</strong> and the exact total of <strong>{money(order.totalCents)} USD</strong>.</p>
-  <label>Amount received (USD)<input required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxLength={10} value={amount} disabled={busy} onChange={event=>setAmount(event.target.value)} /></label>
+  <p>Match the transfer to order reference <strong>{order.id}</strong> and the exact total of <strong>{money(order.totalCents)} {currencyCode}</strong>.</p>
+  <label>Amount received ({currencyCode})<input required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,2})?" maxLength={10} value={amount} disabled={busy} onChange={event=>setAmount(event.target.value)} /></label>
   <label>Payment received on<input type="date" required value={receivedOn} disabled={busy} onChange={event=>setReceivedOn(event.target.value)} /></label>
   <label>Payment reference (optional)<input maxLength={500} value={reference} disabled={busy} onChange={event=>setReference(event.target.value)} /></label>
   <div className="st-actions"><button disabled={busy}>Record bank transfer receipt</button></div>

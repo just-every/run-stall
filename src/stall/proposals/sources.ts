@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { products } from '../store'
 import { collections } from '../collections'
 import { digest } from '../access'
@@ -13,14 +14,14 @@ export async function proposalSources(db: D1Database, sku: string) {
  const add = (id: string, label: string, value: string, kind: string) => { if (value) sources.push({ id, label, value, kind }) }
  add('sku', 'Product SKU', sku, 'sku'); add('name', 'Approved name', value.name, 'name')
  add('description', 'Approved description', value.description, 'description')
- add('price', 'Approved price in USD', (value.unitCents / 100).toFixed(2), 'price')
+ add('price', `Approved price in ${currencyCode}`, (value.unitCents / 100).toFixed(2), 'price')
  add('handle', 'Shop page handle', handleOf(value), 'handle')
  for (const [i, entry] of (details.attributes ?? []).entries()) add(`attribute:${i}`, entry.name, entry.value, 'attribute')
  for (const [i, entry] of (details.categories ?? []).entries()) add(`category:${i}`, 'Category', entry, 'category')
  for (const entry of details.customFields ?? []) if (entry.type === 'text') add(`fact:${entry.key}`, entry.label, entry.value, 'fact')
  for (const entry of details.media ?? []) add(`media:${entry.id}`, `Approved ${entry.kind} description`, entry.alt, 'media')
  for (const variant of details.variants ?? []) if (!variant.archived) {
-  add(`variant:${variant.sku}:price`, `${variant.sku} price in USD`, ((variant.unitCents ?? value.unitCents) / 100).toFixed(2), 'price')
+  add(`variant:${variant.sku}:price`, `${variant.sku} price in ${currencyCode}`, ((variant.unitCents ?? value.unitCents) / 100).toFixed(2), 'price')
   for (const [name, choice] of Object.entries(variant.options)) add(`variant:${variant.sku}:${name}`, `${variant.sku} · ${name}`, choice, 'variant')
  }
  for (const group of groups) if (group.value.kind === 'manual') add(`collection:${group.id}`, `Collection · ${group.value.title}`, group.id, 'collection')

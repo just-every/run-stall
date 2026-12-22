@@ -66,7 +66,7 @@ import { localShop,rawBody } from './stripe'
 import { operationsSnapshot,probeProviders } from './operations'
 import { configureShipping,generalFlatCents } from './shipping-charge'
 import { assignCommand,assignableSkus,placeCommand,profileCommand,shippingAssignments,shippingPlaces,shippingProfiles } from './shipping-profiles'
-import { postalCodeOf,quoteShipping } from './shipping-quote'
+import { quoteDestination,quoteShipping } from './shipping-quote'
 import { businessTimeZone,configureShop } from './preferences'
 import { orderNoteCommand } from './order-notes'
 import { createManualOrder,draftOrderCommand,orderDrafts,publicInvoice,recordBankTransfer } from './manual-orders'
@@ -103,9 +103,9 @@ async function shippingState(db:D1Database) {
  const [profiles,places,assignments,known]=await Promise.all([shippingProfiles(db),shippingPlaces(db),shippingAssignments(db),assignableSkus(db)])
  return {profiles,places,assignments,skus:[...known].map(([sku,item])=>({sku,...item}))}
 }
-/** The shopper's shipping options for a basket and ZIP code, priced from current published lines. */
+/** The shopper's shipping options for a basket and destination, priced from current published lines. */
 async function shippingQuote(env:Bindings,p:any) {
- return quoteShipping(env.DB,await priceLines(env,selectLines(p.lines)),postalCodeOf(p.postalCode))
+ return quoteShipping(env.DB,await priceLines(env,selectLines(p.lines)),quoteDestination(p))
 }
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'}})
 async function body(request:Request,limit=100000):Promise<any> { try { const value=JSON.parse(await rawBody(request,limit));if(!value||typeof value!=='object'||Array.isArray(value)) fail('INPUT','A JSON object is required.',400);return value }catch(e) { if(e instanceof Problem) throw e;return fail('INPUT','Invalid JSON request.',400) } }

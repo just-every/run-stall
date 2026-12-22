@@ -5,6 +5,11 @@ Shopify's own product export, and complete native catalog files.
 Use **Edit complete catalog fields** in the bulk editor to change
 existing products and collections together, or use the native file format.
 
+Prices here are in US dollars, the currency of a shop that names no
+[market](EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries). A shop
+with a market brings prices in its own currency instead. Set the market first:
+these product files name no currency, and Stall converts nothing.
+
 ## Move in from WooCommerce
 
 In WordPress, open **Products → All Products → Export** and choose **Generate
@@ -46,6 +51,15 @@ customers, consent, money records or the public shop.
 invented shop with 140 products and a script that turns Shopify's exports into
 the files named below.
 
+A shop outside the United States sets its
+[market](EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries) and its
+time zone before step 3. `prepare.mjs` reads that market. It writes the
+currency on every order (`movedFrom.currency` on an open order, `currency` on a
+history row), and Stall refuses an order in any currency but the shop's own. An
+order without one is in US dollars. A Shopify price outside the United States
+usually holds its tax already, such as GST. Those orders keep their full totals;
+how much of each was tax stays in the export.
+
 1. **Export.** Products, customers, orders and redirects as "plain CSV", and
    inventory with all states. No export holds collection membership, shipping
    rates, discount rules, menus, pages or a return on its way: write those down.
@@ -78,7 +92,7 @@ order that is already here; different details are refused, and so is an order
 that is also in the history. Its money stays with Shopify Payments: **refund it
 in Shopify** and record that refund in Stall.
 
-These finish in Shopify: orders to another country, unpaid orders even when
+These finish in Shopify: orders to a country the shop does not deliver to, orders in another currency, unpaid orders even when
 already sent, partly sent or partly refunded orders, cancelled orders whose
 money is not back with the customer, and any order with a return on its way.
 Name those last ones when you prepare; a name that is not in the export stops
@@ -86,7 +100,10 @@ the script. Import each as history when it has settled. Leave Shopify open until
 
 ### What does not come across
 
-- Orders to Canada or any other country. Stall ships within the United States.
+- Orders still to be sent to a country the shop does not deliver to. Without a
+  market, that is anywhere outside the United States, Canada included.
+- Outside US dollars, what each unit cost. Pier keeps costs in US dollars, so
+  opening stock goes in at no cost.
 - Money. Payments and refunds of moved orders stay with Shopify Payments.
 - A yes to marketing without dated proof. Every no comes along, for email and,
   when the customer export has that column, for texts.
@@ -379,7 +396,7 @@ In Squarespace, open **Products → Physical → Export all**, or select a group
 products and click **Export**. Upload the original Products CSV in Stall under
 **Shop desk → Move in**, then select **Run dry run**. Stall recognizes the
 Squarespace headers and uses `squarespace-products` as the default namespace.
-Confirm the source store used USD. The CSV has no currency column. Keep each
+Confirm the source store used your shop's currency. The CSV has no currency column. Keep each
 file within 200 data rows and 256 KiB by exporting selected products in
 groups when needed. [Squarespace
 export instructions](https://support.squarespace.com/hc/en-us/articles/360000694948-Export-products-to-a-csv)

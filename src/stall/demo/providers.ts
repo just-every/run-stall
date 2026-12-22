@@ -85,10 +85,15 @@ export function sessionObject(s: StripeSession) {
 }
 export const refundObject = (r: StripeRefund) => ({ id: r.id, object: 'refund', amount: r.amount, currency: shopCurrency, payment_intent: r.intent, metadata: { stall_order_id: r.orderId, stall_refund_id: r.refundId }, status: r.status })
 
-// A demo shopper's details, as Stripe's hosted Checkout would collect them for the ZIP code they were quoted.
-function shopper(email: string, postalCode = '87501') {
+const doorsteps: Record<string, Omit<Address, 'line2' | 'country'>> = {
+ US: { line1: '412 Agua Fria Street', city: 'Santa Fe', state: 'NM', postal_code: '87501' },
+ AU: { line1: '14 Example Street', city: 'Ballarat', state: 'VIC', postal_code: '3350' },
+ NZ: { line1: '3 Example Road', city: 'Nelson', state: '', postal_code: '7010' },
+}
+// A demo shopper's details, as Stripe's hosted Checkout would collect them for the country and ZIP code they were quoted.
+function shopper(email: string, country: string = shopCountry, postalCode = doorsteps[country].postal_code) {
  const name = email.split('@')[0].split(/[._-]+/).filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Demo shopper'
- return { name, address: { line1: '412 Agua Fria Street', line2: '', city: 'Santa Fe', state: 'NM', postal_code: postalCode, country: shopCountry } }
+ return { name, address: { ...doorsteps[country], line2: '', postal_code: postalCode, country } }
 }
 
 // Stripe's Checkout and refund endpoints. A demo's hosted Checkout is paid at once.
@@ -100,8 +105,8 @@ export async function demoStripe(db: D1Database, path: string, form?: URLSearchP
   let amount = 0
   for (let i = 0; form.has(`line_items[${i}][quantity]`); i++) amount += Number(form.get(`line_items[${i}][quantity]`)) * Number(form.get(`line_items[${i}][price_data][unit_amount]`))
   amount += Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]') ?? 0)
-  const sessionId = `cs_demo_${hex(orderId)}`, quoted = await db.prepare("SELECT json_extract(value_json,'$.shipping.postalCode') AS zip FROM st_orders WHERE id=?").bind(orderId).first<{ zip: string | null }>()
-  state.sessions[sessionId] ??= { id: sessionId, orderId, email, amount, shippingCents: Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]') ?? 0), paid: true, status: 'complete', intent: `pi_demo_${hex(orderId)}`, shipping: shopper(email, quoted?.zip ?? undefined) }
+  const sessionId = `cs_demo_${hex(orderId)}`, quoted = await db.prepare("SELECT json_extract(value_json,'$.shipping.postalCode') AS zip,json_extract(value_json,'$.shipping.country') AS country FROM st_orders WHERE id=?").bind(orderId).first<{ zip: string | null; country: string | null }>()
+  state.sessions[sessionId] ??= { id: sessionId, orderId, email, amount, shippingCents: Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]') ?? 0), paid: true, status: 'complete', intent: `pi_demo_${hex(orderId)}`, shipping: shopper(email, quoted?.country ?? undefined, quoted?.zip ?? undefined) }
   await write(db, demoStripeKey, state)
   return { ...sessionObject(state.sessions[sessionId]), url: `https://checkout.stripe.com/c/pay/${sessionId}` }
  }

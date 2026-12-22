@@ -1,3 +1,4 @@
+import { currencyCode,shopCurrency } from '../market'
 import type { Bindings } from '../../auth.server'
 import { audit,changed,commit,current,digest,live } from '../access'
 import { email,fail,integer,Problem,text,type Actor } from '../model'
@@ -64,6 +65,7 @@ export async function ownBalances(env:Bindings,a:Actor) {
 
 function command(p:any):BalanceCommand {
  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['commandId','type','email','kind','amountCents','currency','revision','reason','confirmed'].includes(k)))fail('INPUT','Supply only the reviewed balance command.',400)
+ if(shopCurrency!=='usd')fail('CREDIT_UNAVAILABLE',`Gift balances and store credit are kept in US dollars. This shop sells in ${currencyCode}.`)
  if(!['issue','adjust'].includes(p.type)||!['gift','credit'].includes(p.kind)||p.currency!=='usd')fail('INPUT','Choose an issue or adjustment for a USD gift balance or goodwill credit.',400)
  if(p.confirmed!==true)fail('CONFIRM','Explicitly approve the reviewed mailbox, exact cents and reason.',400)
  const commandId=text(p.commandId,'Original command ID',100)

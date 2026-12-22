@@ -1,3 +1,4 @@
+import { addressCountries,homeCountry,placeRules,shopCurrency,stateKey,stateLimit } from '../market'
 import { historyBusinessRecords } from './order-history'
 import type { Bindings } from '../../auth.server'
 import { audit,changed,commit,digest,live } from '../access'
@@ -26,9 +27,9 @@ export async function directory(env:Bindings,a:Actor) {
   const book=addresses.results.filter(address=>mailboxes.includes(address.email)).map(({value_json,...address})=>({...address,address:JSON.parse(value_json)}))
   return {id:r.id,revision:r.revision,...value,emails:mailboxes,orderCount:allPaid.length,paidCents,refundedCents,lifetimeValueCents:paidCents-refundedCents,states,...(['owner','admin'].includes(a.role)?{addresses:book}:{})}
  })
- const saved=segments.results.map(({value_json,...s})=>{const value=JSON.parse(value_json);return {...s,value,members:customers.filter(c=>(!value.tag||c.tags.includes(value.tag))&&c.lifetimeValueCents>=value.minimumSpentCents&&c.orderCount>=value.minimumOrders&&(!value.state||c.states.includes(value.state))).map(c=>c.id)}})
+ const saved=segments.results.map(({value_json,...s})=>{const value=JSON.parse(value_json);return {...s,value,members:customers.filter(c=>(!value.tag||c.tags.includes(value.tag))&&c.lifetimeValueCents>=value.minimumSpentCents&&c.orderCount>=value.minimumOrders&&(!value.state||c.states.some(state=>stateKey(state)===value.state))).map(c=>c.id)}})
  await live(env,a)
- return {customers,segments:saved,currency:'usd',orderCountBasis:'paid_orders',lifetimeValueBasis:'paid_total_less_succeeded_refunds',ownership:'Only the independently verified mailbox grants customer order access; directory merges grant none.'}
+ return {customers,segments:saved,currency:shopCurrency,orderCountBasis:'paid_orders',lifetimeValueBasis:'paid_total_less_succeeded_refunds',ownership:'Only the independently verified mailbox grants customer order access; directory merges grant none.'}
 }
 function importRows(p:any) {
  if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>200)fail('INPUT','Import 1 to 200 customer rows.',400)
@@ -60,8 +61,8 @@ export async function customerCommand(env:Bindings,a:Actor,p:any) {
  directoryAuthority(a)
  const type=text(p.type,'Customer action',40)
  if(type==='segment.save') {
-  const v=p.segment??{},value={name:text(v.name,'Segment name',100),tag:optional(v.tag,'Tag',40),minimumSpentCents:integer(v.minimumSpentCents??0,'Minimum spent cents',0),minimumOrders:integer(v.minimumOrders??0,'Minimum orders',0,1000000),state:optional(v.state,'State',2).toUpperCase()},id=p.id?text(p.id,'Segment ID',100):crypto.randomUUID(),revision=crypto.randomUUID()
-  if(value.state&&!/^[A-Z]{2}$/.test(value.state))fail('INPUT','Use a two-letter state/province.',400)
+  const v=p.segment??{},value={name:text(v.name,'Segment name',100),tag:optional(v.tag,'Tag',40),minimumSpentCents:integer(v.minimumSpentCents??0,'Minimum spent cents',0),minimumOrders:integer(v.minimumOrders??0,'Minimum orders',0,1000000),state:optional(v.state,'State',stateLimit).toUpperCase()},id=p.id?text(p.id,'Segment ID',100):crypto.randomUUID(),revision=crypto.randomUUID()
+  if(value.state&&!addressCountries.some(code=>placeRules(code).state.test(value.state)))fail('INPUT',homeCountry==='US'?'Use a two-letter state/province.':'Use a state this shop delivers to, such as NSW.',400)
   const statement=p.id?env.DB.prepare('UPDATE st_customer_segments SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(value),revision,id,p.revision??''):env.DB.prepare('INSERT INTO st_customer_segments VALUES(?,?,?)').bind(id,revision,JSON.stringify(value))
   await commit(env.DB,a,[statement,changed(env.DB),audit(env.DB,a,id,'customer.segment-saved')]);return directory(env,a)
  }

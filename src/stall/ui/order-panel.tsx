@@ -1,3 +1,4 @@
+import { countryName, currencyCode, placeName, taxName } from '../market'
 import { BankTransferReceipt } from './bank-transfer'
 import { Tooltip } from './tooltip'
 import { useCan } from './authority'
@@ -6,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Approval, Order, Run } from './types'
 import { money } from './api'
 import { Badge, RecordDetail } from './primitives'
-import { countryName, humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
+import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { parcelQuantity, RecoverForm, remainingQuantity, ShipForm } from './order-forms'
 import { caseRefundDraft, type ShipmentLine } from '../model'
@@ -178,10 +179,10 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
     <section className="st-panel-block st-sums">
       <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(order.shippingCents ?? 0)}</span></p>
       {order.shipping?.estimate && <p className="st-small">Estimated delivery at checkout {deliveryEstimateLabel(order.shipping.estimate)}</p>}
-      {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ZIP ${order.shipping.postalCode}`, !!order.shipping.profiles.length && `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
+      {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ${placeName(order.shipping.country ?? 'US', order.shipping.postalCode)}`, !!order.shipping.profiles.length && `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
       {order.tax&&<><p><span>Sales tax</span><span className="st-money">{money(order.tax.taxCents)}</span></p><details><summary>Tax calculation and transaction</summary><dl className="st-definition"><div><dt>Calculation</dt><dd>{order.tax.calculationId}</dd></div><div><dt>Tax transaction</dt><dd>{order.tax.transactionId??'Awaiting original transaction evidence'}</dd></div></dl></details></>}
-      {order.movedFrom&&<>{!!order.movedFrom.discountCents&&<p><span>Discount</span><span className="st-money">−{money(order.movedFrom.discountCents)}</span></p>}{!!order.movedFrom.taxCents&&<p><span>Sales tax collected in {order.movedFrom.system}</span><span className="st-money">{money(order.movedFrom.taxCents)}</span></p>}<p className="st-small">Moved from {order.movedFrom.system}{order.movedFrom.recordId&&` order ${order.movedFrom.recordId}`}. The payment is there, so refund it there and record the refund here.</p></>}
-      <p><span>Order total · USD</span><strong>{money(order.totalCents)}</strong></p>
+      {order.movedFrom&&<>{!!order.movedFrom.discountCents&&<p><span>Discount</span><span className="st-money">−{money(order.movedFrom.discountCents)}</span></p>}{!!order.movedFrom.taxCents&&<p><span>{taxName} collected in {order.movedFrom.system}</span><span className="st-money">{money(order.movedFrom.taxCents)}</span></p>}<p className="st-small">Moved from {order.movedFrom.system}{order.movedFrom.recordId&&` order ${order.movedFrom.recordId}`}. The payment is there, so refund it there and record the refund here.</p></>}
+      <p><span>Order total · {currencyCode}</span><strong>{money(order.totalCents)}</strong></p>
       <p><span>Payment</span><span>{order.payment?.source==='staff' ? `Recorded ${shortTime(order.payment.paidAt)}` : order.payment ? `Paid ${shortTime(order.payment.paidAt)} · ${order.payment.source==='store_credit'?'Store credit':'Stripe'}` : order.bankTransferArchived ? 'Historical unpaid bank transfer' : order.bankTransfer ? 'Awaiting bank transfer' : humanLabel(order.status)}</span></p>
       {order.payment?.source==='staff'&&<p className="st-small">{staffPaymentLabel}</p>}
       {order.manualPayment&&<p><span>{order.manualPayment.method.replace('_',' ')} · received {order.manualPayment.receivedOn}</span><span>{order.manualPayment.reference}</span></p>}

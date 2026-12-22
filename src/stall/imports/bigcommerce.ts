@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { Buffer } from 'node:buffer';
 import { canonicalJson, sha256, type SourceBundle } from '../../modules/import-kit/src/d1/index';
 import { parseCSV, productPriceCents } from './csv';
@@ -92,7 +93,7 @@ export function bigCommerceSource(csv: string, namespace = 'bigcommerce-products
     records,
     diagnostics: [
       { severity: 'warning', code: 'IMPORT_DRAFTS_ONLY', message: 'All imported products remain unpublished. A human must approve each product after Pier SKU validation.' },
-      { severity: 'warning', code: 'BIGCOMMERCE_COVERAGE', message: 'Only SKU, name, description and base USD Price become listing values. The original CSV retains other fields, including sale prices, stock, categories, dates and media references.' },
+      { severity: 'warning', code: 'BIGCOMMERCE_COVERAGE', message: `Only SKU, name, description and base ${currencyCode} Price become listing values. The original CSV retains other fields, including sale prices, stock, categories, dates and media references.` },
     ],
     artifacts: [{ name: artifact, sha256: hash, size: bytes.length, original: { status: 'available', base64: bytes.toString('base64') } }],
   };

@@ -1,5 +1,6 @@
 import type { Bindings } from '../../auth.server'
 import { digest } from '../access'
+import { homeCountry,stateKey } from '../market'
 import { email,fail,type Order,type Line,type OrderShipping } from '../model'
 import { priceSelection,selectLines } from '../order-selection'
 import { catalogue } from '../pier'
@@ -29,7 +30,7 @@ async function customerEligible(env:Bindings,rule:Rule,address:string,verifiedEm
  const spent=allPaid.reduce((n,o)=>n+o.totalCents-o.refunds.filter(r=>r.status==='succeeded').reduce((n,r)=>n+r.amountCents,0),0),tags=JSON.parse(profile.value_json).tags??[]
  const addresses=(await env.DB.prepare('SELECT email,value_json FROM st_customer_addresses').all<{email:string;value_json:string}>()).results.filter(r=>mailboxes.includes(r.email))
  const states=[...allPaid.map(o=>o.shippingDetails?.address.state),...addresses.map(r=>JSON.parse(r.value_json).state)]
- for(const id of rule.segmentIds){const row=await env.DB.prepare('SELECT value_json FROM st_customer_segments WHERE id=?').bind(id).first<{value_json:string}>();if(!row)continue;const s=JSON.parse(row.value_json);if((!s.tag||tags.includes(s.tag))&&spent>=s.minimumSpentCents&&allPaid.length>=s.minimumOrders&&(!s.state||states.includes(s.state)))return true}
+ for(const id of rule.segmentIds){const row=await env.DB.prepare('SELECT value_json FROM st_customer_segments WHERE id=?').bind(id).first<{value_json:string}>();if(!row)continue;const s=JSON.parse(row.value_json);if((!s.tag||tags.includes(s.tag))&&spent>=s.minimumSpentCents&&allPaid.length>=s.minimumOrders&&(!s.state||states.some(state=>stateKey(state)===s.state)))return true}
  return false
 }
 export async function qualification(env:Bindings,code:unknown,address:string,subtotalCents:number,shippingCents:number,shippingKind:string,context?:Context) {
@@ -62,8 +63,10 @@ export async function qualification(env:Bindings,code:unknown,address:string,sub
   if(!await customerEligible(env,rule,address,context?.verifiedEmail))deny('CUSTOMER_ELIGIBILITY','This promotion requires a currently verified eligible customer account.')
   if(rule.type==='free_shipping') {
    if(shippingKind!=='ship'||shippingCents<=0)deny('NO_SHIPPING_CHARGE','This promotion requires a paid shipping service.')
-   if(rule.countries.length&&!rule.countries.includes(context?.country??'US'))deny('COUNTRY','This shipping destination is not eligible.')
-   if(rule.zones.length&&!rule.zones.some(z=>context?.shipping.postalCode?.startsWith(z)))deny('SHIPPING_ZONE','This shipping zone is not eligible.')
+   if(rule.countries.length&&!rule.countries.includes(context?.country??context?.shipping.country??'US'))deny('COUNTRY','This shipping destination is not eligible.')
+   // Two countries can share a prefix: one entered without a country means the shop's own.
+   const zoned=rule.countries.length||(context?.shipping.country??homeCountry)===homeCountry
+   if(rule.zones.length&&!(zoned&&rule.zones.some(z=>context?.shipping.postalCode?.startsWith(z))))deny('SHIPPING_ZONE','This shipping zone is not eligible.')
    if(rule.maximumRateCents!==null&&shippingCents>rule.maximumRateCents)deny('SHIPPING_RATE','This shipping rate exceeds the promotion maximum.')
   }
   if(applied.some(previous=>!previous.combines[discountClass(rule)]||!rule.combines[discountClass(previous)]))deny('COMBINATION','These promotions cannot be combined. Remove the conflicting code and review again.')

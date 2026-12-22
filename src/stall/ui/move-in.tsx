@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { humanLabel, shortId } from './presentation'
 import { useEffect, useRef, useState } from 'react'
 import type { Diagnostic, ImportJob, ImportPlan } from '../../modules/import-kit/src/types'
@@ -176,9 +177,9 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
     <div className="st-panel st-stack">
       <div className="st-heading-row"><h2><span className="st-step-number">1.</span> Add your CSV</h2></div>
-      <p className="st-small">Upload the WooCommerce Products export as downloaded, or the Shopify products export as downloaded. Use USD prices and SKUs that match Pier. A full Shopify export brings variants, tags, photos and web addresses, and your approval publishes the products that were live there and are stocked in Pier. Other files stage products for approval.</p>
+      <p className="st-small">Upload the WooCommerce Products export as downloaded, or the Shopify products export as downloaded. Use {currencyCode} prices and SKUs that match Pier. A full Shopify export brings variants, tags, photos and web addresses, and your approval publishes the products that were live there and are stocked in Pier. Other files stage products for approval.</p>
       <p className="st-small">For Squarespace, upload the original Products CSV from <strong>Products → Export all</strong>. Physical products with one SKU are staged for approval.</p>
-      <p className="st-small">For BigCommerce, use the downloaded Products CSV from the Modern export or the Legacy Bulk Edit template. Stall stages single-SKU physical products using the base USD price.</p>
+      <p className="st-small">For BigCommerce, use the downloaded Products CSV from the Modern export or the Legacy Bulk Edit template. Stall stages single-SKU physical products using the base {currencyCode} price.</p>
       <label>Choose a CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
         const picker = event.currentTarget
         const file = picker.files?.[0]

@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { sha256, type SourceBundle } from '../../modules/import-kit/src/d1/index'
+import { currencyCode } from '../market'
 import { legacyHandle } from '../redirect-paths'
 import { parseCSV, productPriceCents } from './csv'
 import { plainDescription } from './description'
@@ -127,6 +128,7 @@ export function shopifyCatalog(csv: string, photos: Set<string>) {
  })
  const say = (code: string, message: string): Diagnostic => ({ severity: 'warning', code, message })
  const diagnostics: Diagnostic[] = [
+  ...(currencyCode === 'USD' ? [] : [say('SHOPIFY_CURRENCY', `This file does not say which currency its prices are in. They are taken as ${currencyCode}, the currency this shop sells in, and nothing is converted. Check that the Shopify shop sold in ${currencyCode}.`)]),
   say('SHOPIFY_STOCK', 'No quantity is read from this file. Stock lives in Pier: open it with Shopify’s Available count. When paid orders still to be sent also move, add the units in those orders: each reserves its own share, so what can be sold stays what Shopify calls Available.'),
   say('SHOPIFY_NOT_IN_EXPORT', 'Shopify leaves collection membership, product relations and other channels out of this file. Collections come in through a Kind,ID,Value catalog file.'),
   ...(missing.size ? [say('SHOPIFY_PHOTOS', `${missing.size} of ${wanted} photos are not in this shop yet. Copy them, then preview again: products applied now arrive without them.`)] : []),

@@ -1,3 +1,4 @@
+import { currencyCode, namesCountry } from '../market'
 import { useRef, useState } from 'react'
 import { errorMessage, money, request } from './api'
 import { Notice } from './primitives'
@@ -7,9 +8,14 @@ import { useCan } from './authority'
 export type OpenOrder = {
   customerEmail: string; name: string; address: { line1: string; line2?: string; city: string; state: string; postal_code: string; country: string }
   lines: { sku: string; quantity: number; unitCents: number }[]; expectedTotalCents: number
-  movedFrom: { system: string; recordId: string; placedAt: string; shippingCents?: number; discountCents?: number; taxCents?: number; shippingName?: string; note?: string }
+  movedFrom: { system: string; recordId: string; placedAt: string; currency?: string; shippingCents?: number; discountCents?: number; taxCents?: number; shippingName?: string; note?: string }
 }
 type Recorded = { status: string; error?: string }
+/** What was paid, under the currency the file gives it; a file that names none is in US dollars. */
+function paid(order: OpenOrder, cents: number) {
+  const named = String(order.movedFrom.currency ?? 'USD').toUpperCase()
+  return named === currencyCode ? money(cents) : `${(cents / 100).toFixed(2)} ${named}`
+}
 
 /** Orders paid in the old shop and still to be sent. A person confirms the list once; each order keeps its own result. */
 export function OpenOrders({ reload }: { reload: () => Promise<void> }) {
@@ -52,8 +58,8 @@ export function OpenOrders({ reload }: { reload: () => Promise<void> }) {
         <thead><tr><th scope="col">Order</th><th scope="col">Placed</th><th scope="col">Customer</th><th scope="col">Items</th><th scope="col">Paid</th><th scope="col">Result</th></tr></thead>
         <tbody>{orders.map(order => { const result = results[order.movedFrom.recordId]; return <tr key={order.movedFrom.recordId}>
           <th scope="row">{order.movedFrom.recordId}</th><td><When at={order.movedFrom.placedAt} /></td>
-          <td style={{ overflowWrap: 'anywhere', minWidth: '10rem' }}>{order.name}<div>{order.customerEmail}</div><div>{[order.address.line1, order.address.line2, order.address.city, order.address.state, order.address.postal_code].filter(Boolean).join(', ')}</div>{order.movedFrom.note && <div>Note: {order.movedFrom.note}</div>}</td>
-          <td>{order.lines.map(line => <div key={line.sku}>{line.quantity} × {line.sku} at {money(line.unitCents)}</div>)}</td><td>{money(order.expectedTotalCents)}</td>
+          <td style={{ overflowWrap: 'anywhere', minWidth: '10rem' }}>{order.name}<div>{order.customerEmail}</div><div>{[order.address.line1, order.address.line2, order.address.city, order.address.state, order.address.postal_code, namesCountry && order.address.country].filter(Boolean).join(', ')}</div>{order.movedFrom.note && <div>Note: {order.movedFrom.note}</div>}</td>
+          <td>{order.lines.map(line => <div key={line.sku}>{line.quantity} × {line.sku} at {paid(order, line.unitCents)}</div>)}</td><td>{paid(order, order.expectedTotalCents)}</td>
           <td>{result ? result.error ?? (result.status === 'shortfall' ? 'Recorded. Pier is short of stock.' : 'Recorded') : 'Ready'}</td></tr> })}</tbody></table></div>
       {!done && <label className="st-checkbox"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />These orders are paid, unsent and held in the old shop, which will not send them. This shop sends them from now on.</label>}
       <div className="st-actions"><button disabled={busy || !confirmed || done} onClick={() => void record()}>{done ? 'Orders recorded' : `Record ${orders.length} paid orders`}</button></div>

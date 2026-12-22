@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import type { Bindings } from '../../auth.server'
 import { live } from '../access'
 import { fail, integer, text, type Actor } from '../model'
@@ -40,7 +41,7 @@ export async function promotionReport(env: Bindings, actor: Actor, params: URLSe
   ])
   const rows = page.results.slice(0, limit) as { orderId: string }[], totals = summary.results[0] as Record<string, number>
   const tax=taxSummary.results[0] as Record<string,number>
-  return { taxTotals:{paidTaxCents:tax.paid&&tax.paid===tax.priced?tax.taxCents:null,refundedTaxCents:tax.refundedTaxCents,pendingTaxReversalCents:tax.pendingTaxReversalCents},promotionId: id, currency: 'USD', totals: { ...totals, netPaidCents: totals.grossPaidCents - totals.refundedCents }, orders: rows,
+  return { taxTotals:{paidTaxCents:tax.paid&&tax.paid===tax.priced?tax.taxCents:null,refundedTaxCents:tax.refundedTaxCents,pendingTaxReversalCents:tax.pendingTaxReversalCents},promotionId: id, currency: currencyCode, totals: { ...totals, netPaidCents: totals.grossPaidCents - totals.refundedCents }, orders: rows,
     nextAfter: page.results.length > limit ? rows.at(-1)!.orderId : null,
     taxNotice: tax.priced?'Tax is recorded from the original provider calculations. Refund tax follows the original discounted lines. Unknown tax stays unknown.':'No tax was calculated for these orders. Tax amounts are unavailable; this report does not verify a zero tax obligation.',
     budgetPolicy: 'Paid checkouts permanently consume promotion budget. A Stripe checkout releases its reservation once Stripe reports it expired or never created. Bank transfer keeps its reservation through staff receipt. Refunds do not restore budget. Net paid subtracts succeeded refunds only; pending refunds are shown separately.' }
@@ -60,5 +61,5 @@ export async function campaignReport(env:Bindings,actor:Actor) {
   return {orderId:o.id,paid,subtotalCents:o.lines.reduce((n:number,l:any)=>n+l.unitCents*l.quantity,0),discountCents:o.promotion.discountCents,lineDiscountCents:o.promotion.lineDiscounts?.reduce((n:number,l:any)=>n+l.discountCents,0)??0,shippingCents:o.shippingCents??0,taxCents:o.tax?.taxCents??null,totalCents:o.totalCents,refundedCents,refundedTaxCents,pendingTaxReversalCents,netPaidCents:paid?o.totalCents-refundedCents:0,promotions:o.promotion.components?.map((c:any)=>({id:c.id,revision:c.revision,discountCents:c.discountCents}))??[{id:o.promotion.id,revision:o.promotion.revision,discountCents:o.promotion.discountCents}]}
  })
  const paid=rows.filter(r=>r.paid),sum=(key:keyof typeof rows[number])=>paid.reduce((n,r)=>n+Number(r[key]??0),0)
- return {currency:'USD',allocations:allocations.results,codes:codes.results,orders:rows,events:events.results,totals:{orders:rows.length,paidOrders:paid.length,subtotalCents:sum('subtotalCents'),discountCents:sum('discountCents'),lineDiscountCents:sum('lineDiscountCents'),shippingCents:sum('shippingCents'),taxCents:paid.length&&paid.every(r=>r.taxCents!==null)?sum('taxCents'):null,totalCents:sum('totalCents'),refundedCents:sum('refundedCents'),refundedTaxCents:sum('refundedTaxCents'),pendingTaxReversalCents:sum('pendingTaxReversalCents'),netPaidCents:sum('netPaidCents')},policy:'Combined purchase totals count each order once. Campaign allocations consume their own budgets. Unknown tax remains unknown. Refunds retain paid promotion use and budget.'}
+ return {currency:currencyCode,allocations:allocations.results,codes:codes.results,orders:rows,events:events.results,totals:{orders:rows.length,paidOrders:paid.length,subtotalCents:sum('subtotalCents'),discountCents:sum('discountCents'),lineDiscountCents:sum('lineDiscountCents'),shippingCents:sum('shippingCents'),taxCents:paid.length&&paid.every(r=>r.taxCents!==null)?sum('taxCents'):null,totalCents:sum('totalCents'),refundedCents:sum('refundedCents'),refundedTaxCents:sum('refundedTaxCents'),pendingTaxReversalCents:sum('pendingTaxReversalCents'),netPaidCents:sum('netPaidCents')},policy:'Combined purchase totals count each order once. Campaign allocations consume their own budgets. Unknown tax remains unknown. Refunds retain paid promotion use and budget.'}
 }

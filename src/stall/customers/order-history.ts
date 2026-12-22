@@ -1,13 +1,14 @@
+import { shopCurrency,type Currency } from '../market'
 import type { Bindings } from '../../auth.server'
 import { audit,commit,digest } from '../access'
 import { email,fail,integer,Problem,text,type Actor } from '../model'
 import { rawBody } from '../stripe'
 import { addressValue,customerCommit,requireProvenEmail } from './account'
 import { directoryAuthority } from './directory'
-import { liveSourceOrders,noLiveSourceOrder } from '../source-orders'
+import { liveSourceOrders,noLiveSourceOrder,requireShopCurrency } from '../source-orders'
 
 type HistoryLine={sku:string;name:string;quantity:number;unitCents:number}
-export type HistoricalOrder={id:string;createdAt:string;status:string;totalCents:number;currency:'usd';paid:boolean;lines:HistoryLine[];shippingCents:number;taxCents:number;discountCents?:number;shippingDetails?:{name:string;address:ReturnType<typeof addressValue>};refunds:{id:string;status:string;amountCents:number;lines:never[]}[];shipment:null|{status:string;dispatches:{shippedAt:string;deliveryStatus:string;tracking:{trackingCode?:string;trackingUrl?:string}[]}[]};source:{system:string;recordId:string};imported:true}
+export type HistoricalOrder={id:string;createdAt:string;status:string;totalCents:number;currency:Currency;paid:boolean;lines:HistoryLine[];shippingCents:number;taxCents:number;discountCents?:number;shippingDetails?:{name:string;address:ReturnType<typeof addressValue>};refunds:{id:string;status:string;amountCents:number;lines:never[]}[];shipment:null|{status:string;dispatches:{shippedAt:string;deliveryStatus:string;tracking:{trackingCode?:string;trackingUrl?:string}[]}[]};source:{system:string;recordId:string};imported:true}
 type Row={id:string;source_key:string;email:string|null;revision:string;value_json:string}
 const json=(value:unknown)=>Response.json(value,{headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
 function exact(value:any,keys:string[]) {
@@ -44,8 +45,9 @@ async function normalize(p:any) {
  if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>200)fail('INPUT','Import 1 to 200 historical orders.',400)
  const keys=new Set<string>()
  return Promise.all(p.rows.map(async(r:any)=>{
-  exact(r,['recordId','email','createdAt','status','paid','lines','shippingCents','taxCents','discountCents','totalCents','address','refunds','tracking'])
-  const recordId=reference(r.recordId,'Source order reference',200),sourceKey=await digest(JSON.stringify([source,recordId])),mailbox=email(r.email)
+  exact(r,['recordId','email','createdAt','status','paid','lines','shippingCents','taxCents','discountCents','totalCents','currency','address','refunds','tracking'])
+  const recordId=reference(r.recordId,'Source order reference',200);requireShopCurrency(r.currency,`Order ${recordId}`)
+  const sourceKey=await digest(JSON.stringify([source,recordId])),mailbox=email(r.email)
   if(keys.has(sourceKey))fail('INPUT','Each source order may appear only once in an import.',400)
   keys.add(sourceKey)
   if(typeof r.paid!=='boolean'||!['processing','paid','shipped','cancelled','refunded','partially_refunded'].includes(r.status))fail('INPUT','State whether the source order was paid and use a documented order status.',400)
@@ -74,7 +76,7 @@ async function normalize(p:any) {
    const address=addressValue(r.address)
    shippingDetails={name:address.name,address}
   }
-  const value:HistoricalOrder={id:'history-'+sourceKey,createdAt:stamp(r.createdAt),status:r.status,totalCents,currency:'usd',paid:r.paid,lines,shippingCents,taxCents,...(discountCents?{discountCents}:{}),...(shippingDetails?{shippingDetails}:{}),refunds,shipment:tracking(r.tracking),source:{system:source,recordId},imported:true}
+  const value:HistoricalOrder={id:'history-'+sourceKey,createdAt:stamp(r.createdAt),status:r.status,totalCents,currency:shopCurrency,paid:r.paid,lines,shippingCents,taxCents,...(discountCents?{discountCents}:{}),...(shippingDetails?{shippingDetails}:{}),refunds,shipment:tracking(r.tracking),source:{system:source,recordId},imported:true}
   return {id:value.id,sourceKey,email:mailbox,value}
  }))
 }

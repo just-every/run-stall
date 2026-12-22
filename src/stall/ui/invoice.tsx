@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useEffect, useState } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import type { Invoice } from '../order-draft-model'
@@ -42,7 +43,7 @@ export function InvoicePage() {
   {invoice&&<div className="st-stack">
    <ul className="st-lines">{invoice.lines.map(line=><li key={line.sku}><span>{line.name} × {line.quantity}</span><strong>{money(line.unitCents*line.quantity)}</strong></li>)}</ul>
    <div className="st-row"><span>Shipping</span><strong>{money(invoice.shippingCents)}</strong></div>
-   <div className="st-total"><span>Amount due · USD</span><strong>{money(invoice.totalCents)}</strong></div>
+   <div className="st-total"><span>Amount due · {currencyCode}</span><strong>{money(invoice.totalCents)}</strong></div>
    <h3>Payment instructions</h3>
    <p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{invoice.paymentInstructions}</p>
    <p className="st-small">Pay the shop using these instructions. This page does not collect payment.</p>

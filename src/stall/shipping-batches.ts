@@ -1,3 +1,4 @@
+import { adjectives,delivers,shipsTo,validPlace } from './market'
 import type { Bindings } from '../auth.server'
 import { audit, commit } from './access'
 import { exactRevision, finishShipment } from './fulfilment'
@@ -69,8 +70,8 @@ function checkOrder(order:Order) {
   fail('REFUNDED','Payment was fully refunded.')
  if(order.status!=='reserved'||!order.reservation) fail('STOCK_NOT_RESERVED','Stock is not fully reserved.')
  const to=order.shippingDetails, address=to?.address
- if(!to?.name.trim()||!address?.line1.trim()||!address.city.trim()||!/^[A-Z]{2}$/i.test(address.state)||!/^\d{5}(-\d{4})?$/.test(address.postal_code)||address.country!=='US')
-  fail('SHIPPING_ADDRESS','A complete US shipping address is required.')
+ if(!to?.name.trim()||!address?.line1.trim()||!address.city.trim()||!delivers(address.country)||!validPlace(address))
+  fail('SHIPPING_ADDRESS',`A complete ${adjectives(shipsTo,'or')} shipping address is required.`)
 }
 
 function checkReservation(order:Order,snapshot:Awaited<ReturnType<typeof pierState>>) {

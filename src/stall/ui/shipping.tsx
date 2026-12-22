@@ -1,4 +1,5 @@
 // Shipping profiles, the pickup place and local-delivery area, and which products use which profile.
+import { countryName, namesCountry, postalName, shipsTo } from '../market'
 import { useState } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import type { Run, ShippingState } from './types'
@@ -21,11 +22,11 @@ export function ShippingView({ data, busy, run, reload }: { data: ShippingState;
       <div className="st-table-wrap"><table className="st-activity-table"><caption className="st-sr-only">Shipping profiles</caption><thead><tr><th scope="col">Profile</th><th scope="col">Services and rates</th><th scope="col">Where</th><th scope="col">Products</th><th scope="col"><span className="st-sr-only">Actions</span></th></tr></thead><tbody>{data.profiles.map(entry => <tr key={entry.id}>
         <td><strong>{entry.value.name}</strong><small> {entry.id}</small>{entry.value.shipFrom && <small> · from {entry.value.shipFrom}</small>}</td>
         <td>{entry.value.services.length ? <ul>{entry.value.services.map(service => <li key={service.code}>{service.name}: {rateSummary(service)}</li>)}</ul> : 'No shipped services'}{(entry.value.pickup || entry.value.delivery) && <small>{[entry.value.pickup && 'Pickup', entry.value.delivery && 'Local delivery'].filter(Boolean).join(' and ')} allowed</small>}</td>
-        <td>{entry.value.zones.length ? entry.value.zones.map(zone => zone.name).join(', ') : 'Everywhere in the US'}</td>
+        <td>{entry.value.zones.length ? entry.value.zones.map(zone => zone.name).join(', ') : namesCountry ? `Everywhere in ${shipsTo.map(countryName).join(' and ')}` : 'Everywhere in the US'}</td>
         <td>{entry.id === 'general' ? <Badge value="Default" /> : used(entry.id)}</td>
         <td><div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => setEditing(entry.id)}>Edit<span className="st-sr-only"> {entry.value.name}</span></button>{entry.id !== 'general' && <button className="st-secondary" disabled={busy} onClick={() => void run('shipping.profile.delete', { id: entry.id, revision: entry.revision })}>Remove<span className="st-sr-only"> {entry.value.name}</span></button>}</div></td>
       </tr>)}</tbody></table></div>
-      <p className="st-small">Shipping a basket to a ZIP code your zones do not cover is refused before payment. Carrier-calculated rates need a shipping provider (SHIP-001).</p>
+      <p className="st-small">Shipping a basket to a {postalName()} your zones do not cover is refused before payment. Carrier-calculated rates need a shipping provider (SHIP-001).</p>
     </div>)}
     {tab === 'places' && <PlacesEditor key={`${data.places.pickup?.revision}${data.places.delivery?.revision}`} places={data.places} busy={busy} run={run} />}
     {tab === 'products' && <AssignProducts data={data} reload={reload} />}

@@ -14,6 +14,7 @@ import { readOrder,saveOrder } from './store'
 import { paidCheckoutResult,paidSession,reservePaid } from './payments'
 import { sendConfirmation } from './order-mail'
 import { requireTaxDestination } from './tax/commerce-provider'
+import { adjectives,anAddress,delivers,postalName,shipsTo } from './market'
 import { email,fail,integer,physicalLines,Problem,shopCurrency,text,type Order } from './model'
 import { promotionCode } from './promotions/model'
 import { purchasePromotion,reservePromotion } from './promotions/eligibility'
@@ -50,7 +51,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
    if(!transfer.revision||!transfer.enabled||taxMode.enabled) fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for this checkout.',409)
   } else if(!credit&&!paymentsReady(env)) fail('STRIPE_UNAVAILABLE','Connect Stripe on Settings before accepting payments.',503)
   const priced=await priceSelection(env,selection,undefined,p.shipping)
-  if(priced.shipping.service.kind!=='digital'&&shopper?.address&&shopper.address.country!=='US')fail('DESTINATION_UNAVAILABLE','This checkout currently serves US delivery only.',400)
+  if(priced.shipping.service.kind!=='digital'&&shopper?.address&&shopper.address.country!==(priced.shipping.country??'US'))fail('DESTINATION_UNAVAILABLE',delivers(shopper.address.country)?'Review shipping for the delivery address country.':`This checkout currently serves ${adjectives(shipsTo,'and')} delivery only.`,400)
   const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail)
   // Automatic offers reserve the same shared budget as explicit codes.
   if(qualified&&client!==undefined)await rate(env,'promotion-checkout:'+client,5)
@@ -59,10 +60,10 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   const {lines,shipping}=priced,shippingCents=priced.shippingCents-(qualified?.snapshot.shippingDiscountCents??0),netTotalCents=priced.totalCents-(qualified?.discountCents??0)
   let shippingDetails:Order['shippingDetails']
   if(bankTransfer&&shipping.service.kind!=='pickup') {
-   if(!shopper?.address) fail('ADDRESS_REQUIRED','Enter a US delivery address for this bank transfer order.',400)
+   if(!shopper?.address) fail('ADDRESS_REQUIRED',`Enter ${anAddress(shipsTo,'delivery address')} for this bank transfer order.`,400)
    const {name,...address}=shopper.address
    if(shipping.postalCode&&address.postal_code.slice(0,5)!==shipping.postalCode)
-    fail('DESTINATION_CHANGED','Review shipping for the delivery address ZIP code.')
+    fail('DESTINATION_CHANGED',`Review shipping for the delivery address ${postalName(address.country)}.`)
    shippingDetails={name,address}
   }
   const tax=await checkoutTax(env,p,lines,shippingCents,customerEmail,shipping,qualified?.snapshot,verifiedCustomerEmail),totalCents=tax?.totalCents??netTotalCents

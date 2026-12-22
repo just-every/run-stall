@@ -1,3 +1,4 @@
+import type { Country,Currency } from './market'
 import type { DigitalFile } from './listing'
 import type { TaxSnapshot } from './tax/commerce-provider'
 import type { TaxRefundAllocation } from './tax/transactions'
@@ -29,11 +30,9 @@ export const shipmentStarted=(shipment?:Shipment)=>!!shipment&&(shipment.status!
 export const canceledOrder=(order:Pick<Order,'refunds'|'shipment'>)=>!shipmentStarted(order.shipment)&&order.refunds.some(r=>r.kind==='cancellation'&&r.status==='succeeded')
 /** A case refund awaiting approval. A cancellation draft lapses once goods have left. */
 export const caseRefundDraft=(order:Pick<Order,'refunds'|'shipment'>)=>order.refunds.some(r=>r.returnCaseId&&r.status==='draft'&&!(r.kind==='cancellation'&&shipmentStarted(order.shipment)))
-// The shop sells in US dollars and ships within the United States (Stripe's codes).
-export const shopCurrency='usd'
-export const shopCountry='US'
+export { shopCurrency,homeCountry as shopCountry } from './market'
 export type DeliveryEstimate={earliest:string;latest:string}
-export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'|'digital'};postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];estimate?:DeliveryEstimate;place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
+export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'|'digital'};country?:Country;postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];estimate?:DeliveryEstimate;place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
 export type OrderPickup={
  ready:{by:string;at:string;refusal?:MailRefusal;notice:'pending'|'sent'|'failed'|'uncertain'|'off'}
  collection?:Approval & {completedAt?:string;dispatchId?:string}
@@ -53,7 +52,7 @@ export type Substitution={
 )
 /** A paid order another shop took and this one fulfils. Its tax and discount are what the customer paid there. */
 export type MovedFrom={system:string;recordId?:string;discountCents:number;taxCents:number}
-export type Order={movedFrom?:MovedFrom;bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off';refusal?:MailRefusal};trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:typeof shopCurrency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[]}
+export type Order={movedFrom?:MovedFrom;bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off';refusal?:MailRefusal};trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:Currency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[]}
 // Imported history, staff-recorded sales and store-credit orders carry no processor payment confirmation.
 export function hasReceipt(order: Order): order is Order & { payment: Extract<Payment, { sessionId: string }> } {
  return !!order.payment && typeof order.payment.sessionId === 'string'

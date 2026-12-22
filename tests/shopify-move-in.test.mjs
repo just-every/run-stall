@@ -34,6 +34,17 @@ test('An order the old shop still owes something on stays there, and opening sto
  assert.throws(() => prepare({ ...source, inventory: source.inventory.replace('Available (not editable)', 'Something else') }, [stay]), /no Available count/)
  assert.ok(plain.consent.flat().some(row => row.channel === 'sms' && row.status === 'unsubscribed'), 'a no to texts comes along')
  assert.ok(plain.consent.flat().every(row => row.status === 'unsubscribed'), 'nobody is subscribed by a file without proof')
+
+ // The same shop in Australia: its own dollars, GST inside every price, and New Zealand within reach.
+ const abroad = exportsOf(company('2026-12-21', { fixed: true, country: 'AU' }).files), moved = prepare(abroad, [stay], 'Main', { currency: 'aud', shipsTo: ['AU', 'NZ'] })
+ assert.deepEqual([moved.open.length, moved.finish.map(entry => entry.order)], [8, [stay]])
+ for (const order of [...moved.open.map(({ movedFrom, ...order }) => ({ ...movedFrom, totalCents: order.expectedTotalCents, lines: order.lines })), ...moved.history.flat()]) {
+  assert.deepEqual([order.currency, order.taxCents], ['AUD', 0], order.recordId)
+  assert.equal(sum(order.lines.map(line => line.quantity * line.unitCents)) - (order.discountCents ?? 0) + order.shippingCents, order.totalCents, order.recordId)
+ }
+ const refused = prepare(abroad, [stay])
+ assert.deepEqual([refused.open.length, refused.history.length, new Set(refused.finish.map(entry => entry.why))], [0, 0, new Set(['is not in US dollars'])])
+ assert.ok(refused.left.some(entry => entry.what === 'orders in AUD' && entry.count === 908))
 })
 
 test('A whole Shopify shop moves in, its unsent orders ship once and its old addresses still lead somewhere', { timeout: 240_000 }, async t => {

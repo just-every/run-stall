@@ -1,6 +1,7 @@
 // Products in the pick's workspace: a dense table of products and the selected
 // product's panel, where revisions are prepared and published. A
 // revision the shop agent prepared carries the Agent note, as orders do.
+import { currencyCode } from '../market'
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import type { Product, ProductValue, Run, ShippingState, State } from './types'
@@ -36,7 +37,7 @@ function Editor({ editing, busy, run, done }: { editing: Product | null; busy: b
   }
   return <form id="product-editor" className="st-stack st-editor" onSubmit={event => void prepare(event)}>
     <h3>{editing ? <>Prepare changes to <span className="st-keep">{editing.id}</span></> : 'Prepare a product'}</h3>
-    <div className="st-editor-grid"><label>SKU<input required maxLength={100} value={value.sku} disabled={busy || !!editing} onChange={event => setValue({ ...value, sku: event.target.value })} /></label><label>Unit price · USD<input required inputMode="decimal" value={price} disabled={busy} onChange={event => setPrice(event.target.value)} placeholder="0.00" aria-describedby="price-help" /><small id="price-help">Dollars and cents, at most two decimal places.</small></label></div>
+    <div className="st-editor-grid"><label>SKU<input required maxLength={100} value={value.sku} disabled={busy || !!editing} onChange={event => setValue({ ...value, sku: event.target.value })} /></label><label>Unit price · {currencyCode}<input required inputMode="decimal" value={price} disabled={busy} onChange={event => setPrice(event.target.value)} placeholder="0.00" aria-describedby="price-help" /><small id="price-help">Dollars and cents, at most two decimal places.</small></label></div>
     <label>Product name<input required maxLength={200} value={value.name} disabled={busy} onChange={event => setValue({ ...value, name: event.target.value })} /></label>
     <label>Description<textarea rows={4} value={value.description} disabled={busy} maxLength={4000} onChange={event => setValue({ ...value, description: event.target.value })} /></label>
     <ProductDetailsEditor input={details} busy={busy} />
@@ -56,7 +57,7 @@ function ProductPanel({ product, preparedBy, busy, run, canApprove, onEdit, ship
   return <div className="st-panel-body st-product">
     <div className="st-panel-head"><h2>{product.value.name}</h2><Badge value={statusOf(product)} /></div>
     <p className="st-small">{product.id} · revision {shortId(product.revision)}</p>
-    <section className="st-panel-block st-sums"><p><span>Unit price · USD</span><strong>{money(product.value.unitCents)}</strong></p></section>
+    <section className="st-panel-block st-sums"><p><span>Unit price · {currencyCode}</span><strong>{money(product.value.unitCents)}</strong></p></section>
     {product.value.description && <section className="st-panel-block"><div className="st-row"><h3>Description</h3><button className="st-link st-edit-link" disabled={busy} onClick={onEdit}>Edit<span className="st-sr-only"> description</span></button></div><p>{product.value.description}</p></section>}
     <section className="st-panel-block"><h3>Current product details</h3><ProductDetailsView details={product.value.details} /><h4>Shop listing</h4><ListingView details={product.value.details} />{product.value.publishAt && <p className="st-small">Scheduled to go live {shortTime(product.value.publishAt)}</p>}</section>
     {shipping && canApprove && <ProductShipping sku={product.id} variants={(product.value.details?.variants ?? []).map(variant => variant.sku)} data={shipping} reload={reload} />}

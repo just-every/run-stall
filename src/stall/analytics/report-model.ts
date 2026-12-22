@@ -10,7 +10,7 @@ export type TrafficRow={value:string;sessions:number|null;paidOrders:number;netS
 export type ReportLine={sku:string;productSku:string;name:string;quantity:number;unitCents:number;refundedQuantity:number|null;grossSalesCents:number;netSalesCents:number}
 export type DrillOrder=Money & {id:string;createdAt:string;channel:string;customer:string|null;historical:boolean;test:boolean;conversion:boolean;lines:ReportLine[];analytics:Attribution|null;cost:CostRecord|null;references:{processor:string|null;processorRefunds:string[];taxTransaction:string|null;accounting:string[]};shopper:Order['shopper']|null;provenance:{source:string;sourceId:string;importedAt:string}|null}
 export type AnalyticsReport={
- currency:'USD';period:{from:string;to:string;timeZone:string;start:string;endExclusive:string};filters:Record<string,string>;
+ currency:string;period:{from:string;to:string;timeZone:string;start:string;endExclusive:string};filters:Record<string,string>;
  totals:Money & {paidOrders:number;conversionOrders:number;sessions:number|null;conversionRate:number|null};
  channels:({value:string;paidOrders:number;conversionOrders:number} & Money)[];dates:({value:string;paidOrders:number;conversionOrders:number} & Money)[];
  bestSellers:{products:Seller[];variants:Seller[]};traffic:Record<Dimension,TrafficRow[]>;

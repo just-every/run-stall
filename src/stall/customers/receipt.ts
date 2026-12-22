@@ -1,7 +1,8 @@
+import { currencyCode, money } from '../market'
 import pdfMake from 'pdfmake/build/pdfmake'
 import fonts from 'pdfmake/build/vfs_fonts'
 import { fail, hasReceipt, type Order } from '../model'
-import { lineDetail, usd } from '../order-mail'
+import { lineDetail } from '../order-mail'
 import { businessTimeZone } from '../preferences'
 
 // The Worker uses bundled fonts. Receipt fields are plain text throughout.
@@ -18,11 +19,11 @@ export async function receiptResponse(db: D1Database, order: Order): Promise<Res
  // alongside the full discount so even older free-shipping snapshots reconcile.
  const shipping = order.promotion?.originalShippingCents ?? order.shippingCents ?? 0
  const totals = [
-  ['Subtotal', usd(subtotal)],
-  ['Shipping', usd(shipping)],
-  ['Discounts', usd(0 - (order.promotion?.discountCents ?? 0))],
-  ['Tax', order.tax ? usd(order.tax.taxCents) : 'None recorded'],
-  ['Paid total (USD)', usd(order.totalCents)],
+  ['Subtotal', money(subtotal)],
+  ['Shipping', money(shipping)],
+  ['Discounts', money(0 - (order.promotion?.discountCents ?? 0))],
+  ['Tax', order.tax ? money(order.tax.taxCents) : 'None recorded'],
+  [`Paid total (${currencyCode})`, money(order.totalCents)],
  ]
  const pdf = pdfMake.createPdf({
   pageSize: 'LETTER',
@@ -38,7 +39,7 @@ export async function receiptResponse(db: D1Database, order: Order): Promise<Res
      ['Item', 'Qty', 'Unit price', 'Amount'].map(text => ({ text, bold: true })),
      ...order.lines.map(line => [
       { text: [line.name, line.sku, ...lineDetail(line)].join('\n'), wordBreak: 'break-all' as const },
-      String(line.quantity), usd(line.unitCents), usd(line.unitCents * line.quantity),
+      String(line.quantity), money(line.unitCents), money(line.unitCents * line.quantity),
      ]),
     ],
    } },

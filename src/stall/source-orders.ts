@@ -1,10 +1,18 @@
-import type { Order } from './model'
+import { fail, text, type Order } from './model'
+import { currencyCode, currencyWords, shopCurrency } from './market'
 
 export type SourceRef = { system: string; recordId: string }
 /** "#1901" in Shopify, "1901" in a spreadsheet and "shopify" in lower case all name one order. */
 export const sourceKey = ({ system, recordId }: SourceRef) => `${system.trim().toLowerCase()}\n${recordId.trim().replace(/^#+/, '').toLowerCase()}`
 const column = (path: string) => `lower(trim(json_extract(value_json,'$.${path}.system')))||char(10)||ltrim(lower(trim(json_extract(value_json,'$.${path}.recordId'))),'#')`
 const guard = 'INSERT INTO st_guard(value) SELECT CASE WHEN NOT EXISTS'
+
+/** Amounts are stored as the source wrote them, so they must be in the shop's own currency. An order that names none is in US dollars. */
+export function requireShopCurrency(value: unknown, order: string) {
+ const named = value === undefined ? 'USD' : text(value, 'Currency', 3).toUpperCase()
+ if (named === currencyCode) return
+ fail('CURRENCY_MISMATCH', `${order} is in ${named}${value === undefined ? ', because it names no currency' : ''}. This shop sells in ${currencyWords[shopCurrency]} and converts nothing. ${value === undefined ? `If its amounts are ${currencyCode}, add "currency": "${currencyCode}" to it.` : 'Keep that order in the old shop, or set this shop’s market before it opens.'}`, 400)
+}
 
 /** Orders that moved in to be fulfilled here. The same order must not also be imported as history. */
 export async function liveSourceOrders(db: D1Database, refs: SourceRef[]) {

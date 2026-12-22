@@ -8,7 +8,11 @@ Every name, address, order and product is made up.
 node examples/shopify-move-in/company.mjs /tmp/shop 2026-12-21        # the shop as it is
 node examples/shopify-move-in/company.mjs /tmp/shop 2026-12-21 fixed  # after its missing SKUs are filled in
 node examples/shopify-move-in/prepare.mjs /tmp/shop /tmp/ready '#1894' Brisbane
+node examples/shopify-move-in/company.mjs /tmp/shop 2026-12-21 fixed AU  # the same shop in Australia, in AUD with GST inside its prices
 ```
+
+`prepare.mjs` takes the shop's currency and delivery countries from `market` in
+`src/branding.json`. Orders in another currency stay behind and are named.
 
 The third argument names orders that finish in Shopify, here the one with a
 return on its way. The last is a warehouse name for Pier. Nothing is sent

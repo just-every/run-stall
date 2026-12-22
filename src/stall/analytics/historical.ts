@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import type { Bindings } from '../../auth.server'
 import { audit,commit,digest } from '../access'
 import { fail,integer,text,type Actor } from '../model'
@@ -12,7 +13,7 @@ export async function historicalRows(db:D1Database):Promise<HistoricalRow[]> {
 }
 export async function historyState(db:D1Database) {
  const jobs=await db.prepare('SELECT id,source,digest,by_actor AS by,created_at AS createdAt,applied_at AS appliedAt FROM st_analytics_history_previews ORDER BY created_at DESC').all()
- return {format:{schema,description:'Owner-reviewed historical USD sales only. Each immutable source and sourceId pair identifies one sale. No customer contact, sessions, live payment, stock or conversion is created. For a positive refund, supply refundTaxCents, refundShippingCents and each line’s refundedCents; supply refundedQuantity when recorded, otherwise null. Missing positive-refund allocations are refused. Zero-refund rows may omit those fields. Export commercial references, never credentials. No live order or processor reference may be imported twice.',example:{schema,source:'synthetic-stall-1',rows:[{sourceId:'synthetic-stall-2',createdAt:'2026-01-15T12:00:00Z',channel:'historical',lines:[{sku:'HAT',productSku:'HAT',name:'Wool hat',quantity:2,unitCents:2500}],shippingCents:500,taxCents:0,discountCents:0,totalCents:5500,refundsCents:0,processorReference:null,accountingReference:null}]}},imports:jobs.results,rows:await historicalRows(db)}
+ return {format:{schema,description:`Owner-reviewed historical ${currencyCode} sales only. Each immutable source and sourceId pair identifies one sale. No customer contact, sessions, live payment, stock or conversion is created. For a positive refund, supply refundTaxCents, refundShippingCents and each line’s refundedCents; supply refundedQuantity when recorded, otherwise null. Missing positive-refund allocations are refused. Zero-refund rows may omit those fields. Export commercial references, never credentials. No live order or processor reference may be imported twice.`,example:{schema,source:'synthetic-stall-1',rows:[{sourceId:'synthetic-stall-2',createdAt:'2026-01-15T12:00:00Z',channel:'historical',lines:[{sku:'HAT',productSku:'HAT',name:'Wool hat',quantity:2,unitCents:2500}],shippingCents:500,taxCents:0,discountCents:0,totalCents:5500,refundsCents:0,processorReference:null,accountingReference:null}]}},imports:jobs.results,rows:await historicalRows(db)}
 }
 function parseSale(input:any):HistoricalSale {
  if(!input||typeof input!=='object'||Array.isArray(input))fail('HISTORY_FORMAT','Each history row must be a sale object.',400)
@@ -34,7 +35,7 @@ function parseSale(input:any):HistoricalSale {
  const lineRefunds=lines.reduce((n:number,line:any)=>n+line.refundedCents,0)
  if(refundTaxCents>taxCents||refundShippingCents>shippingCents||lineRefunds+refundTaxCents+refundShippingCents!==refundsCents)fail('HISTORY_REFUND','Historical refund allocations must reconcile to the recorded refund total.',400)
  const gross=lines.reduce((n:number,line:any)=>n+line.quantity*line.unitCents,0)
- if(!Number.isSafeInteger(gross)||discountCents>gross||gross-discountCents+shippingCents+taxCents!==totalCents||refundsCents>totalCents)fail('HISTORY_TOTAL','Historical USD totals or refunds do not reconcile.',400)
+ if(!Number.isSafeInteger(gross)||discountCents>gross||gross-discountCents+shippingCents+taxCents!==totalCents||refundsCents>totalCents)fail('HISTORY_TOTAL',`Historical ${currencyCode} totals or refunds do not reconcile.`,400)
  const reference=(key:string)=>input[key]===null||input[key]===undefined?null:text(input[key],key,200)
  return {sourceId:text(input.sourceId,'Immutable source ID',160),createdAt:instant(input.createdAt,'Historical timestamp'),channel:text(input.channel,'Historical channel',80),lines,shippingCents,taxCents,discountCents,totalCents,refundsCents,refundTaxCents,refundShippingCents,processorReference:reference('processorReference'),accountingReference:reference('accountingReference')}
 }

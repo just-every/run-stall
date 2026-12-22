@@ -1,5 +1,6 @@
 import { digest } from './access'
 import { fail, physicalLines, type DeliveryEstimate, type Line, type OrderShipping } from './model'
+import { countryName, countryPart, delivers, homeCountry, namesCountry, plainMoney, placeName, postalHint, postalKey, postalName, type Country } from './market'
 import { products } from './store'
 import { sellables } from './listing'
 import { businessTimeZone } from './preferences'
@@ -7,20 +8,25 @@ import { localInstant, localParts, minute, shiftDate } from './workflows/time'
 import { profileFor, shippingAssignments, shippingPlaces, shippingProfiles, type Delivery, type Pickup, type Profile, type Service, type ShippingCalendar } from './shipping-profiles'
 
 export type QuoteService = { code: string; name: string; kind: OrderShipping['service']['kind']; cents: number; quote: string; detail?: string; place?: Pickup | Delivery; estimate?: DeliveryEstimate }
-export type Quote = { postalCode?: string; services: QuoteService[]; notes: string[]; unserved: { sku: string; name: string; profile: string }[]; needsPostalCode: boolean; estimateNeedsPostalCode?: true }
+export type Quote = { country?: Country; postalCode?: string; services: QuoteService[]; notes: string[]; unserved: { sku: string; name: string; profile: string }[]; needsPostalCode: boolean; estimateNeedsPostalCode?: true }
 type Group = { id: string; revision: string; profile: Profile; lines: Line[]; quantity: number; subtotalCents: number; grams: number | null }
-const usd = (cents: number) => '$' + (cents / 100).toFixed(2)
 const names = (lines: Line[]) => lines.map(line => line.name).join(', ')
 
-export function postalCodeOf(value: unknown): string | undefined {
- if (value === undefined || value === null || value === '') return undefined
- if (typeof value !== 'string' || !/^\d{5}(-\d{4})?$/.test(value.trim())) fail('SHIPPING_ZIP', 'Enter a five-digit US ZIP code.', 400)
- return value.trim().slice(0, 5)
+export type Destination = { country: Country; postalCode?: string }
+/** Where a quote delivers: the shop's home country unless the shopper names another it serves. */
+function destinationOf(input: { country?: unknown; postalCode?: unknown }): Destination {
+ const country = input.country === undefined || input.country === null || input.country === '' ? homeCountry : input.country, code = input.postalCode
+ if (!delivers(country)) return fail('DESTINATION_UNAVAILABLE', `This shop does not deliver to ${countryName(String(country))}.`, 400)
+ return { country, ...(code === undefined || code === null || code === '' ? {} : { postalCode: postalKey(country, code) ?? fail('SHIPPING_ZIP', postalHint(country), 400) }) }
 }
+/** The destination a quote request asks about. A shop with no market has only the US, so it reads no country. */
+export const quoteDestination = (input: { country?: unknown; postalCode?: unknown }) => destinationOf(namesCountry ? input : { postalCode: input.postalCode })
 const covers = (zones: Profile['zones'], zip: string | undefined) => zip !== undefined && zones.some(zone => zone.zipPrefixes.some(prefix => zip.startsWith(prefix)))
-const serves = (profile: Profile, zip: string | undefined) => !profile.zones.length || covers(profile.zones, zip)
-/** The services a profile offers at this ZIP code: those tied to a zone apply only inside it. */
-const offeredTo = (profile: Profile, zip: string | undefined) => profile.services.filter(service => !service.zones || covers(profile.zones.filter(zone => service.zones!.includes(zone.name)), zip))
+const servesPostalCode = (profile: Profile, { country, postalCode }: Destination) => country !== homeCountry || !profile.zones.length || covers(profile.zones, postalCode)
+/** Zones hold the home country's postal codes, so a profile with zones ships abroad only through a service that names the country. */
+const servicesTo = (profile: Profile, country: Country) => profile.services.filter(service => service.countries ? service.countries.includes(country) : country === homeCountry || !profile.zones.length)
+/** The services a profile offers at this address: at home, those tied to a zone apply only inside it. */
+const offeredTo = (profile: Profile, { country, postalCode }: Destination) => servicesTo(profile, country).filter(service => !service.zones || country !== homeCountry || covers(profile.zones.filter(zone => service.zones!.includes(zone.name)), postalCode))
 
 /** One service's charge for a profile's own items: its rate once for the group, plus handling and a per-item surcharge. */
 function charge(service: Service, group: Group): number | string {
@@ -61,7 +67,8 @@ function shippingSchedule(calendar: ShippingCalendar, at: number, day: string, z
 }
 
 /** Every profile must offer a shipped service. Its charge is summed and its estimate covers arrival of the whole basket. */
-async function shippingOptions(db: D1Database, lines: Line[], postalCode?: string) {
+async function shippingOptions(db: D1Database, lines: Line[], to: Destination) {
+ const { country, postalCode } = to
  lines = physicalLines(lines)
  if (!lines.length) {
   const service: QuoteService = { code: 'digital', name: 'Digital download', kind: 'digital', cents: 0, quote: await digest('digital') }
@@ -83,17 +90,18 @@ async function shippingOptions(db: D1Database, lines: Line[], postalCode?: strin
  const all = [...groups.values()], notes: string[] = [], unserved: Quote['unserved'] = [], services: Omit<QuoteService, 'quote'>[] = []
  // Shipped services.
  const blocked = all.filter(group => !group.profile.services.length)
- const outside = all.filter(group => group.profile.services.length && !serves(group.profile, postalCode))
+ const abroad = (group: Group) => !servicesTo(group.profile, country).length
+ const outside = all.filter(group => group.profile.services.length && (abroad(group) || !servesPostalCode(group.profile, to)))
  if (blocked.length) notes.push(`${blocked.map(group => names(group.lines)).join(', ')} can only be picked up or delivered locally, so shipped services are not offered.`)
  if (outside.length) {
-  if (postalCode) for (const group of outside) for (const line of group.lines) unserved.push({ sku: line.sku, name: line.name, profile: group.profile.name })
-  notes.push(postalCode ? `${outside.map(group => names(group.lines)).join(', ')} cannot be shipped to ZIP ${postalCode}.` : 'Enter your ZIP code to see where these items ship.')
+  for (const group of outside) if (postalCode || abroad(group)) for (const line of group.lines) unserved.push({ sku: line.sku, name: line.name, profile: group.profile.name })
+  notes.push(postalCode ? `${outside.map(group => names(group.lines)).join(', ')} cannot be shipped to ${placeName(country, postalCode)}.` : outside.every(abroad) ? `${outside.map(group => names(group.lines)).join(', ')} cannot be shipped to ${countryName(country)}.` : `Enter your ${postalName(country)} to see where these items ship.`)
  }
  if (all.length && !blocked.length && !outside.length) {
   const zone = all.every(group => group.profile.calendar) ? await businessTimeZone(db) : undefined
   const day = zone && localParts(at, zone).date
   const schedules = zone && day ? all.map(group => shippingSchedule(group.profile.calendar!, at, day, zone)) : []
-  const offered = all.map(group => new Map(offeredTo(group.profile, postalCode).map(service => [service.code, { service, price: charge(service, group) }])))
+  const offered = all.map(group => new Map(offeredTo(group.profile, to).map(service => [service.code, { service, price: charge(service, group) }])))
   for (const [code, first] of offered[0]) {
    const options = offered.flatMap(map => map.get(code) ?? [])
    if (options.length !== all.length) continue
@@ -120,29 +128,29 @@ async function shippingOptions(db: D1Database, lines: Line[], postalCode?: strin
  if (places.delivery) {
   const area = places.delivery.value
   if (noDelivery.length) notes.push(`${noDelivery.map(group => names(group.lines)).join(', ')} cannot be delivered locally.`)
-  else if (postalCode && !area.zipPrefixes.some(prefix => postalCode.startsWith(prefix))) notes.push(`ZIP ${postalCode} is outside the local delivery area.`)
-  else if (postalCode && subtotal < area.minimumCents) notes.push(`Add ${usd(area.minimumCents - subtotal)} more to qualify for local delivery.`)
+  else if (postalCode && (country !== homeCountry || !area.zipPrefixes.some(prefix => postalCode.startsWith(prefix)))) notes.push(`${placeName(country, postalCode)} is outside the local delivery area.`)
+  else if (postalCode && subtotal < area.minimumCents) notes.push(`Add ${plainMoney(area.minimumCents - subtotal)} more to qualify for local delivery.`)
   else if (postalCode) services.push({ code: 'local-delivery', name: 'Local delivery', kind: 'delivery', cents: area.feeCents, ...(area.instructions ? { detail: area.instructions } : {}), place: area })
  }
  const needsPostalCode = !postalCode && (all.some(group => group.profile.zones.length) || Boolean(places.pickup || places.delivery))
  const estimateNeedsPostalCode = !postalCode && outside.length > 0 && all.every(group => group.profile.calendar)
-  && all[0].profile.services.some(service => all.every(group => group.profile.services.some(option => option.code === service.code && option.transit && typeof charge(option, group) === 'number')))
+  && servicesTo(all[0].profile, country).some(service => all.every(group => servicesTo(group.profile, country).some(option => option.code === service.code && option.transit && typeof charge(option, group) === 'number')))
  const used = all.map(group => [group.id, group.revision, group.grams, group.subtotalCents, group.lines.map(line => [line.sku, line.quantity])])
  const quoted: QuoteService[] = []
- for (const service of services) quoted.push({ ...service, quote: await digest(JSON.stringify({ postalCode, service, used })) })
- const quote: Quote = { ...(postalCode ? { postalCode } : {}), services: quoted, notes, unserved, needsPostalCode, ...(estimateNeedsPostalCode ? { estimateNeedsPostalCode: true } : {}) }
+ for (const service of services) quoted.push({ ...service, quote: await digest(JSON.stringify({ ...countryPart(country), postalCode, service, used })) })
+ const quote: Quote = { ...countryPart(country), ...(postalCode ? { postalCode } : {}), services: quoted, notes, unserved, needsPostalCode, ...(estimateNeedsPostalCode ? { estimateNeedsPostalCode: true } : {}) }
  return { quote, profiles: all.map(group => ({ id: group.id, name: group.profile.name, revision: group.revision })) }
 }
 
-export async function quoteShipping(db: D1Database, lines: Line[], postalCode?: string): Promise<Quote> {
- return (await shippingOptions(db, lines, postalCode)).quote
+export async function quoteShipping(db: D1Database, lines: Line[], to: Destination): Promise<Quote> {
+ return (await shippingOptions(db, lines, to)).quote
 }
 
 /** The shopper's chosen service, or the one unambiguous service; never a guess between several. */
 export async function chooseShipping(db: D1Database, lines: Line[], input: unknown): Promise<{ service: QuoteService; shipping: OrderShipping }> {
- const choice = input === undefined || input === null ? {} : typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : fail('INPUT', 'Shipping is a service code and a ZIP code.', 400)
- if (Object.keys(choice).some(key => !['service', 'postalCode', 'quote'].includes(key))) fail('INPUT', 'Shipping is a service code, a ZIP code and the quote you reviewed.', 400)
- const postalCode = postalCodeOf(choice.postalCode), { quote, profiles } = await shippingOptions(db, lines, postalCode)
+ const choice = input === undefined || input === null ? {} : typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : fail('INPUT', `Shipping is a service code and a ${postalName()}.`, 400)
+ if (Object.keys(choice).some(key => !['service', 'country', 'postalCode', 'quote'].includes(key))) fail('INPUT', `Shipping is a service code,${namesCountry ? ' a country,' : ''} a ${postalName()} and the quote you reviewed.`, 400)
+ const to = destinationOf(choice), { postalCode } = to, { quote, profiles } = await shippingOptions(db, lines, to)
  const unavailable = () => quote.unserved.length ? fail('SHIPPING_UNSERVED', quote.notes.join(' ') + ' Remove it from the basket or choose pickup or local delivery.', 409) : fail('SHIPPING_UNAVAILABLE', quote.notes.join(' ') || 'No delivery option is available for this basket.', 409)
  const changed = (detail = '') => fail('QUOTE_CHANGED', `Shipping changed since this quote. ${detail ? detail + ' ' : ''}Review the new delivery option and total before paying.`, 409)
  let service: QuoteService | undefined
@@ -155,5 +163,5 @@ export async function chooseShipping(db: D1Database, lines: Line[], input: unkno
  else if (!quote.services.length) unavailable()
  else fail('SHIPPING_CHOICE', `Choose a delivery option: ${quote.services.map(entry => entry.name).join(', ')}.`, 409)
  if (choice.quote !== undefined && choice.quote !== service!.quote) changed()
- return { service: service!, shipping: { service: { code: service!.code, name: service!.name, kind: service!.kind }, ...(postalCode && service!.kind !== 'digital' ? { postalCode } : {}), quote: service!.quote, profiles, ...(service!.place ? { place: service!.place } : {}), ...(service!.estimate ? { estimate: service!.estimate } : {}) } }
+ return { service: service!, shipping: { service: { code: service!.code, name: service!.name, kind: service!.kind }, ...(service!.kind !== 'digital' ? countryPart(to.country) : {}), ...(postalCode && service!.kind !== 'digital' ? { postalCode } : {}), quote: service!.quote, profiles, ...(service!.place ? { place: service!.place } : {}), ...(service!.estimate ? { estimate: service!.estimate } : {}) } }
 }

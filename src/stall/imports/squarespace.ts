@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { Buffer } from 'node:buffer';
 import { canonicalJson, sha256, type SourceBundle } from '../../modules/import-kit/src/d1/index';
 import { parseCSV } from './csv';
@@ -17,10 +18,10 @@ export function isSquarespaceProductCSV(csv: string): boolean {
 }
 
 function priceCents(value: string, field: 'Price' | 'Sale Price'): number {
-  if (!/^\d+(\.\d{1,2})?$/.test(value)) importError('CSV_PRICE', `${field} must be a USD decimal with at most two decimal places.`);
+  if (!/^\d+(\.\d{1,2})?$/.test(value)) importError('CSV_PRICE', `${field} must be a ${currencyCode} decimal with at most two decimal places.`);
   const [whole, fraction = ''] = value.split('.');
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(cents) || cents < 1 || cents > 100_000_000) importError('CSV_PRICE', `${field} must be from 0.01 through 1,000,000.00 USD.`);
+  if (!Number.isSafeInteger(cents) || cents < 1 || cents > 100_000_000) importError('CSV_PRICE', `${field} must be from 0.01 through 1,000,000.00 ${currencyCode}.`);
   return cents;
 }
 
@@ -104,7 +105,7 @@ export function squarespaceProductSource(csv: string, namespace = namespaceDefau
     artifacts: [{ name: artifact, sha256: hash, size: bytes.length, original: { status: 'available', base64: bytes.toString('base64') } }],
     diagnostics: [
       { severity: 'warning', code: 'IMPORT_DRAFTS_ONLY', message: 'All imported products remain unpublished. A human must approve each product after Pier SKU validation.' },
-      { severity: 'warning', code: 'IMPORT_SQUARESPACE_FIELDS', message: 'Only SKU, title, plain-text description and the effective price are staged. Confirm the source store used USD. The original CSV retains description formatting and unstaged fields.' },
+      { severity: 'warning', code: 'IMPORT_SQUARESPACE_FIELDS', message: `Only SKU, title, plain-text description and the effective price are staged. Confirm the source store used ${currencyCode}. The original CSV retains description formatting and unstaged fields.` },
       ...(omitted.length ? [{ severity: 'warning' as const, code: 'IMPORT_SQUARESPACE_COLUMNS', message: `Populated columns kept only in the original CSV: ${omitted.join(', ')}.` }] : []),
       ...(activeSales || inactiveSales ? [{ severity: 'warning' as const, code: 'IMPORT_SQUARESPACE_SALE', message: `Active Sale Price becomes the draft price on ${activeSales} rows. Regular Price on those rows and inactive Sale Price on ${inactiveSales} rows are kept only in the original CSV.` }] : []),
       { severity: 'warning', code: 'IMPORT_SQUARESPACE_COVERAGE', message: 'The Products CSV omits additional product information, reviews, featured images, image alt text and variant images. This import also leaves variants, services, customers, orders, refunds, content and redirects outstanding.' },

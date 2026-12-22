@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import type { FileKind, PersonalizationField } from '../listing'
 
 export type FieldRow = { key: string; label: string; type: 'text' | 'choice' | 'file'; required: boolean; addOn: string; maxLength: string; choices: string; fileTypes: FileKind[]; maxKb: string }
@@ -20,7 +21,7 @@ export function PersonalizationEditor({ rows, setRows, busy }: { rows: FieldRow[
         <label>Field {index + 1} key<input required pattern="[a-z][a-z0-9_]{0,39}" maxLength={40} value={row.key} onChange={event => change(index, { key: event.target.value })} /></label>
         <label>Field {index + 1} label<input required maxLength={80} value={row.label} onChange={event => change(index, { label: event.target.value })} /></label>
         <label>Field {index + 1} type<select value={row.type} onChange={event => change(index, { type: event.target.value as FieldRow['type'] })}><option value="text">Text</option><option value="choice">Choice list</option><option value="file">File upload</option></select></label>
-        <label>Field {index + 1} add-on price · USD<input inputMode="decimal" value={row.addOn} placeholder="0.00" onChange={event => change(index, { addOn: event.target.value })} /></label>
+        <label>Field {index + 1} add-on price · {currencyCode}<input inputMode="decimal" value={row.addOn} placeholder="0.00" onChange={event => change(index, { addOn: event.target.value })} /></label>
       </div>
       {row.type === 'text' && <label>Field {index + 1} character limit<input type="number" min="1" max="500" value={row.maxLength} onChange={event => change(index, { maxLength: event.target.value })} /></label>}
       {row.type === 'choice' && <label>Field {index + 1} choices (comma separated)<input value={row.choices} onChange={event => change(index, { choices: event.target.value })} /></label>}

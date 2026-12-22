@@ -10,10 +10,12 @@ import assert from 'node:assert/strict';
 import { clockHeader,clockModule } from './clock.mjs';
 // Resend, and a stand-in for the managed relay.
 const mailHosts=['api.resend.com','mail-relay.example.test'];
-export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,claimOwner,throughMigration,clock,onProgress=()=>{}}={}) {
+/** The shop's own src/branding.json with a market, as an adapted checkout would carry. */
+const marketBranding=(root,market)=>({name:'market-branding',setup:build=>build.onLoad({filter:/src\/branding\.json$/},async()=>({loader:'json',contents:JSON.stringify({...JSON.parse(await readFile(join(root,'src/branding.json'),'utf8')),market})}))});
+export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,claimOwner,throughMigration,clock,market,onProgress=()=>{}}={}) {
  const root=source;
  onProgress('bundle');
- const bundled=built?null:await build({entryPoints:[entry??join(root,'tests/api/worker.ts')],nodePaths:[resolve('node_modules')],bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'}});
+ const bundled=built?null:await build({entryPoints:[entry??join(root,'tests/api/worker.ts')],nodePaths:[resolve('node_modules')],bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'},...(market?{plugins:[marketBranding(root,market)]}:{})});
  const setup=randomBytes(32).toString('hex'),key=randomBytes(32).toString('hex'),secret=randomBytes(32).toString('hex');
  const messages=[];
  // Fake only the external mail boundary; Pier remains the real pinned Worker.

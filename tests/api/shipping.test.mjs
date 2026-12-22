@@ -523,3 +523,66 @@ test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines 
   assert.equal(money(await quote(destination,[['TEE'],['STICKERS']],'10001'),'ups-ground'),600);
  }finally{if(destination)await destination.close();await h.close()}
 });
+
+test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own currency at each country’s rate',async()=>{
+ const stock=volumeStock(['WOOL-KELP']),currency='aud',edge=stripeEdge({forward:stock.forward,currency,countries:['AU','NZ']}),secret=randomBytes(32).toString('hex');
+ const h=await installation({market:{currency,shipsTo:['AU','NZ']},bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ try {
+  await publish(h,'WOOL-KELP','Hand-dyed wool',3200);
+  const [general]=(await state(h)).shipping.profiles,service=(code,country,rate)=>({code,name:code,countries:[country],rate});
+  const profile=services=>({id:'general',revision:general.revision,value:{name:'General',services}});
+  await h.command('shipping.profile.save',profile([service('us-post','US',flat(100))]),{status:400});
+  await h.command('shipping.profile.save',profile([service('au-post','AU',flat(995)),service('nz-post','NZ',flat(1995))]));
+
+  const tas={name:'Maeve Example',line1:'14 Example Street',city:'Launceston',state:'TAS',postal_code:'7250',country:'AU'};
+  const nz={name:'Aroha Example',line1:'3 Example Road',city:'Nelson',state:'',postal_code:'7010',country:'NZ'};
+  const texas={name:'Test Customer',line1:'1 Maker Lane',city:'Austin',state:'TX',postal_code:'78702',country:'US'};
+  const lines=[{sku:'WOOL-KELP',quantity:2}],place=({country,postal_code})=>({country,postalCode:postal_code});
+  const offered=async to=>(await h.api('/api/stall/shipping/quote',{lines,...place(to)},{as:''})).services;
+  const [post]=await offered(tas),[abroad]=await offered(nz);
+  assert.deepEqual([post.code,post.cents,abroad.code,abroad.cents],['au-post',995,'nz-post',1995]);
+  const checkout=(address,shipping,options={})=>h.api('/api/stall/checkout',{customerEmail:'buyer@example.test',lines,idempotencyKey:randomUUID(),shipping,shopper:{address}},{as:'',...options});
+  await checkout(texas,place(texas),{status:400});
+  assert.equal((await checkout(nz,place(tas),{status:400})).error.code,'DESTINATION_UNAVAILABLE','a New Zealand parcel cannot take the Australian rate');
+
+  const order=async id=>(await state(h)).orders.find(entry=>entry.id===id),paid=[];
+  for(const [address,service,total] of [[tas,post,7395],[nz,abroad,8395]]) {
+   const {orderId}=await checkout(address,{...place(address),service:service.code,quote:service.quote});
+   const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===orderId);
+   assert.deepEqual([session.amount_total,session.currency,session.shipping_address_collection.allowed_countries],[total,currency,[address.country]]);
+   const {name,...collected}=address;
+   assert.equal((await deliverWebhook(h,secret,edge.pay(session.id,{...collected,state:collected.state||null}))).response.status,200);
+   paid.push(await order(orderId));
+  }
+  for(const value of paid) {
+   assert.deepEqual([value.status,value.currency],['reserved',currency]);
+   assert.deepEqual(value.reservation.lines.map(line=>[line.quantity,line.price]),[['2',undefined]],'Pier holds the goods without a wrongly labelled price');
+  }
+  assert.equal(stock.payments.size,0);
+  assert.match(h.messages.find(message=>message.text?.includes('payment is confirmed')).text,/Total: A\$73\.95/);
+
+  const sale=(address,total)=>({idempotencyKey:randomUUID(),customerEmail:'staff-sale@example.test',name:address.name,address,lines,expectedTotalCents:total,amountCents:total,method:'cash',receivedOn:new Date(Date.now()-86400000).toISOString().slice(0,10)});
+  await h.command('order.manual',sale(texas,8395),{status:400});
+  const recorded=await h.command('order.manual',sale(nz,8395));
+  assert.deepEqual([recorded.status,recorded.currency,recorded.shipping.country],['reserved',currency,'NZ']);
+
+  // An order moves in from the old shop only in this shop's currency; one that names none is in US dollars.
+  const movedFrom={system:'Shopify',recordId:'#1042',placedAt:'2026-08-30T10:00:00+10:00',currency:'AUD',shippingCents:1500},old={customerEmail:'moved@example.test',name:nz.name,address:nz,lines:[{sku:'WOOL-KELP',quantity:1,unitCents:2900}],expectedTotalCents:4400,movedFrom};
+  for(const other of ['USD',undefined]) assert.equal((await h.command('order.manual',{...old,movedFrom:{...movedFrom,currency:other}},{status:400})).error.code,'CURRENCY_MISMATCH');
+  const moved=await h.command('order.manual',old);
+  assert.deepEqual([moved.status,moved.currency,moved.totalCents,moved.shipping.country],['reserved',currency,4400,'NZ']);
+  const past={recordId:'#0999',email:'moved@example.test',createdAt:'2026-07-01T10:00:00+10:00',currency:'AUD',status:'shipped',paid:true,lines:[{sku:'OLD',name:'Old wool',quantity:1,unitCents:2000}],totalCents:2000,address:tas},preview=(row,options)=>h.api('/api/stall/customers/history/preview',{source:'Shopify',rows:[row]},options);
+  assert.equal((await preview({...past,currency:'NZD'},{status:400})).error.code,'CURRENCY_MISMATCH');
+  await h.api('/api/stall/customers/history/apply',{source:'Shopify',rows:[past],confirmed:true,fingerprint:(await preview(past)).fingerprint});
+  assert.equal(JSON.parse((await h.db.prepare('SELECT value_json FROM st_customer_order_history').first()).value_json).currency,currency);
+
+  const batch=await h.command('shipment.batch.review',{orders:paid.map(({id},index)=>({orderId:id,reference:`AUPOST-${index}`}))});
+  await h.command('shipment.batch.approve',{id:batch.id,revision:batch.revision});
+  let value=await order(paid[1].id);
+  assert.equal(value.shipment.status,'shipped');
+  value=await h.command('refund.prepare',{orderId:value.id,revision:value.revision,kind:'goodwill',amountCents:500,reason:'One skein arrived late'});
+  value=await h.command('refund.approve',{orderId:value.id,refundId:value.refunds[0].id,revision:value.revision});
+  assert.equal(value.refunds[0].status,'succeeded');
+  await h.api('/api/stall/customer-balances',{commandId:randomUUID(),type:'issue',email:'buyer@example.test',kind:'credit',amountCents:500,currency:'usd',revision:'initial',reason:'Test',confirmed:true},{status:409});
+ }finally{await h.close()}
+});

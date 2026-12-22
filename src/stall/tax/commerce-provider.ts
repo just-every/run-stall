@@ -1,9 +1,11 @@
+import { currencyCode,shopCurrency } from '../market'
 import type { Order } from '../model'
 import type { Bindings } from '../../auth.server'
 import { fail,integer,text } from '../model'
 import { taxStates,type TaxAddress } from './configuration'
 
 export function taxTestMode(env:Bindings) {
+ if(shopCurrency!=='usd')fail('TAX_CURRENCY',`Stripe Tax calculates US sales tax in US dollars. This shop sells in ${currencyCode}; keep taxed sales off.`,409)
  if(!env.STRIPE_SECRET_KEY||/^(?:sk|rk)_live_/.test(env.STRIPE_SECRET_KEY))fail('TAX_MODE','Tax commerce requires a connected Stripe test-mode account.',503)
 }
 export async function commerceCall(env:Bindings,path:string,form?:URLSearchParams,key?:string):Promise<any> {

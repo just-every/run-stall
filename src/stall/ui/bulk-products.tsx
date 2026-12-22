@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useRef, useState } from 'react'
 import type { Diagnostic, ImportJob, ImportPlan } from '../../modules/import-kit/src/types'
 import type { Product, Merchandising } from './types'
@@ -75,7 +76,7 @@ export function BulkProducts({ products, collections = [], reload, close }: { pr
     setCollectionRows(collectionRows.map((row, at) => at === index ? { ...row, value: { ...row.value, ...patch } } : row)); invalidate()
   }
   return <Section title="Bulk edit staged products">
-    <p>Review up to 200 selected product and collection records together. Basic edits stage names, descriptions and USD prices on unpublished products. Complete catalog edits also carry variants, optional details, collection membership and publication. Applying complete catalog changes approves the exact reviewed values; published variants must exist in Pier.</p>
+    <p>Review up to 200 selected product and collection records together. Basic edits stage names, descriptions and {currencyCode} prices on unpublished products. Complete catalog edits also carry variants, optional details, collection membership and publication. Applying complete catalog changes approves the exact reviewed values; published variants must exist in Pier.</p>
     <p className="st-small">Original rows, before-images and outcomes stay in the Move in journal. Resume or undo there after leaving this editor. Later native edits and purchases protect their records from undo.</p>
     <label className="st-checkbox"><input type="checkbox" checked={native} disabled={busy || !!job} onChange={event => { setNative(event.target.checked); invalidate() }} />Edit complete catalog fields</label>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
@@ -86,7 +87,7 @@ export function BulkProducts({ products, collections = [], reload, close }: { pr
           {row.selected && <>
             <label>Product name · {row.sku}<input required maxLength={160} value={row.name} onChange={event => edit(index, { name: event.target.value })} /></label>
             <label>Description · {row.sku}<textarea rows={3} maxLength={4000} value={row.description} onChange={event => edit(index, { description: event.target.value })} /></label>
-            <label>Unit price · USD · {row.sku}<input required inputMode="decimal" value={row.price} onChange={event => edit(index, { price: event.target.value })} /><small>Positive dollars and cents, at most two decimal places.</small></label>
+            <label>Unit price · {currencyCode} · {row.sku}<input required inputMode="decimal" value={row.price} onChange={event => edit(index, { price: event.target.value })} /><small>Positive dollars and cents, at most two decimal places.</small></label>
             {native && <>
               <label>Publication · {row.sku}<select value={row.publication} onChange={event => edit(index, { publication: event.target.value })}><option value="draft">Draft</option><option value="published">Published</option><option value="scheduled">Scheduled</option><option value="archived">Archived</option></select></label>
               {row.publication === 'scheduled' && <label>Publish time · {row.sku}<input required type="datetime-local" value={row.publishAt.slice(0, 16)} onChange={event => edit(index, { publishAt: new Date(event.target.value).toISOString() })} /></label>}

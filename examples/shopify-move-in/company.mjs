@@ -1,14 +1,13 @@
 // An invented shop, Fern & Finch, as Shopify hands it over on the day it moves.
 // Everything here is made up and repeats exactly for the same day.
-//   node examples/shopify-move-in/company.mjs <folder> [YYYY-MM-DD] [fixed]
+//   node examples/shopify-move-in/company.mjs <folder> [YYYY-MM-DD] [fixed] [US or AU]
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { countries } from './countries.mjs'
 
-export const timeZone = 'America/New_York'
 const firsts = ['Ana', 'Zoë', 'José', 'Siân', 'Björn', 'Chloé', 'Dmitri', 'Efua', 'Fatima', 'Grace', 'Hugo', 'Imani', 'Jürgen', 'Kiri', 'Łucja', 'Mateo', 'Noor', 'Oisín', 'Priya', 'Renée']
 const lasts = ['Abbott', 'Beaumont', 'Castañeda', 'Dvořák', 'Eriksen', 'Fitzgerald', 'García', 'Håkansson', 'Ibrahim', 'Jansson', 'Kowalski', 'Larose', 'Müller', 'Nakamura', "O'Neill", 'Peña', 'Quigley', 'Rossi', 'Søndergaard', 'Tremblay']
-const places = [['Burlington', 'VT', '05401'], ['Portland', 'ME', '04101'], ['Boston', 'MA', '02116'], ['Albany', 'NY', '12207'], ['Philadelphia', 'PA', '19103'], ['Austin', 'TX', '78702'], ['Denver', 'CO', '80202'], ['Seattle', 'WA', '98101'], ['Anchorage', 'AK', '99501'], ['Wilmington', 'DE', '19801']]
 const materials = ['Birch', 'Linen', 'Stoneware', 'Wool', 'Copper', 'Ash', 'Cotton', 'Slate', 'Cedar', 'Brass']
 const things = [['Mug', 'Tableware'], ['Throw', 'Textiles'], ['Bowl', 'Tableware'], ['Candle', 'Home'], ['Apron', 'Textiles'], ['Tray', 'Home'], ['Hook', 'Hardware']]
 const colors = ['Moss', 'Crème', 'Slate Blue', 'Rust']
@@ -19,19 +18,21 @@ const inventoryHeaders = ['Handle', 'Title', 'Option1 Name', 'Option1 Value', 'O
 const customerHeaders = ['Customer ID', 'First Name', 'Last Name', 'Email', 'Accepts Email Marketing', 'Default Address Company', 'Default Address Address1', 'Default Address Address2', 'Default Address City', 'Default Address Province Code', 'Default Address Country Code', 'Default Address Zip', 'Default Address Phone', 'Phone', 'Accepts SMS Marketing', 'Total Spent', 'Total Orders', 'Note', 'Tax Exempt', 'Tags']
 const orderHeaders = ['Name', 'Email', 'Financial Status', 'Paid at', 'Fulfillment Status', 'Fulfilled at', 'Accepts Marketing', 'Currency', 'Subtotal', 'Shipping', 'Taxes', 'Total', 'Discount Code', 'Discount Amount', 'Shipping Method', 'Created at', 'Lineitem quantity', 'Lineitem name', 'Lineitem price', 'Lineitem compare at price', 'Lineitem sku', 'Lineitem requires shipping', 'Lineitem taxable', 'Lineitem fulfillment status', 'Shipping Name', 'Shipping Street', 'Shipping Address1', 'Shipping Address2', 'Shipping Company', 'Shipping City', 'Shipping Zip', 'Shipping Province', 'Shipping Country', 'Shipping Phone', 'Notes', 'Note Attributes', 'Cancelled at', 'Payment Method', 'Payment Reference', 'Refunded Amount', 'Vendor', 'Outstanding Balance', 'Employee', 'Location', 'Id', 'Tags', 'Risk Level', 'Source', 'Lineitem discount', 'Phone']
 
-const usd = cents => (cents / 100).toFixed(2)
+const amount = cents => (cents / 100).toFixed(2)
 const plain = text => text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, 'o').replace(/Ł/g, 'L')
 const slug = text => plain(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 const cell = value => { const text = value == null ? '' : String(value); return /[",\n\r]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text }
 export const csv = (headers, rows) => [headers, ...rows.map(row => headers.map(name => row[name]))].map(row => row.map(cell).join(',')).join('\n') + '\n'
 /** Shopify prints the shop's own wall time with the offset of that day. */
-export function shopifyTime(at) {
+export function shopifyTime(at, timeZone = countries.US.timeZone) {
  const wall = new Date(at).toLocaleString('sv-SE', { timeZone }), offset = Math.round((Date.parse(wall.replace(' ', 'T') + 'Z') - Math.floor(at / 1000) * 1000) / 3600000)
  return `${wall} ${offset < 0 ? '-' : '+'}${String(Math.abs(offset)).padStart(2, '0')}00`
 }
 
-/** `fixed` is the same shop after its owner gave four products the SKUs they lacked or shared. */
-export function company(day = '2026-12-21', { fixed = false } = {}) {
+/** `fixed` is the same shop after its owner gave four products the SKUs they lacked or shared.
+ * `country` is where it trades: the same goods and people, with that country's money, tax and addresses. */
+export function company(day = '2026-12-21', { fixed = false, country = 'US' } = {}) {
+ const home = countries[country], { places, timeZone } = home, shopTime = at => shopifyTime(at, timeZone)
  let seed = 20261221
  const random = () => { seed = Math.imul(seed ^ seed >>> 15, seed | 1); seed ^= seed + Math.imul(seed ^ seed >>> 7, seed | 61); return ((seed ^ seed >>> 14) >>> 0) / 4294967296 }
  const pick = list => list[Math.floor(random() * list.length)], between = (low, high) => low + Math.floor(random() * (high - low + 1))
@@ -75,11 +76,11 @@ export function company(day = '2026-12-21', { fixed = false } = {}) {
   product.images = images
   for (let i = 0; i < Math.max(product.variants.length, images.length); i++) {
    const variant = product.variants[i], row = { Handle: product.handle }
-   if (!i) Object.assign(row, { Title: product.title, 'Body (HTML)': `<p>${product.title}, made in Vermont.</p>\n<ul><li>Care &amp; use: wipe clean</li><li>Finish: “natural”, 100%</li></ul>`, Vendor: n % 5 ? 'Fern & Finch' : 'Atelier Zoë', 'Product Category': 'Home & Garden', Type: product.type, Tags: product.tags.join(', '), Published: String(product.published), 'Gift Card': String(!!product.gift), 'SEO Title': n % 4 ? '' : `${product.title} | Fern & Finch`, 'Care (product.metafields.custom.care)': n % 6 ? '' : 'Hand wash', Status: product.status })
+   if (!i) Object.assign(row, { Title: product.title, 'Body (HTML)': `<p>${product.title}, made in ${home.madeIn}.</p>\n<ul><li>Care &amp; use: wipe clean</li><li>Finish: “natural”, 100%</li></ul>`, Vendor: n % 5 ? 'Fern & Finch' : 'Atelier Zoë', 'Product Category': 'Home & Garden', Type: product.type, Tags: product.tags.join(', '), Published: String(product.published), 'Gift Card': String(!!product.gift), 'SEO Title': n % 4 ? '' : `${product.title} | Fern & Finch`, 'Care (product.metafields.custom.care)': n % 6 ? '' : 'Hand wash', Status: product.status })
    if (variant) {
     if (!i) Object.assign(row, simple ? { 'Option1 Name': 'Title' } : Object.fromEntries(names.map((name, o) => [`Option${o + 1} Name`, name])))
     Object.assign(row, simple ? { 'Option1 Value': 'Default Title' } : Object.fromEntries(names.map((name, o) => [`Option${o + 1} Value`, variant.options[name]])),
-     { 'Variant SKU': variant.sku, 'Variant Grams': `${variant.grams}.0`, 'Variant Inventory Tracker': product.untracked ? '' : 'shopify', 'Variant Inventory Policy': product.oversell ? 'continue' : 'deny', 'Variant Fulfillment Service': 'manual', 'Variant Price': usd(variant.cents), 'Variant Compare At Price': variant.compareAt ? usd(variant.compareAt) : '', 'Variant Requires Shipping': 'true', 'Variant Taxable': 'true', 'Variant Weight Unit': 'g', 'Cost per item': usd(variant.cost), 'Variant Image': !simple && images.length > 1 && i < 2 ? images[i] : '' })
+     { 'Variant SKU': variant.sku, 'Variant Grams': `${variant.grams}.0`, 'Variant Inventory Tracker': product.untracked ? '' : 'shopify', 'Variant Inventory Policy': product.oversell ? 'continue' : 'deny', 'Variant Fulfillment Service': 'manual', 'Variant Price': amount(variant.cents), 'Variant Compare At Price': variant.compareAt ? amount(variant.compareAt) : '', 'Variant Requires Shipping': 'true', 'Variant Taxable': 'true', 'Variant Weight Unit': 'g', 'Cost per item': amount(variant.cost), 'Variant Image': !simple && images.length > 1 && i < 2 ? images[i] : '' })
    }
    if (images[i]) Object.assign(row, { 'Image Src': images[i], 'Image Position': i + 1, 'Image Alt Text': i ? '' : product.title })
    productRows.push(row)
@@ -87,22 +88,20 @@ export function company(day = '2026-12-21', { fixed = false } = {}) {
  }
 
  // 900 customers, some of them twice, some without an email.
- const customers = [], address = n => { const [city, state, zip] = places[n % places.length]; return { line1: `${10 + n} ${pick(['Maple', 'Mill', 'Église', 'Harbor'])} Street`, line2: n % 7 ? '' : `Apt ${1 + n % 9}`, city, state, zip, country: 'US' } }
+ const customers = [], address = n => { const [city, state, zip] = places[n % places.length]; return { line1: `${10 + n} ${pick(['Maple', 'Mill', 'Église', 'Harbor'])} Street`, line2: n % 7 ? '' : `Apt ${1 + n % 9}`, city, state, zip, country } }
  for (let n = 0; n < 900; n++) {
   const first = firsts[n % 20], last = lasts[Math.floor(n / 20) % 20], mail = `${slug(first)}.${slug(last)}${n >= 400 ? n : ''}@example.test`
-  customers.push({ id: 7000000000000 + n, first, last, email: n % 61 === 60 ? '' : n % 97 === 96 ? mail.replace(/^./, c => c.toUpperCase()) : mail, mail, phone: n % 61 === 60 ? `+1802555${String(1000 + n)}` : '', yes: n % 5 < 2, sms: n % 40 === 0, note: n % 75 === 0 ? 'Prefers no plastic wrap' : '', tags: n % 30 === 0 ? ['VIP'] : n % 45 === 1 ? ['wholesale enquiry', 'VIP'] : [], address: address(n), spent: 0, orders: 0 })
+  customers.push({ id: 7000000000000 + n, first, last, email: n % 61 === 60 ? '' : n % 97 === 96 ? mail.replace(/^./, c => c.toUpperCase()) : mail, mail, phone: n % 61 === 60 ? `${home.phone}${String(1000 + n)}` : '', yes: n % 5 < 2, sms: n % 40 === 0, note: n % 75 === 0 ? 'Prefers no plastic wrap' : '', tags: n % 30 === 0 ? ['VIP'] : n % 45 === 1 ? ['wholesale enquiry', 'VIP'] : [], address: address(n), spent: 0, orders: 0 })
  }
  customers[899] = { ...customers[3], id: 7000000000899, email: customers[3].email.toUpperCase(), yes: false, note: 'Asked by phone to stop the newsletter' }
- customers[898].address = { line1: '12 Rue Sainte-Catherine', line2: '', city: 'Montréal', state: 'QC', zip: 'H2X 1Z6', country: 'CA' }
+ customers[898].address = home.abroad
 
  // 900 past orders and the 8 that are paid and not yet sent.
  const orders = []
  const place = (n, at, customer, lines, more = {}) => {
   const goods = lines.reduce((sum, line) => sum + line.quantity * line.cents, 0), discount = more.code ? Math.round(goods * 0.1) : 0
-  const northeast = ['VT', 'ME', 'MA', 'NY', 'PA'].includes(customer.address.state), after = goods - discount
-  const shipping = more.pos ? 0 : northeast ? after >= 7500 ? 0 : 500 : ['AK', 'HI'].includes(customer.address.state) ? 2400 : after >= 15000 ? 0 : 900
-  const tax = customer.address.state === 'VT' ? Math.round(after * 0.06) : 0
-  const order = { name: `#${n}`, id: 5600000000000 + n, at, customer, lines, goods, discount, shipping, tax, total: after + shipping + tax, refunded: 0, status: 'paid', fulfilled: at + 30 * hour, address: customer.address, note: '', ...more }
+  const after = goods - discount, shipping = more.pos ? 0 : home.postage(customer.address, after), tax = home.tax(customer.address, after, shipping)
+  const order = { name: `#${n}`, id: 5600000000000 + n, at, customer, lines, goods, discount, shipping, tax, total: after + shipping + (home.taxInside ? 0 : tax), refunded: 0, status: 'paid', fulfilled: at + 30 * hour, address: customer.address, note: '', ...more }
   orders.push(order)
   return order
  }
@@ -127,37 +126,33 @@ export function company(day = '2026-12-21', { fixed = false } = {}) {
  open(1902, 71, 21, [line(sellable[1], 1, 2), line(sellable[2], 0, 1)], { code: 'WELCOME10' })
  open(1903, 66, 32, [line(sellable[3], 0, 1, sellable[3].variants[0].cents - 400)])       // sold before a price rise
  open(1904, 47, 45, [line(sellable[4], 0, 3)], { note: 'Gift for my sister — please leave the price out of the box' })
- open(1905, 30, 50, [line(sellable[5], 0, 1)])                                             // Vermont, with sales tax
+ open(1905, 30, 50, [line(sellable[5], 0, 1)])                                             // the shop's own state; in Vermont, with sales tax
  open(1906, 26, 68, [line(sellable[6], 0, 1), line(sellable[7], 1, 1)])
  const last = sellable[8].variants[0]; last.onHand = 1
  open(1907, 9, 77, [line(sellable[8], 0, 1)])                                              // the last one on the shelf
- open(1908, 3, 898, [line(sellable[9], 0, 1)])                                             // to Montréal
+ open(1908, 3, 898, [line(sellable[9], 0, 1)])                                             // to another country
  for (const order of orders) if (!order.cancelled) { order.customer.spent = (order.customer.spent ?? 0) + order.total - order.refunded; order.customer.orders = (order.customer.orders ?? 0) + 1 }
 
  const orderRows = orders.toReversed().flatMap(order => order.lines.map((item, i) => ({
-  Name: order.name, Email: order.customer.email, 'Lineitem quantity': item.quantity, 'Lineitem name': item.name, 'Lineitem price': usd(item.cents), 'Lineitem sku': item.sku, 'Lineitem requires shipping': 'true', 'Lineitem taxable': 'true', 'Lineitem fulfillment status': order.fulfilled ? 'fulfilled' : 'pending', 'Lineitem discount': '0.00', Vendor: 'Fern & Finch', 'Created at': shopifyTime(order.at),
-  ...(i ? {} : { 'Financial Status': order.status, 'Paid at': order.status === 'voided' ? '' : shopifyTime(order.at), 'Fulfillment Status': order.fulfilled ? 'fulfilled' : 'unfulfilled', 'Fulfilled at': order.fulfilled ? shopifyTime(order.fulfilled) : '', 'Accepts Marketing': order.customer.yes ? 'yes' : 'no', Currency: 'USD', Subtotal: usd(order.goods - order.discount), Shipping: usd(order.shipping), Taxes: usd(order.tax), Total: usd(order.total), 'Discount Code': order.code ?? '', 'Discount Amount': usd(order.discount), 'Shipping Method': order.pos ? '' : 'Standard',
+  Name: order.name, Email: order.customer.email, 'Lineitem quantity': item.quantity, 'Lineitem name': item.name, 'Lineitem price': amount(item.cents), 'Lineitem sku': item.sku, 'Lineitem requires shipping': 'true', 'Lineitem taxable': 'true', 'Lineitem fulfillment status': order.fulfilled ? 'fulfilled' : 'pending', 'Lineitem discount': '0.00', Vendor: 'Fern & Finch', 'Created at': shopTime(order.at),
+  ...(i ? {} : { 'Financial Status': order.status, 'Paid at': order.status === 'voided' ? '' : shopTime(order.at), 'Fulfillment Status': order.fulfilled ? 'fulfilled' : 'unfulfilled', 'Fulfilled at': order.fulfilled ? shopTime(order.fulfilled) : '', 'Accepts Marketing': order.customer.yes ? 'yes' : 'no', Currency: home.currency, Subtotal: amount(order.goods - order.discount), Shipping: amount(order.shipping), Taxes: amount(order.tax), Total: amount(order.total), 'Discount Code': order.code ?? '', 'Discount Amount': amount(order.discount), 'Shipping Method': order.pos ? '' : 'Standard',
    ...(order.pos ? {} : { 'Shipping Name': `${order.customer.first} ${order.customer.last}`, 'Shipping Street': order.address.line1, 'Shipping Address1': order.address.line1, 'Shipping Address2': order.address.line2, 'Shipping City': order.address.city, 'Shipping Zip': order.address.zip.startsWith('0') ? "'" + order.address.zip : order.address.zip, 'Shipping Province': order.address.state, 'Shipping Country': order.address.country }),
-   Notes: order.note, 'Cancelled at': order.cancelled ? shopifyTime(order.cancelled) : '', 'Payment Method': order.pos ? 'Cash' : 'Shopify Payments', 'Payment Reference': `r${order.id}.1`, 'Refunded Amount': usd(order.refunded), 'Outstanding Balance': '0.00', Id: order.id, 'Risk Level': 'Low', Source: order.pos ? 'pos' : 'web' }),
+   Notes: order.note, 'Cancelled at': order.cancelled ? shopTime(order.cancelled) : '', 'Payment Method': order.pos ? 'Cash' : 'Shopify Payments', 'Payment Reference': `r${order.id}.1`, 'Refunded Amount': amount(order.refunded), 'Outstanding Balance': '0.00', Id: order.id, 'Risk Level': 'Low', Source: order.pos ? 'pos' : 'web' }),
  })))
  const inventoryRows = products.filter(p => !p.gift).flatMap(product => product.variants.map(variant => ({ Handle: product.handle, Title: product.title, 'Option1 Name': Object.keys(variant.options)[0] ?? 'Title', 'Option1 Value': Object.values(variant.options)[0] ?? 'Default Title', 'Option2 Name': Object.keys(variant.options)[1], 'Option2 Value': Object.values(variant.options)[1], SKU: variant.sku.replace(/^'/, ''), Location: 'Old Dairy', 'Bin name': '', 'Incoming (not editable)': 0, 'Unavailable (not editable)': variant.unavailable, 'Committed (not editable)': variant.committed, 'Available (not editable)': variant.onHand - variant.committed - variant.unavailable, 'On hand (current)': product.untracked ? 'not stocked' : variant.onHand })))
- const customerRows = customers.map(c => ({ 'Customer ID': `'${c.id}`, 'First Name': c.first, 'Last Name': c.last, Email: c.email, 'Accepts Email Marketing': c.yes ? 'yes' : 'no', 'Default Address Address1': c.address.line1, 'Default Address Address2': c.address.line2, 'Default Address City': c.address.city, 'Default Address Province Code': c.address.state, 'Default Address Country Code': c.address.country, 'Default Address Zip': c.address.zip.startsWith('0') ? "'" + c.address.zip : c.address.zip, Phone: c.phone ? "'" + c.phone : '', 'Accepts SMS Marketing': c.sms ? 'yes' : 'no', 'Total Spent': usd(c.spent), 'Total Orders': c.orders, Note: c.note, 'Tax Exempt': 'no', Tags: c.tags.join(', ') }))
+ const customerRows = customers.map(c => ({ 'Customer ID': `'${c.id}`, 'First Name': c.first, 'Last Name': c.last, Email: c.email, 'Accepts Email Marketing': c.yes ? 'yes' : 'no', 'Default Address Address1': c.address.line1, 'Default Address Address2': c.address.line2, 'Default Address City': c.address.city, 'Default Address Province Code': c.address.state, 'Default Address Country Code': c.address.country, 'Default Address Zip': c.address.zip.startsWith('0') ? "'" + c.address.zip : c.address.zip, Phone: c.phone ? "'" + c.phone : '', 'Accepts SMS Marketing': c.sms ? 'yes' : 'no', 'Total Spent': amount(c.spent), 'Total Orders': c.orders, Note: c.note, 'Tax Exempt': 'no', Tags: c.tags.join(', ') }))
  const redirectRows = [
   ['/products/fern-mug-2019', '/products/' + lead[0].handle], ['/products/old-throw', '/products/' + lead[1].handle], ['/products/beeswax-wrap', '/collections/tableware'],
   ['/collections/christmas-2023', '/collections/gifts'], ['/shop-all', '/collections/all'], ['/pages/find-us', '/pages/contact'], ['/instagram', 'https://social.example.test/fernandfinch'], ['/products/retired-hook', '/products/' + products[20].handle],
  ].map(([from, to]) => ({ 'Redirect from': from, 'Redirect to': to }))
  const settings = {
-  name: 'Fern & Finch', timeZone, currency: 'USD', exportedAt: shopifyTime(now), location: 'Old Dairy, Burlington, VT',
+  name: 'Fern & Finch', timeZone, currency: home.currency, exportedAt: shopTime(now), location: home.location,
   note: 'Read out by the owner from the Shopify admin. None of this is in any export: collections, shipping rates, the open return, habits.',
   collections: [
    { handle: 'tableware', title: 'Tableware', rule: { type: 'Tableware' } }, { handle: 'gifts', title: 'Gifts', rule: { tag: 'gift' } },
    { handle: 'staff-picks', title: 'Staff picks', products: lead.slice(3, 9).map(product => product.handle) },
   ],
-  shipping: [
-   { region: 'Northeast', states: ['CT', 'MA', 'ME', 'NH', 'NJ', 'NY', 'PA', 'RI', 'VT'], standardCents: 500, freeFromCents: 7500 },
-   { region: 'Rest of the US', states: 'all others', standardCents: 900, freeFromCents: 15000 },
-   { region: 'Alaska and Hawaii', states: ['AK', 'HI'], standardCents: 2400 }, { region: 'Canada', country: 'CA', standardCents: 2200 },
-  ],
+  shipping: home.shipping,
   discounts: [
    { code: 'WELCOME10', percent: 10, oncePerCustomer: true, used: orders.filter(order => order.code === 'WELCOME10').length }, { code: 'FREESHIP50', freeShipping: true, minimumCents: 5000 },
    { code: 'TAKE5', amountCents: 500, minimumCents: 4000 }, { code: 'GIFT15', percent: 15, collection: 'gifts' }, { code: 'SUMMER24', percent: 20, endedAt: '2024-09-01' }, { code: 'VIP', percent: 20, tag: 'VIP' },
@@ -172,10 +167,10 @@ export function company(day = '2026-12-21', { fixed = false } = {}) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
- const [folder, day, state] = process.argv.slice(2)
- if (!folder) { console.error('Usage: node examples/shopify-move-in/company.mjs <folder> [YYYY-MM-DD]'); process.exit(1) }
+ const [folder, day, state, country = 'US'] = process.argv.slice(2)
+ if (!folder || !Object.hasOwn(countries, country)) { console.error('Usage: node examples/shopify-move-in/company.mjs <folder> [YYYY-MM-DD] [fixed] [US or AU]'); process.exit(1) }
  await mkdir(folder, { recursive: true })
- const { files } = company(day, { fixed: state === 'fixed' })
+ const { files } = company(day, { fixed: state === 'fixed', country })
  for (const [name, text] of Object.entries(files)) await writeFile(join(folder, name), text)
  console.log(`Wrote ${Object.keys(files).join(', ')} to ${folder}`)
 }

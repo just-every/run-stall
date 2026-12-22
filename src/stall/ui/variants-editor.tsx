@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useState } from 'react'
 import { maxUploadBytes, type DigitalFile, type Media, type Option, type Variant } from '../listing'
 import { errorMessage, money } from './api'
@@ -52,9 +53,9 @@ export function VariantsEditor({ sku, options, setOptions, variants, setVariants
     {variants.map((row, index) => <fieldset className="st-variant st-stack" key={index}><legend>Variant {index + 1}: {Object.values(row.options).join(' / ')}</legend>
       <div className="st-editor-grid">
         <label>Variant {index + 1} SKU<input required maxLength={100} value={row.sku} onChange={event => change(index, { sku: event.target.value })} /></label>
-        <label>Variant {index + 1} price · USD<input inputMode="decimal" value={row.price} placeholder="Product price" onChange={event => change(index, { price: event.target.value })} /></label>
+        <label>Variant {index + 1} price · {currencyCode}<input inputMode="decimal" value={row.price} placeholder="Product price" onChange={event => change(index, { price: event.target.value })} /></label>
         <label>Variant {index + 1} compare-at price<input inputMode="decimal" value={row.compare} placeholder="None" onChange={event => change(index, { compare: event.target.value })} /></label>
-        <label>Variant {index + 1} cost · USD<input inputMode="decimal" value={row.cost} placeholder="Not set" onChange={event => change(index, { cost: event.target.value })} /></label>
+        <label>Variant {index + 1} cost · {currencyCode}<input inputMode="decimal" value={row.cost} placeholder="Not set" onChange={event => change(index, { cost: event.target.value })} /></label>
         <label>Variant {index + 1} weight · g<input type="number" min="1" step="1" value={row.weight} onChange={event => change(index, { weight: event.target.value })} /></label>
         {(['length', 'width', 'height'] as const).map(name => <label key={name}>Variant {index + 1} {name} · mm<input type="number" min="1" step="1" value={row[name]} onChange={event => change(index, { [name]: event.target.value })} /></label>)}
         <label>Variant {index + 1} HS code<input inputMode="numeric" value={row.hsCode} onChange={event => change(index, { hsCode: event.target.value })} /></label>

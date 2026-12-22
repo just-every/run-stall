@@ -1,3 +1,4 @@
+import { currencyCode } from '../market'
 import { useState, type FormEvent } from 'react'
 import type { Collection, CollectionRule, Product } from './types'
 
@@ -37,7 +38,7 @@ export function CollectionEditor({ editing, products, busy, run, done }: { editi
         {rules.map((row, index) => <div className="st-editor-grid" key={index}>
           <label>Rule {index + 1} field<select value={row.field} onChange={event => setRules(rules.map((entry, at) => at === index ? { ...entry, field: event.target.value as Row['field'] } : entry))}><option value="category">Category is</option><option value="tag">Tag is</option><option value="attribute">Attribute is</option><option value="title">Title contains</option><option value="price_min">Price at least</option><option value="price_max">Price at most</option></select></label>
           {row.field === 'attribute' && <label>Rule {index + 1} attribute name<input required value={row.name} onChange={event => setRules(rules.map((entry, at) => at === index ? { ...entry, name: event.target.value } : entry))} /></label>}
-          <label>Rule {index + 1} value{row.field.startsWith('price') ? ' · USD' : ''}<input required value={row.value} onChange={event => setRules(rules.map((entry, at) => at === index ? { ...entry, value: event.target.value } : entry))} /></label>
+          <label>Rule {index + 1} value{row.field.startsWith('price') ? ` · ${currencyCode}` : ''}<input required value={row.value} onChange={event => setRules(rules.map((entry, at) => at === index ? { ...entry, value: event.target.value } : entry))} /></label>
           <button type="button" className="st-secondary" disabled={rules.length === 1} onClick={() => setRules(rules.filter((_, at) => at !== index))}>Remove rule {index + 1}</button>
         </div>)}
         <button type="button" className="st-secondary" disabled={rules.length >= 10} onClick={() => setRules([...rules, { field: 'category', name: '', value: '' }])}>Add a rule</button></fieldset>}

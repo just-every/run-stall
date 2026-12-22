@@ -1,5 +1,6 @@
 // Turn a shop's Shopify exports into the files Stall's reviewed imports take.
-// It reads and writes local files only and sends nothing anywhere.
+// It reads and writes local files only and sends nothing anywhere. The shop's currency
+// and delivery countries come from `market` in src/branding.json.
 //   node examples/shopify-move-in/prepare.mjs <exports folder> <output folder> [Shopify order names that stay, comma separated] [Pier warehouse]
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
@@ -32,8 +33,15 @@ const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size)
 const quote = text => /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 const lines = (head, body) => [head, ...body].map(row => row.map(cell => quote(String(cell))).join(',') + '\n').join('')
 
-export function prepare(files, stays = [], warehouse = 'Main') {
+const currencyWords = { usd: 'US dollars', aud: 'Australian dollars', nzd: 'New Zealand dollars' }
+const countryNames = { US: 'the United States', AU: 'Australia', NZ: 'New Zealand' }
+
+/** `market` is the shop's own, from src/branding.json. A shop that names none sells in US dollars within the United States. */
+export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd', shipsTo = ['US'] } = {}) {
+ const dollars = currency === 'usd', currencyCode = currency.toUpperCase(), kept = shipsTo.includes('US') ? [...shipsTo, 'CA'] : shipsTo
  const left = [], leave = (what, why, count = 1) => left.push({ what, why, count })
+ const foreign = new Map()
+ let taxInside = 0
  // Customers: one row per mailbox. A "no" on any of its rows wins.
  const people = new Map(), noted = { phone: 0, note: 0, address: 0 }
  for (const row of rows(files.customers)) {
@@ -66,7 +74,9 @@ export function prepare(files, stays = [], warehouse = 'Main') {
   }
   const lines = [...items.values()], goods = lines.reduce((sum, line) => sum + line.quantity * line.unitCents, 0)
   // Subtotal is after the discount on the items. What is left of the total besides tax is the shipping the customer paid.
-  const taxCents = cents(first.Taxes), discountCents = goods - cents(first.Subtotal), shippingCents = total - cents(first.Subtotal) - taxCents
+  // Outside the United States, Shopify's prices usually hold the tax already: Taxes then only says how much of the total it is.
+  const subtotal = cents(first.Subtotal), taxes = cents(first.Taxes), inside = (!dollars || shipsTo[0] !== 'US') && taxes > 0 && total !== subtotal + cents(first.Shipping || '0') + taxes
+  const taxCents = inside ? 0 : taxes, discountCents = goods - subtotal, shippingCents = total - subtotal - taxCents
   const country = first['Shipping Country'], address = first['Shipping Address1'] ? { line1: first['Shipping Address1'], ...(first['Shipping Address2'] ? { line2: first['Shipping Address2'] } : {}), city: first['Shipping City'], state: first['Shipping Province'], postal_code: unquote(first['Shipping Zip']), country } : null
   totals.orders++
   const cancelled = !!first['Cancelled at'] || first['Financial Status'] === 'voided'
@@ -74,7 +84,7 @@ export function prepare(files, stays = [], warehouse = 'Main') {
   const charged = ['paid', 'partially_refunded', 'refunded'].includes(first['Financial Status']), holds = charged && (!cancelled || refunded < total)
   if (holds) { totals.paidCents += total; totals.refundedCents += refunded }
   const stay = why => { finish.push({ order: name, totalCents: total, paidCents: holds ? total : 0, why }) }
-  if (first.Currency !== 'USD') { stay('is not in US dollars'); continue }
+  if (first.Currency !== currencyCode) { foreign.set(first.Currency, (foreign.get(first.Currency) ?? 0) + 1); stay(`is not in ${currencyWords[currency]}`); continue }
   if (discountCents < 0 || shippingCents < 0) { stay('has amounts that do not add up from the export'); continue }
   if (staying.has(orderNumber(name))) { stay('has a return or change under way in Shopify. Import its history after it settles.'); continue }
   if (cancelled && holds) { stay('is cancelled but not fully refunded. Refund it in Shopify.'); continue }
@@ -82,17 +92,18 @@ export function prepare(files, stays = [], warehouse = 'Main') {
   if (!cancelled && first['Fulfillment Status'] !== 'fulfilled' && first['Financial Status'] !== 'refunded') {
    if (first['Fulfillment Status'] === 'partial') stay('is partly sent')
    else if (refunded) stay('is partly refunded and not sent')
-   else if (country !== 'US') stay(`ships to ${country || 'no address'}. Stall ships within the United States.`)
+   else if (!shipsTo.includes(country)) stay(`ships to ${country || 'no address'}. Stall ships within ${shipsTo.map(code => countryNames[code]).join(' and ')}.`)
    else if (!email) stay('has no email address')
    else if (new Set(lines.map(line => line.sku)).size !== lines.length || lines.some(line => line.sku === 'NO-SKU')) stay('has a line without its own SKU')
-   else open.push({ customerEmail: email, name: first['Shipping Name'], address, lines: lines.map(({ sku, quantity, unitCents }) => ({ sku, quantity, unitCents })), expectedTotalCents: total,
-    movedFrom: { system: 'Shopify', recordId: name, placedAt: iso(first['Created at']), shippingCents, discountCents, taxCents, ...(first['Shipping Method'] ? { shippingName: first['Shipping Method'].slice(0, 80) } : {}), ...(first.Notes ? { note: first.Notes } : {}) } })
+   else { taxInside += inside; open.push({ customerEmail: email, name: first['Shipping Name'], address, lines: lines.map(({ sku, quantity, unitCents }) => ({ sku, quantity, unitCents })), expectedTotalCents: total,
+    movedFrom: { system: 'Shopify', recordId: name, placedAt: iso(first['Created at']), ...(dollars ? {} : { currency: currencyCode }), shippingCents, discountCents, taxCents, ...(first['Shipping Method'] ? { shippingName: first['Shipping Method'].slice(0, 80) } : {}), ...(first.Notes ? { note: first.Notes } : {}) } }) }
    continue
   }
   if (!email) { books.orders++; if (holds) books.paidCents += total; leave(`order ${name}`, 'no email address, so it belongs to no customer history. Keep it for the books.'); continue }
   const status = cancelled ? 'cancelled' : first['Financial Status'] === 'refunded' ? 'refunded' : first['Financial Status'] === 'partially_refunded' ? 'partially_refunded' : 'shipped'
-  history.push({ recordId: name, email, createdAt: iso(first['Created at']), status, paid: !cancelled, lines, shippingCents, taxCents, ...(discountCents ? { discountCents } : {}), totalCents: total,
-   ...(address && ['US', 'CA'].includes(country) && first['Shipping Name'] ? { address: { name: first['Shipping Name'], ...address } } : {}),
+  taxInside += inside
+  history.push({ recordId: name, email, createdAt: iso(first['Created at']), ...(dollars ? {} : { currency: currencyCode }), status, paid: !cancelled, lines, shippingCents, taxCents, ...(discountCents ? { discountCents } : {}), totalCents: total,
+   ...(address && kept.includes(country) && first['Shipping Name'] ? { address: { name: first['Shipping Name'], ...address } } : {}),
    ...(refunded && !cancelled ? { refunds: [{ recordId: `${name}-refunds`, status: 'succeeded', amountCents: refunded }] } : {}) })
  }
  // What Shopify calls Available is what may still be sold. Orders that move reserve their own units, so those are added back.
@@ -116,7 +127,11 @@ export function prepare(files, stays = [], warehouse = 'Main') {
  if (noted.phone) leave('customer phone numbers', 'the customer list keeps email, name and tags', noted.phone)
  if (noted.note) leave('customer notes', 'the customer list keeps email, name and tags', noted.note)
  if (noted.address) leave('default addresses', 'customers save their own; past orders keep the address they went to', noted.address)
+ for (const [code, count] of foreign) leave(`orders in ${code || 'no named currency'}`, `this shop sells in ${currencyWords[currency]} and converts nothing. The product file names no currency, so its prices would be taken as ${currencyCode} too. If the shop trades in another currency, set market in src/branding.json before moving anything.`, count)
+ if (taxInside) leave('tax inside the prices', 'these orders keep their full totals, but Stall does not record how much of each was tax. Keep the export for the tax return.', taxInside)
  const costs = new Map(rows(files.products).map(row => [unquote(column(row, 'Variant SKU', 'SKU')), row['Cost per item']]))
+ // Pier keeps what stock cost in US dollars, so another currency's cost would be wrong there.
+ if (!dollars) { leave('cost per item', `Pier keeps costs in US dollars and these are in ${currencyWords[currency]}. Opening stock goes in at no cost.`, [...costs.values()].filter(Boolean).length); costs.clear() }
  const pier = {
   items: lines(['key', 'sku', 'name', 'barcode', 'unit', 'packSize'], stock.map(row => [row.sku, row.sku, row.name, '', 'each', '1'])),
   locations: lines(['key', 'name', 'warehouse', 'kind'], [['shelf', 'Shelf', warehouse, 'bin']]),
@@ -133,8 +148,9 @@ export function prepare(files, stays = [], warehouse = 'Main') {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
  const [from, to, stays = '', warehouse] = process.argv.slice(2)
  if (!from || !to) { console.error('Usage: node examples/shopify-move-in/prepare.mjs <exports folder> <output folder> [order names that stay in Shopify] [Pier warehouse]'); process.exit(1) }
+ const { market } = JSON.parse(await readFile(new URL('../../src/branding.json', import.meta.url), 'utf8'))
  const read = name => readFile(join(from, `${name}_export.csv`), 'utf8')
- const ready = prepare({ customers: await read('customers'), orders: await read('orders'), inventory: await read('inventory'), products: await read('products') }, stays.split(',').filter(Boolean), warehouse)
+ const ready = prepare({ customers: await read('customers'), orders: await read('orders'), inventory: await read('inventory'), products: await read('products') }, stays.split(',').filter(Boolean), warehouse, market)
  await mkdir(to, { recursive: true })
  const save = (name, value) => writeFile(join(to, name), JSON.stringify(value, null, 1) + '\n')
  for (const kind of ['customers', 'consent', 'history']) for (const [i, part] of ready[kind].entries()) await save(`${kind}-${i + 1}.json`, part)
@@ -142,5 +158,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
  await writeFile(join(to, 'stock.csv'), 'SKU,Name,Opening stock,After open orders,Shopify available\n' + ready.stock.map(row => [row.sku, `"${row.name.replaceAll('"', '""')}"`, row.opening, row.afterOpenOrders, row.shopifyAvailable].join(',') + '\n').join(''))
  for (const [kind, text] of Object.entries(ready.pier)) await writeFile(join(to, `pier-${kind}.csv`), text)
  await save('report.json', { totals: ready.totals, finishInShopify: ready.finish, notMoved: ready.left, askTheOwnerForConsentProof: ready.askConsent })
+ for (const { what, why, count } of ready.left.filter(entry => entry.what.startsWith('orders in '))) console.error(`${count} ${what}: ${why}`)
  console.log(JSON.stringify(ready.totals, null, 1))
 }
