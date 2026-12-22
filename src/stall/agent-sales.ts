@@ -1,7 +1,9 @@
 import surface from '../../agent-surface.json'
 import { defineTool, ToolRefusal } from '../modules/agent-door/index.ts'
+import { costState } from './analytics/costs'
 import { orderMoney, sumMoney } from './analytics/money'
 import { paidOrders, reportWindow } from './analytics/report'
+import type { CostRecord } from './analytics/report-model'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { physicalLines, type Order } from './model'
 import { decimal, SCALE } from './pier'
@@ -16,6 +18,9 @@ const totals = {
  currency: { type: 'string', pattern: '^[A-Z]{3}$' }, paidOrders: { type: 'integer' },
  grossSalesCents: cents, grossRecordedCents: cents, successfulRefundsCents: cents,
  pendingRefundsCents: cents, netRecordedCents: cents, dispatchedUnits: units, outstandingReservedUnits: units,
+ discountsCents: cents, shippingCollectedCents: cents, shippingCostCents: cents, dispatchedOrdersWithoutShippingCost: { type: 'integer', minimum: 0 },
+ products: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['sku', 'name', 'unitsSold', 'unitsRefunded', 'netSalesCents'],
+  properties: { sku: { type: 'string' }, name: { type: 'string' }, unitsSold: units, unitsRefunded: units, netSalesCents: cents } } },
 }
 
 // Reservations are snapshots taken before dispatch. Count confirmed parcels even
@@ -41,17 +46,33 @@ function stockTotals(rows: Order[]) {
  return { dispatchedUnits: Number(dispatched) / Number(SCALE), outstandingReservedUnits: Number(outstanding) / Number(SCALE) }
 }
 
-function summarize(currency: string, rows: Order[]) {
- const money = sumMoney(rows.map(order => orderMoney(order, null, false).money))
+const wasDispatched = (order: Order) => order.status === 'shipped' || !!order.shipment?.dispatches?.length
+
+function summarize(currency: string, rows: Order[], costs: Map<string, CostRecord>) {
+ const reports = rows.map(order => orderMoney(order, costs.get(order.id) ?? null, true))
+ const money = sumMoney(reports.map(report => report.money))
  let pendingRefundsCents = 0
  for (const order of rows) for (const refund of order.refunds) {
   if (refund.status === 'pending') pendingRefundsCents += refund.amountCents
+ }
+ const products = new Map<string, { sku: string; name: string; unitsSold: number; unitsRefunded: number; netSalesCents: number }>()
+ for (const { lines } of reports) for (const { sku, name, quantity, refundedQuantity, netSalesCents } of lines) {
+  const product = products.get(sku) ?? { sku, name, unitsSold: 0, unitsRefunded: 0, netSalesCents: 0 }
+  product.unitsSold += quantity
+  product.unitsRefunded += refundedQuantity ?? 0
+  product.netSalesCents += netSalesCents
+  products.set(sku, product)
  }
  return {
   currency, paidOrders: rows.length, grossSalesCents: money.grossSalesCents,
   grossRecordedCents: rows.reduce((sum, order) => sum + order.totalCents, 0),
   successfulRefundsCents: money.refundsCents, pendingRefundsCents,
   netRecordedCents: money.netCollectedCents, ...stockTotals(rows),
+  discountsCents: money.discountsCents, shippingCollectedCents: money.shippingCollectedCents,
+  // A missing cost is counted, never read as free postage.
+  shippingCostCents: reports.reduce((sum, report) => sum + (report.money.shippingCostCents ?? 0), 0),
+  dispatchedOrdersWithoutShippingCost: rows.filter((order, i) => wasDispatched(order) && reports[i].money.shippingCostCents === null).length,
+  products: [...products.values()].sort((a, b) => b.unitsSold - a.unitsSold || a.sku.localeCompare(b.sku)),
  }
 }
 
@@ -76,6 +97,8 @@ export const salesTool = defineTool({
  async run({ from, to }, { db }) {
   const query = new URLSearchParams(from === undefined ? {} : { from: String(from), to: String(to) })
   const { period, inside } = await reportWindow(db, query)
+  const costs = await costState(db)
+  const latestCost = new Map(costs.enabled ? costs.records.map(record => [record.orderId, record]) : [])
   const groups = new Map<string, Order[]>()
   for (const order of paidOrders(await orders(db), inside)) {
    if (analyticsTestOrder(order)) continue
@@ -84,7 +107,7 @@ export const salesTool = defineTool({
    rows.push(order)
    groups.set(currency, rows)
   }
-  const currencies = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([currency, rows]) => summarize(currency, rows))
+  const currencies = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([currency, rows]) => summarize(currency, rows, latestCost))
   return { result: { period, currencies } }
  },
 })

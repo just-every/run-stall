@@ -36,6 +36,42 @@ in place. Resolve held decisions separately, even after a bearer expires.
 | --- | --- | --- |
 ${rows}
 
+## Run the shop day
+
+Request \`work:read\` with the scopes for the steps you may take, usually
+\`fulfillment:dispatch\`, \`returns:accept\` and \`returns:prepare\`. Start each
+morning, and again after each batch, with this call.
+
+\`\`\`json
+{"name":"stall.work.list","arguments":{}}
+\`\`\`
+
+- Work through \`steps\` from the top. Each has its reason in \`why\` and who acts in
+  \`by\`. For an \`agent\` step send \`call\` as given and add a fresh
+  \`idempotency_key\`. Pass a \`person\` step to the owner with its order ID and reason.
+  \`total\` counts every open step. Use \`by\` to list only your own.
+- \`read_message\` means the customer wrote after paying for an order that has not
+  been sent. Leave it until the owner has read the message. The match is by order ID or
+  email address and the sender is not verified. The text stays in the desk. The step
+  remains until the order is sent. If the owner says the message changes nothing,
+  check \`stall.order.list\` for that order and dispatch it.
+- \`owedToCustomers\` counts paid goods not sent, refunds recorded but not completed
+  and open parcel claims, after completed refunds. A claim is shown at the most it can
+  cost. \`unpaidCheckouts\` covers the last seven days. Nothing is sold or owed on them.
+- \`stock\` comes from Pier. \`restock\` marks a product that is sold out, short for a
+  paid order, or holds less than its last seven days of sales. If \`read\` is false the
+  stock is unknown, not zero.
+
+For the owner's weekly report call \`stall.sales.reconcile\` with \`from\` and \`to\`,
+and \`stall.work.list\` for what is owed and what to restock. \`netRecordedCents\` is
+paid sales with shipping collected, less completed refunds. Subtract
+\`shippingCostCents\` for what is left after postage. A person records postage in
+Reports, so if \`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage
+is incomplete. Item costs and payment fees are not included. Refunds count against
+the period of their original order.
+
+[A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
+
 ## Prepare a product
 
 With explicit \`catalog:prepare\`, use trusted company terms. For a new physical

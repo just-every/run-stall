@@ -95,15 +95,17 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const replay = async () => assert.equal((await deliverWebhook(shop, secret, paid, { id: event.id })).value.replayed, true)
  await replay()
  const sale = { currency: 'USD', paidOrders: 1, grossSalesCents: 4900, grossRecordedCents: 4900,
-  successfulRefundsCents: 0, pendingRefundsCents: 0, netRecordedCents: 4900, dispatchedUnits: 0, outstandingReservedUnits: 2 }
+  successfulRefundsCents: 0, pendingRefundsCents: 0, netRecordedCents: 4900, dispatchedUnits: 0, outstandingReservedUnits: 2,
+  discountsCents: 0, shippingCollectedCents: 0, shippingCostCents: 0, dispatchedOrdersWithoutShippingCost: 0,
+  products: [{ sku, name: 'Blue mug', unitsSold: 2, unitsRefunded: 0, netSalesCents: 4900 }] }
  await check(sale)
  let order = (await shop.api('/api/stall/state')).orders.find(row => row.id === orderId)
  for (const reference of ['First', 'Second']) {
   order = await shop.command('shipment.prepare', { orderId, revision: order.revision, reference, lines: [{ sku, quantity: 1 }] })
   order = await shop.command('shipment.approve', { orderId, revision: order.revision })
-  if (reference === 'First') await check({ ...sale, dispatchedUnits: 1, outstandingReservedUnits: 1 })
+  if (reference === 'First') await check({ ...sale, dispatchedUnits: 1, outstandingReservedUnits: 1, dispatchedOrdersWithoutShippingCost: 1 })
  }
- const shipped = { ...sale, dispatchedUnits: 2, outstandingReservedUnits: 0 }
+ const shipped = { ...sale, dispatchedUnits: 2, outstandingReservedUnits: 0, dispatchedOrdersWithoutShippingCost: 1 }
  const lookup = async (args = { orderId }) => (await rpc(reader, 'tools/call', { name: read, arguments: args })).result
  const propose = async args => (await rpc(writer, 'tools/call', { name: prepare, arguments: args })).result
  const error = result => result._meta['com.runeditrun/error']?.code
@@ -157,7 +159,7 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  assert.deepEqual((await lookup()).structuredContent, { ...snapshot, revision: order.revision, netRecordedCents: 4400,
   refunds: [{ ...draft, status: 'succeeded' }] })
  assert.equal(error(await propose(fresh({ revision: order.revision, amountCents: 4401 }))), 'refund_limit')
- const final = { ...shipped, successfulRefundsCents: 500, netRecordedCents: 4400 }
+ const final = { ...shipped, successfulRefundsCents: 500, netRecordedCents: 4400, products: [{ ...sale.products[0], netSalesCents: 4400 }] }
  await check(final)
  await shop.restart()
  await replay()

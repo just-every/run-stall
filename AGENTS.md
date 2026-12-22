@@ -180,6 +180,7 @@ on a hosted backup. A database-only dump leaves object storage behind.
   Pier owns stock and reservations.
   Stripe owns processor payments. Use network-edge fixtures for both.
 - Use `agent-surface.json` and `docs/agents.md` for the MCP tools and scopes.
+  Start a shop day with `stall.work.list`. `examples/shop-week` is a worked week.
   Regenerate the tool docs with `node scripts/agent-docs.mjs`.
   For a paired installation, call `rer business call app.access` with the
   installation and the required scopes, such as `catalog:read`. Use the returned

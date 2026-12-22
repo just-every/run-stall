@@ -7,7 +7,8 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve,join } from 'node:path';
 import assert from 'node:assert/strict';
-export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,claimOwner,throughMigration,onProgress=()=>{}}={}) {
+import { clockHeader,clockModule } from './clock.mjs';
+export async function installation({bindings={},outboundService,mailResponse,source=resolve('.'),entry,assets,port:requestedPort=0,base='/api/stall',origin:requestedOrigin,built=false,claimOwner,throughMigration,clock,onProgress=()=>{}}={}) {
  const root=source;
  onProgress('bundle');
  const bundled=built?null:await build({entryPoints:[entry??join(root,'tests/api/worker.ts')],nodePaths:[resolve('node_modules')],bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'}});
@@ -36,7 +37,7 @@ export async function installation({bindings={},outboundService,mailResponse,sou
  const chunks=built?(await readdir(join(server,'assets'),{recursive:true})).filter(file=>file.endsWith('.js')):[];
  const worker=built?{
   modulesRoot:server,
-  modules:['index.js',...chunks.map(file=>join('assets',file))].map(file=>({type:'ESModule',path:join(server,file)})),
+  modules:[...(clock?[{type:'ESModule',path:join(server,'clock.js'),contents:clockModule('./index.js')}]:[]),...['index.js',...chunks.map(file=>join('assets',file))].map(file=>({type:'ESModule',path:join(server,file)}))],
   assets:{directory:join(root,'dist/client'),binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}},
  }:{upstream:origin,script:bundled.outputFiles[0].text,...(assets?{assets:{directory:assets,binding:'ASSETS',run_worker_first:true,routerConfig:{has_user_worker:true}}}:{})};
  const options=withSetup=>convertV4MiniflareOptions({host:'127.0.0.1',https:built,port,modules:true,...worker,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{AUTH_LOCAL:'false',AUTH_ORIGIN:origin,OWNER_EMAIL:'owner@example.test',SESSION_SECRET:secret,...(withSetup?{SETUP_TOKEN:setup}:{}),MAIL_PROVIDER:'resend',MAIL_API_KEY:'test-network-edge',MAIL_FROM:'auth@example.test',RER_DEV_KEY:key,...bindings},outboundService:async request=>{if(new URL(request.url).hostname==='api.resend.com')return mailEdge(request);return outboundService?outboundService(request):mailEdge(request)}});
@@ -58,7 +59,7 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   }
   onProgress('migrations ready');
   let cookie='';
-  const request=(path,{method='GET',body,as=cookie,headers={}}={})=>mf.dispatchFetch(origin+path,{method,redirect:'manual',headers:{origin,host:new URL(origin).host,'content-type':'application/json',...(as?{cookie:as}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+  const request=(path,{method='GET',body,as=cookie,headers={}}={})=>mf.dispatchFetch(origin+path,{method,redirect:'manual',headers:{origin,host:new URL(origin).host,'content-type':'application/json',...(clock?{[clockHeader]:clock()}:{}),...(as?{cookie:as}:{}),...headers},...(body!==undefined?{body:JSON.stringify(body)}:{})});
   onProgress('bootstrap');
   const boot=claimOwner?await claimOwner({request,origin}):await request('/auth/bootstrap',{method:'POST',body:{token:setup,displayName:'Supplier'}});assert.equal(boot.status,303,boot.status===303?'':await boot.text());
   onProgress('bootstrap ready');

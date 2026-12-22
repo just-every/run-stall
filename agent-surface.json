@@ -128,7 +128,7 @@
     {
       "name": "stall.sales.reconcile",
       "title": "Reconcile recorded sales",
-      "description": "Summarize paid Stall orders by currency, refunds and dispatches in cents and units. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
+      "description": "Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, dispatches and each product, in cents and units. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
       "scope": "sales:read",
       "readOnly": true,
       "classes": ["standard"],
@@ -160,6 +160,15 @@
       "readOnly": false,
       "classes": ["external"],
       "clauses": ["STORE-001", "AGENT-001"]
+    },
+    {
+      "name": "stall.work.list",
+      "title": "See what to do first",
+      "description": "List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts and stock to reorder. No buyer details.",
+      "scope": "work:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["ORDER-001", "AGENT-001"]
     }
   ],
   "notTools": [
@@ -251,7 +260,8 @@
       "target": { "kind": "collection", "id": { "$fixture": "newProduct", "pointer": "/handle" } },
       "expect": [{ "class": "external", "facts": { "counterparty": "public", "measure": 1 } }]
     },
-    { "id": "sales", "tool": "stall.sales.reconcile", "args": {}, "expect": [{ "class": "standard" }] }
+    { "id": "sales", "tool": "stall.sales.reconcile", "args": {}, "expect": [{ "class": "standard" }] },
+    { "id": "work", "tool": "stall.work.list", "args": { "limit": 1 }, "expect": [{ "class": "standard" }] }
   ],
   "witness": { "tool": "stall.catalog.list", "args": { "limit": 1 } }
 }
