@@ -1,9 +1,23 @@
+import { sha256 } from '../modules/import-kit/src/d1/index'
 import { contactProductPath } from './shop-paths'
 
 const reserved = new Set([
  'api', 'app', 'assets', 'auth', 'brand', 'docs', 'exports', 'fonts', 'health', 'order', 'setup',
  'signin', 'site', 'stall', 'apple-touch-icon.png', 'favicon.ico', 'rer-theme.css', 'robots.txt', 'sitemap.xml',
 ])
+
+/** A handle from another shop, written the way Stall addresses need it. The same source always gives the same handle. */
+export function legacyHandle(source: string): string {
+ const handle = source.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-/, '').slice(0, 80).replace(/-$/, '')
+ return handle || `product-${sha256(source).slice(0, 12)}`
+}
+
+export const collectionPath = (handle: string) => `/shop?collection=${handle}`
+/** What a Shopify product or collection address pointed at, from a canonical path. */
+export function legacyPath(path: string): { kind: 'product' | 'collection'; name: string } | null {
+ const product = /^(?:\/collections\/[^/]+)?\/products\/([^/]+)$/.exec(path), collection = /^\/collections(?:\/([^/]+))?$/.exec(path)
+ return product ? { kind: 'product', name: decodeURIComponent(product[1]) } : collection ? { kind: 'collection', name: decodeURIComponent(collection[1] ?? 'all') } : null
+}
 
 /** Canonical local pathname, with no URL authority, query, fragment or ambiguous segments. */
 export function redirectPath(value: string): string | null {

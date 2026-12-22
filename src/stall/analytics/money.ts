@@ -15,7 +15,7 @@ export function orderMoney(order:ReportOrder,cost:CostRecord|null,costEnabled:bo
  const discountsCents=order.promotion?.discountCents??0
  const shipping=order.shippingCents??0
  const fullReversal=refunds.some(r=>r.kind==='address_change')
- const refundedTax=refunds.reduce((n,r)=>n+(r.taxAllocation?.taxCents??(r.kind==='address_change'?(order.tax?.taxCents??0):0)),0)
+ const refundedTax=refunds.reduce((n,r)=>n+(r.taxAllocation?.taxCents??(r.kind==='address_change'?(order.tax?.taxCents??0):r.kind==='cancellation'?(order.movedFrom?.taxCents??0):0)),0)
  const refundedShipping=refunds.reduce((n,r)=>n+(r.taxAllocation?.shippingCents??(r.kind==='shipping'?r.amountCents:r.kind==='address_change'||r.kind==='cancellation'?shipping:0)),0)
  const merchandiseRefund=refundsCents-refundedTax-refundedShipping
  const merchandiseDiscount=order.promotion?.lineDiscounts?.reduce((n,l)=>n+l.discountCents,0)??0
@@ -26,7 +26,7 @@ export function orderMoney(order:ReportOrder,cost:CostRecord|null,costEnabled:bo
  const direct=allocate(Math.min(merchandiseRefund,itemRefunds),itemWeights),other=allocate(Math.max(0,merchandiseRefund-itemRefunds),order.lines.map(line=>line.quantity*line.unitCents))
  const allocated=direct.map((value,i)=>value+other[i])
  const lines=order.lines.map((line,i)=>({sku:line.sku,productSku:line.productSku??line.sku,name:line.name,quantity:line.quantity,unitCents:line.unitCents,refundedQuantity:lineRefunds[i],grossSalesCents:line.quantity*line.unitCents,netSalesCents:line.quantity*line.unitCents-(order.promotion?.lineDiscounts?.find(l=>l.sku===line.sku)?.discountCents??0)-allocated[i]}))
- const shippingCollectedCents=shipping-refundedShipping,taxCents=order.tax?order.tax.taxCents-refundedTax:null
+ const shippingCollectedCents=shipping-refundedShipping,saleTax=order.tax?.taxCents??order.movedFrom?.taxCents,taxCents=saleTax===undefined?null:saleTax-refundedTax
  const shippingCostCents=costEnabled?(cost?.shippingCostCents??null):null,feesCents=costEnabled?(cost?.feesCents??null):null,itemCostCents=costEnabled?(cost?.itemCostCents??null):null
  return {lines,money:{grossSalesCents,discountsCents,netSalesCents,taxCents,shippingCollectedCents,refundsCents,netCollectedCents:order.totalCents-refundsCents,shippingCostCents,feesCents,itemCostCents,contributionMarginCents:shippingCostCents===null||feesCents===null||itemCostCents===null?null:netSalesCents+shippingCollectedCents-shippingCostCents-feesCents-itemCostCents,giftLiabilityCents:costEnabled?(cost?.giftLiabilityCents??null):null}}
 }

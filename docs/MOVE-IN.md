@@ -1,7 +1,7 @@
 # Move products into Stall
 
 Stall accepts BigCommerce, Squarespace Commerce and WooCommerce product exports,
-the legacy Shopify subset below, and complete native catalog files.
+Shopify's own product export, and complete native catalog files.
 Use **Edit complete catalog fields** in the bulk editor to change
 existing products and collections together, or use the native file format.
 
@@ -35,7 +35,74 @@ job. If a later product edit stops a partial apply, review undo for the existing
 job and run a new dry run with a new source namespace. A sample is in
 [fixtures/woocommerce-products.csv](../fixtures/woocommerce-products.csv).
 
+## Move a whole Shopify shop
+
+This is the order that keeps every paid order, count and old address. An agent
+can do the preparation and the checks from exported files. Each upload and
+approval is made by a signed-in owner or administrator, because it changes
+customers, consent, money records or the public shop.
+
+[examples/shopify-move-in](../examples/shopify-move-in/README.md) holds an
+invented shop with 140 products and a script that turns Shopify's exports into
+the files named below.
+
+1. **Export.** Products, customers, orders and redirects as "plain CSV", and
+   inventory with all states. No export holds collection membership, shipping
+   rates, discount rules, menus, pages or a return on its way: write those down.
+2. **Mend the source.** Give every variant its own SKU. The preview names each
+   row that has none, or that shares one.
+3. **Prepare.** Run `prepare.mjs`. Its totals must add up: paid money in the
+   order export equals history, open orders, orders that finish in Shopify and
+   orders without an email address.
+4. **Stock.** Import the `pier-*.csv` files through Pier's reviewed import.
+   Opening stock is Shopify's **On hand** less **Unavailable**, never
+   **Available**: the paid orders that move reserve their own share.
+5. **Products.** Upload `products_export.csv` to **Shop desk → Move in**,
+   preview, copy the photos, preview again and apply. Then the collections as a
+   [native catalog file](#complete-native-catalog-files).
+6. **Rates, promotions, redirects.** One service per region under **Shipping**,
+   each promotion by hand, then the redirect file.
+7. **Customers.** Customers, consent, then history, in files of up to 200 rows.
+   Shopify's export has no date for a yes to marketing. Carry every no. Ask the
+   owner for dated proof before anyone is marked subscribed.
+8. **Cut over.** Close Shopify's checkout, export orders and inventory once
+   more, and prepare again from those files. In **Open orders**, check the
+   order numbers and the total, and move them. From then on send those orders
+   only from Stall. Archive them in Shopify without fulfilling them there, so
+   Shopify sends no second shipping message. Point the domain last.
+
+An open order keeps its Shopify number, date, prices, discount, shipping, tax
+and note. No confirmation is sent. Moving the same order again returns the
+order that is already here; different details are refused, and so is an order
+that is also in the history. Its money stays with Shopify Payments: **refund it
+in Shopify** and record that refund in Stall.
+
+These finish in Shopify: orders to another country, unpaid, partly sent or
+partly refunded orders, and any order with a return on its way. Import each as
+history when it has settled. Leave Shopify open until then.
+
 ## Move in from Shopify
+
+Choose the `products_export.csv` that Shopify writes, unchanged, in **Shop desk
+→ Move in**. Both the current and the older column names are read. A file can
+hold up to 512 KiB; export in parts by collection if yours is larger.
+
+- A product with options becomes one product with variants. A product without
+  options is one listing. Names, descriptions, prices, compare-at prices, tags,
+  types, weights and photo order come along.
+- Active products published in the online store are published when Pier has every
+  SKU. The rest arrive as drafts, archived products as archived.
+- **Copy photos** fetches each photo from Shopify into this shop. Do it before
+  you apply: a product applied without its photos arrives without them.
+- `/products/…` and `/collections/…` addresses lead to the same product or
+  collection here without a redirect file. A saved redirect wins.
+
+The preview names every product that cannot move and why: no SKU, a shared SKU,
+a price of zero, a gift card, or a SKU with spaces or slashes. It also lists the
+columns kept only in the retained file, such as vendor and metafields. The
+six-column file below still works.
+
+## Shopify's six-column subset
 
 The first move-in kit imports listing metadata from a deliberately small Shopify
 product CSV subset. It uses Base import-kit for a read-only dry-run, exact reviewed
@@ -132,9 +199,9 @@ and [Legacy](../fixtures/bigcommerce-bulk-edit.csv) exports.
    same mappings reports them as already applied.
 
 Use local URL paths without query strings or fragments. The import supports
-published product destinations. External URLs, redirect chains, and redirects
-to collections and content pages are reported in preview. Stall stores the
-normalized old path and the destination product ID. A later change to the
+published products, published collections and the whole shop as destinations.
+External URLs, redirect chains, and redirects to content pages are reported in
+preview. Stall stores the normalized old path and the destination product ID. A later change to the
 product handle updates where the old path leads. The owner can download the
 mappings from Business exports or include them in an installation archive.
 

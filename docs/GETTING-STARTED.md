@@ -32,7 +32,7 @@ Pier owns stock, reservations and dispatch. Stall owns listing names, descriptio
 
 ## Prepare two products
 
-Use **Products** to [prepare and publish each product](PRODUCTS.md), or use **Move in** to [import a Shopify product CSV](MOVE-IN.md). Imported products remain unpublished. Review their details and separately prepare and approve publication before opening the customer shop.
+Use **Products** to [prepare and publish each product](PRODUCTS.md), or use **Move in** to [move from Shopify](MOVE-IN.md#move-a-whole-shopify-shop). Its full product export publishes what was live there once you approve the review; other files stay unpublished. Review their details and separately prepare and approve publication before opening the customer shop.
 
 ## Take a test order
 

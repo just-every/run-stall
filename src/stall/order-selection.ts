@@ -15,11 +15,16 @@ export function selectLines(input:any):Selected[] {
  }).sort((a,b)=>a.sku.localeCompare(b.sku))
 }
 
-/** The published price, stock and personalization of each chosen line. */
-export async function priceLines(env:Bindings,selection:Selected[]) {
+/** The published price, stock and personalization of each chosen line. A sale already made is not refused for
+ * stock: Pier reserves what there is and the order shows the shortfall. */
+export async function priceLines(env:Bindings,selection:Selected[],sold=false) {
  const stock=await catalogueForPricing(env,selection.map(line=>line.sku))
  const lines:Line[]=[]
- for(const line of selection) lines.push(await priceLine(env,line,stock.items.find(item=>item.sku===line.sku)))
+ for(const line of selection) {
+  const item=stock.items.find(item=>item.sku===line.sku)
+  if(sold&&!item) fail('PRODUCT',`${line.sku} is not published here. Publish it, record this order, then archive it again if it is no longer for sale.`)
+  lines.push(await priceLine(env,line,sold&&item&&!item.digitalFile?{...item,available:String(line.quantity)}:item))
+ }
  return lines
 }
 

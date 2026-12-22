@@ -1,0 +1,24 @@
+import type { Bindings } from '../auth.server'
+import { audit, commit } from './access'
+import { photoId } from './imports/shopify'
+import { requirePerson, text, type Actor } from './model'
+import { copyReviewMedia } from './reviews/media'
+
+/** Copy one public product photo into this shop. Repeating the same address returns the copy already held. */
+export async function copyMedia(env: Bindings, actor: Actor, input: { url?: unknown }) {
+ requirePerson(actor)
+ const url = text(input?.url, 'Photo address', 1800), id = photoId(url)
+ const held = () => env.DB.prepare('SELECT id,kind,mime,size FROM st_media WHERE id=?').bind(id).first<{ id: string; kind: string; mime: string; size: number }>()
+ const prior = await held()
+ if (prior) return { ...prior, copied: false }
+ const { kind, mime, data } = await copyReviewMedia(sized(url), 'photo'), size = Math.floor(data.replace(/=+$/, '').length * 3 / 4)
+ await commit(env.DB, actor, [env.DB.prepare('INSERT OR IGNORE INTO st_media VALUES(?,?,?,?,?,?)').bind(id, kind, mime, size, data, new Date().toISOString()), audit(env.DB, actor, id, 'media.copied')])
+ return { id, kind, mime, size, copied: true }
+}
+/** Shopify serves any photo at a chosen width, which keeps camera originals within the upload limit. */
+function sized(address: string) {
+ if (!URL.canParse(address)) return address
+ const url = new URL(address)
+ if (url.hostname === 'cdn.shopify.com' && !url.searchParams.has('width')) url.searchParams.set('width', '1600')
+ return url.href
+}

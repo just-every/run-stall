@@ -4,16 +4,32 @@ import { listingState } from './listing'
 import { products } from './store'
 import { contactProductHandle, contactProductPath, productPath } from './shop-paths'
 import type { ProductValue } from './model'
-import { productRedirectHandle, redirectPath, reservedRedirectSource } from './redirect-paths'
+import { collectionPath, legacyHandle, legacyPath, productRedirectHandle, redirectPath, reservedRedirectSource } from './redirect-paths'
+import { collections } from './collections'
 
-/** Legacy links always lead straight to the current, published product URL. */
+const moved = (location: string) => new Response(null, { status: 301, headers: { location, 'cache-control': 'no-store' } })
+async function collectionRedirect(db: D1Database, handle: string) {
+ if (handle === 'all') return moved('/shop')
+ const found = (await collections(db)).find(row => row.value.published && row.id === handle)
+ return found ? moved(collectionPath(found.id)) : null
+}
+
+/** Legacy links lead straight to the current, published product or collection. A saved redirect decides first. */
 export async function shopRedirect(request: Request, env: Bindings): Promise<Response | null> {
  if (request.method !== 'GET' && request.method !== 'HEAD') return null
  const source = redirectPath(new URL(request.url).pathname)
  if (!source || reservedRedirectSource(source)) return null
- const target = await env.DB.prepare(`SELECT p.value_json FROM st_shop_redirects r
-  JOIN st_products p ON p.id=r.product_id WHERE r.from_path=?`).bind(source).first<{ value_json: string }>()
- if (!target) return null
+ const target = await env.DB.prepare(`SELECT r.product_id AS saved,p.value_json FROM st_shop_redirects r
+  LEFT JOIN st_products p ON p.id=r.product_id WHERE r.from_path=?`).bind(source).first<{ saved: string; value_json: string | null }>()
+ // Without a saved row, a product or collection address from Shopify finds the same handle here.
+ if (!target) {
+  const old = legacyPath(source)
+  if (!old) return null
+  if (old.kind === 'collection') return collectionRedirect(env.DB, old.name === 'all' ? 'all' : legacyHandle(old.name))
+  const product = await publishedProduct(env.DB, legacyHandle(old.name))
+  return product ? moved(productPath(handleOf(product.value))) : null
+ }
+ if (!target.value_json) return target.saved.startsWith('/shop') ? collectionRedirect(env.DB, target.saved === '/shop' ? 'all' : target.saved.slice(collectionPath('').length)) : null
  const product: ProductValue = JSON.parse(target.value_json)
  if (listingState(product) !== 'published') return null
  const handle = handleOf(product)
@@ -22,7 +38,7 @@ export async function shopRedirect(request: Request, env: Bindings): Promise<Res
  const sourceHandle = productRedirectHandle(source)
  if (sourceHandle && (await products(env.DB)).some(row =>
   listingState(row.value) === 'published' && handleOf(row.value) === sourceHandle)) return null
- return new Response(null, { status: 301, headers: { location: destination, 'cache-control': 'no-store' } })
+ return moved(destination)
 }
 
 export async function publishedProduct(db: D1Database, handle: string) {

@@ -1,4 +1,4 @@
-import { refundedLineCents } from '../promotions/paid-values'
+import { netLineCents,refundedLineCents } from '../promotions/paid-values'
 import { fail,type Order,type Refund } from '../model'
 import type { TaxItem,TaxJurisdiction } from './commerce-provider'
 import type { TaxRefundAllocation } from './transactions'
@@ -17,8 +17,16 @@ function attribute(taxCents:number,original:TaxJurisdiction[],reversed:TaxJurisd
  for(let left=taxCents-floors.reduce((n,v)=>n+v,0),k=0;left>0;left--,k++)floors[order[k].i]++
  return original.flatMap((j,i)=>floors[i]>0?[{...j,amountCents:floors[i],taxableCents:taxableCents(j)}]:[])
 }
-export function refundTaxAllocation(order:{promotion?:Order['promotion'];tax?:Order['tax'];lines:{sku:string;quantity:number;unitCents:number}[];shippingCents?:number|null;refunds:Refund[]},refund:Pick<Refund,'kind'|'lines'|'amountCents'>):TaxRefundAllocation|undefined {
- if(!order.tax||refund.kind==='address_change')return undefined
+/** The old shop's export has one tax amount for the whole order, so returned goods carry it back in proportion to their value. */
+function movedTax(order:{promotion?:Order['promotion'];movedFrom?:Order['movedFrom'];lines:{sku:string;quantity:number;unitCents:number}[];refunds:Refund[]},refund:Pick<Refund,'kind'|'lines'|'amountCents'>):TaxRefundAllocation|undefined {
+ const total=order.lines.reduce((sum,line)=>sum+netLineCents(order,line),0)
+ if(!order.movedFrom?.taxCents||refund.kind!=='lines'||!total)return undefined
+ const before=order.refunds.filter(r=>['pending','succeeded'].includes(r.status)&&r.kind==='lines').reduce((sum,r)=>sum+r.amountCents-(r.taxAllocation?.taxCents??0),0)
+ return {lines:[],shippingCents:0,shippingTaxCents:0,taxCents:share(order.movedFrom.taxCents,before,refund.amountCents,total),shippingJurisdictions:[]}
+}
+export function refundTaxAllocation(order:{movedFrom?:Order['movedFrom'];promotion?:Order['promotion'];tax?:Order['tax'];lines:{sku:string;quantity:number;unitCents:number}[];shippingCents?:number|null;refunds:Refund[]},refund:Pick<Refund,'kind'|'lines'|'amountCents'>):TaxRefundAllocation|undefined {
+ if(!order.tax)return movedTax(order,refund)
+ if(refund.kind==='address_change')return undefined
  if(!order.tax.transactionId)fail('TAX_RECOVERY','Record the paid order’s original Stripe Tax transaction before preparing a refund.')
  if(refund.kind==='goodwill')return undefined
  const committed=order.refunds.filter(r=>['pending','succeeded'].includes(r.status))

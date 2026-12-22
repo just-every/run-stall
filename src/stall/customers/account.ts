@@ -40,7 +40,7 @@ function customerSubstitution(o:Order) {
  return {id:offer.id,status:offer.status,observedAt:offer.observedAt,changes:offer.changes.map(({original,replacement})=>({original:publicLine(original),replacement:publicLine(replacement)}))}
 }
 export function customerOrder(o:Order) {
- return {receiptAvailable:hasReceipt(o),shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,pickup:pickupSummary(o),
+ return {receiptAvailable:hasReceipt(o),...(o.movedFrom?.recordId?{source:{system:o.movedFrom.system,recordId:o.movedFrom.recordId}}:{}),shopper:o.shopper,id:o.id,createdAt:o.createdAt,status:o.status,totalCents:o.totalCents,currency:o.currency,shippingCents:o.shippingCents??0,shippingDetails:o.shippingDetails,pickup:pickupSummary(o),
  lines:o.lines.map(({sku,name,quantity,unitCents,variant,personalization,digitalFile})=>({sku,name,quantity,unitCents,variant,...(digitalFile?{digital:true}:{}),personalization:personalization?.map(({fileId,fileName,...answer})=>answer)})),
  shipment:o.shipment?{status:o.shipment.status!=='shipped'&&o.shipment.dispatches?.length?'partial':o.shipment.status,dispatches:o.shipment.dispatches?.map(({shippedAt,deliveryStatus,tracking})=>({shippedAt,deliveryStatus,tracking}))}:null,
  refunds:o.refunds.map(({id,status,amountCents,lines})=>({id,status,amountCents,lines})),substitution:customerSubstitution(o)}
