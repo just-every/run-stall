@@ -23,11 +23,11 @@ export async function businessActor(door: BusinessDoor, ctx: ToolContext, tool: 
  if (!consent || ctx.door !== 'mcp' || !ctx.scopes.includes(tool.scope))
   throw new ToolRefusal('insufficient_scope', 'Use the explicitly consented Business scope.')
  const decision = await db.prepare(`SELECT json_extract(row,'$.revision') AS revision, json_extract(envelope,'$.seq') AS seq,
-  json_extract(row,'$.decision') AS disposition, json_array_length(row,'$.ignored_arguments') AS extras
+  json_extract(row,'$.decision') AS disposition
   FROM agent_door_audit a JOIN agent_door_state d ON d.id=1 JOIN bs_settings b ON b.singleton=1
   WHERE a.id=? AND a.agent=? AND json_extract(row,'$.tool')=? AND json_extract(row,'$.consent')=?
   AND json_extract(row,'$.sponsor.id')=? AND json_extract(b.document,'$.business')=json_extract(d.envelope,'$.business')`)
-  .bind(ctx.operationId, agent.id, tool.name, consent, person.id).first<{ revision: number; seq: number; disposition: string; extras: number }>()
+  .bind(ctx.operationId, agent.id, tool.name, consent, person.id).first<{ revision: number; seq: number; disposition: string }>()
  // Only these two external tools can run before review. Their native
  // handlers still check the exact reservation or routine return eligibility.
  const reviewable = !tool.classes.includes('external') ||
@@ -35,7 +35,6 @@ export async function businessActor(door: BusinessDoor, ctx: ToolContext, tool: 
  if (!decision?.revision || !(decision.disposition === 'autonomous' || (decision.disposition === 'review' && reviewable)
   || (decision.disposition === 'approval' && ctx.approvers.length)))
   throw new ToolRefusal('person_required', 'Have a person review and complete this action in Stall.')
- if (decision.extras) throw new ToolRefusal('invalid_arguments', 'Supply only the listed arguments and idempotency key.')
  const sponsor = await db.prepare("SELECT version FROM oa_operators WHERE id=? AND role='owner' AND status='active'")
   .bind(person.id).first<{ version: number }>()
  if (!sponsor) throw new ToolRefusal('sponsor_unavailable', 'The sponsoring owner is no longer available.')

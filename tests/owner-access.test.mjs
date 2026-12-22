@@ -7,10 +7,11 @@ import { ownerSigninDigest } from '../src/modules/operator-auth/owner-signin-gra
 const issuer = 'https://business.example.test', installationId = randomUUID()
 const email = 'owner@example.test', kid = 'shop'
 const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
-const bindings = {
- RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
- RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify({ [kid]: await crypto.subtle.exportKey('jwk', publicKey) }),
-}
+const keys = { [kid]: await crypto.subtle.exportKey('jwk', publicKey) }
+const bindings = origin => ({
+ RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys),
+ RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, email, keys }),
+})
 const iat = Math.floor(Date.now() / 1000), exp = iat + 300
 const claims = aud => ({ v: 1, iss: issuer, aud, email, installationId, iat, exp, jti: randomUUID() })
 const status = '/api/rer/owner-claim-status'
@@ -63,6 +64,10 @@ try {
  console.log('Signed owner challenge after setup retirement, refused requests, Open and replay passed.')
 
  const business = randomUUID(), tokenId = randomUUID()
+ // Signed settings bind the Business before its first policy.
+ const settings = await signJws(privateKey, kid, 'rer-business-settings+jwt', { v: 1, iss: issuer, aud: origin, sub: installationId,
+  business, email, owner_id: randomUUID(), jti: randomUUID(), iat, exp, rev: 1, values: {}, logo: null, team: null })
+ await shop.api('/api/rer/business-settings', { settings }, { as: '' })
  const { policy } = await policyEnvelope({ signer: { issuer, installationId, privateKey, kid }, business, origin, seq: 0, revision: 0 }, null, { revision: null })
  await shop.api('/api/rer/agent-policy', { policy }, { as: '' })
  const revoke = async installation => {

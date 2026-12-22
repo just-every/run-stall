@@ -21,17 +21,17 @@ async function signedShop(t, onStock) {
   if (onStock && new URL(request.url).pathname === '/api/pier/state') await onStock()
   return edge.handle(request)
  }
- const shop = await installation({ built: true, outboundService, bindings: {
+ const shop = await installation({ built: true, outboundService, bindings: origin => ({
   PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop',
   STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
   RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
   RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys),
-  RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: 'self-host', subject: installationId, email: person.email, keys }),
- } })
+  RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, email: person.email, keys }),
+ }) })
  t.after(() => shop.close())
  const iat = Math.floor(Date.now() / 1000)
  const settings = (extra = {}) => signJws(privateKey, kid, 'rer-business-settings+jwt', {
-  v: 1, iss: issuer, aud: 'self-host', sub: installationId, business, email: person.email, owner_id: person.sub,
+  v: 1, iss: issuer, aud: shop.origin, sub: installationId, business, email: person.email, owner_id: person.sub,
   jti: randomUUID(), iat, exp: iat + 300, rev: 1, values: {}, logo: null, team: null, ...extra,
  })
  await shop.api('/api/rer/business-settings', { settings: await settings() }, { as: '' })
@@ -216,14 +216,17 @@ async function publishingShop(t, onStock) {
  }, opts)
  const args = revision => ({ sku, revision, idempotency_key: randomUUID() })
  const storefront = async () => (await shop.api('/api/stall/catalogue', undefined, { as: '' })).items
- let revision = 1
+ let revision = 1, revoked
  const policy = async (rules, options = {}) => {
+  // A signed withdrawal stays in every later policy.
+  revoked = options.revoked ?? revoked
   const document = autonomousPolicy()
   document.rules.push(...rules)
   if (rules.some(rule => rule.do === 'review')) document.reviewers = ['sponsor']
-  const signed = await policyEnvelope(context, document, { revision: ++revision, seq: revision, ...options })
+  const signed = await policyEnvelope(context, document, { revision: ++revision, seq: revision, ...(revoked ? { revoked } : {}), ...options })
   await shop.api('/api/rer/agent-policy', { policy: signed.policy }, { as: '' })
  }
+ const reconsent = scope => { context.consent = randomUUID(); return accessToken(context, { scope }) }
  const hold = async (request, bearer) => {
   const answer = await call(request, bearer)
   assert.equal(refusal(answer), 'approval_required')
@@ -231,7 +234,7 @@ async function publishingShop(t, onStock) {
   const { approval } = await shop.api(path)
   return async () => (await shop.api(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 })).approval
  }
- return { hold, ...fixture, token, name, call, inspect, prepare, args, storefront, policy }
+ return { hold, reconsent, ...fixture, token, name, call, inspect, prepare, args, storefront, policy }
 }
 const refusal = answer => answer.result._meta['com.runeditrun/error']?.code
 
@@ -257,7 +260,7 @@ test('Built Stall publishes only the inspected person-prepared revision and reco
  await call(request, await accessToken(context, { business: randomUUID() }), 401)
  await call(request, await accessToken(context, { consent: undefined }), 401)
  assert.equal(refusal(await call(args(written.revision))), 'changed')
- assert.equal(refusal(await call({ ...args(before.revision), unitCents: 1 })), 'invalid_arguments')
+ assert.equal(refusal(await call({ ...args(before.revision), unitCents: 1 })), 'undeclared_arguments')
  stock.setAvailable(sku, '0')
  assert.equal(refusal(await call(args(before.revision))), 'no_stock')
  stock.setAvailable(sku, '3')
@@ -285,7 +288,7 @@ test('Built Stall publishes only the inspected person-prepared revision and reco
 })
 
 test('Built Stall enforces review, revocation and Stop before storefront publication', async t => {
- const { shop, context, settings, call, args, prepare, policy, hold, storefront } = await publishingShop(t)
+ const { shop, context, settings, call, args, prepare, policy, hold, reconsent, storefront } = await publishingShop(t)
  const draft = await prepare()
  const request = args(draft.revision)
  const external = { id: 'public', class: 'external', agent: context.agentId }
@@ -303,9 +306,14 @@ test('Built Stall enforces review, revocation and Stop before storefront publica
  await policy([], { revoked: { agents: [], consents: [context.consent] } })
  await call(args(next.revision), undefined, 401)
  assert.deepEqual(await storefront(), [])
+ const dropped = await policyEnvelope(context, autonomousPolicy(), { revision: 99, seq: 99 })
+ assert.equal((await shop.api('/api/rer/agent-policy', { policy: dropped.policy }, { as: '', status: 409 })).code, 'policy_stale')
  await policy([])
- await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
  await call(args(next.revision), undefined, 401)
+ const renewed = await reconsent('catalog:publish')
+ assert.equal(refusal(await call(args(randomUUID()), renewed)), 'changed')
+ await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
+ await call(args(next.revision), renewed, 401)
  assert.deepEqual(await storefront(), [])
 })
 
@@ -366,7 +374,7 @@ test('Delegated copy refresh uses only published terms and recovers both lost re
  for (const bearer of [token, await accessToken(context, { scope: 'catalog:refresh' })])
   assert.equal((await refresh(input, bearer, 403)).error.data.code, 'insufficient_scope')
  for (const extra of [{ unitCents: 1 }, { name: 'Other' }, { details: {} }, { active: true }, { publishAt: null }])
-  assert.equal(refusal(await refresh({ ...copy(), ...extra })), 'invalid_arguments')
+  assert.equal(refusal(await refresh({ ...copy(), ...extra })), 'undeclared_arguments')
  assert.equal(refusal(await refresh(copy(randomUUID()))), 'changed')
  await refresh(input)
  await shop.restart()
@@ -439,7 +447,7 @@ test('Delegated copy refuses pending personal work, changed terms and intervenin
 
 test('Delegated copy respects elected review, restricted policy, revoked consent and Stop', async t => {
  let intervene
- const { context, settings, shop, inspect, policy, refresh, copy, publishCopy, args, storefront } =
+ const { context, settings, shop, inspect, policy, refresh, copy, publishCopy, args, scope, call, reconsent, storefront } =
   await copyShop(t, () => intervene?.())
  await policy([{ id: 'block', class: 'standard', do: 'blocked' }])
  assert.equal(refusal(await refresh(copy())), 'policy_blocked')
@@ -460,8 +468,11 @@ test('Delegated copy respects elected review, restricted policy, revoked consent
  await policy([], { revoked: { agents: [], consents: [context.consent] } })
  await publishCopy(args(draft.revision), 401)
  await policy([])
- await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
  await publishCopy(args(draft.revision), 401)
+ const renewed = await reconsent(scope)
+ assert.equal(refusal(await call(args(draft.revision), renewed)), 'not_ready')
+ await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
+ await call(args(draft.revision), renewed, 401)
  assert.equal((await storefront())[0].description, 'Glazed stoneware')
 })
 
@@ -615,7 +626,7 @@ async function recoverReview(shop, invoke, name, args, bearer) {
 }
 
 test('Signed queues dispatch autonomously and accept a routine return before retrospective review through restart', async t => {
- const { shop, sku, context, stock, sale, product, run, invoke, token, policy, settings } = await operationsShop(t)
+ const { shop, sku, context, stock, sale, product, run, invoke, token, policy, settings, reconsent } = await operationsShop(t)
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const order = await sale(), orderId = order.id
  const reader = await token('orders:list'), cases = await token('returns:read')
@@ -627,7 +638,7 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  const dispatch = write({ orderId, revision: first.revision })
  await invoke('shipment.dispatch', dispatch, reader, 403)
  assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, revision: randomUUID() }))), 'changed')
- assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, lines: [] }))), 'invalid_arguments')
+ assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, lines: [] }))), 'undeclared_arguments')
  const shipped = await run('shipment.dispatch', dispatch, await token('fulfillment:dispatch'))
  await shop.restart()
  // Order search reads the saved receipt without refreshing it from Pier.
@@ -652,7 +663,7 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  const accept = write({ caseId, revision, orderRevision })
  await invoke('return.accept', accept, reader, 403)
  await invoke('return.accept', accept, cases, 403)
- assert.equal(refusal(await invoke('return.accept', write({ ...accept, decision: 'refuse' }))), 'invalid_arguments')
+ assert.equal(refusal(await invoke('return.accept', write({ ...accept, decision: 'refuse' }))), 'undeclared_arguments')
  assert.equal(refusal(await invoke('return.accept', write({ ...accept, orderRevision: randomUUID() }))), 'changed')
  await policy([{ id: 'returns', class: 'external', do: 'blocked' }])
  assert.equal(refusal(await invoke('return.accept', write(accept))), 'policy_blocked')
@@ -680,7 +691,7 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  assert.equal(refusal(await invoke(propose, write(refund), proposer)), 'return_inspection')
  await shop.command('return.inspect', { caseId, revision: (await view()).revision,
   groups: [{ sku, quantity: 1, condition: 'resellable', disposition: 'quarantine', approved: true }] })
- assert.equal(refusal(await invoke(propose, write({ ...refund, amountCents: 1 }), proposer)), 'invalid_arguments')
+ assert.equal(refusal(await invoke(propose, write({ ...refund, amountCents: 1 }), proposer)), 'undeclared_arguments')
  const draft = await run(propose, refund, proposer)
  assert.deepEqual([draft.status, draft.amountCents], ['draft', 2450])
  assert.deepEqual(await run(propose, refund, proposer), draft)
@@ -704,8 +715,11 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  await invoke('shipment.dispatch', dispatch, undefined, 401)
  await invoke('return.accept', accept, undefined, 401)
  await policy([])
- await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
  await invoke('return.accept', accept, undefined, 401)
+ const renewed = await reconsent('returns:accept')
+ assert.equal(refusal(await invoke('return.accept', write(accept), renewed)), 'changed')
+ await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
+ await invoke('return.accept', accept, renewed, 401)
  assert.equal(stock.shipments.size, 1)
 })
 
@@ -1078,7 +1092,7 @@ for (const mode of ['autonomous', 'review']) test(`Delegated dispatch (${mode}) 
 
 test('Withdrawal and Stop during the Pier read prevent both dispatch and review', async t => {
  let intervene
- const { shop, run, invoke, policy, settings, context, sale, product, edge } = await operationsShop(t, () => intervene?.())
+ const { shop, run, invoke, policy, settings, context, sale, product, edge, reconsent } = await operationsShop(t, () => intervene?.())
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const { id: orderId, revision } = await sale()
  const rules = [{ id: 'warehouse', class: 'external', do: 'review' }]
@@ -1087,11 +1101,12 @@ test('Withdrawal and Stop during the Pier read prevent both dispatch and review'
   async () => shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' }),
  ]) {
   await policy(rules)
+  const bearer = await reconsent('fulfillment:dispatch')
   intervene = withdraw
   const args = write({ orderId, revision })
-  dispatchError(await invoke('shipment.dispatch', args), 'changed')
+  dispatchError(await invoke('shipment.dispatch', args, bearer), 'changed')
   intervene = undefined
-  await invoke('shipment.dispatch', args, undefined, 401)
+  await invoke('shipment.dispatch', args, bearer, 401)
   const saved = (await shop.api('/api/stall/orders')).orders.find(o => o.id === orderId)
   assert.equal(saved.revision, revision)
   assert.equal(saved.shipment, undefined)
@@ -1189,7 +1204,7 @@ test('Scoped storefront writes keep theme drafts private and retry without publi
  assert.deepEqual((await shop.api('/agents/api/reviews')).reviews, [])
  await policy([])
  await invoke('storefront.refresh', copy, curator, 403)
- assert.equal(refusal(await invoke('storefront.refresh', write({ ...copy, logoUrl: '/other.png' }), editor)), 'invalid_arguments')
+ assert.equal(refusal(await invoke('storefront.refresh', write({ ...copy, logoUrl: '/other.png' }), editor)), 'undeclared_arguments')
  const live = await run('storefront.refresh', copy, editor)
  assert.ok((await (await shop.request('/shop', { as: '' })).text()).includes(copy.heroText))
  await invoke('collection.save', grouping, editor, 403)
@@ -1214,6 +1229,32 @@ test('Scoped storefront writes keep theme drafts private and retry without publi
  const hidden = await shop.command('collection.save', { ...grouping, kind: 'manual', revision: collection.revision, published: false })
  assert.equal((await check()).collection, undefined)
  assert.equal(refusal(await invoke('collection.save', write({ ...grouping, revision: hidden.revision }), curator)), 'not_ready')
+})
+
+test('A refused call names every wrong argument, and an unknown one stops a write but not a read', async t => {
+ const { shop, sku, secret, edge, product, run, invoke, token } = await operationsShop(t)
+ const problem = answer => answer.result._meta['com.runeditrun/error']
+ const { idempotency_key, ...terms } = product
+ const mistaken = await invoke('catalog.prepare', { ...terms, price: 2450, idempotency_key })
+ assert.equal(refusal(mistaken), 'undeclared_arguments')
+ assert.deepEqual(problem(mistaken).arguments, ['price'])
+ assert.deepEqual(problem(mistaken).accepts, ['sku', 'revision', 'name', 'description', 'unitCents', 'idempotency_key'])
+ assert.deepEqual((await shop.api('/api/stall/state')).products, [])
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const { orderId, session } = await purchase(shop, edge, { skus: [sku], quantities: [2] })
+ await deliverWebhook(shop, secret, edge.pay(session.id))
+ const support = await token('orders:find refunds:prepare')
+ const customerEmail = 'customer@example.test'
+ const { structuredContent } = (await invoke('order.find', { customerEmail, orderNumber: 'x' }, support)).result
+ assert.deepEqual(structuredContent.orders.map(order => order.orderId), [orderId])
+ assert.match(structuredContent._notice, /does not take orderNumber.*customerEmail, reference/s)
+ const { revision } = await run('shipment.dispatch', write({ orderId, revision: structuredContent.orders[0].revision }))
+ const refund = write({ orderId, revision, reason: 'Chipped', lines: [{ sku, quantity: '1' }] })
+ const nested = await invoke('refund.prepare', refund, support)
+ assert.equal(refusal(nested), 'invalid_arguments')
+ assert.deepEqual(problem(nested).problems.map(p => [p.field, p.reason]), [['lines[0].quantity', 'invalid']])
+ assert.match(nested.result.content[0].text, /lines\[0\]\.quantity must be/)
+ assert.equal((await run('refund.prepare', { ...refund, lines: [{ sku, quantity: 1 }] }, support)).status, 'draft')
 })
 
 test('A new shop reaches its first test sale, one refunded item and readable totals through the agent door', async t => {
