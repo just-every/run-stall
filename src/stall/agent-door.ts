@@ -6,11 +6,13 @@ import { createAgentDoor, operatorAuthPeople, type AgentDoorOptions, type Person
 import { createBusinessSettings, type BusinessManifest } from '../modules/business-settings/index.ts'
 import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
+import { customerTools } from './agent-customer'
 import { storefrontTools } from './agent-storefront'
 import { operationTools } from './agent-operations'
 import { publicationTools } from './agent-publication'
 import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
+import { workTool } from './agent-work'
 import { permits } from './permissions'
 
 function ownerClaimTrust(env: Bindings): Trust | null {
@@ -48,7 +50,7 @@ export async function agentResponse(request: Request, original: Bindings) {
  })
  const door = { request, trust }
  const support = refundTools(env, door)
- const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...storefrontTools(env, door)]
+ const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), workTool(env)]
  const tools = [...catalogTools(), salesTool, ...support, ...delegated]
  return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,

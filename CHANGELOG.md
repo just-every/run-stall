@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.12 — 2026-12-22
+
+An agent can take a new shop to its first shipped and partly refunded sale, start each day from one ordered work list, report what the week earned and take a customer’s order question to a finished cancellation. New tools set the flat shipping charge, list open work, find one customer’s orders and record a cancellation or return request. Each needs its own new grant, so no existing grant gains them. An accepted cancellation can be refunded in full before anything ships, and Stall then sends nothing more for that order. Every refund still needs a person. Stall cannot release the stock its stock tool holds after a cancellation, so release it there. A payment already partly refunded cannot use the cancellation refund. Test sales are reported apart and are never income.
+
+Back up both stores and keys. No migration from v0.1.11. Pause agents and stop callers before upgrading. Grant shipping:publish, work:read, orders:find and returns:request only where the owner wants them. Existing grants change in four ways: refunds:prepare can also draft item refunds, returns:prepare can draft the refund of an accepted cancellation, sales:read shows recorded postage and storefront:read shows connection status and the shipping charge. The limits of v0.1.11 still stand. Pause does not cancel old work: a held or refused call can act with its original key once agents resume, and a completed one can replay, so withdraw unwanted access and quarantine old retries first. Even pier_refused can follow dispatch, so reconcile the original parcel in Pier and never resubmit. Before an undo, check the refunds export for kind cancellation. v0.1.11 does not understand those refunds, cannot approve an open one and could prepare a parcel for an order already refunded. Finish open ones and release their stock first. Then pause, drain work, reconcile parcels and serve signed v0.1.11 over the same stores with grants, receipts, reviews and revocations intact. Follow docs/agents.md.
+
 ## 0.1.11 — 2026-12-20
 
 A Business owner can elect retrospective review for routine return acceptance and dispatch of a paid order’s full original Pier reservation. Both actions happen before review. Publication still requires prior approval or autonomous authority. Personal cases stay with people. Delegated tracking mail stays suppressed.

@@ -1,4 +1,4 @@
-import { useState,type FormEvent } from 'react'
+import { useState,type FormEvent,type ReactNode } from 'react'
 import { errorMessage,money,request } from './api'
 import { Badge,Notice } from './primitives'
 import { humanLabel,shortId,When } from './presentation'
@@ -59,31 +59,39 @@ function InspectionForm({item,reload}:{item:StaffCase;reload:()=>Promise<void>})
  </form>
 }
 
-function InspectedReturn({item,reload,run}:{item:StaffCase;reload:()=>Promise<void>;run:Run}) {
+/** The linked refund, or the form that prepares it (again after the provider failed it). */
+function CaseRefund({item,reload,run,label,children}:{item:StaffCase;reload:()=>Promise<void>;run:Run;label:string;children:ReactNode}) {
  const [reason,setReason]=useState(''),[busy,setBusy]=useState(false)
- const groups=item.inspection?.groups??[],refund=item.linkedRefund
- const retry=refund?.status==='failed'||refund?.status==='canceled'
- const approved=groups.reduce((sum,group)=>sum+(group.approved?group.quantity:0),0)
+ const refund=item.linkedRefund,retry=refund?.status==='failed'||refund?.status==='canceled'
  async function prepare(event:FormEvent) {
   event.preventDefault()
   setBusy(true)
   try{if(await run('refund.prepare',{caseId:item.id,orderId:item.orderId,revision:item.orderRevision,reason,...(retry?{retryRefundId:refund.id}:{})})){setReason('');await reload()}}
   finally{setBusy(false)}
  }
+ return <>
+  {refund&&<p>Linked refund {money(refund.amountCents)} · <Badge value={refund.status} /> {['draft','pending'].includes(refund.status)&&
+   <a href={orderLink(item.orderId)}>{refund.status==='draft'?'Review and approve on the order':'Reconcile on the order'}</a>}</p>}
+  {(!refund||retry)&&<form className="st-stack" onSubmit={event=>void prepare(event)}>
+    {children}
+    <label>Refund reason<input required maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} /></label>
+    <button disabled={busy||!reason.trim()}>{retry?'Prepare replacement refund':label}</button>
+   </form>}
+ </>
+}
+function InspectedReturn({item,reload,run}:{item:StaffCase;reload:()=>Promise<void>;run:Run}) {
+ const groups=item.inspection?.groups??[]
+ const approved=groups.reduce((sum,group)=>sum+(group.approved?group.quantity:0),0)
  return <section className="st-stack" aria-label="Return inspection and refund">
   <h4>Inspection recorded</h4>
   <ul>{groups.map(group=><li key={JSON.stringify([group.sku,group.condition,group.disposition,group.approved])}>
    {item.lines.find(line=>line.sku===group.sku)?.name??group.sku} × {group.quantity} · {humanLabel(group.condition)} · {humanLabel(group.disposition)} · {group.approved?'Approved for refund':'Declined for refund'}
   </li>)}</ul>
   <p>Complete the recorded dispositions in your stock system.</p>
-  {refund&&<p>Linked refund {money(refund.amountCents)} · <Badge value={refund.status} /> {['draft','pending'].includes(refund.status)&&
-   <a href={orderLink(item.orderId)}>{refund.status==='draft'?'Review and approve on the order':'Reconcile on the order'}</a>}</p>}
-  {(!refund||retry)&&(approved>0?<form className="st-stack" onSubmit={event=>void prepare(event)}>
+  {approved>0||item.linkedRefund?<CaseRefund item={item} reload={reload} run={run} label="Prepare return refund">
     <p>{approved} {approved===1?'unit approved':'units approved'} for refund. Review the calculated amount on the order before approving.</p>
     {!!item.policyAtRequest.feeCents&&<p>The draft uses the original item value and tax. The published return fee requires separate handling.</p>}
-    <label>Refund reason<input required maxLength={500} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} /></label>
-    <button disabled={busy||!reason.trim()}>{retry?'Prepare replacement refund':'Prepare return refund'}</button>
-   </form>:<p>No received units were approved for refund.</p>)}
+   </CaseRefund>:<p>No received units were approved for refund.</p>}
  </section>
 }
 /** The owner or an administrator reads each request with its reasons and records one explained decision. */
@@ -101,7 +109,7 @@ export function ReturnCases({cases,reload,run}:{cases:StaffCase[];reload:()=>Pro
   {!cases.length&&<p>No return, exchange or cancellation requests yet.</p>}
   {cases.map(item=><article className="st-panel st-stack" aria-label={`Case ${item.id}`} key={item.id}>
    <div className="st-row"><h3>{humanLabel(item.kind)} · order {shortId(item.orderId)}</h3><Badge value={item.state==='requested'?'needs review':item.state} /></div>
-   <p>Requested <When at={item.createdAt} /> through {item.channel==='guest_link'?'a private order link':'the shopper’s account'}.</p>
+   <p>Requested <When at={item.createdAt} /> through {item.channel==='agent'?'the shop’s agent, from the shopper’s message':item.channel==='guest_link'?'a private order link':'the shopper’s account'}.</p>
    <ul>{item.lines.map(line=><li key={line.sku}>{line.name} × {line.quantity}{line.toName?` → ${line.toName}`:''}{line.reason?` · ${humanLabel(line.reason)}`:''}</li>)}</ul>
    {item.note&&<p>Shopper’s note: {item.note}</p>}
    <a href={orderLink(item.orderId)}>Open order {item.orderId}</a>
@@ -112,6 +120,11 @@ export function ReturnCases({cases,reload,run}:{cases:StaffCase[];reload:()=>Pro
      <button className="st-secondary" disabled={busy===item.id||!(explanations[item.id]??'').trim()} onClick={()=>void decide(item,'refuse')}>Refuse request<span className="st-sr-only"> {shortId(item.id)}</span></button></div>
    </div>:<ReturnProgress cases={[item]} />}
    {item.kind==='return'&&item.state==='accepted'&&(item.inspection?<InspectedReturn item={item} reload={reload} run={run} />:<InspectionForm item={item} reload={reload} />)}
+   {item.kind==='cancellation'&&item.state==='accepted'&&<section className="st-stack" aria-label="Cancellation refund">
+    <CaseRefund item={item} reload={reload} run={run} label="Prepare cancellation refund">
+     <p>This returns the whole payment, shipping and tax included. Shipping is stopped in this shop. Release the reserved stock in your stock system before you approve the refund.</p>
+    </CaseRefund>
+   </section>}
   </article>)}
  </section>
 }

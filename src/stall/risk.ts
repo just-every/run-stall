@@ -12,9 +12,11 @@ async function rules(db:D1Database):Promise<{revision:string|null;value:Rules}> 
  return row?{revision:row.revision,value:JSON.parse(row.value_json)}:{revision:null,value:{...defaults}}
 }
 export async function riskEnabled(db:D1Database) { return (await rules(db)).value.enabled }
+/** The shop accepted the customer's cancellation, so nothing more may leave for this order. */
+const canceledSql=(orderIdSql:string)=>`EXISTS(SELECT 1 FROM st_return_cases c WHERE c.order_id=${orderIdSql} AND c.kind='cancellation' AND c.state='accepted')`
 /** SQL predicate for the st_orders write boundary; orderIdSql is trusted source SQL only. */
 export function riskBlock(orderIdSql='st_orders.id') {
- return `(EXISTS(SELECT 1 FROM st_risk r WHERE r.order_id=${orderIdSql} AND json_extract(r.value_json,'$.status') IN ('held','canceled')) OR (EXISTS(SELECT 1 FROM st_risk_rules rr WHERE rr.id=1 AND json_extract(rr.value_json,'$.enabled')=1) AND EXISTS(SELECT 1 FROM st_orders ro WHERE ro.id=${orderIdSql} AND json_extract(ro.value_json,'$.payment.intentId') IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM st_risk r JOIN st_risk_rules rr ON rr.id=1 WHERE r.order_id=${orderIdSql} AND json_extract(r.value_json,'$.rulesRevision')=rr.revision)))`
+ return `(${canceledSql(orderIdSql)} OR EXISTS(SELECT 1 FROM st_risk r WHERE r.order_id=${orderIdSql} AND json_extract(r.value_json,'$.status') IN ('held','canceled')) OR (EXISTS(SELECT 1 FROM st_risk_rules rr WHERE rr.id=1 AND json_extract(rr.value_json,'$.enabled')=1) AND EXISTS(SELECT 1 FROM st_orders ro WHERE ro.id=${orderIdSql} AND json_extract(ro.value_json,'$.payment.intentId') IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM st_risk r JOIN st_risk_rules rr ON rr.id=1 WHERE r.order_id=${orderIdSql} AND json_extract(r.value_json,'$.rulesRevision')=rr.revision)))`
 }
 async function risk(db:D1Database,id:string):Promise<Risk|null> {
  const row=await db.prepare('SELECT revision,value_json FROM st_risk WHERE order_id=?').bind(id).first<{revision:string;value_json:string}>()
@@ -83,6 +85,8 @@ export async function inspectRisk(env:Bindings,order:Order,canonicalPaymentInten
  return next
 }
 export async function assertRiskClear(env:Bindings,orderId:string) {
+ if((await env.DB.prepare(`SELECT ${canceledSql('?')} AS canceled`).bind(orderId).first<{canceled:number}>())?.canceled)
+  fail('CANCELLATION_ACCEPTED','The shop accepted this order’s cancellation. Refund it from the request instead of sending it.')
  const value=await risk(env.DB,orderId)
  if(value?.status==='held') fail('RISK_HELD','Fulfillment is held for an authorized risk review.')
  if(value?.status==='canceled') fail('RISK_CANCELED','An authorized reviewer canceled fulfillment. Payment and reserved stock require their own authorized actions.')

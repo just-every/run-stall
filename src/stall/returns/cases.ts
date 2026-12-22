@@ -4,8 +4,8 @@ import { customerActor,customerCommit,ownOrder } from '../customers/account'
 import { guestOrder,guestOrderGuard } from '../customers/guest-orders'
 import { rate } from '../headless/auth'
 import { body } from '../headless/common'
-import { fail,integer,text } from '../model'
-import { eligibility,routineNotice,routineLines,type CaseLine,type CaseRow } from './eligibility'
+import { fail,integer,text,type Order } from '../model'
+import { agentRecorded,eligibility,routineNotice,routineLines,type CaseLine,type CaseRow } from './eligibility'
 import { loadPolicy,policyView,reasons } from './policy'
 import { linkedRefund,parseInspection } from './inspection'
 
@@ -47,14 +47,21 @@ export async function subject(request:Request,env:Bindings,orderId:string,mutati
  const guard=env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_orders WHERE id=? AND revision=? AND lower(json_extract(value_json,'$.customerEmail'))=? AND json_extract(value_json,'$.erasedAt') IS NULL AND json_extract(value_json,'$.payment') IS NOT NULL) THEN 1 ELSE 0 END`).bind(order.id,order.revision,actor.email.toLowerCase())
  return {order,channel:'account' as const,actor:'customer:'+actor.id,write:(statements:D1PreparedStatement[])=>customerCommit(env,actor,[guard,...statements])}
 }
-const orderCases=(db:D1Database,orderId:string)=>db.prepare('SELECT * FROM st_return_cases WHERE order_id=?').bind(orderId).all<Row>().then(r=>r.results)
+export const orderCases=(db:D1Database,orderId:string)=>db.prepare('SELECT * FROM st_return_cases WHERE order_id=?').bind(orderId).all<Row>().then(r=>r.results)
 const keys=(p:any,allowed:string[],label:string)=>{if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(key=>!allowed.includes(key)))fail('INPUT',`Supply only ${label}.`,400)}
 async function request(env:Bindings,request:Request) {
- const p=await body(request);keys(p,['orderId','kind','lines','note','attachments'],'the order, request kind, lines, an optional note and uploaded photos')
- const orderId=text(p.orderId,'Order ID',100),kind=p.kind
+ const p=await body(request),who=await subject(request,env,text(p.orderId,'Order ID',100),true)
+ const result=await openCase(env,who,p)
+ return json(result,result.duplicate?200:201)
+}
+type Requester={order:Order;channel:'account'|'guest_link';actor:string;byAgent?:true;write:(statements:D1PreparedStatement[])=>Promise<unknown>}
+/** Records one request with the same rules for the customer and for the shop's agent acting on their message. */
+export async function openCase(env:Bindings,who:Requester,p:any) {
+ keys(p,['orderId','kind','lines','note','attachments'],'the order, request kind, lines, an optional note and uploaded photos')
+ const {order}=who,kind=p.kind
  if(!['cancellation','return','exchange'].includes(kind))fail('INPUT','Choose a cancellation, return or exchange.',400)
- const who=await subject(request,env,orderId,true),{order}=who
  if(!order.payment)fail('PAST_ORDER_REQUIRED','Only a paid order can have a request.')
+ if(!order.customerEmail)fail('CUSTOMER_REQUIRED','This order has no customer address for a request.')
  const stored=await loadPolicy(env.DB),policy=stored?.value??null,cases=await orderCases(env.DB,order.id)
  const view=await eligibility(env,order,policy,cases)
  let lines:CaseLine[]
@@ -92,15 +99,16 @@ async function request(env:Bindings,request:Request) {
  const open=cases.filter(c=>['requested','accepted'].includes(c.state)).length
  await who.write([
   env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN (SELECT COUNT(*) FROM st_return_cases WHERE order_id=? AND state IN (\'requested\',\'accepted\'))=? THEN 1 ELSE 0 END').bind(order.id,open),
-  env.DB.prepare('INSERT OR IGNORE INTO st_return_cases(id,order_id,kind,email,channel,fingerprint,revision,state,lines_json,note,policy_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,order.id,kind,order.customerEmail!.toLowerCase(),who.channel,fingerprint,crypto.randomUUID(),'requested',JSON.stringify(lines),note,JSON.stringify(policy??{}),at),
+  env.DB.prepare('INSERT OR IGNORE INTO st_return_cases(id,order_id,kind,email,channel,fingerprint,revision,state,lines_json,note,policy_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,order.id,kind,order.customerEmail.toLowerCase(),who.channel,fingerprint,crypto.randomUUID(),'requested',JSON.stringify(lines),note,JSON.stringify(policy??{}),at),
   env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(crypto.randomUUID(),id,at,notice,id),
+  ...(who.byAgent?[env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(crypto.randomUUID(),id,at,agentRecorded,id)]:[]),
   env.DB.prepare('UPDATE st_return_files SET case_id=? WHERE order_id=? AND case_id IS NULL AND id IN (SELECT value FROM json_each(?)) AND EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(id,order.id,JSON.stringify(attached),id),
   env.DB.prepare('INSERT OR IGNORE INTO st_workflow_requests(id,order_id,kind,created_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(id,order.id,kind==='cancellation'?'cancellation':'return',at,id),
   env.DB.prepare('INSERT INTO st_audit SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(crypto.randomUUID(),order.id,who.actor,kind+'.requested',at,id),
  ])
  const found=await env.DB.prepare('SELECT id FROM st_return_cases WHERE fingerprint=?').bind(fingerprint).first<{id:string}>()
  const [saved]=await customerCases(env.DB,[order.id]).then(all=>all.filter(c=>c.id===found?.id))
- return json({case:saved,duplicate:found?.id!==id,message:found?.id===id?notice:'You already sent this request. Its current progress is shown.'},found?.id===id?201:200)
+ return {case:saved,duplicate:found?.id!==id,message:found?.id===id?notice:'You already sent this request. Its current progress is shown.'}
 }
 export async function caseResponse(req:Request,env:Bindings):Promise<Response|null> {
  const url=new URL(req.url)

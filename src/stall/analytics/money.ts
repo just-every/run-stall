@@ -16,7 +16,7 @@ export function orderMoney(order:ReportOrder,cost:CostRecord|null,costEnabled:bo
  const shipping=order.shippingCents??0
  const fullReversal=refunds.some(r=>r.kind==='address_change')
  const refundedTax=refunds.reduce((n,r)=>n+(r.taxAllocation?.taxCents??(r.kind==='address_change'?(order.tax?.taxCents??0):0)),0)
- const refundedShipping=refunds.reduce((n,r)=>n+(r.taxAllocation?.shippingCents??(r.kind==='shipping'?r.amountCents:r.kind==='address_change'?shipping:0)),0)
+ const refundedShipping=refunds.reduce((n,r)=>n+(r.taxAllocation?.shippingCents??(r.kind==='shipping'?r.amountCents:r.kind==='address_change'||r.kind==='cancellation'?shipping:0)),0)
  const merchandiseRefund=refundsCents-refundedTax-refundedShipping
  const merchandiseDiscount=order.promotion?.lineDiscounts?.reduce((n,l)=>n+l.discountCents,0)??0
  const netSalesCents=grossSalesCents-merchandiseDiscount-merchandiseRefund

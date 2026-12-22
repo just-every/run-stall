@@ -3,8 +3,10 @@ import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
 import { installation } from './harness.mjs'
+import { clockModule } from './clock.mjs'
 export const pierCommit = '7e60271bb15a905ff07acc56ff99f2a18c1c3ae0'
-export async function pierInstallation() {
+const openingStock=[['MUG-BLUE','Blue ceramic mug','24.50',20],['TOWEL-NAT','Natural linen towel','18.00',20]]
+export async function pierInstallation({stock=openingStock,clock}={}) {
  const source=resolve(process.env.PIER_SOURCE??'.cache/pier-source')
  if(process.env.PIER_SOURCE) {
   await access(source).catch(error=>{
@@ -27,19 +29,22 @@ export async function pierInstallation() {
  try {
   await writeFile(entry,`import {pierResponse} from ${JSON.stringify(join(source,'src/pier/api'))}; import {authResponse} from ${JSON.stringify(join(source,'src/auth.server'))}; export default {async fetch(r,e){return await pierResponse(r,e)??await authResponse(r,e)??new Response('Not found',{status:404})}}`)
   // The shop is not started yet. Inbound stock/dispatch/payment calls use real Pier.
-  h=await installation({source,entry,base:'/api/pier',outboundService:async()=>new Response('Shop not connected yet',{status:503})})
+  if(clock) {
+   await writeFile(join(directory,'clocked.mjs'),clockModule('./worker.ts'))
+  }
+  h=await installation({source,entry:clock?join(directory,'clocked.mjs'):entry,clock,base:'/api/pier',outboundService:async()=>new Response('Shop not connected yet',{status:503})})
  }finally{await rm(directory,{recursive:true,force:true})}
  try {
  const location=await h.command('location.save',{name:'Shelf A1',warehouse:'Brisbane',kind:'bin'})
  const supplier=await h.command('party.save',{name:'Clay and Cotton Supply',kind:'supplier'})
  const customer=await h.command('party.save',{name:'Online shop',kind:'customer'})
  const items=[]
- for(const [sku,name,price] of [['MUG-BLUE','Blue ceramic mug','24.50'],['TOWEL-NAT','Natural linen towel','18.00']]) {
+ for(const [sku,name,price,count] of stock) {
   const item=await h.command('item.save',{sku,name,unit:'each',packSize:'1'})
-  const po=await h.command('po.draft',{supplierId:supplier.id,promiseDate:'2026-10-20',reason:'Opening stock',lines:[{itemId:item.id,quantity:'20',price}]})
+  const po=await h.command('po.draft',{supplierId:supplier.id,promiseDate:'2026-10-20',reason:'Opening stock',lines:[{itemId:item.id,quantity:String(count),price}]})
   await h.command('po.approve',{poId:po.id,version:po.version})
   await h.command('po.commit',{poId:po.id,version:po.version})
-  await h.command('receipt.create',{poId:po.id,supplierReference:'Initial delivery '+sku,lines:[{poLineId:po.lines[0].id,locationId:location.id,quantity:'20',cost:price}]})
+  await h.command('receipt.create',{poId:po.id,supplierReference:'Initial delivery '+sku,lines:[{poLineId:po.lines[0].id,locationId:location.id,quantity:String(count),cost:price}]})
   items.push(item)
  }
  const channel=await h.command('channel.save',{name:'Online shop',provider:'stall',baseUrl:'https://shop.example.test',warehouse:'Brisbane',buffer:'0',credentials:{token:'test-shop-network-edge'}})

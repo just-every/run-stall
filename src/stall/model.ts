@@ -17,13 +17,17 @@ export type Approval={scopeRevision?:string;by:string;version:number;at:string;r
 export type Personalized={key:string;label:string;type:'text'|'choice'|'file';value:string;addOnCents:number;fileId?:string;fileName?:string}
 export type Line={productSku?:string;variant?:Record<string,string>;personalization?:Personalized[];addOnCents?:number;description?:string;sku:string;name:string;quantity:number;unitCents:number} & ({itemId:string;digitalFile?:undefined}|{itemId?:undefined;digitalFile:DigitalFile})
 export const physicalLines=(lines:Line[])=>lines.filter(line=>!line.digitalFile)
-export type RefundKind='lines'|'shipping'|'goodwill'|'address_change'
-export type Refund={kind?:RefundKind;returnCaseId?:string;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff'|'store_credit';label?:string}
+export type RefundKind='lines'|'shipping'|'goodwill'|'address_change'|'cancellation'
+export type Refund={kind?:RefundKind;returnCaseId?:string;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change'|'cancellation';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff'|'store_credit';label?:string}
 export type TrackingNotice={status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}
 export type ShipmentLine={orderLineId:string;itemId:string;quantity:string}
 export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];trackingNotice?:TrackingNotice;lines?:ShipmentLine[];parcel?:{id:string;preparedBy:string;approval:Approval;batchId?:string}}
 export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;batchId?:string;pierShipmentId?:string;dispatches?:PierDispatch[];fulfilledSkus?:string[];lines?:ShipmentLine[]}
 export const shipmentStarted=(shipment?:Shipment)=>!!shipment&&(shipment.status!=='draft'||!!shipment.dispatches?.length)
+/** The shop accepted a cancellation and its whole payment went back before anything was sent. */
+export const canceledOrder=(order:Pick<Order,'refunds'|'shipment'>)=>!shipmentStarted(order.shipment)&&order.refunds.some(r=>r.kind==='cancellation'&&r.status==='succeeded')
+/** A case refund awaiting approval. A cancellation draft lapses once goods have left. */
+export const caseRefundDraft=(order:Pick<Order,'refunds'|'shipment'>)=>order.refunds.some(r=>r.returnCaseId&&r.status==='draft'&&!(r.kind==='cancellation'&&shipmentStarted(order.shipment)))
 // The shop sells in US dollars and ships within the United States (Stripe's codes).
 export const shopCurrency='usd'
 export const shopCountry='US'

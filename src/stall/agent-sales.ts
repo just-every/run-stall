@@ -1,7 +1,9 @@
 import surface from '../../agent-surface.json'
 import { defineTool, ToolRefusal } from '../modules/agent-door/index.ts'
+import { costState } from './analytics/costs'
 import { orderMoney, sumMoney } from './analytics/money'
 import { paidOrders, reportWindow } from './analytics/report'
+import type { CostRecord } from './analytics/report-model'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { physicalLines, type Order } from './model'
 import { decimal, SCALE } from './pier'
@@ -16,7 +18,12 @@ const totals = {
  currency: { type: 'string', pattern: '^[A-Z]{3}$' }, paidOrders: { type: 'integer' },
  grossSalesCents: cents, grossRecordedCents: cents, successfulRefundsCents: cents,
  pendingRefundsCents: cents, netRecordedCents: cents, dispatchedUnits: units, outstandingReservedUnits: units,
+ discountsCents: cents, shippingCollectedCents: cents, shippingCostCents: cents, dispatchedOrdersWithoutShippingCost: { type: 'integer', minimum: 0 },
+ products: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['sku', 'name', 'unitsSold', 'unitsRefunded', 'netSalesCents'],
+  properties: { sku: { type: 'string' }, name: { type: 'string' }, unitsSold: units, unitsRefunded: units, netSalesCents: cents } } },
 }
+
+const byCurrency = { type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(totals), properties: totals } }
 
 // Reservations are snapshots taken before dispatch. Count confirmed parcels even
 // while the next parcel is a draft. Completed pickups also dispatched through Pier.
@@ -41,18 +48,43 @@ function stockTotals(rows: Order[]) {
  return { dispatchedUnits: Number(dispatched) / Number(SCALE), outstandingReservedUnits: Number(outstanding) / Number(SCALE) }
 }
 
-function summarize(currency: string, rows: Order[]) {
- const money = sumMoney(rows.map(order => orderMoney(order, null, false).money))
+const wasDispatched = (order: Order) => order.status === 'shipped' || !!order.shipment?.dispatches?.length
+
+function summarize(currency: string, rows: Order[], costs: Map<string, CostRecord>) {
+ const reports = rows.map(order => orderMoney(order, costs.get(order.id) ?? null, true))
+ const money = sumMoney(reports.map(report => report.money))
  let pendingRefundsCents = 0
  for (const order of rows) for (const refund of order.refunds) {
   if (refund.status === 'pending') pendingRefundsCents += refund.amountCents
+ }
+ const products = new Map<string, { sku: string; name: string; unitsSold: number; unitsRefunded: number; netSalesCents: number }>()
+ for (const { lines } of reports) for (const { sku, name, quantity, refundedQuantity, netSalesCents } of lines) {
+  const product = products.get(sku) ?? { sku, name, unitsSold: 0, unitsRefunded: 0, netSalesCents: 0 }
+  product.unitsSold += quantity
+  product.unitsRefunded += refundedQuantity ?? 0
+  product.netSalesCents += netSalesCents
+  products.set(sku, product)
  }
  return {
   currency, paidOrders: rows.length, grossSalesCents: money.grossSalesCents,
   grossRecordedCents: rows.reduce((sum, order) => sum + order.totalCents, 0),
   successfulRefundsCents: money.refundsCents, pendingRefundsCents,
   netRecordedCents: money.netCollectedCents, ...stockTotals(rows),
+  discountsCents: money.discountsCents, shippingCollectedCents: money.shippingCollectedCents,
+  // A missing cost is counted, never read as free postage.
+  shippingCostCents: reports.reduce((sum, report) => sum + (report.money.shippingCostCents ?? 0), 0),
+  dispatchedOrdersWithoutShippingCost: rows.filter((order, i) => wasDispatched(order) && reports[i].money.shippingCostCents === null).length,
+  products: [...products.values()].sort((a, b) => b.unitsSold - a.unitsSold || a.sku.localeCompare(b.sku)),
  }
+}
+
+function byCode(rows: Order[], costs: Map<string, CostRecord>) {
+ const groups = new Map<string, Order[]>()
+ for (const order of rows) {
+  const currency = order.currency.toUpperCase()
+  groups.set(currency, [...(groups.get(currency) ?? []), order])
+ }
+ return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([currency, group]) => summarize(currency, group, costs))
 }
 
 export const salesTool = defineTool({
@@ -66,7 +98,7 @@ export const salesTool = defineTool({
   type: 'object', additionalProperties: false, required: ['period', 'currencies'],
   properties: {
    period: { type: 'object', additionalProperties: false, required: Object.keys(period), properties: period },
-   currencies: { type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(totals), properties: totals } },
+   currencies: byCurrency, testCurrencies: byCurrency,
   },
  },
  classify({ from, to }) {
@@ -76,15 +108,11 @@ export const salesTool = defineTool({
  async run({ from, to }, { db }) {
   const query = new URLSearchParams(from === undefined ? {} : { from: String(from), to: String(to) })
   const { period, inside } = await reportWindow(db, query)
-  const groups = new Map<string, Order[]>()
-  for (const order of paidOrders(await orders(db), inside)) {
-   if (analyticsTestOrder(order)) continue
-   const currency = order.currency.toUpperCase()
-   const rows = groups.get(currency) ?? []
-   rows.push(order)
-   groups.set(currency, rows)
-  }
-  const currencies = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([currency, rows]) => summarize(currency, rows))
-  return { result: { period, currencies } }
+  const paid = paidOrders(await orders(db), inside)
+  const { enabled, records } = await costState(db)
+  const costs = new Map(enabled ? records.map(record => [record.orderId, record]) : [])
+  // Test payments move no money. Report them apart, so a first test sale never reads as no sale or as income.
+  const test = byCode(paid.filter(analyticsTestOrder), costs)
+  return { result: { period, currencies: byCode(paid.filter(order => !analyticsTestOrder(order)), costs), ...(test.length ? { testCurrencies: test } : {}) } }
  },
 })

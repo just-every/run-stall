@@ -95,20 +95,23 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const replay = async () => assert.equal((await deliverWebhook(shop, secret, paid, { id: event.id })).value.replayed, true)
  await replay()
  const sale = { currency: 'USD', paidOrders: 1, grossSalesCents: 4900, grossRecordedCents: 4900,
-  successfulRefundsCents: 0, pendingRefundsCents: 0, netRecordedCents: 4900, dispatchedUnits: 0, outstandingReservedUnits: 2 }
+  successfulRefundsCents: 0, pendingRefundsCents: 0, netRecordedCents: 4900, dispatchedUnits: 0, outstandingReservedUnits: 2,
+  discountsCents: 0, shippingCollectedCents: 0, shippingCostCents: 0, dispatchedOrdersWithoutShippingCost: 0,
+  products: [{ sku, name: 'Blue mug', unitsSold: 2, unitsRefunded: 0, netSalesCents: 4900 }] }
  await check(sale)
  let order = (await shop.api('/api/stall/state')).orders.find(row => row.id === orderId)
  for (const reference of ['First', 'Second']) {
   order = await shop.command('shipment.prepare', { orderId, revision: order.revision, reference, lines: [{ sku, quantity: 1 }] })
   order = await shop.command('shipment.approve', { orderId, revision: order.revision })
-  if (reference === 'First') await check({ ...sale, dispatchedUnits: 1, outstandingReservedUnits: 1 })
+  if (reference === 'First') await check({ ...sale, dispatchedUnits: 1, outstandingReservedUnits: 1, dispatchedOrdersWithoutShippingCost: 1 })
  }
- const shipped = { ...sale, dispatchedUnits: 2, outstandingReservedUnits: 0 }
+ const shipped = { ...sale, dispatchedUnits: 2, outstandingReservedUnits: 0, dispatchedOrdersWithoutShippingCost: 1 }
  const lookup = async (args = { orderId }) => (await rpc(reader, 'tools/call', { name: read, arguments: args })).result
  const propose = async args => (await rpc(writer, 'tools/call', { name: prepare, arguments: args })).result
  const error = result => result._meta['com.runeditrun/error']?.code
  const snapshot = { orderId, revision: order.revision, currency: 'USD', status: 'shipped',
-  totalCents: 4900, netRecordedCents: 4900, pendingRefundsCents: 0, refunds: [] }
+  totalCents: 4900, netRecordedCents: 4900, pendingRefundsCents: 0, refunds: [], test: false,
+  lines: [{ sku, quantity: 2, unitCents: 2450, refundedQuantity: 0 }] }
  assert.equal(error(await lookup({ email: 'buyer@example.test' })), 'invalid_arguments')
  assert.equal(error(await lookup({ orderId: randomUUID() })), 'not_found')
  assert.equal(error(await lookup({ orderId: unpaid.orderId })), 'not_found')
@@ -157,7 +160,7 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  assert.deepEqual((await lookup()).structuredContent, { ...snapshot, revision: order.revision, netRecordedCents: 4400,
   refunds: [{ ...draft, status: 'succeeded' }] })
  assert.equal(error(await propose(fresh({ revision: order.revision, amountCents: 4401 }))), 'refund_limit')
- const final = { ...shipped, successfulRefundsCents: 500, netRecordedCents: 4400 }
+ const final = { ...shipped, successfulRefundsCents: 500, netRecordedCents: 4400, products: [{ ...sale.products[0], netSalesCents: 4400 }] }
  await check(final)
  await shop.restart()
  await replay()
@@ -533,7 +536,7 @@ async function operationsShop(t, onStock) {
 test('Explicit preparation creates the exact storefront revision without extending either previous catalog grant', async t => {
  const { shop, sku, context, invoke, run, product, token, storefront, args, policy } = await operationsShop(t)
  const old = await token('catalog:publish catalog:refresh catalog:read orders:read refunds:prepare sales:read')
- for (const name of ['catalog.prepare', 'storefront.inspect', 'storefront.refresh', 'collection.save', 'order.list', 'shipment.dispatch', 'return.list', 'return.accept', 'return.prepare_refund'])
+ for (const name of ['catalog.prepare', 'storefront.inspect', 'storefront.refresh', 'shipping.set', 'collection.save', 'order.list', 'shipment.dispatch', 'return.list', 'return.accept', 'return.prepare_refund'])
   assert.equal((await invoke(name, product, old, 403)).error.data.code, 'insufficient_scope')
  const writer = await token('catalog:prepare')
  await invoke('catalog.publish', args(randomUUID()), writer, 403)
@@ -704,6 +707,212 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  await shop.api('/api/rer/business-settings', { settings: await settings({ detached: true, rev: 2 }) }, { as: '' })
  await invoke('return.accept', accept, undefined, 401)
  assert.equal(stock.shipments.size, 1)
+})
+
+test('An agent answers one customer, records a cancellation and drafts its whole refund for a person', async t => {
+ const { shop, stock, edge, secret, sku, product, run, invoke, token } = await operationsShop(t)
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ const buy = async email => {
+  const { orderId, session } = await purchase(shop, edge, { email, skus: [sku], quantities: [2] })
+  await deliverWebhook(shop, secret, edge.pay(session.id))
+  return orderId
+ }
+ const ana = 'ana@example.test', mine = await buy(ana), other = await buy('ben@example.test')
+ const support = await token('orders:find returns:request returns:prepare returns:read')
+ const find = (reference, customerEmail = ana) => run('order.find', { customerEmail, ...(reference ? { reference } : {}) }, support)
+ const [order] = (await find('#' + mine.slice(0, 8).toUpperCase(), 'ANA@example.test')).orders
+ assert.deepEqual([order.orderId, order.status, order.cancellation.eligible], [mine, 'reserved', true])
+ // Another customer's number reads exactly like one that does not exist.
+ const foreign = await find(other)
+ assert.deepEqual(foreign.orders, [])
+ assert.deepEqual(foreign, await find('no-such-order'))
+ const ask = write({ orderId: mine, revision: order.revision, kind: 'cancellation' })
+ const asked = await run('return.request', ask, support), caseId = asked.request.caseId
+ assert.equal(asked.request.state, 'requested')
+ assert.equal((await run('return.request', write(ask), support)).request.caseId, caseId)
+ const row = async () => (await run('return.list', { caseId }, support)).cases[0]
+ const { revision, orderRevision } = await row()
+ assert.equal(refusal(await invoke('return.accept', write({ caseId, revision, orderRevision }))), 'person_required')
+ const refund = { orderId: mine, caseId, revision: orderRevision }
+ assert.equal(refusal(await invoke('return.prepare_refund', write(refund), support)), 'not_found')
+ assert.equal((await shop.api('/api/stall/returns')).cases[0].channel, 'agent')
+ await shop.command('return.decide', { caseId, revision, decision: 'accept', explanation: 'Not packed yet' })
+ const parcel = await shop.command('shipment.prepare', { orderId: mine, revision: orderRevision, reference: 'Late' }, { status: 409 })
+ assert.equal(parcel.error.code, 'CANCELLATION_ACCEPTED')
+ const draft = await run('return.prepare_refund', write(refund), support)
+ assert.deepEqual([draft.status, draft.amountCents], ['draft', order.totalCents])
+ assert.equal(edge.refunds.size, 0)
+ const approval = { orderId: mine, revision: draft.revision, refundId: draft.refundId }
+ await shop.command('refund.approve', approval)
+ const [done] = (await find()).orders
+ assert.deepEqual([done.status, done.refundedCents, done.refunds[0].status], ['canceled', order.totalCents, 'succeeded'])
+ assert.equal(shop.messages.filter(m => !/confirmed/.test(m.subject)).length, 0)
+
+ // Goods that left the warehouse after the draft stop the payment.
+ const late = (await find(undefined, 'ben@example.test')).orders[0]
+ const second = await run('return.request', write({ orderId: other, revision: late.revision, kind: 'cancellation' }), support)
+ const pending = (await run('return.list', { caseId: second.request.caseId }, support)).cases[0]
+ await shop.command('return.decide', { caseId: pending.caseId, revision: pending.revision, decision: 'accept', explanation: 'Not packed yet' })
+ const held = await run('return.prepare_refund', write({ orderId: other, caseId: pending.caseId, revision: pending.orderRevision }), support)
+ const theirs = (await shop.api('/api/stall/orders')).orders.find(o => o.id === other)
+ stock.shipments.set('gone', { id: 'gone', orderId: theirs.reservation.id, reference: 'Gone', createdAt: new Date().toISOString(),
+  lines: theirs.reservation.lines.map(l => ({ orderLineId: l.id, itemId: l.itemId, quantity: l.quantity })) })
+ const refused = await shop.command('refund.approve', { orderId: other, revision: held.revision, refundId: held.refundId }, { status: 409 })
+ assert.equal(refused.error.code, 'FULFILLMENT_STARTED')
+ assert.equal(edge.refunds.size, 1)
+})
+
+/** A shop whose agent holds every support grant, with the native steps a person or the warehouse takes. */
+async function supportShop(t) {
+ const fixture = await operationsShop(t), { shop, stock, edge, secret, sku, product, run, token } = fixture
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ await shop.command('return.policy.save', { windowDays: 30, condition: 'Unused', returnShipping: 'Return to shop' })
+ const agent = await token('work:read orders:find orders:list orders:read refunds:prepare returns:request returns:read returns:accept returns:prepare fulfillment:dispatch')
+ const act = (name, args = {}) => run(name, args, agent), attempt = (name, args) => fixture.invoke(name, write(args), agent)
+ const order = async id => (await shop.api('/api/stall/orders')).orders.find(o => o.id === id)
+ const buy = async email => {
+  const { orderId, session } = await purchase(shop, edge, { email, skus: [sku], quantities: [2] })
+  await deliverWebhook(shop, secret, edge.pay(session.id))
+  return orderId
+ }
+ const at = async id => ({ orderId: id, revision: (await order(id)).revision })
+ const ask = async (id, kind, items) => (await act('return.request', write({ ...await at(id), kind, ...(items ? { items } : {}) }))).request.caseId
+ const caseRow = async caseId => (await act('return.list', { caseId })).cases[0]
+ const accept = async caseId => shop.command('return.decide', { caseId, revision: (await caseRow(caseId)).revision, decision: 'accept', explanation: 'Agreed' })
+ const send = async id => act('shipment.dispatch', write(await at(id)))
+ async function leave(id) {
+  const { reservation } = await order(id)
+  stock.shipments.set('gone-' + id, { id: 'gone-' + id, orderId: reservation.id, reference: 'Gone ' + id, createdAt: new Date().toISOString(),
+   lines: reservation.lines.map(l => ({ orderLineId: l.id, itemId: l.itemId, quantity: l.quantity })) })
+ }
+ const approve = (draft, options) => shop.command('refund.approve', { orderId: draft.orderId, revision: draft.revision, refundId: draft.refundId }, options)
+ const work = async id => {
+  const { steps, owedToCustomers: owed, stock: { products } } = await act('work.list')
+  return { steps: steps.filter(step => step.orderId === id).map(step => [step.do, step.by]), call: steps.find(step => step.orderId === id && step.call)?.call,
+   owed: [owed.goodsNotSent.cents, owed.refundsNotPaid.cents, owed.totalCents], sold: products[0].soldLast7Days }
+ }
+ return { ...fixture, act, attempt, order, buy, at, ask, caseRow, accept, send, leave, approve, work }
+}
+
+test('The work list follows a cancellation and an item refund without a refused call or a debt counted twice', async t => {
+ const { shop, edge, sku, act, order, buy, at, ask, caseRow, accept, send, leave, approve, work } = await supportShop(t)
+ const ana = await buy('ana@example.test')
+ assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
+ const canceling = await ask(ana, 'cancellation')
+ assert.deepEqual(await work(ana), { steps: [['decide_request', 'person']], call: undefined, owed: [4900, 0, 4900], sold: 2 })
+ await shop.api('/api/stall/contact', { submissionId: randomUUID(), email: 'ana@example.test', orderReference: ana, message: 'Please cancel' }, { as: '', status: 202 })
+ await accept(canceling)
+ const accepted = await work(ana)
+ assert.deepEqual(accepted, { steps: [['refund_cancellation', 'agent']], owed: [0, 4900, 4900], sold: 0,
+  call: { tool: 'stall.return.prepare_refund', arguments: { ...await at(ana), caseId: canceling } } })
+ const draft = await act('return.prepare_refund', write(accepted.call.arguments))
+ assert.deepEqual(await work(ana), { steps: [['finish_refund', 'person']], call: undefined, owed: [0, 4900, 4900], sold: 0 })
+ edge.failNextRefund()
+ await approve(draft)
+ assert.deepEqual((await work(ana)).steps, [['finish_refund', 'person']])
+ const retry = await shop.command('refund.prepare', { ...await at(ana), caseId: canceling, retryRefundId: draft.refundId, reason: 'Card reissued' })
+ await approve({ orderId: ana, revision: retry.revision, refundId: retry.refunds.at(-1).id })
+ assert.deepEqual(await work(ana), { steps: [], call: undefined, owed: [0, 0, 0], sold: 0 })
+ for (const read of [(await act('order.list', { orderId: ana })).orders[0], await act('order.read', { orderId: ana }), (await act('order.find', { customerEmail: 'ana@example.test' })).orders[0]])
+  assert.equal(read.status, 'canceled')
+
+ // Goods left between the draft and its approval. The draft is no debt, and a return still works.
+ const ben = await buy('ben@example.test'), late = await ask(ben, 'cancellation')
+ await accept(late)
+ const lapsed = await act('return.prepare_refund', write({ ...await at(ben), caseId: late }))
+ await leave(ben)
+ assert.equal((await approve(lapsed, { status: 409 })).error.code, 'FULFILLMENT_STARTED')
+ assert.deepEqual(await work(ben), { steps: [['settle_refund', 'person']], call: undefined, owed: [0, 0, 0], sold: 2 })
+ const back = await ask(ben, 'return', [{ sku, quantity: 1, reason: 'changed_mind' }])
+ assert.deepEqual((await work(ben)).steps, [['decide_request', 'person']])
+ await accept(back)
+ await shop.command('return.inspect', { caseId: back, revision: (await caseRow(back)).revision,
+  groups: [{ sku, quantity: 1, condition: 'resellable', disposition: 'restock', approved: true }] })
+ assert.deepEqual((await work(ben)).steps, [['settle_refund', 'person']])
+ const returned = await shop.command('refund.prepare', { ...await at(ben), caseId: back, reason: 'Inspected' })
+ await approve({ orderId: ben, revision: returned.revision, refundId: returned.refunds.at(-1).id })
+ assert.deepEqual(await work(ben), { steps: [], call: undefined, owed: [0, 0, 0], sold: 2 })
+
+ // An item refund makes the same units ineligible for a routine return, and its replacement settles a failed one.
+ const cy = await buy('cy@example.test')
+ await send(cy)
+ await ask(cy, 'return', [{ sku, quantity: 1, reason: 'changed_mind' }])
+ assert.deepEqual((await work(cy)).steps, [['accept_return', 'agent']])
+ const items = async quantity => act('refund.prepare', write({ ...await at(cy), lines: [{ sku, quantity }], reason: 'Arrived chipped' }))
+ const chipped = await items(2)
+ assert.deepEqual((await work(cy)).steps, [['finish_refund', 'person'], ['decide_request', 'person']])
+ edge.failNextRefund()
+ await approve(chipped)
+ assert.deepEqual((await work(cy)).owed, [0, 4900, 4900])
+ await approve(await items(2))
+ assert.deepEqual(await work(cy), { steps: [['decide_request', 'person']], call: undefined, owed: [0, 0, 0], sold: 4 })
+
+ // A partly refunded payment cannot use the cancellation refund, so its remainder goes to a person.
+ const di = await buy('di@example.test'), part = { id: randomUUID(), kind: 'goodwill', lines: [], amountCents: 500, reason: 'Earlier', status: 'succeeded', preparedBy: 'staff' }
+ await shop.db.prepare("UPDATE st_orders SET value_json=json_insert(value_json,'$.refunds[#]',json(?)) WHERE id=?").bind(JSON.stringify(part), di).run()
+ await accept(await ask(di, 'cancellation'))
+ assert.deepEqual(await work(di), { steps: [['settle_refund', 'person']], call: undefined, owed: [0, 4400, 4400], sold: 4 })
+ assert.equal((await order(di)).refunds.length, 1)
+})
+
+test('Cancellation, item and goodwill refunds on one payment never return more than was paid', async t => {
+ const { shop, edge, sku, act, attempt, buy, at, ask, accept, send, leave, approve, work, token, invoke } = await supportShop(t)
+ const paidBack = async id => {
+  const { payment } = (await shop.api('/api/stall/orders')).orders.find(o => o.id === id)
+  return [...edge.refunds.values()].filter(r => r.payment_intent === payment.intentId && r.status === 'succeeded').reduce((n, r) => n + r.amount, 0)
+ }
+ const item = async (id, quantity) => ({ ...await at(id), lines: [{ sku, quantity }], reason: 'Arrived chipped' })
+ const goodwill = async (id, amountCents) => ({ ...await at(id), amountCents, reason: 'Late delivery' })
+ const limited = async args => assert.equal(refusal(await attempt('refund.prepare', args)), 'refund_limit')
+ // Two people approve the same draft at the same moment.
+ const twice = draft => Promise.allSettled([approve(draft), approve(draft)])
+
+ const first = await buy('ana@example.test')
+ await send(first)
+ await twice(await act('refund.prepare', write(await goodwill(first, 3000))))
+ await limited(await item(first, 1))
+ await limited(await goodwill(first, 1901))
+ await twice(await act('refund.prepare', write(await goodwill(first, 1900))))
+ await limited(await goodwill(first, 1))
+ assert.equal(await paidBack(first), 4900)
+
+ const second = await buy('ben@example.test')
+ await send(second)
+ // Different proposals at once leave one draft.
+ const both = await Promise.all([attempt('refund.prepare', await item(second, 1)), attempt('refund.prepare', await goodwill(second, 4900))])
+ assert.equal(both.filter(answer => !answer.result.isError).length, 1)
+ await twice(both.find(answer => !answer.result.isError).result.structuredContent)
+ const rest = 4900 - await paidBack(second)
+ await limited(await goodwill(second, rest + 1).then(args => rest ? args : { ...args, amountCents: 1 }))
+ assert.equal(refusal(await attempt('return.request', { ...await at(second), kind: 'cancellation' })), 'not_eligible')
+ assert.ok(await paidBack(second) <= 4900)
+
+ // The whole payment went back, then the warehouse sent the goods anyway.
+ const third = await buy('cy@example.test'), caseId = await ask(third, 'cancellation')
+ await accept(caseId)
+ const refund = { ...await at(third), caseId }
+ const drafts = await Promise.all([attempt('return.prepare_refund', refund), attempt('return.prepare_refund', refund)])
+ assert.equal(drafts.filter(answer => !answer.result.isError).length, 1)
+ await twice(drafts.find(answer => !answer.result.isError).result.structuredContent)
+ assert.equal(await paidBack(third), 4900)
+ await leave(third)
+ await shop.command('order.reconcile', { orderId: third })
+ await limited(await item(third, 1))
+ await limited(await goodwill(third, 1))
+ assert.equal(await paidBack(third), 4900)
+
+ // A canceled test sale is worked like any other and is never money.
+ const sales = await token('sales:read'), totals = async () => (await invoke('sales.reconcile', {}, sales)).result.structuredContent
+ const { currencies } = await totals()
+ edge.testNextCheckout()
+ const trial = await buy('test@example.test')
+ await accept(await ask(trial, 'cancellation'))
+ const { steps, owed } = await work(trial)
+ assert.deepEqual(steps, [['refund_cancellation', 'agent']])
+ assert.deepEqual(owed, [0, 0, 0])
+ const after = await totals()
+ assert.deepEqual(after.currencies, currencies)
+ assert.equal(after.testCurrencies[0].grossRecordedCents, 4900)
 })
 
 test('Delegated dispatch reconciles only its exact Pier receipt after a lost reply and on later refresh', async t => {
@@ -1005,6 +1214,62 @@ test('Scoped storefront writes keep theme drafts private and retry without publi
  const hidden = await shop.command('collection.save', { ...grouping, kind: 'manual', revision: collection.revision, published: false })
  assert.equal((await check()).collection, undefined)
  assert.equal(refusal(await invoke('collection.save', write({ ...grouping, revision: hidden.revision }), curator)), 'not_ready')
+})
+
+test('A new shop reaches its first test sale, one refunded item and readable totals through the agent door', async t => {
+ const { shop, stock, edge, sku, context, secret, token, run, invoke, product, policy } = await operationsShop(t)
+ const reader = await token('storefront:read'), shipper = await token('shipping:publish')
+ const support = await token('orders:read refunds:prepare')
+ const selling = async () => (await run('storefront.inspect', {}, reader)).selling
+ const start = await selling()
+ assert.deepEqual(start, { pierConnected: true, cardPayments: 'test', bankTransfer: false, shippingCents: 0, shippingRevision: 'unsaved' })
+ const charge = write({ revision: start.shippingRevision, shippingCents: 600 })
+ await invoke('shipping.set', charge, reader, 403)
+ await policy([{ id: 'public', class: 'external', do: 'review' }])
+ assert.equal(refusal(await invoke('shipping.set', write(charge), shipper)), 'person_required')
+ await policy([])
+ const saved = await run('shipping.set', charge, shipper)
+ assert.deepEqual(await run('shipping.set', charge, shipper), saved)
+ assert.equal(refusal(await invoke('shipping.set', write({ ...charge, shippingCents: 900 }), shipper)), 'changed')
+ assert.deepEqual(await selling(), { ...start, shippingCents: 600, shippingRevision: saved.revision })
+ const audit = await shop.db.prepare("SELECT actor FROM st_audit WHERE subject='general'").all()
+ assert.deepEqual(audit.results, [{ actor: 'agent:' + context.agentId }])
+
+ await run('catalog.publish', write(await run('catalog.prepare', product)))
+ edge.testNextCheckout()
+ const { orderId, session } = await purchase(shop, edge, { skus: [sku], quantities: [2] })
+ assert.equal(session.amount_total, 5500)
+ await deliverWebhook(shop, secret, edge.pay(session.id))
+ const [{ revision }] = (await run('order.list', { orderId })).orders
+ await run('shipment.dispatch', write({ orderId, revision }))
+ const read = () => run('order.read', { orderId }, support)
+ const shipped = await read()
+ assert.equal(shipped.test, true)
+ const item = write({ orderId, revision: shipped.revision, lines: [{ sku, quantity: 1 }], reason: 'Arrived chipped' })
+ assert.equal(refusal(await invoke('refund.prepare', write({ ...item, amountCents: 1 }), support)), 'invalid_arguments')
+ assert.equal(refusal(await invoke('refund.prepare', write({ ...item, lines: [{ sku, quantity: 3 }] }), support)), 'refund_limit')
+ const draft = await run('refund.prepare', item, support)
+ assert.deepEqual([draft.amountCents, draft.status, edge.refunds.size], [2450, 'draft', 0])
+ await shop.command('refund.approve', { orderId, revision: draft.revision, refundId: draft.refundId })
+ const final = await read()
+ assert.equal(final.netRecordedCents, 3050)
+ assert.deepEqual(final.lines, [{ sku, quantity: 2, unitCents: 2450, refundedQuantity: 1 }])
+
+ // A profile with its own zones stays with staff.
+ const { profiles: [general] } = (await shop.api('/api/stall/state')).shipping
+ await shop.command('shipping.profile.save', { ...general, value: { ...general.value, zones: [{ name: 'Texas', zipPrefixes: ['78'] }] } })
+ const custom = await selling()
+ assert.equal(custom.shippingCents, null)
+ assert.equal(refusal(await invoke('shipping.set', write({ revision: custom.shippingRevision, shippingCents: 0 }), shipper)), 'shipping_profile')
+
+ const sales = await token('sales:read')
+ const totals = (await invoke('sales.reconcile', {}, sales)).result.structuredContent
+ assert.deepEqual(totals.currencies, [])
+ assert.deepEqual(totals.testCurrencies, [{ currency: 'USD', paidOrders: 1, grossSalesCents: 4900, grossRecordedCents: 5500,
+  successfulRefundsCents: 2450, pendingRefundsCents: 0, netRecordedCents: 3050, dispatchedUnits: 2, outstandingReservedUnits: 0,
+  discountsCents: 0, shippingCollectedCents: 600, shippingCostCents: 0, dispatchedOrdersWithoutShippingCost: 1,
+  products: [{ sku, name: 'Blue cup', unitsSold: 2, unitsRefunded: 1, netSalesCents: 2450 }] }])
+ assert.equal(stock.shipments.size, 1)
 })
 
 for (const mode of ['autonomous', 'review']) test(`A policy change at the Pier boundary stops a new attempt and preserves the original parcel after a lost reply (${mode})`, async t => {

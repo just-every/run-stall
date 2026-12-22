@@ -29,7 +29,9 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
      WHERE json_extract(r.value,'$.kind')='address_change' AND json_extract(r.value,'$.status')='succeeded'
     )
    )
-  ELSE json_extract(value_json,'$.status') NOT IN ('shipped','picked_up') END
+  ELSE json_extract(value_json,'$.status') NOT IN ('shipped','picked_up') AND NOT EXISTS (
+   SELECT 1 FROM json_each(value_json,'$.refunds') r
+   WHERE json_extract(r.value,'$.kind')='cancellation' AND json_extract(r.value,'$.status')='succeeded') END
   OR json_extract(value_json,'$.shipment.status')='pending'
   OR EXISTS (SELECT 1 FROM json_each(value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending')
  )`

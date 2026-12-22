@@ -14,7 +14,15 @@ A signed-in account (the verified native email) or a private order link opens on
 
 ## The decision
 
-`/app#requests` lists every case, newest decision needed first, whether or not a workflow rule exists. Owners and administrators can decide each case. A paired shop may explicitly delegate acceptance of routine fit and change-of-mind returns through [signed MCP](agents.md#fulfillment-and-returns). Leave cases promised a personal review, notes, photos, exceptions, cancellations, exchanges and all refusals to a person. The agent cannot change the policy or attest to receipt or condition. Each decision needs an explanation the customer reads. Accepting a cancellation, a return or a refusal records the decision and moves no goods, money or order state. Accepting an exchange sets the replacement aside under one deterministic Pier reservation, checked against current stock; if stock is gone the acceptance is refused and the case can be refused with an explanation. A replacement is not shipped, priced or charged by this step, and a price difference is settled by staff separately.
+`/app#requests` lists every case, newest decision needed first, whether or not a workflow rule exists. Owners and administrators can decide each case. A paired shop may explicitly delegate acceptance of routine fit and change-of-mind returns through [signed MCP](agents.md#fulfillment-and-returns). Leave cases promised a personal review, notes, photos, exceptions, cancellations, exchanges and all refusals to a person. The agent cannot change the policy or attest to receipt or condition. Each decision needs an explanation the customer reads. Accepting a cancellation, a return or a refusal records the decision and moves no goods, money or order state. An accepted cancellation also stops every new shipment, batch, replacement and pickup in Stall. Stall checks Pier for a parcel first and refuses the acceptance if one has left. Accepting an exchange sets the replacement aside under one deterministic Pier reservation, checked against current stock; if stock is gone the acceptance is refused and the case can be refused with an explanation. A replacement is not shipped, priced or charged by this step, and a price difference is settled by staff separately.
+
+## A request sent by message
+
+With `returns:request`, a signed Business agent can record a cancellation or return that a customer asked for in a support message, under the same rules as the order page. The case says that the shop's agent recorded it. It decides nothing. See [Answer a customer's order question](agents.md#answer-a-customers-order-question).
+
+## Refund a cancellation
+
+On an accepted cancellation in `/app#requests`, prepare the refund, then review and approve it on the order. It returns the whole payment, including shipping and tax. Stall checks Pier again at both steps and refuses the refund if goods have left; use a return or refund the items instead. Stall cannot release the stock Pier still holds for the order, so release it in Pier before you approve. A payment that is already partly refunded cannot use this refund and needs its remainder settled by a person.
 
 ## Inspection and refund
 
@@ -22,7 +30,7 @@ On an accepted return in `/app#requests`, enter the quantity received, condition
 
 Prepare the return refund on the same case, then open the order and review and approve the draft. Stall calculates the original paid item value and allocated tax using only the approved units. Published return fees and shipping adjustments require separate handling. For a pending refund, return to the order and reconcile the original operation. If Stripe reports that the refund failed or was canceled, prepare a replacement from the case and approve it separately. Stall retains the earlier attempt and shows the confirmed amount on the shopper’s case after Stripe confirms it or after authorized staff record a refund of a staff-paid order.
 
-With `returns:prepare`, an agent can draft the first refund from the recorded inspection. It cannot supply amounts, replace any draft, retry a prior refund or approve payment.
+With `returns:prepare`, an agent can draft the first refund from the recorded inspection or an accepted cancellation. It cannot supply amounts, replace any draft, retry a prior refund or approve payment.
 
 Preparing a return refund in the desk replaces any unapproved standalone refund draft on the order. A pending refund or an open draft linked to a return case must be handled first.
 

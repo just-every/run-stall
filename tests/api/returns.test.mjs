@@ -119,7 +119,13 @@ test('RETURN-001: eligible-line requests, policy, human decisions, exchange rese
   // Cases and decisions travel with the business; erasure removes them.
   const saved2=await archive(h);destination=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1301',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});await restore(destination,saved2)
   assert.deepEqual((await destination.api('/api/stall/returns')).cases.map(c=>[c.id,c.state,c.decision]),(await queue()).map(c=>[c.id,c.state,c.decision]))
-  await ship(unsent)
+  // An accepted cancellation no longer ships. Its whole refund settles the order, so the customer can be erased.
+  const canceled=await order(unsent),refund=body=>h.command('refund.prepare',{orderId:unsent,revision:canceled.revision,reason:'Canceled',...body},body.kind?{status:409}:{})
+  assert.equal((await h.command('shipment.prepare',{orderId:unsent,revision:canceled.revision,reference:'synthetic-stall-1311'},{status:409})).error.code,'CANCELLATION_ACCEPTED')
+  await refund({kind:'cancellation'})
+  assert.equal((await h.command('customer.erase',{email:ana,confirm:'ERASE'},{status:409})).error.code,'PENDING_EFFECT')
+  const prepared=await refund({caseId:cancelled.id});assert.equal(prepared.refunds[0].amountCents,canceled.totalCents)
+  assert.equal((await h.command('refund.approve',{orderId:unsent,revision:prepared.revision})).refunds[0].status,'succeeded')
   await h.command('customer.erase',{email:ana,confirm:'ERASE'})
   assert.equal((await queue()).length,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM st_return_events').first()).n,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM st_return_files').first()).n,0)
  } finally { await destination?.close();await h.close();await pier.close() }

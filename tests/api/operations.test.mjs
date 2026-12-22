@@ -867,6 +867,22 @@ test('taxed goodwill needs explicit confirmation, leaves recorded tax unchanged 
  }finally{await kit.close()}
 })
 
+test('an accepted cancellation refunds items, shipping and tax once and clears the recorded tax',async()=>{
+ const {taxCommerceInstallation}=await import('./tax-commerce.mjs'),kit=await taxCommerceInstallation(),{h}=kit
+ try {
+  const sale=await kit.buy(await kit.quote()),order=await kit.order(sale.order.id),shopper=await h.signIn(order.customerEmail)
+  await h.api('/api/stall/returns/requests',{orderId:order.id,kind:'cancellation'},{as:shopper,status:201})
+  const {id:caseId,revision}=(await h.api('/api/stall/returns')).cases[0]
+  await h.command('return.decide',{caseId,revision,decision:'accept',explanation:'Not packed yet'})
+  const prepared=await h.command('refund.prepare',{orderId:order.id,revision:order.revision,caseId,reason:'Canceled'})
+  assert.equal(prepared.refunds.at(-1).amountCents,order.totalCents)
+  const refund=(await h.command('refund.approve',{orderId:order.id,revision:prepared.revision})).refunds.at(-1)
+  assert.equal(refund.status,'succeeded');assert.ok(refund.taxReversalId)
+  const {totals}=await h.api('/api/stall/tax/liability?from=2000-01-01&to=2100-01-01')
+  assert.deepEqual([totals.taxCents,totals.amountCents],[0,0])
+ }finally{await kit.close()}
+})
+
 test('a payment to a different address than the reviewed tax address is refunded in full with no tax recorded and never fulfilled',async()=>{
  const {taxCommerceInstallation,taxAddress}=await import('./tax-commerce.mjs'),{deliverWebhook}=await import('./network.mjs'),kit=await taxCommerceInstallation(),{h,stripe,tax}=kit
  try {

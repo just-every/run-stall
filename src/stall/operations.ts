@@ -29,7 +29,9 @@ export async function databaseReadiness(env:Bindings) {
 const overdue="json_extract(o.value_json,'$.status')='awaiting_payment'"
 const checkout="json_extract(o.value_json,'$.status')='checkout_pending'"
 const digital="json_extract(o.value_json,'$.shipping.service.kind') IS 'digital'"
-const reservation=`json_extract(o.value_json,'$.status') IN ('paid','shortfall') AND NOT (${digital}) AND json_extract(o.value_json,'$.substitution.status') IS NOT 'accepted'`
+const reservation=`json_extract(o.value_json,'$.status') IN ('paid','shortfall') AND NOT (${digital}) AND json_extract(o.value_json,'$.substitution.status') IS NOT 'accepted'
+ AND NOT EXISTS (SELECT 1 FROM json_each(o.value_json,'$.refunds') r
+  WHERE json_extract(r.value,'$.kind')='cancellation' AND json_extract(r.value,'$.status')='succeeded')`
 const digitalTax=`(${digital}) AND json_extract(o.value_json,'$.status')='paid'
  AND json_type(o.value_json,'$.tax')='object' AND json_extract(o.value_json,'$.tax.transactionId') IS NULL
  AND NOT EXISTS (SELECT 1 FROM json_each(o.value_json,'$.refunds') r

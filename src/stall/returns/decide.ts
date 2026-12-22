@@ -3,7 +3,8 @@ import { audit,changed,commit,live } from '../access'
 import { actorLabel,fail,text,type Actor } from '../model'
 import { reserveExchange } from '../pier'
 import { readOrder } from '../store'
-import { eligibility,fulfillmentStarted,routineLines,routineNotice,type CaseLine,type CaseRow } from './eligibility'
+import { refreshShipments } from '../shipment-sync'
+import { agentRecorded,eligibility,fulfillmentStarted,routineLines,routineNotice,type CaseLine,type CaseRow } from './eligibility'
 import { loadPolicy,policyCommand,requireDecider } from './policy'
 import { inspectReturn,linkedRefund,parseInspection } from './inspection'
 
@@ -25,13 +26,13 @@ export async function staffReturns(env:Bindings,actor:Actor) {
   env.DB.prepare('SELECT case_id,at,text FROM st_return_events ORDER BY at,rowid').all<{case_id:string;at:string;text:string}>(),
   env.DB.prepare('SELECT id,case_id,name,size FROM st_return_files WHERE case_id IS NOT NULL ORDER BY created_at,id').all<{id:string;case_id:string;name:string;size:number}>(),
  ])
- return {policy:policy?{revision:policy.revision,...policy.value}:null,cases:cases.results.map(row=>({id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,revision:row.revision,channel:row.channel,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,
+ return {policy:policy?{revision:policy.revision,...policy.value}:null,cases:cases.results.map(row=>({id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,revision:row.revision,channel:events.results.some(e=>e.case_id===row.id&&e.text===agentRecorded)?'agent':row.channel,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,
   orderRevision:row.order_revision,goodsReceivedAt:row.goods_received_at,receivedLines:JSON.parse(row.received_lines_json??'[]'),inspection:parseInspection(row.inspection_json),linkedRefund:linkedRefund(row.refunds_json,row.id),
   decidedAt:row.decided_at,decidedBy:row.decided_by,decision:row.decision_note,replacementReserved:!!row.reservation_json,attachments:files.results.filter(f=>f.case_id===row.id).map(({id,name,size})=>({id,name,size})),policyAtRequest:JSON.parse(row.policy_json),progress:events.results.filter(e=>e.case_id===row.id).map(({at,text})=>({at,text}))}))}
 }
 // Never displace a promised personal review. Recheck eligibility at request
 // time so a delay at the desk cannot cost the buyer their return window.
-async function routineGuards(env:Bindings,row:CaseRow&{note:string|null;policy_json:string;created_at:string},order:import('../model').Order,revision:string) {
+export async function routineGuards(env:Bindings,row:CaseRow&{note:string|null;policy_json:string;created_at:string},order:import('../model').Order,revision:string) {
  const db=env.DB,policy=await loadPolicy(db),lines:CaseLine[]=JSON.parse(row.lines_json)
  if(order.revision!==revision) fail('CHANGED','Check the current order revision.')
  if(row.kind!=='return'||row.note||!routineLines(lines)||!order.payment||!policy||
@@ -66,11 +67,14 @@ export async function decideReturn(env:Bindings,actor:Actor,p:any,delegatedOrder
  if(p.revision!==row.revision) fail('CHANGED','This request changed. Review its current state.')
  if(row.state!=='requested') fail('DECIDED','This request already has a recorded decision.')
  if(!['accept','refuse'].includes(p.decision)) fail('INPUT','Choose accept or refuse.',400)
- const explanation=text(p.explanation,'Explanation for the customer',500),order=await readOrder(env.DB,row.order_id)
+ const explanation=text(p.explanation,'Explanation for the customer',500)
+ let order=await readOrder(env.DB,row.order_id)
  if(order.erasedAt) fail('NOT_FOUND','Request not found.',404)
  const guards=delegatedOrderRevision?await routineGuards(env,row,order,delegatedOrderRevision):[]
  let reservation:unknown=null
  if(p.decision==='accept') {
+  // The warehouse may have sent it since this shop last looked.
+  if(row.kind==='cancellation') order=(await refreshShipments(env,actor,[order])).orders[0]
   if(row.kind==='cancellation'&&fulfillmentStarted(order)) fail('FULFILLMENT_STARTED','Fulfillment has started, so this cancellation cannot be accepted. Refuse it and explain the return path.')
   if(row.kind==='exchange') {
    const lines=(JSON.parse(row.lines_json) as CaseLine[]).map(line=>({sku:line.toSku!,quantity:line.quantity,unitCents:order.lines.find(l=>l.sku===line.sku)!.unitCents}))
