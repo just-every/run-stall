@@ -5,6 +5,7 @@ import { businessActor, commerceRefusal, type BusinessDoor } from './agent-autho
 import { acceptSummary, caseRefundSummary, dispatchSummary } from './agent-order-summary'
 import { withConnections } from './connections'
 import { dispatchReserved } from './fulfilment'
+import { Problem } from './model'
 import { authorize, authorizeCommand } from './permissions'
 import { refundCommand } from './refunds'
 import { decideReturn } from './returns/decide'
@@ -58,7 +59,8 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
      return { result: { orderId: order.id, revision: order.revision, status: order.status, parcelId: order.shipment!.id } }
     } catch (error) {
      commerceRefusal(error, {
-      next: 'Do not resubmit. A parcel may be pending or already dispatched. Check stall.order.list and ask the owner to refresh the shop and match the original parcel in Pier.',
+      next: error instanceof Problem && error.code === 'ADDRESS_DECISION' ? 'No parcel was sent. Tell the owner what differs. The choice is made on the order in the desk; stall.work.list shows when it is.'
+       : 'Do not resubmit. A parcel may be pending or already dispatched. Check stall.order.list and ask the owner to refresh the shop and match the original parcel in Pier.',
      })
     }
    },

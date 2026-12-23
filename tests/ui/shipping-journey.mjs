@@ -32,7 +32,7 @@ try {
  await exec('git', ['clone', '--no-hardlinks', process.cwd(), checkout])
  dev = await startOwnedDev({ launcher: resolve('node_modules/@runeditrun/rer/global/rer.mjs'), checkout, env: { ...process.env, HOME: rerHome, RER_SERVER_JOURNEY: '1', RER_LOCAL_OPERATION: '' } })
  const ready = await dev.ready
- const stock = volumeStock(['TEE', 'DESK-A', 'DESK-B', 'STICKERS', 'CHAIR']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
+ const stock = volumeStock(['TEE', 'DESK-A', 'DESK-B', 'STICKERS', 'CHAIR']), edge = stripeEdge({ forward: stock.forward, clock: () => Date.parse(quoteTime) }), secret = randomBytes(32).toString('hex')
  h = await installation({ entry: fileURLToPath(new URL('../api/shipping-clock-worker.ts', import.meta.url)), bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret }, outboundService: edge.handle })
  browser = await chromium.launch({ ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}), headless: true, args: ['--use-mock-keychain', '--password-store=basic'] })
  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' }), page = await context.newPage(), errors = []
