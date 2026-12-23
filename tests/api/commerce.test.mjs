@@ -83,6 +83,20 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.status','shipped','$.shipment',json(?)) WHERE id=?").bind(JSON.stringify(legacyShipment),legacy.id).run();
   assert.equal((await order(h,legacy.id)).shipment.dispatches[0].trackingNotice,undefined);
   assert.equal(messages().length,3);
+
+  // A shop that buys its postage elsewhere types the carrier's number as the parcel's reference.
+  const typed=await paid('tracking-typed@example.test',2);
+  dispatch(typed.native,'pier-dispatch-5','USPS 9400 1000 0000 0000 0000 02');
+  dispatch(typed.native,'pier-dispatch-6','Order 2811000001 second box');
+  result=await order(h,typed.id);
+  assert.deepEqual(result.shipment.dispatches.map(d=>[d.tracking,d.trackingNotice?.status]),[[[{trackingCode:'9400 1000 0000 0000 0000 02'}],'submitted'],[[],undefined]]);
+  await h.command('order.reconcile',{orderId:typed.id});
+  assert.deepEqual(messages().filter(message=>message.to.includes('tracking-typed@example.test')).map(message=>message.text.split('\n').at(-1)),['Tracking: 9400 1000 0000 0000 0000 02']);
+  // One sent before the upgrade is not announced weeks late.
+  const early=await paid('tracking-early@example.test',1),sent=dispatch(early.native,'pier-dispatch-7','RA123456785US');
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.status','shipped','$.shipment',json(?)) WHERE id=?").bind(JSON.stringify({...legacyShipment,id:sent.id,reference:sent.reference,pierShipmentId:sent.id,dispatches:[{id:sent.id,reference:sent.reference,tracking:[]}]}),early.id).run();
+  assert.equal((await order(h,early.id)).shipment.dispatches[0].trackingNotice,undefined);
+  assert.equal(messages().length,4);
  } finally { release.resolve();await h.close(); }
 });
 test('MAIL-001 restores tracking and notice history without granting mail authority',async()=>{

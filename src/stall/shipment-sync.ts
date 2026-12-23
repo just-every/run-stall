@@ -14,7 +14,18 @@ function trackingUrl(value:unknown) {
  if(typeof value!=='string') return undefined
  try { const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:undefined }catch { return undefined }
 }
+const carriers=/^(?:usps|ups|fedex|dhl(?: express)?|canada post|australia post|nz post|royal mail)\b[\s:#,-]*/i
+/** The desk and Pier both ask for the tracking number as the parcel's reference. Only a number a carrier could have
+ * issued counts: 12 to 34 digits, a UPS 1Z number or a postal item number. A shop's own reference never does. */
+export function typedTracking(reference:unknown) {
+ const code=plain(reference)?.trim().replace(carriers,''),bare=code?.replace(/ /g,'')
+ return code&&/^(?:\d{12,34}|1Z[A-Z\d]{16}|[A-Z]{2}\d{9}[A-Z]{2})$/i.test(bare!)?code:undefined
+}
 function dispatchRecord(value:any,parcel?:PierDispatch['parcel']):PierDispatch {
+ const record=recorded(value,parcel),typed=record.tracking.some(t=>t.trackingCode||t.trackingUrl)?undefined:typedTracking(value.reference)
+ return typed?{...record,tracking:[{trackingCode:typed}]}:record
+}
+function recorded(value:any,parcel?:PierDispatch['parcel']):PierDispatch {
  return {id:value.id,reference:value.reference,
   ...(typeof value.createdAt==='string'&&Number.isFinite(Date.parse(value.createdAt))?{shippedAt:value.createdAt}:{}),
   ...(plain(value.deliveryStatus)?{deliveryStatus:plain(value.deliveryStatus)}:{}),
@@ -112,7 +123,9 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
    dispatch.trackingNotice={status:'suppressed',at:new Date().toISOString()}
   else if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
   else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
-   &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))) {
+   &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))
+   // A parcel recorded before its typed number was read may have arrived long ago.
+   &&!(saved&&dispatch.tracking.length===1&&dispatch.tracking[0].trackingCode===typedTracking(dispatch.reference))) {
    dispatch.trackingNotice={status:'queued',at:new Date().toISOString()}
   }
   return dispatch
