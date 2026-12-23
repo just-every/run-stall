@@ -97,7 +97,7 @@ try {
   await decide(exchange, 'Accept request', 'We have set the large size aside for you.')
   await decide(refund, 'Refuse request', 'The glaze matches the listing, so this is outside our policy.')
   await capture('RETURN-001-staff-decided', page.getByRole('region', { name: 'Return, exchange and cancellation requests', exact: true }))
-  // Customers read the decision and progress; nothing about the order, money or stock moved.
+  // Customers read the decision and progress; no money or stock moved.
   as = ana; await page.goto(ready.url + '/order'); await page.reload()
   await card(shipped).getByText('Returns, exchanges and cancellation', { exact: true }).waitFor()
   const mine = page.getByLabel(`Returns and exchanges for order ${shipped}`, { exact: true })
@@ -107,7 +107,11 @@ try {
   as = ''; await page.goto(ready.url + '/order#orderLink=' + link.token)
   await page.getByText('The glaze matches the listing, so this is outside our policy.', { exact: false }).waitFor()
   await capture('RETURN-001-guest-refused', page.getByLabel(`Returns and exchanges for order ${shipped}`, { exact: true }))
-  assert.deepEqual((await h.api('/api/stall/state')).orders.find(o => o.id === shipped), before)
+  // The order records one mail, about the accepted exchange, and nothing about it changed otherwise. The refusal sends none.
+  const { customerNotices, ...after } = (await h.api('/api/stall/state')).orders.find(o => o.id === shipped)
+  assert.notEqual(after.revision, before.revision)
+  assert.deepEqual({ ...after, revision: before.revision }, before)
+  assert.deepEqual(customerNotices.map(({ id, kind, amountCents }) => [id, kind, amountCents]), [[exchange.id, 'return', 2450]])
   assert.deepEqual(journey.errors, [])
   await journey.dev.assertRunning()
   console.log('PASS RETURN-001 policy, account and private-link requests, explained decisions and progress at 1440 and 390')
