@@ -506,7 +506,8 @@ test('free shipping promotions reserve real checkout budgets atomically and rede
 });
 test('unpaid checkouts hold their goods and promotion budget only until Stripe reports they can no longer be paid',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
- const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1331',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1331',STRIPE_WEBHOOK_SECRET:secret},outboundService:request=>pierSilent&&new URL(request.url).hostname!=='api.stripe.com'?Response.json({},{status:503}):edge.handle(request)});
+ let pierSilent=false;
  try {
   await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
   await h.command('shipping.configure',{shippingCents:625});
@@ -526,12 +527,19 @@ test('unpaid checkouts hold their goods and promotion budget only until Stripe r
   assert.equal(await towels(),'0');
   edge.expire(atPayment(first).id);await sweep();
   assert.equal(await towels(),'20','the goods come back with the closed page');
+  // Paid while Pier is silent, then canceled: the refund the owner reviewed stays, and no goods are taken for it later.
+  const unanswered=await want(205);pierSilent=true;
+  assert.equal((await deliverWebhook(h,secret,edge.pay(atPayment(unanswered).id))).response.status,503);
+  const paid=await order(h,unanswered.orderId),canceled=await h.command('order.cancel',{orderId:paid.id,revision:paid.revision,reason:'We cannot send it.'});
+  pierSilent=false;await sweep();
+  await h.command('refund.approve',{orderId:paid.id,revision:canceled.revision,refundId:canceled.refunds[0].id});
+  assert.equal(await towels(),'20','a canceled order holds nothing');
   // They sell elsewhere while the next buyer pays. The refund is drafted and waits for a person.
   const late=await want(204),towel=pier.items.find(item=>item.sku==='TOWEL-NAT');
   await pier.command('order.create',{customerId:pier.customer.id,warehouse:'Brisbane',lines:[{itemId:towel.id,quantity:'20'}]});
   assert.equal((await deliverWebhook(h,secret,edge.pay(atPayment(late).id))).value.status,'shortfall');
   const short=await order(h,late.orderId);
-  assert.deepEqual(short.refunds.map(refund=>[refund.status,refund.amountCents]),[['draft',36625]]);assert.equal(edge.refunds.size,0,'no money goes back by itself');
+  assert.deepEqual(short.refunds.map(refund=>[refund.status,refund.amountCents]),[['draft',36625]]);assert.equal(edge.refunds.size,1,'only the approved refund was paid');
   const expiring=await (await buy(1)).json();
   assert.equal((await buy(2)).status,200);
   edge.refuseNextCheckout();

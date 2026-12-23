@@ -49,7 +49,8 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
  } finally { if(first) await tellOwner(env,order.id) }
 }
 export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise<Order> {
- if(order.refunds.some(r=>(r.kind==='address_change'||r.kind==='cancellation')&&['pending','succeeded'].includes(r.status)))return order
+ // A canceled order takes no stock, whether or not its refund is approved yet.
+ if(order.refunds.some(r=>(r.kind==='address_change'||r.kind==='cancellation')&&['pending','succeeded'].includes(r.status)||r.kind==='cancellation'&&r.returnCaseId))return order
  if(order.tax)await requireTaxDestination(env,order.tax,paidTaxAddress(order))
  order=await ensureSaleTax(env,order)
  if(!order.payment) fail('PAYMENT','The order has no verified payment.')
@@ -80,12 +81,17 @@ function withShortageDraft(order:Order):Refund[] {
 /** The minute's run: Pier may have been silent when these orders were paid. */
 export async function reserveWaiting(env:Bindings) {
  for(const id of await paidWithoutStock(env.DB)) {
+  const waiting=await readOrder(env.DB,id)
   try {
-   const order=await reservePaid(env,await readOrder(env.DB,id))
+   const order=await reservePaid(env,waiting)
    // The owner was told that the stock was not set aside yet. A shortage is news.
    if(order.status==='shortfall') await tellOwner(env,id,'stall-short-order')
   } catch(error) {
-   if(!(error instanceof Problem)) throw error
+   if(!(error instanceof Problem)) {
+    // A payment message or a person may have saved this order first. The next run looks again.
+    if((await readOrder(env.DB,id)).revision===waiting.revision) throw error
+    continue
+   }
    if(error.code==='PIER_UNAVAILABLE') return
   }
  }
