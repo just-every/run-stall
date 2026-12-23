@@ -59,7 +59,7 @@ out in `_notice`.
 | `stall.return.prepare_refund` | `returns:prepare` | Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment. |
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
 | `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
-| `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
+| `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Sends no mail to the customer. Recheck the order before recovery. |
 | `stall.shipping.set` | `shipping:publish` | Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff. |
 | `stall.storefront.inspect` | `storefront:read` | Read live shop headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection. |
@@ -128,7 +128,8 @@ paid sales with shipping collected, less completed refunds. Subtract
 `shippingCostCents` for what is left after postage. A person records postage in
 Reports, so if `dispatchedOrdersWithoutShippingCost` is above zero, say the postage
 is incomplete. Item costs and payment fees are not included. Refunds count against
-the period of their original order.
+the period of their original order. `earlierSaleRefunds` names money given back in the
+period for sales before it. Take that off too when you say what the week kept.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
 

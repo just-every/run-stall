@@ -112,7 +112,8 @@ paid sales with shipping collected, less completed refunds. Subtract
 \`shippingCostCents\` for what is left after postage. A person records postage in
 Reports, so if \`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage
 is incomplete. Item costs and payment fees are not included. Refunds count against
-the period of their original order.
+the period of their original order. \`earlierSaleRefunds\` names money given back in the
+period for sales before it. Take that off too when you say what the week kept.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
 

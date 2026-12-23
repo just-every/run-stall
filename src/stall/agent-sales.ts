@@ -87,6 +87,17 @@ function byCode(rows: Order[], costs: Map<string, CostRecord>) {
  return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([currency, group]) => summarize(currency, group, costs))
 }
 
+/** Money given back on these dates for sales paid before them. The totals keep a refund with its sale. */
+function earlierRefunds(all: Order[], start: string, inside: (at: string) => boolean) {
+ const found = new Map<string, { currency: string; count: number; cents: number }>()
+ for (const order of paidOrders(all, at => at < start)) for (const refund of analyticsTestOrder(order) ? [] : order.refunds) {
+  if (refund.status !== 'succeeded' || !refund.startedAt || !inside(refund.startedAt)) continue
+  const currency = order.currency.toUpperCase(), sum = found.get(currency) ?? { currency, count: 0, cents: 0 }
+  found.set(currency, { currency, count: sum.count + 1, cents: sum.cents + refund.amountCents })
+ }
+ return [...found.values()]
+}
+
 export const salesTool = defineTool({
  ...surface.tools.find(tool => tool.name === 'stall.sales.reconcile')!,
  classes: ['standard'],
@@ -99,6 +110,7 @@ export const salesTool = defineTool({
   properties: {
    period: { type: 'object', additionalProperties: false, required: Object.keys(period), properties: period },
    currencies: byCurrency, testCurrencies: byCurrency,
+   earlierSaleRefunds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['currency', 'count', 'cents'], properties: { currency: totals.currency, count: { type: 'integer', minimum: 1 }, cents } } },
   },
  },
  classify({ from, to }) {
@@ -108,11 +120,11 @@ export const salesTool = defineTool({
  async run({ from, to }, { db }) {
   const query = new URLSearchParams(from === undefined ? {} : { from: String(from), to: String(to) })
   const { period, inside } = await reportWindow(db, query)
-  const paid = paidOrders(await orders(db), inside)
+  const all = await orders(db), paid = paidOrders(all, inside), earlier = earlierRefunds(all, period.start, inside)
   const { enabled, records } = await costState(db)
   const costs = new Map(enabled ? records.map(record => [record.orderId, record]) : [])
   // Test payments move no money. Report them apart, so a first test sale never reads as no sale or as income.
   const test = byCode(paid.filter(analyticsTestOrder), costs)
-  return { result: { period, currencies: byCode(paid.filter(order => !analyticsTestOrder(order)), costs), ...(test.length ? { testCurrencies: test } : {}) } }
+  return { result: { period, currencies: byCode(paid.filter(order => !analyticsTestOrder(order)), costs), ...(test.length ? { testCurrencies: test } : {}), ...(earlier.length ? { earlierSaleRefunds: earlier } : {}) } }
  },
 })
