@@ -43,6 +43,7 @@ async function call(env:Bindings,path:string,body?:unknown):Promise<any> {
  return value
 }
 export const pierState=(env:Bindings)=>call(env,'/api/pier/state')
+export const pierCommand=(env:Bindings,command:Parameters<typeof pierWrite>[2])=>call(env,'/api/pier/commands',command)
 export async function catalogue(env:Bindings,snapshot?:any) {
  const found=await catalogueForPricing(env,undefined,snapshot)
  return {...found,items:found.items.map(item=>{

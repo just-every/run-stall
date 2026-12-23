@@ -40,6 +40,8 @@ export const sentByAgent=(dispatch:Pick<PierDispatch,'recordedBy'|'parcel'>)=>di
 export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;batchId?:string;pierShipmentId?:string;dispatches?:PierDispatch[];fulfilledSkus?:string[];lines?:ShipmentLine[];tracking?:ParcelTracking}
 export const shipmentStarted=(shipment?:Shipment)=>!!shipment&&(shipment.status!=='draft'||!!shipment.dispatches?.length)
 /** Who the order is for. A pickup order has no delivery details, only the name given at checkout. */
+/** Pier command ID of a sale made in another place, such as Etsy or a market. */
+export const elsewherePrefix='stall-elsewhere-'
 export const customerName=(order:{shippingDetails?:{name?:string};shopper?:{address?:{name?:string}}})=>order.shippingDetails?.name??order.shopper?.address?.name
 /** The shop accepted a cancellation and its whole payment went back before anything was sent. */
 export const canceledOrder=(order:Pick<Order,'refunds'|'shipment'>)=>!shipmentStarted(order.shipment)&&order.refunds.some(r=>r.kind==='cancellation'&&r.status==='succeeded')

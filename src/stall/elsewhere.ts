@@ -1,0 +1,54 @@
+import type { Bindings } from '../auth.server'
+import { digest } from './access'
+import { elsewherePrefix, fail, integer, Problem, text } from './model'
+import { decimal, pierCommand, pierOrigin, pierState, SCALE, stockLookup } from './pier'
+import { elsewhereWork, pierWrite } from './pier-work'
+
+export type ElsewhereSale = { place: string; reference: string; items: { sku: string; quantity: number }[]; sent: boolean }
+type PierLine = { id: string; itemId: string; quantity: string; reserved: string; dispatched: string; cancelled: string }
+type PierOrder = { id: string; createdAt: string; channel: string; lines: PierLine[] }
+
+const words = (value: unknown, name: string, max: number) => text(value, name, max).replace(/\s+/g, ' ')
+const left = (line: PierLine) => decimal(line.quantity) - decimal(line.dispatched) - decimal(line.cancelled)
+
+/** Sales recorded for other places: where, which parcels nobody has marked as sent, and what sold there since a day. */
+export async function otherPlaces(db: D1Database, orders: PierOrder[], since: string) {
+ const label = new Map((await elsewhereWork(db)).map(work => [work.providerId, work.orderId])), sales = orders.filter(order => label.has(order.id))
+ return { places: [...new Set(sales.map(order => order.channel))].sort(), notSent: sales.filter(order => order.lines.some(line => left(line) > 0n)).map(order => label.get(order.id)!),
+  soldItems: new Set(sales.filter(order => order.createdAt >= since).flatMap(order => order.lines.map(line => line.itemId))) }
+}
+
+/**
+ * Take goods sold in another place off the one shelf in Pier. The place and its order number identify the sale,
+ * so telling it twice changes nothing. The shop's own orders and sales figures never see it.
+ */
+export async function sellElsewhere(env: Bindings, input: ElsewhereSale) {
+ const reference = words(input.reference, 'Order number', 80).replace(/^#\s*/, ''), told = `${words(input.place, 'Place', 40)} ${reference}`
+ const id = `${elsewherePrefix}${await digest(told.toLowerCase())}`, [work] = await elsewhereWork(env.DB, id), label = work?.orderId ?? told, place = label.slice(0, -reference.length - 1)
+ const wanted = new Map<string, number>()
+ for (const { sku, quantity } of input.items) wanted.set(sku, (wanted.get(sku) ?? 0) + integer(quantity, 'Quantity', 1, 1000))
+ const state = await pierState(env), find = stockLookup(env, state)
+ const lines = [...wanted].sort(([a], [b]) => a < b ? -1 : 1).map(([sku, quantity]) => {
+  const item = find(sku) ?? fail('ELSEWHERE_ITEM', `Pier has no item ${sku}, so there is no stock to lower. Find the SKU of the piece with stall.work.list or in Pier.`)
+  return { sku, quantity, ...item }
+ })
+ const send = async (command: Parameters<typeof pierWrite>[2]) => pierWrite(env, { orderId: label, pierOrigin: pierOrigin(env), pierCustomerId: env.PIER_CUSTOMER_ID!, providerCorrelation: label }, command, async original => (await pierCommand(env, original)).result, () => pierState(env))
+ const different = () => fail('ELSEWHERE_DIFFERENT', `${label} is already recorded with other pieces or quantities. Nothing was changed. Compare the order at ${place} with this order in Pier.`)
+ let order: PierOrder | undefined = work?.providerId ? state.orders?.find((entry: PierOrder) => entry.id === work.providerId) : undefined
+ if (order) {
+  const recorded = new Map<string, bigint>()
+  for (const line of order.lines) recorded.set(line.itemId, (recorded.get(line.itemId) ?? 0n) + decimal(line.quantity))
+  if (recorded.size !== lines.length || lines.some(line => recorded.get(line.itemId) !== BigInt(line.quantity) * SCALE)) different()
+ } else {
+  // A lost answer is asked for again under the same command. Pier may have set the goods aside already.
+  if (!work) for (const line of lines) if (decimal(line.available) < BigInt(line.quantity) * SCALE)
+   fail('ELSEWHERE_SOLD_OUT', `Only ${line.available} of ${line.sku} is free on the shelf and ${line.quantity} sold at ${place}. Nothing was recorded. The piece may be promised to an order in this shop, so one of the two buyers cannot have it.`)
+  order = await send({ commandId: id, type: 'order.create', payload: { customerId: env.PIER_CUSTOMER_ID!, channel: place, customerPO: label, lines: lines.map(line => ({ itemId: line.itemId, quantity: String(line.quantity) })) } })
+   .catch(error => error instanceof Problem && error.code === 'IDEMPOTENCY' ? different() : Promise.reject(error)) as PierOrder
+ }
+ const parcel = order.lines.filter(line => decimal(line.reserved) > 0n).map(line => ({ orderLineId: line.id, quantity: line.reserved }))
+ if (input.sent && parcel.length) await send({ commandId: `${id}-sent`, type: 'dispatch.create', payload: { orderId: order.id, shipmentReference: label, lines: parcel } })
+ const now = await pierState(env), after = stockLookup(env, now), current: PierLine[] = now.orders?.find((entry: PierOrder) => entry.id === order.id)?.lines ?? order.lines
+ const status = current.some(line => left(line) > decimal(line.reserved)) ? 'short' : current.some(line => left(line) > 0n) ? 'set_aside' : current.some(line => decimal(line.dispatched) > 0n) ? 'sent' : 'cancelled'
+ return { place, reference, alreadyRecorded: !!work, status, items: lines.map(({ sku, quantity }) => ({ sku, quantity, left: Number(after(sku)!.available) })) }
+}

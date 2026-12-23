@@ -8,7 +8,8 @@ import { reminderMailEnabled } from './customers/recovery'
 import { physicalLines, Problem, unrecordedCents, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
-import { catalogue, decimal, SCALE } from './pier'
+import { otherPlaces } from './elsewhere'
+import { catalogue, decimal, pierConfigured, pierState, SCALE, stockLookup } from './pier'
 import { explainRefusal, sendableNotices } from './order-notices'
 import { stripeRefundLabel } from './payment-labels'
 import { netLineCents } from './promotions/paid-values'
@@ -70,7 +71,7 @@ const units = { type: 'number', minimum: 0 }
 const fields = (properties: Record<string, JsonSchema>, required = Object.keys(properties)) => ({
  type: 'object' as const, additionalProperties: false, required, properties,
 })
-const amount = fields({ count, cents: count })
+const amount = fields({ count, cents: count }), free = fields({ sku: string, name: string, available: units })
 const code = { type: 'string', pattern: '^[A-Z]{3}$' }
 const owedFields = (currency: JsonSchema) => fields({ currency, goodsNotSent: amount, refundsNotPaid: amount, openClaims: amount, totalCents: count })
 const nothingOwed = () => ({ goodsNotSent: { count: 0, cents: 0 }, refundsNotPaid: { count: 0, cents: 0 }, openClaims: { count: 0, cents: 0 } })
@@ -90,7 +91,9 @@ function unsentCents(order: Order, paid: number) {
 
 async function readStock(env: Bindings, live: Order[], now: number) {
  try {
-  const { items } = await catalogue(env.RER_DEMO === '1' ? env : await withConnections(env))
+  const connected = env.RER_DEMO === '1' ? env : await withConnections(env)
+  const state = pierConfigured(connected) ? await pierState(connected) : undefined
+  const { items } = await catalogue(connected, state)
   const since = new Date(now - 7 * day).toISOString()
   const sold = new Map<string, number>(), short = new Map<string, number>()
   for (const order of live) {
@@ -107,7 +110,14 @@ async function readStock(env: Bindings, live: Order[], now: number) {
    return [{ ...row, restock: row.available <= 0 || row.shortForPaidOrders > 0 || row.available < row.soldLast7Days }]
   })
   rows.sort((a, b) => Number(b.restock) - Number(a.restock) || b.shortForPaidOrders - a.shortForPaidOrders || a.available - b.available || a.sku.localeCompare(b.sku))
-  return { read: true, products: rows }
+  if (!state) return { read: true, products: rows }
+  const find = stockLookup(connected, state), offered = new Set(items.map(item => item.sku)), { soldItems, ...others } = await otherPlaces(env.DB, state.orders ?? [], since)
+  const shelf = (state.items as { id: string; sku: string; name: string; archived: boolean }[]).filter(item => !item.archived)
+   .map(({ id, sku, name }) => ({ id, sku, name, available: Number(find(sku)!.available) }))
+  const plain = ({ sku, name, available }: typeof shelf[number]) => ({ sku, name, available })
+  const kept = shelf.filter(item => item.available > 0 && !offered.has(item.sku)).sort((a, b) => a.name.localeCompare(b.name))
+  return { read: true, products: rows, notInShop: { count: kept.length, products: kept.slice(0, 50).map(plain) },
+   ...(others.places.length ? { elsewhere: { ...others, show: shelf.filter(item => soldItems.has(item.id) || sold.has(item.sku)).map(plain) } } : {}) }
  } catch (error) {
   // The rest of the list stands without Pier. Say so instead of showing zero stock.
   if (error instanceof Problem) return { read: false, reason: 'Pier stock could not be read. Do not treat it as zero.', products: [] }
@@ -278,7 +288,8 @@ export function workTool(env: Bindings) {
    shipments: fields({ read: { type: 'boolean' }, reason: string }, ['read']),
    stock: fields({ read: { type: 'boolean' }, reason: string, products: { type: 'array', items: fields({
     sku: string, name: string, available: units, soldLast7Days: units, shortForPaidOrders: units, restock: { type: 'boolean' },
-   }) } }, ['read', 'products']),
+   }) }, notInShop: fields({ count, products: { type: 'array', items: free } }),
+   elsewhere: fields({ places: { type: 'array', items: string }, notSent: { type: 'array', items: string }, show: { type: 'array', items: free } }) }, ['read', 'products']),
   }, ['observedAt', 'total', 'steps', 'owedToCustomers', 'unpaidCheckouts', 'messagesLast7Days', 'shipments', 'stock']),
   async run({ by, limit = 50 }, { agent }) {
    const { steps, observedAt, ...rest } = await readWork(env)

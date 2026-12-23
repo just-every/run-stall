@@ -119,6 +119,33 @@ morning, and again after each batch, with this call.
 - \`stock\` comes from Pier. \`restock\` marks a product that is sold out, short for a
   paid order, or holds less than its last seven days of sales. If \`read\` is false the
   stock is unknown, not zero.
+- \`stock.notInShop\` names what lies on the shelf in Pier and is not for sale here. Such
+  a piece is held back for another place or was forgotten. Ask the owner which.
+- \`stock.elsewhere\` appears once a sale from another place is recorded. \`show\` gives the
+  number every other place should offer now, for each piece sold here or there in the
+  last seven days. Pass it to the owner. \`notSent\` names parcels for those places that
+  nobody has marked as sent.
+
+### Record a sale made in another place
+
+When the owner says something sold on Etsy, at a market or over a counter, take it off
+the shelf at once. Request \`stock:elsewhere\` and make one call for each order there.
+
+\`\`\`json
+{"name":"stall.sale.elsewhere","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","quantity":1}],"idempotency_key":"<fresh UUID>"}}
+\`\`\`
+
+- \`reference\` is the order number in that place. A market has none: use its date.
+- Place and number identify the sale. If the owner tells you twice, call again: the answer
+  says \`alreadyRecorded\` and nothing changes. Without a number, ask for it.
+- \`left\` is what is free now. Tell the owner to show that number in every other place.
+- Once the parcel has left, make the same call with \`"sent":true\`. Goods sold at a market are
+  sent straight away.
+- \`ELSEWHERE_SOLD_OUT\` means that the goods are not free, perhaps because an order in this
+  shop has them. Nothing is recorded. Tell the owner at once: one buyer has to be told.
+  \`short\` in \`status\` means the same after the sale was recorded.
+- The sale stays out of this shop's orders and sales figures. A person cancels it or records
+  its return in Pier, which puts the goods back. Then the owner corrects the other place.
 
 For the owner's weekly report call \`stall.sales.reconcile\` with \`from\` and \`to\`,
 and \`stall.work.list\` for what is owed and what to restock. \`netRecordedCents\` is
