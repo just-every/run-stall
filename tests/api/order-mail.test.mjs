@@ -41,7 +41,9 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   held = await send(held)
   assert.equal(held.confirmation.status, 'sent')
 
-  // A guest has only this mail: it names the order and says where to write.
+  // A guest has only this mail: it shows where the parcel goes, names the order and says where to write.
+  const { name, address: home } = held.shippingDetails
+  assert.ok(h.messages.at(-1).text.includes(`\n\nGoing to: ${name}, ${home.line1}, ${home.city}, ${home.state} ${home.postal_code}\nIs that wrong? Write to us before it is sent.\n\n`), h.messages.at(-1).text)
   assert.ok(h.messages.at(-1).text.endsWith(`Order: ${held.id.slice(0, 8)}\nSee it, or ask to cancel, return or exchange: ${h.origin}/order\nQuestions? Write to us: ${h.origin}/shop/contact`))
 
   // The owner hears of each paid order once, however often Stripe repeats itself.

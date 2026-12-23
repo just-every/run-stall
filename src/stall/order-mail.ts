@@ -4,7 +4,7 @@ import { digest, systemAudit } from './access'
 import { orderNumber } from './source-orders'
 import { readOrder, saveOrder } from './store'
 import { shopName } from './storefront-brand'
-import { inShopCurrency, money, namesCountry } from './market'
+import { cityLine, inShopCurrency, money, namesCountry } from './market'
 import { includedTaxLine } from './included-tax'
 import { orderSums } from './order-sums'
 import { canTell, isStale, stopCodes, type MailRefusal } from './order-notices'
@@ -20,10 +20,13 @@ export function confirmationText(order: Order) {
  const amount = (cents: number) => money(cents, order.currency)
  // "$" alone reads as Australian dollars to an Australian buyer.
  const named = namesCountry && order.currency === 'usd' && inShopCurrency(order) ? ' USD' : ''
+ // The first moment a customer sees a mistyped address while the shop can still correct it.
+ const to = ['pickup', 'digital'].includes(order.shipping?.service.kind ?? '') ? undefined : order.shippingDetails
  return [shopName === 'Stall' ? 'Thank you. Your payment is confirmed.' : `Thank you for shopping with ${shopName}. Your payment is confirmed.`, '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${amount(line.quantity * line.unitCents)}`, ...lineDetail(line, order.currency).map(detail => `   ${detail}`)]),
   '', `Shipping: ${amount(shippingCents)}`, ...(discountCents ? [`Discount: ${amount(-discountCents)}`] : []), ...(order.tax?.taxCents ? [`Sales tax: ${amount(order.tax.taxCents)}`] : []), `Total: ${amount(order.totalCents)}${named}`,
   ...(tax ? [includedTaxLine(tax, order.totalCents, amount), `${shopName}, ${tax.number}`] : []),
-  ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${amount(order.totalCents)}`, `Store credit remaining after purchase: ${amount(order.payment.remainingCreditCents)}`] : [])].join('\n')
+  ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${amount(order.totalCents)}`, `Store credit remaining after purchase: ${amount(order.payment.remainingCreditCents)}`] : []),
+  ...(to ? ['', `Going to: ${[to.name, to.address.line1, to.address.line2, cityLine(to.address)].filter(Boolean).join(', ')}`, 'Is that wrong? Write to us before it is sent.'] : [])].join('\n')
 }
 /** A guest has no account to look in. This is how they name the order and reach the shop about it. */
 export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nSee it, or ask to cancel, return or exchange: ${env.AUTH_ORIGIN}/order\nQuestions? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
