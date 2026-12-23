@@ -108,7 +108,9 @@ morning, and again after each batch, with this call.
 
 For the owner's weekly report call \`stall.sales.reconcile\` with \`from\` and \`to\`,
 and \`stall.work.list\` for what is owed and what to restock. \`netRecordedCents\` is
-paid sales with shipping collected, less completed refunds. Subtract
+paid sales with shipping collected, less completed refunds. When \`paidElsewhereOrders\`
+is above zero, take \`paidElsewhereNetCents\` off first: those orders moved here from
+another shop, and that shop has the money. Subtract
 \`shippingCostCents\` for what is left after postage. A person records postage in
 Reports, so if \`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage
 is incomplete. Item costs and payment fees are not included. Refunds count against
@@ -429,7 +431,8 @@ endpoints. The default is today and the previous 29 days. Each entry in
 \`currencies\` covers one currency. An empty array means no matching paid orders.
 Unpaid checkouts and imported order history are excluded. Every other paid order
 counts, including one that was canceled, paid with store credit or moved here from
-another shop, whose money is not in this shop's payouts. A canceled order leaves the
+another shop, whose money is not in this shop's payouts and is given apart in
+\`paidElsewhereNetCents\`. A canceled order leaves the
 net when its refund succeeds. \`stall.sales.export\` lists only money that reached
 this shop, by the day it was paid, so the two totals can differ. Test payments are never in
 \`currencies\`. When the period has any, \`testCurrencies\` reports them with the
