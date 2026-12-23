@@ -79,7 +79,9 @@ The order says why Stripe does not hold its tax yet, and **Settings → Taxed sa
 
 **The address at Stripe is written differently.** Stall asks Stripe Tax again for the address the buyer entered there. The order continues if the state and the five-digit ZIP code are the same and the tax is the same to the cent. Otherwise Stall reserves nothing, records no tax and asks you to refund the whole payment.
 
-**The calculation has expired.** A quote must last longer than the day a payment page stays open. If the calculation still runs out before Stripe records it, Stall asks for a new one for the day of the payment. The order continues only if the tax is the same to the cent.
+**A registration starts or ends.** Stall reads your registrations at Stripe with each new quote. A quote opens a payment page for one hour, and that page stays payable for up to a day. For that long, a buyer can still pay the tax they reviewed before the change.
+
+**The calculation has expired.** If the calculation runs out before Stripe records it, Stall asks for a new one for the day of the payment. The order continues only if the tax is the same to the cent.
 
 **The key changed.** An order's tax stays with the Stripe account, and the kind of key, that worked it out. Reconnect the original key to record or refund it.
 
@@ -95,7 +97,7 @@ Stripe Tax takes tax back only after the refund itself succeeded. If that reques
 | Refund a lost parcel | The amount includes its share of the tax. Stripe takes that share back. |
 | Lower the price afterwards (goodwill with its tax share) | The amount includes its share of the tax. Stripe takes that share back. |
 | Give a gift, such as for a late parcel (goodwill, tax unchanged) | The recorded tax stays. You still owe it to the state. |
-| Refund in Stripe itself, then [record it here](ORDERS.md#settle-a-refund-made-in-stripe) | Stripe's own refund leaves the tax alone. When you record it, Stall has the share taken back. If the amount matches one inspected return, the tax of those items goes back. If the whole payment went back before any tax was recorded for a changed address, there is none to take back. |
+| Refund in Stripe itself, then [record it here](ORDERS.md#settle-a-refund-made-in-stripe) | Stripe's own refund leaves the tax alone. When you record it, Stall has the share taken back. If the amount matches one inspected return, the tax of those items goes back. If the tax was never recorded because the address changed, there is none to take back, and the order is settled once the whole payment is back. |
 | Accept an exchange | Nothing changes. The replacement must have the same Stripe tax code. Otherwise refuse the exchange, refund the return, and let the customer order again. |
 | Offer a [replacement](ORDERS.md#offer-a-same-price-replacement) | Nothing changes. Stall offers only goods with the same price and the same tax code. |
 | Settle a price difference after an exchange | A person prepares it as goodwill with its tax share. |
@@ -169,7 +171,7 @@ These remain:
 
 Keep the same Stripe account and key connected while such orders can still be refunded.
 
-After you restore the archive of a shop that used taxed sales, they wait for the owner's new yes. Stall does not repeat a tax request that came with the archive. Enter the original Stripe transaction ID where an order asks for it.
+After you restore the archive of a shop that used taxed sales, they wait for the owner's new yes. Stall does not repeat a tax request that came with the archive. The old shop may also have recorded a sale or a refund after the archive was made. Stripe then refuses to record it twice. Enter the original Stripe transaction ID where an order asks for it.
 
 ## Why this was test mode only
 

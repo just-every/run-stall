@@ -14,6 +14,7 @@ async function rules(db:D1Database):Promise<{revision:string|null;value:Rules}> 
 export async function riskEnabled(db:D1Database) { return (await rules(db)).value.enabled }
 /** The shop accepted the customer's cancellation, so nothing more may leave for this order. */
 const canceledSql=(orderIdSql:string)=>`EXISTS(SELECT 1 FROM st_return_cases c WHERE c.order_id=${orderIdSql} AND c.kind='cancellation' AND c.state='accepted')`
+export const cancellationAccepted=async(db:D1Database,orderId:string)=>!!await db.prepare(`SELECT 1 WHERE ${canceledSql('?')}`).bind(orderId).first()
 /** SQL predicate for the st_orders write boundary; orderIdSql is trusted source SQL only. */
 export function riskBlock(orderIdSql='st_orders.id') {
  return `(${canceledSql(orderIdSql)} OR EXISTS(SELECT 1 FROM st_risk r WHERE r.order_id=${orderIdSql} AND json_extract(r.value_json,'$.status') IN ('held','canceled')) OR (EXISTS(SELECT 1 FROM st_risk_rules rr WHERE rr.id=1 AND json_extract(rr.value_json,'$.enabled')=1) AND EXISTS(SELECT 1 FROM st_orders ro WHERE ro.id=${orderIdSql} AND json_extract(ro.value_json,'$.payment.intentId') IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM st_risk r JOIN st_risk_rules rr ON rr.id=1 WHERE r.order_id=${orderIdSql} AND json_extract(r.value_json,'$.rulesRevision')=rr.revision)))`

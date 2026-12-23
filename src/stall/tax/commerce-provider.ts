@@ -45,7 +45,7 @@ export function taxAddress(input:any):TaxAddress {
 export type TaxJurisdiction={level:'state'|'county'|'city'|'district';name:string;country:'US';state:string;ratePercent:string;amountCents:number;taxableCents:number}
 export type TaxItem={reference:string;sku?:string;amount:number;taxCents:number;quantity:number;taxCode:string;taxableCents:number;exemptCents:number;providerLineId?:string;jurisdictions:TaxJurisdiction[]}
 /** `live` is absent on an order whose tax was calculated in test mode. `notCollecting`: Stripe holds no active sales tax registration of this shop in the state. */
-export type TaxSnapshot={quoteId:string;calculationId:string;live?:true;notCollecting?:true;configRevision:string;commerceRevision:string;accountId:string;destination:Pick<TaxAddress,'state'|'postal_code'|'country'>;destinationHash:string;taxCents:number;shippingTaxCents:number;totalCents:number;expiresAt:number;lines:TaxItem[];shippingJurisdictions:TaxJurisdiction[];exemption?:{id:string;revision:string};transactionId?:string}
+export type TaxSnapshot={quoteId:string;quotedAt?:number;calculationId:string;live?:true;notCollecting?:true;configRevision:string;commerceRevision:string;accountId:string;destination:Pick<TaxAddress,'state'|'postal_code'|'country'>;destinationHash:string;taxCents:number;shippingTaxCents:number;totalCents:number;expiresAt:number;lines:TaxItem[];shippingJurisdictions:TaxJurisdiction[];exemption?:{id:string;revision:string};transactionId?:string}
 export function jurisdictions(entries:any[],sign=1):TaxJurisdiction[] {
  return entries.flatMap(entry=>{
   const j=entry.jurisdiction,rate=entry.tax_rate_details?.percentage_decimal

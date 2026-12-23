@@ -320,7 +320,7 @@
       "executable": false
     },
     "docs/SALES-TAX.md": {
-      "sha256": "ab13f2caa74c9cffbc6fac0f10537fe5e233b8ccb3b014c99099755538307c9b",
+      "sha256": "e41faf071b69ca65f74ca35a884126fe924c7809c178563fd27f731f0431a264",
       "executable": false
     },
     "docs/SHIPPING.md": {
@@ -4392,7 +4392,7 @@
       "executable": false
     },
     "src/stall/payments.ts": {
-      "sha256": "f4938bf2ec07e1e38050e489632d9c094c3b65d7c8a25fecfc5f499ae07a92fe",
+      "sha256": "0fdc913521222096cc4bc39629b6bcbca12212d044499478df7cba7a31feda4b",
       "executable": false
     },
     "src/stall/permissions.ts": {
@@ -4516,11 +4516,11 @@
       "executable": false
     },
     "src/stall/refund-values.ts": {
-      "sha256": "b5b274e1ed996c8eff61462baa9dba6cb484b616bf08e0fd5a20ae770ea48c73",
+      "sha256": "ee5b1ca3c96b9feaae43547ca2c1d62a93003e59e67dc021edfcb0bc68aa5d72",
       "executable": false
     },
     "src/stall/refunds.ts": {
-      "sha256": "195addab7930e7e99a72cf14eacf521dffb0a77cc21cc335f8b5de07309533fa",
+      "sha256": "17932ba6999a33d78d0f2ebffc08d0610fa9512e418148b95a171501034c447f",
       "executable": false
     },
     "src/stall/returns/attachments.ts": {
@@ -4592,7 +4592,7 @@
       "executable": false
     },
     "src/stall/risk.ts": {
-      "sha256": "3432f9bbba0c11e013d9c7ddd4a209dd6bb7cef259f654ef1a03480a41c9d23d",
+      "sha256": "70dc76721745e172b00bdc68bc71118ad671e143f3baf73da1cd952b870f6d99",
       "executable": false
     },
     "src/stall/search-report.ts": {
@@ -4652,7 +4652,7 @@
       "executable": false
     },
     "src/stall/stripe-refunds.ts": {
-      "sha256": "aed74da9db7945686c6b8f7cc0149aa2a06a6ffd2eecf19ff42b4e29ac00e998",
+      "sha256": "638ef06c05c51fe1abf35924c896c37695c649ea341d9cf051388214329de742",
       "executable": false
     },
     "src/stall/stripe.ts": {
@@ -4672,11 +4672,11 @@
       "executable": false
     },
     "src/stall/tax/commerce-provider.ts": {
-      "sha256": "db0a7660f014f762740e1052dca927b97c0b0ea77fd7a0cf8983d3dc43039028",
+      "sha256": "aec07867387ac5b4278e2556ab7af81215c683e5daad1285614ce256c212d43b",
       "executable": false
     },
     "src/stall/tax/commerce-quote.ts": {
-      "sha256": "86a7a5a289bb982094132b1d28e6431d28d1fbdb9d245eb8569e4c25da9a3cad",
+      "sha256": "2a9cd54c79827edb9f945db892e4bc3083e12027091c4106b8d403d42cfd92c6",
       "executable": false
     },
     "src/stall/tax/commerce.ts": {
@@ -4724,7 +4724,7 @@
       "executable": false
     },
     "src/stall/tax/settle.ts": {
-      "sha256": "621df430f7426012ccadd119091c71e4f2827223d56b20efe14ed5e0971bc1c6",
+      "sha256": "d2e2959d9de178a22321db1d2744c6d58c36cc381080e88cbf494fd81cbbe86b",
       "executable": false
     },
     "src/stall/tax/setup-notes.ts": {
@@ -4736,7 +4736,7 @@
       "executable": false
     },
     "src/stall/tax/transaction-write.ts": {
-      "sha256": "df626cf55f928e0bdf6b3d3eb8303213158592be2f208f2afd5ca0fde9c2bf7d",
+      "sha256": "b43a61dde39b9271d4c53bedf3b464aff56127c7f26fecd91db642e5fcdb51f6",
       "executable": false
     },
     "src/stall/tax/transactions-postings.ts": {
@@ -4752,7 +4752,7 @@
       "executable": false
     },
     "src/stall/tax/transactions.ts": {
-      "sha256": "782ee7efd7bf7f07b4a53a97ef0e45ede806aa3d3b7ddcd247fa417de09ceeae",
+      "sha256": "adb623195676988b31f5da3dad790d149df90ba99beb0abdfddfb3efcc10a959",
       "executable": false
     },
     "src/stall/theme-loader.ts": {
@@ -5112,7 +5112,7 @@
       "executable": false
     },
     "src/stall/ui/refund-form.tsx": {
-      "sha256": "d34b38e184d56df2ba377d5311468af4917a4e27788a4d136e8a6653e06bfee4",
+      "sha256": "94b6ba623de98d7ff28b16e7a1ac91de5e4cc732921246d286f2e6c091e4c987",
       "executable": false
     },
     "src/stall/ui/reorder-cart.tsx": {
@@ -5524,7 +5524,7 @@
       "executable": false
     },
     "tests/api/tax-live.test.mjs": {
-      "sha256": "28b1c50edbac206c9eb6cbef7bbee74c788928266ae273802da1ab0f41f76c13",
+      "sha256": "b991dfcd3bcb4bba91a404068468fa6ef28d2e03b684382fa0a95c32e6849d56",
       "executable": false
     },
     "tests/api/volume-stock.mjs": {

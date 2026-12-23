@@ -113,6 +113,9 @@ test('a live sale never passes without tax or records it twice when Stripe Tax f
   const cart=await headless('/carts',{lines}),delivery=(await headless(`/carts/${cart.id}/quote`,{postalCode:destination.postal_code})).services[0]
   const refused=await headless('/checkout',{cartId:cart.id,expectedTotalCents:1500,shipping:{service:delivery.code,postalCode:destination.postal_code,quote:delivery.quote}},409)
   assert.deepEqual([refused.error.code,(await headless('/carts/'+cart.id)).locked,stripe.sessions.size],['TAX_QUOTE_REQUIRED',false,0])
+  // A quote opens no payment page after an hour: a registration that starts at Stripe meanwhile changes nothing in Stall.
+  const old=await kit.quote({destination,lines});await h.db.prepare("UPDATE st_tax_quotes SET result_json=json_set(result_json,'$.quotedAt',unixepoch()-3601) WHERE id=?").bind(old.result.quoteId).run()
+  await assert.rejects(kit.buy(old),/TAX_CHANGED/);assert.equal(stripe.sessions.size,0)
   const first=await unpaid();assert.equal((await setup()).quoteFailures,null)
 
   // The answer about the recorded tax breaks off. The minute's job finishes it, and a message that comes twice adds nothing.
@@ -151,9 +154,9 @@ test('a live sale never passes without tax or records it twice when Stripe Tax f
    const moved=await unpaid();assert.equal(await pay(moved,{...destination,line1:'2 synthetic-stall-street'}),'TAX_DESTINATION_CHANGED')
    order=await orderNow(moved);assert.deepEqual([order.status,order.reservation,order.taxOpen.code],['paid',undefined,'TAX_DESTINATION_CHANGED'])
    const change=async(type,more)=>{order=await h.command(type,{orderId:order.id,revision:order.revision,reason:'Another address',...more})}
-   if(inStripe){stripe.refundInStripe(moved.session,order.totalCents);await kit.minute();order=await orderNow(moved);await change('refund.record')}
+   if(inStripe)for(const part of [600,order.totalCents-600]){stripe.refundInStripe(moved.session,part);await kit.minute();order=await orderNow(moved);await change('refund.record')}
    else {await change('refund.prepare',{kind:'address_change'});await change('refund.approve')}
-   assert.deepEqual([order.refunds.at(-1).kind,order.refunds.at(-1).amountCents,held()],['address_change',order.totalCents,5])
+   assert.deepEqual([order.refunds.at(-1).kind,order.refunds.reduce((n,r)=>n+r.amountCents,0),held()],['address_change',order.totalCents,5])
   }
   assert.equal((await setup()).open.length,0)
 

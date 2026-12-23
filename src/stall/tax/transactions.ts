@@ -12,8 +12,9 @@ function matchLine(actual:any,expected:TaxItem,reversal=false) {
  if(typeof actual?.id!=='string'||!/^tax_li_[A-Za-z0-9]+$/.test(actual.id)||actual.reference!==expected.reference||actual.amount!==(reversal?-expected.amount:expected.amount)||actual.amount_tax!==(reversal?-expected.taxCents:expected.taxCents)||actual.tax_behavior!=='exclusive'||(!reversal&&(actual.quantity!==expected.quantity||actual.tax_code!==expected.taxCode))||(reversal&&actual.reversal?.original_line_item!==expected.providerLineId))fail('TAX_MISMATCH','Stripe tax line evidence differs from the original allocated amounts.',502)
 }
 async function recordSaleTax(env:Bindings,order:Order,recoveredId?:string):Promise<Order> {
- const id=saleWork(order.id),work=await readWork(env,id),archived=!!work?.restored&&!!recoveredId
- // Stripe may already hold this sale under its first calculation. Only an unrecorded one may take a new calculation.
+ const id=saleWork(order.id),work=await readWork(env,id),archived=!!work?.restored
+ // Stripe may already hold this sale under its first calculation. Only an unrecorded one may take a new calculation, and
+ // an attempt that came from an archive waits for the ID of its transaction.
  if(!archived&&!work?.provider_id&&!recoveredId)order=await currentCalculation(env,order)
  else if(!archived&&!await sameTaxDestination(env,order.tax!,paidTaxAddress(order)))destinationChanged()
  let tax=order.tax!
@@ -56,7 +57,8 @@ async function reverseRefundTax(env:Bindings,order:Order,refund:Refund,recovered
  return saveOrder(env,settledTax({...order,refunds:order.refunds.map(r=>r.id===refund.id?{...r,taxAllocation:allocation,taxReversalId:result.id}:r)},refund.id),'tax.refund-reversed')
 }
 export async function ensureRefundTax(env:Bindings,order:Order,refund:Refund,recoveredId?:string):Promise<Order> {
- if(!order.tax||refund.status!=='succeeded'||refund.taxReversalId||refund.kind==='address_change')return order
+ // The whole payment went back because this sale's tax was never recorded, so no refund on it has tax to take back.
+ if(!order.tax||refund.status!=='succeeded'||refund.taxReversalId||order.refunds.some(r=>r.kind==='address_change'&&['pending','succeeded'].includes(r.status)))return order
  order=await ensureSaleTax(env,order)
  try {return await reverseRefundTax(env,order,refund,recoveredId)}
  catch(error) {if(!recoveredId)await noteOpenTax(env,order.id,error,refund.id);throw error}

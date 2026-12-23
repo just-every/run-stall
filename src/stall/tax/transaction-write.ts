@@ -16,9 +16,10 @@ const attemptOf=(work:Work):Attempt=>work.result_json?JSON.parse(work.result_jso
 
 /** One request at a time. Stripe repeats its first answer for the same key for a day, and it accepts each reference once
  * across all transactions, so a request whose answer was lost can be sent again without recording a tax twice. */
-async function send(env:Bindings,work:Work,kind:'sale'|'refund',form:URLSearchParams,paidAt?:string) {
+async function send(env:Bindings,work:Work,kind:'sale'|'refund',form:URLSearchParams,order:Order) {
  if(work.status!=='prepared'&&Date.now()-Date.parse(work.attempted_at??'')<20000)fail('TAX_PENDING','Stripe is still being asked to record this tax. Try again in a moment.',503)
- const prior=attemptOf(work),paid=paidAt?Math.floor(Date.parse(paidAt)/1000):0,at=new Date().toISOString()
+ // The shop an archived order came from may have recorded this after the archive was made.
+ const prior:Attempt={...attemptOf(work),...(order.trackingMailRestored?{unknown:true}:{})},paid=kind==='sale'&&order.payment?.paidAt?Math.floor(Date.parse(order.payment.paidAt)/1000):0,at=new Date().toISOString()
  // The same key must carry the same request. Once Stripe has dropped a key, only the reference guards against a second record.
  const reused=!!prior.keyAt&&Date.parse(prior.keyAt)>Date.now()-23*3600000,key=prior.keyAt&&!reused?prior.key+1:prior.key
  // A sale recorded late still belongs to the day it was paid.
@@ -35,7 +36,7 @@ async function send(env:Bindings,work:Work,kind:'sale'|'refund',form:URLSearchPa
   if(!error.refused){if(error.answered>=500)await remember({attempts:next.attempts,key:next.key+1,unknown:true});throw error}
   // A refusal has the same answer under the same key, so what the owner corrects at Stripe needs a new one.
   await remember({attempts:next.attempts,key:next.key+1,unknown:!!prior.unknown})
-  if(error.answered===400&&prior.unknown)fail('TAX_RECOVERY',`Stripe refuses to record this tax, and an earlier request whose answer was lost may already have recorded it. In Stripe, open Tax, then Transactions, and look for the reference ${work.id}. Enter its transaction ID on this order.`)
+  if(error.answered===400&&prior.unknown)fail('TAX_RECOVERY',`Stripe refuses to record this tax, and ${order.trackingMailRestored?'the shop this order was moved from':'an earlier request whose answer was lost'} may already have recorded it. In Stripe, open Tax, then Transactions, and look for the reference ${work.id}. Enter its transaction ID on this order.`)
   throw error
  }
 }
@@ -58,7 +59,7 @@ export async function transactionWrite(env:Bindings,order:Order,id:string,kind:'
  const original=work.provider_id??recoveredId
  if(work.restored&&!original)fail('TAX_RECOVERY',`This order came from an archive, so Stall records no tax for it again. In Stripe, open Tax, then Transactions, and look for the reference ${id}. Enter its transaction ID on this order.`)
  if(original&&!/^tax_[A-Za-z0-9]+$/.test(original))fail('TAX_RECOVERY','Enter the ID of the original Stripe Tax transaction. It starts with tax_.')
- const result=original?await known(env,original,id):await send(env,work,kind,form,kind==='sale'?order.payment?.paidAt:undefined)
+ const result=original?await known(env,original,id):await send(env,work,kind,form,order)
  if(typeof result?.id!=='string'||!/^tax_[A-Za-z0-9]+$/.test(result.id))fail('TAX_RESPONSE','Stripe omitted its tax transaction reference.',502)
  const keep=()=>env.DB.prepare('UPDATE st_tax_transactions SET provider_id=? WHERE id=? AND (provider_id IS NULL OR provider_id=?)').bind(result.id,id,result.id).run()
  // An ID that a person entered is kept only once Stripe shows that it belongs to this order.
