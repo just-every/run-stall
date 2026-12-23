@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { fail, physicalLines, Problem, type Actor, type Order, type PierDispatch, type Shipment } from './model'
+import { fail, physicalLines, Problem, sentByAgent, type Actor, type Order, type PierDispatch, type Shipment } from './model'
 import { assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from './pier'
 import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
@@ -27,6 +27,7 @@ function dispatchRecord(value:any,parcel?:PierDispatch['parcel']):PierDispatch {
    }
   }):[],
   lines:value.lines.map(({orderLineId,itemId,quantity}:any)=>({orderLineId,itemId,quantity})),
+  ...(value.recordedBy==='agent'?{recordedBy:'agent' as const}:{}),
   ...(parcel?{parcel}:{})}
 }
 
@@ -108,7 +109,7 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   const saved=previousDispatches.get(dispatch.id)
   // Record the decision with the receipt, before tracking can arrive on a
   // later refresh (including one handled by an older Worker).
-  if(dispatch.parcel?.approval.by.startsWith('agent:')&&(!saved?.trackingNotice||saved.trackingNotice.status==='queued'))
+  if(sentByAgent(dispatch)&&(!saved?.trackingNotice||saved.trackingNotice.status==='queued'))
    dispatch.trackingNotice={status:'suppressed',at:new Date().toISOString()}
   else if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
   else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)

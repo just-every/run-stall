@@ -10,7 +10,7 @@ import { Badge, RecordDetail } from './primitives'
 import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { parcelQuantity, RecoverForm, remainingQuantity, ShipForm } from './order-forms'
-import { caseRefundDraft, type ShipmentLine } from '../model'
+import { caseRefundDraft, sentByAgent, type ShipmentLine } from '../model'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
 import { OrderAssignment } from './order-assignment'
@@ -80,7 +80,7 @@ function Dispatches({ order }: { order: Order }) {
     {shipment.trackingNotice && <p className="st-small">
       {shipment.trackingNotice.status === 'queued' && order.erasedAt ? 'Tracking email skipped after customer erasure'
        : shipment.trackingNotice.status === 'queued' && order.trackingMailRestored ? 'Tracking email was queued at the time of export'
-       : shipment.trackingNotice.status === 'suppressed' && shipment.parcel?.approval.by.startsWith('agent:') ? 'No tracking email: an agent sent this parcel'
+       : shipment.trackingNotice.status === 'suppressed' && sentByAgent(shipment) ? 'No tracking email: an agent sent this parcel'
        : trackingNoticeLabel[shipment.trackingNotice.status]} · <When at={shipment.trackingNotice.at} />
     </p>}
   </div>)}</>

@@ -1,4 +1,4 @@
-import type { Order, TrackingNotice } from './model'
+import { sentByAgent, type Order, type TrackingNotice } from './model'
 
 /** What the managed mail relay answered when it refused a message. Nothing was sent. */
 export type MailRefusal = { code: string; reason?: string }
@@ -38,11 +38,11 @@ export function orderNotices(order: MailedOrder): Notice[] {
    status: confirmation.status === 'sent' ? 'sent' as const : confirmation.refusal || confirmation.code ? 'not_sent' as const : 'unconfirmed' as const }] : []),
   ...(ready ? [{ notice: 'pickup' as const, at: ready.at, ...(ready.refusal ? { refusal: ready.refusal } : {}), ...(ready.notice === 'off' ? { off: true as const } : {}),
    status: ready.notice === 'sent' ? 'sent' as const : ['failed', 'off'].includes(ready.notice) ? 'not_sent' as const : 'unconfirmed' as const }] : []),
-  ...(order.shipment?.dispatches ?? []).flatMap(({ id, reference, trackingNotice, parcel, tracking }) => trackingNotice ? [{
+  ...(order.shipment?.dispatches ?? []).flatMap(({ id, reference, trackingNotice, parcel, recordedBy, tracking }) => trackingNotice ? [{
    notice: 'tracking' as const, at: trackingNotice.at, dispatchId: id, parcel: reference, status: trackingStatus[trackingNotice.status],
    tracked: tracking.some(entry => entry.trackingCode || entry.trackingUrl),
    ...(trackingNotice.refusal ? { refusal: trackingNotice.refusal } : {}),
-   ...(trackingNotice.status === 'suppressed' && parcel?.approval.by.startsWith('agent:') ? { byAgent: true as const } : {}),
+   ...(trackingNotice.status === 'suppressed' && sentByAgent({ parcel, recordedBy }) ? { byAgent: true as const } : {}),
   }] : []),
  ]
 }

@@ -83,6 +83,17 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.status','shipped','$.shipment',json(?)) WHERE id=?").bind(JSON.stringify(legacyShipment),legacy.id).run();
   assert.equal((await order(h,legacy.id)).shipment.dispatches[0].trackingNotice,undefined);
   assert.equal(messages().length,3);
+
+  // An agent recorded this parcel in Pier. The buyer hears of it once, when a person sends the mail.
+  const delegated=await paid('tracking-agent@example.test',1);
+  dispatch(delegated.native,'pier-dispatch-5','WAREHOUSE-FIVE',[{trackingCode:'TRACK-FIVE'}]).recordedBy='agent';
+  result=await order(h,delegated.id);
+  assert.equal(result.shipment.dispatches[0].trackingNotice.status,'suppressed');
+  assert.equal(messages().length,3);
+  result=await h.command('order.mail.send',{orderId:delegated.id,revision:result.revision,notice:'tracking',dispatchId:'pier-dispatch-5'});
+  assert.equal(result.shipment.dispatches[0].trackingNotice.status,'submitted');
+  await h.command('order.reconcile',{orderId:delegated.id});
+  assert.deepEqual(messages().slice(3).map(message=>[message.to[0],message.text]),[['tracking-agent@example.test','Your shipment WAREHOUSE-FIVE is on its way.\n\nTracking: TRACK-FIVE']]);
  } finally { release.resolve();await h.close(); }
 });
 test('MAIL-001 restores tracking and notice history without granting mail authority',async()=>{
