@@ -5,6 +5,7 @@ import { csv } from '../examples/shopify-move-in/company.mjs'
 import { pieces, pieceColumns, prepare, readListings, sales } from '../examples/etsy-move-in/prepare.mjs'
 import { rows } from '../examples/shopify-move-in/prepare.mjs'
 import { installation } from './api/harness.mjs'
+import { solidPng } from './api/network.mjs'
 import { pierInstallation } from './api/pier.mjs'
 
 const head = ['TITLE', 'DESCRIPTION', 'PRICE', 'CURRENCY_CODE', 'QUANTITY', 'TAGS', 'MATERIALS', 'IMAGE1', 'IMAGE2', 'VARIATION 1 TYPE', 'VARIATION 1 NAME', 'VARIATION 1 VALUES', 'VARIATION 2 TYPE', 'VARIATION 2 NAME', 'VARIATION 2 VALUES', 'SKU']
@@ -39,7 +40,15 @@ test('What Etsy leaves out is asked for, never guessed', () => {
 test('Move in says what Etsy\'s file is, and takes the prepared one with the price of each size', async t => {
  const pier = await pierInstallation({ stock: [] })
  t.after(() => pier.close())
- const h = await installation({ bindings: pier.bindings, outboundService: pier.forward })
+ const picture = solidPng(8, 8, [90, 120, 80]), asked = []
+ const h = await installation({ bindings: pier.bindings, outboundService: async request => {
+  const url = new URL(request.url)
+  if (url.hostname === 'cloudflare-dns.com' && url.searchParams.get('name') === 'photos.example.com') return new Response('no answer')
+  if (url.hostname === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: url.searchParams.get('type') === 'A' ? [{ type: 1, data: '151.101.1.224' }] : [] })
+  if (url.hostname !== 'i.etsystatic.com') return pier.forward(request)
+  asked.push(url.pathname.split('/').at(-1))
+  return new Response(url.href === photo(1) ? new Uint8Array(900_000) : picture)
+ } })
  t.after(() => h.close())
  const refused = await h.api('/api/stall/imports/preview', { csv: file }, { status: 409 })
  assert.equal(refused.error.code, 'CSV_ETSY')
@@ -48,8 +57,14 @@ test('Move in says what Etsy\'s file is, and takes the prepared one with the pri
  assert.deepEqual(batch.errors, [])
  for (const stage of ['mapped', 'reconciled', 'shadow', 'frozen']) batch = await pier.command('import.review', { batchId: batch.id, version: batch.version, stage, reason: 'Matches the shelf' })
  await pier.command('import.commit', { batchId: batch.id, version: batch.version })
- const input = { csv: products }, review = await h.api('/api/stall/imports/preview', input)
+ const input = { csv: products }
+ let review = await h.api('/api/stall/imports/preview', input)
  assert.deepEqual([review.plan.entries.filter(entry => entry.rejection), review.missingPhotos.length], [[], 5])
+ for (const n of [1, 2, 4, 5]) assert.equal((await h.api('/api/stall/media/copy', { url: photo(n) })).copied, true)
+ assert.deepEqual(asked.slice(0, 2), ['il_fullxfull.1_a.jpg', 'il_1588xN.1_a.jpg'], 'an original too large to keep is asked for once more in a smaller size')
+ assert.equal((await h.api('/api/stall/media/copy', { url: 'https://photos.example.com/a.png' }, { status: 502 })).error.code, 'MEDIA_UNREACHABLE')
+ review = await h.api('/api/stall/imports/preview', input)
+ assert.deepEqual(review.missingPhotos, [photo(3)])
  let job
  do job = await h.api('/api/stall/imports/apply', { ...input, fingerprint: review.fingerprint, reviewedAt: review.reviewedAt }); while (job.state === 'applying')
  assert.equal(job.state, 'completed')
