@@ -58,18 +58,19 @@ export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd
  const foreign = new Map()
  let taxInside = 0
  // Customers: one row per mailbox. A "no" on any of its rows wins.
- const people = new Map(), noted = { phone: 0, note: 0, address: 0 }
+ const people = new Map(), noted = { phone: 0, address: 0 }
  for (const row of rows(files.customers)) {
   const email = mail(row.Email), name = `${row['First Name']} ${row['Last Name']}`.trim()
   if (!email) { leave(`customer ${unquote(row['Customer ID'] ?? '') || name}`, 'no email address, which is how Stall knows a customer'); continue }
   if (row.Phone) noted.phone++
-  if (row.Note) noted.note++
   if (row['Default Address Address1']) noted.address++
   const tags = row.Tags.split(',').map(tag => tag.trim()).filter(Boolean), said = /^yes$/i.test(row['Accepts Email Marketing']), texts = row['Accepts SMS Marketing'] ?? ''
+  // Such as an allergy: the desk shows it on the customer, never to the shopper.
+  const note = (row.Note ?? '').trim(), notes = note ? note.match(/[\s\S]{1,2000}/g).map(part => part.trim()).filter(Boolean) : []
   const before = people.get(email)
-  people.set(email, before ? { ...before, tags: [...new Set([...before.tags, ...tags])], email: before.email && said, noTexts: before.noTexts || /^no$/i.test(texts), rows: before.rows + 1 } : { name: name || email, tags, email: said, noTexts: /^no$/i.test(texts), rows: 1 })
+  people.set(email, before ? { ...before, tags: [...new Set([...before.tags, ...tags])], notes: [...new Set([...before.notes, ...notes])], email: before.email && said, noTexts: before.noTexts || /^no$/i.test(texts), rows: before.rows + 1 } : { name: name || email, tags, notes, email: said, noTexts: /^no$/i.test(texts), rows: 1 })
  }
- const customers = [...people].map(([email, { name, tags }]) => ({ email, name, tags }))
+ const customers = [...people].map(([email, { name, tags, notes }]) => ({ email, name, tags, ...(notes.length ? { notes } : {}) }))
  // Shopify's file has no consent date. Only a "no" can be carried truthfully; each "yes" needs its dated proof from the owner.
  const consent = [...people].flatMap(([email, person]) => [...(person.email ? [] : ['email']), ...(person.noTexts ? ['sms'] : [])].map(channel => ({ email, channel, status: 'unsubscribed' })))
  const askConsent = [...people].filter(([, person]) => person.email).map(([email]) => email)
@@ -143,8 +144,7 @@ export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd
   if (opening < 0) leave(`stock of ${sku}`, `Shopify shows ${available} available. Count the shelf; it opens at zero.`)
   stock.push({ sku, name, opening: Math.max(0, opening), afterOpenOrders: Math.max(0, opening) - (committed.get(sku) ?? 0), shopifyAvailable: available })
  }
- if (noted.phone) leave('customer phone numbers', 'the customer list keeps email, name and tags', noted.phone)
- if (noted.note) leave('customer notes', 'the customer list keeps email, name and tags', noted.note)
+ if (noted.phone) leave('customer phone numbers', 'the customer list keeps email, name, tags and notes', noted.phone)
  if (noted.address) leave('default addresses', 'customers save their own; past orders keep the address they went to', noted.address)
  for (const [code, count] of foreign) leave(`orders in ${code || 'no named currency'}`, `this shop sells in ${currencyWords[currency]} and converts nothing. The product file names no currency, so its prices would be taken as ${currencyCode} too. If the shop trades in another currency, set market in src/branding.json before moving anything.`, count)
  if (taxInside) leave('tax inside the prices', 'these orders keep their full totals, but Stall does not record how much of each was tax. Keep the export for the tax return.', taxInside)

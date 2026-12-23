@@ -141,7 +141,7 @@ the script. Import each as history when it has settled. Leave Shopify open until
   count them as finished pieces.
 - [Gift cards that still hold money](#gift-cards-that-still-hold-money), and
   selling new ones. Free products, and products without their own SKU.
-- Customer phone numbers, notes and default addresses.
+- Customer phone numbers and default addresses.
 - Redirects to other sites or to content pages. The preview names them.
 - Menus, pages, themes, apps, metafields and videos. Copy those by hand.
 

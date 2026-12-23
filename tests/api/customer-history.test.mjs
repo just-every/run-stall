@@ -92,10 +92,10 @@ test('reviewed historical imports preserve exact facts without live effects and 
   // Someone who bought here before the old customer list arrived keeps the name and tags on it.
   const early='synthetic-stall-1616@example.test',first=await purchase(h,edge,{skus:['MUG-BLUE'],email:early})
   assert.equal((await deliverWebhook(h,secret,edge.pay(first.session.id))).response.status,200)
-  const rows=[{email:early,name:'Early buyer',tags:['wholesale']},{email,name:'Another name',tags:['ignored']}],preview=await h.api('/api/stall/customers/import/preview',{rows})
+  const rows=[{email:early,name:'Early buyer',tags:['wholesale'],notes:['Allergic to almond']},{email,name:'Another name',tags:['ignored']}],preview=await h.api('/api/stall/customers/import/preview',{rows})
   assert.deepEqual([preview.newCount,preview.completedCount,preview.duplicateCount],[0,1,1])
   const filled=(await h.api('/api/stall/customers/import/apply',{rows,fingerprint:preview.fingerprint})).customers.find(customer=>customer.emails.includes(early))
-  assert.deepEqual([filled.name,filled.tags,filled.orderCount],['Early buyer',['wholesale'],1])
+  assert.deepEqual([filled.name,filled.tags,filled.notes.map(note=>note.text),filled.orderCount],['Early buyer',['wholesale'],['Allergic to almond'],1])
   assert.equal((await h.api('/api/stall/customers/import/preview',{rows})).duplicateCount,2)
   customer=(await h.api('/api/stall/customers')).customers.find(customer=>customer.emails.includes(email))
   assert.equal(customer.orderCount,2)
