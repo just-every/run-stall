@@ -102,6 +102,9 @@ morning, and again after each batch, with this call.
   them. Test orders appear in \`steps\` and never in the money or stock figures.
 - Money is in the shop's currency. An order in another currency has its \`currency\` in
   its step, and what is owed on it is in \`owedInOtherCurrencies\`. Never add the two.
+- The list reads Pier first, so an order whose parcel was recorded there is not
+  offered again. If \`shipments.read\` is false, an order in the list may already have
+  left. Do not dispatch it until a later list reads it.
 - \`stock\` comes from Pier. \`restock\` marks a product that is sold out, short for a
   paid order, or holds less than its last seven days of sales. If \`read\` is false the
   stock is unknown, not zero.
