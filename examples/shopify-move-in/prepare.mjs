@@ -2,7 +2,7 @@
 // It reads and writes local files only and sends nothing anywhere. The shop's currency
 // and delivery countries come from `market` in src/branding.json.
 //   node examples/shopify-move-in/prepare.mjs <exports folder> <output folder> [Shopify order names that stay, comma separated] [Pier warehouse]
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -30,7 +30,21 @@ const column = (row, ...names) => names.map(name => row[name]).find(value => val
 const orderNumber = name => name.trim().replace(/^#/, '')
 const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
 
+/** Money customers have already paid and not yet spent. The export names each card by its last four characters only. */
+function giftCards(text, currencyCode) {
+ const cards = [], other = []
+ for (const row of rows(text)) {
+  const last = unquote(row['Last Characters']), leftCents = cents(row['Current Balance'])
+  if (!leftCents || row['Deactivated At'] || /^true$/i.test(row['Expired?'] ?? '')) continue
+  const card = { last, leftCents, boughtBy: mail(row.Email ?? ''), sentTo: mail(row['Recipient Email'] ?? ''), order: row['Order Name'] ?? '', expires: row['Expires On'] ?? '' }
+  if (row.Currency === currencyCode) cards.push(card); else other.push(card)
+ }
+ return { cards, other }
+}
+
 const quote = text => /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+const sum = (list, value) => list.reduce((total, item) => total + value(item), 0)
+const amount = value => (value / 100).toFixed(2)
 const lines = (head, body) => [head, ...body].map(row => row.map(cell => quote(String(cell))).join(',') + '\n').join('')
 
 const currencyWords = { usd: 'US dollars', aud: 'Australian dollars', nzd: 'New Zealand dollars' }
@@ -130,6 +144,13 @@ export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd
  if (noted.address) leave('default addresses', 'customers save their own; past orders keep the address they went to', noted.address)
  for (const [code, count] of foreign) leave(`orders in ${code || 'no named currency'}`, `this shop sells in ${currencyWords[currency]} and converts nothing. The product file names no currency, so its prices would be taken as ${currencyCode} too. If the shop trades in another currency, set market in src/branding.json before moving anything.`, count)
  if (taxInside) leave('tax inside the prices', 'these orders keep their full totals, but Stall does not record how much of each was tax. Keep the export for the tax return.', taxInside)
+ // A gift card is a debt. Nothing here can carry it over by itself, so it is counted and named, never passed over.
+ const withCard = [...grouped.values()].filter(all => /gift.?card/i.test(all[0]['Payment Method'])).length, cards = files.giftCards ? giftCards(files.giftCards, currencyCode) : null
+ const soldCards = /^gift.?card/im.test(files.products) || rows(files.products).some(row => /^true$/i.test(row['Gift Card'] ?? ''))
+ if (cards?.cards.length) leave('gift cards', `customers can still spend ${amount(sum(cards.cards, card => card.leftCents))} ${currencyCode} on them, and only the last four characters of each code are in the export. See giftCards in this report, and "Gift cards that still hold money" in docs/MOVE-IN.md.`, cards.cards.length)
+ if (cards?.other.length) leave('gift cards in another currency', 'settle them in Shopify', cards.other.length)
+ if (!cards && (soldCards || withCard)) leave('gift cards', 'this shop sold or took gift cards and there is no gift_cards_export.csv here. What customers can still spend is unknown. Export it under Products, Gift cards.')
+ if (withCard) leave('orders paid with a gift card', 'their totals were partly or wholly paid when the card was sold, and the card sale is an order too. Do not add both up as sales.', withCard)
  const costs = new Map(rows(files.products).map(row => [unquote(column(row, 'Variant SKU', 'SKU')), row['Cost per item']]))
  // Pier keeps what stock cost in US dollars, so another currency's cost would be wrong there.
  if (!dollars) { leave('cost per item', `Pier keeps costs in US dollars and these are in ${currencyWords[currency]}. Opening stock goes in at no cost.`, [...costs.values()].filter(Boolean).length); costs.clear() }
@@ -138,11 +159,11 @@ export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd
   locations: lines(['key', 'name', 'warehouse', 'kind'], [['shelf', 'Shelf', warehouse, 'bin']]),
   positions: lines(['key', 'itemKey', 'locationKey', 'status', 'quantity', 'unit', 'cost'], stock.filter(row => row.opening).map(row => [row.sku, row.sku, 'shelf', 'sellable', row.opening, 'each', costs.get(row.sku) || '0'])),
  }
- const sum = (list, value) => list.reduce((total, item) => total + value(item), 0)
- return { customers: chunk(customers, 200), consent: chunk(consent, 200), askConsent, history: chunk(history, 200), open, finish, stock, pier, left, totals: {
+ return { customers: chunk(customers, 200), consent: chunk(consent, 200), askConsent, history: chunk(history, 200), open, finish, stock, pier, left, giftCards: cards?.cards ?? null, totals: {
   source: totals, merged: { customerRows: sum([...people.values()], person => person.rows), mailboxes: people.size, stopped: consent.filter(row => row.channel === 'email').length },
   history: { orders: history.length, paidCents: sum(history.filter(order => order.paid), order => order.totalCents), refundedCents: sum(history.flatMap(order => order.refunds ?? []), refund => refund.amountCents) },
   open: { orders: open.length, paidCents: sum(open, order => order.expectedTotalCents) }, finishInShopify: { orders: finish.length, paidCents: sum(finish, order => order.paidCents) }, keptForTheBooks: books,
+  giftCards: cards ? { cards: cards.cards.length, leftCents: sum(cards.cards, card => card.leftCents) } : null,
  } }
 }
 
@@ -151,14 +172,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
  if (!from || !to) { console.error('Usage: node examples/shopify-move-in/prepare.mjs <exports folder> <output folder> [order names that stay in Shopify] [Pier warehouse]'); process.exit(1) }
  const { market } = JSON.parse(await readFile(new URL('../../src/branding.json', import.meta.url), 'utf8'))
  const read = name => readFile(join(from, `${name}_export.csv`), 'utf8')
- const ready = prepare({ customers: await read('customers'), orders: await read('orders'), inventory: await read('inventory'), products: await read('products') }, stays.split(',').filter(Boolean), warehouse, market)
+ const ready = prepare({ customers: await read('customers'), orders: await read('orders'), inventory: await read('inventory'), products: await read('products'), ...(await access(join(from, 'gift_cards_export.csv')).then(() => true, () => false) ? { giftCards: await read('gift_cards') } : {}) }, stays.split(',').filter(Boolean), warehouse, market)
  await mkdir(to, { recursive: true })
  const save = (name, value) => writeFile(join(to, name), JSON.stringify(value, null, 1) + '\n')
  for (const kind of ['customers', 'consent', 'history']) for (const [i, part] of ready[kind].entries()) await save(`${kind}-${i + 1}.json`, part)
  await save('open-orders.json', ready.open)
  await writeFile(join(to, 'stock.csv'), 'SKU,Name,Opening stock,After open orders,Shopify available\n' + ready.stock.map(row => [row.sku, `"${row.name.replaceAll('"', '""')}"`, row.opening, row.afterOpenOrders, row.shopifyAvailable].join(',') + '\n').join(''))
  for (const [kind, text] of Object.entries(ready.pier)) await writeFile(join(to, `pier-${kind}.csv`), text)
- await save('report.json', { totals: ready.totals, finishInShopify: ready.finish, notMoved: ready.left, askTheOwnerForConsentProof: ready.askConsent })
- for (const { what, why, count } of ready.left.filter(entry => entry.what.startsWith('orders in '))) console.error(`${count} ${what}: ${why}`)
+ await save('report.json', { totals: ready.totals, finishInShopify: ready.finish, giftCards: ready.giftCards, notMoved: ready.left, askTheOwnerForConsentProof: ready.askConsent })
+ for (const { what, why, count } of ready.left.filter(entry => entry.what.startsWith('orders in ') || entry.what.startsWith('gift cards'))) console.error(`${count} ${what}: ${why}`)
  console.log(JSON.stringify(ready.totals, null, 1))
 }

@@ -94,8 +94,8 @@ and say `taxCents: null`, which means not recorded; how much of each was tax sta
 in the export. A shop outside US dollars also reads an omitted `taxCents` as not
 recorded. In a US dollar shop an omitted one is 0.
 
-1. **Export.** Products, customers, orders and redirects as "plain CSV", and
-   inventory with all states. No export holds collection membership, shipping
+1. **Export.** Products, customers, orders, redirects and gift cards as "plain
+   CSV", and inventory with all states. No export holds collection membership, shipping
    rates, discount rules, menus, pages or a return on its way: write those down.
 2. **Mend the source.** Give every variant its own SKU. The preview names each
    row that has none, or that shares one.
@@ -146,7 +146,8 @@ the script. Import each as history when it has settled. Leave Shopify open until
 - Money. Payments and refunds of moved orders stay with Shopify Payments.
 - A yes to marketing without dated proof. Every no comes along, for email and,
   when the customer export has that column, for texts.
-- Gift cards, free products, and products without their own SKU.
+- [Gift cards that still hold money](#gift-cards-that-still-hold-money), and
+  selling new ones. Free products, and products without their own SKU.
 - Customer phone numbers, notes and default addresses.
 - Redirects to other sites or to content pages. The preview names them.
 - Menus, pages, themes, apps, metafields and videos. Copy those by hand.
@@ -157,6 +158,30 @@ the import, then copy the rest.
 
 This was tested with one invented shop. Its files follow Shopify's help pages.
 They are not a real export, so check the totals of your own before you cut over.
+
+### Gift cards that still hold money
+
+A sold gift card is money the shop owes. Stall sells none and has no field for
+their codes, and Shopify's export names each card by its last four characters
+only. With `gift_cards_export.csv` beside the other exports, `report.json` lists
+every card that still holds money, who bought it, who it was sent to and what is
+left. Without that file the script says the amount is unknown.
+
+Stop selling gift cards in Shopify before you cut over, and tell the customers on
+that list to write to you. The buyer is often not the person holding the card, so
+give nothing out from the list alone. When someone writes, ask for the code and
+find it in Shopify, which stays the record of what is left. Then either:
+
+- **Pay it back**, outside Stall or as a Stripe refund. This always works.
+- **Give store credit.** In **Customers**, find or add that mailbox and issue
+  **Goodwill credit** for what is left. It pays only for a whole order, shipping
+  included, and only once the customer has signed in with that mailbox. **Gift**
+  is a record and cannot be spent.
+- **For an order that costs more than the card**, let the customer pay it in full
+  and refund the card's amount on that order.
+
+Deactivate the card in Shopify in the same minute, so it is not spent twice. Keep
+Shopify, or your last export, for as long as cards are open.
 
 ### Going back after a move
 
