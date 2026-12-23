@@ -1,5 +1,43 @@
 # Changes
 
+## 0.1.18 — 2026-12-23
+
+Read this first if you moved a shop in with the scripts and send through your company's mail relay. The scripts marked everybody without a marketing yes as unsubscribed, also people who only left the box empty. The first scheduled run after the update tells the relay all of them. From then on no tool of your company can send them a marketing letter, and that cannot be undone. If it would be wrong for your list, do not update yet.
+
+Read this too if you sell in the United States: Stall collects no sales tax on live payments. It works in Stripe's test mode only, and a shop that must collect it pays it from its own pocket.
+
+A person who says stop to any tool of your company gets no more marketing letters from Stall. Stall has one such letter, the basket reminder. After a stop it is not sent, even when it was already prepared. Everything about an order still goes: confirmation, pickup, tracking, return, exchange, refund, cancellation, the link to their orders and the sign-in link. So does your own mail about a new order.
+
+Order mail to a buyer who opted out is no longer held. Before, Stall kept back every mail about an order once the relay had said that the buyer opted out. That was wrong for somebody who has paid. For an order held before the update, open it and press Send. Someone the relay lists as never having asked for mail still gets none.
+
+How a stop travels depends on your mail. With the company's mail relay, Stall tells it each stop within minutes and asks it before each reminder. An opt-out there is permanent: a customer who says yes again later still gets no reminder. Without the relay your agent carries the stops between the tools, and a letter can still leave between two of its rounds. Erasing a person who said stop now waits until the relay has that stop.
+
+Three faults of v0.1.17 are mended. Stall now says so when a tracking number is already on another order; it warns and does not block. A moved or imported order without taxCents counts its tax as unknown in every shop, no longer as 0 in a US dollar shop; an order stored before as 0 stays 0. A promotion already used in another currency stops applying, and the desk asks you to create a new one.
+
+Ways in: Shopify, WooCommerce, Squarespace, Etsy and BigCommerce were each tried with invented files, none with a real export. Compare the counts and totals with your old shop before you cut over. docs/MOVE-IN.md says how.
+
+What an agent can now do: with the new grant stops:read, stall.stops.read lists who said stop, when and where. With the new grant stops:write, stall.stops.take records stops said to you or to another tool. It can only add a stop, never lift one, and a yes given to Stall after that stop stays. No existing grant or credential gains either. The owner grants them in the Business, or ticks "Let this agent read who said stop to marketing mail" for a new personal credential, which covers both. Agent clients should list the tools again.
+
+One limit: Stall holds the mail for a parcel that an agent recorded in Pier only when Pier says an agent did it. Pier does not say so yet, so that parcel's tracking mail goes out by itself, once.
+
+What you still do by hand: collect and pay US sales tax, release the stock of a canceled order in Pier, press Send for mail about agents' work until you say yes once, enter the postage you paid, and set the shipping rates, discounts and pages that no export of an old shop holds. A gift card balance from the old shop cannot pay here: give Goodwill credit instead.
+
+If you go back to v0.1.17, first end each promotion that was used in another currency. While you are back, import no list of unsubscribed people. If you send through the relay, buyers who said stop get no order mail there: write to them yourself, or press Send after you come forward again.
+
+Known faults that can cost money or lose a record:
+
+- If the buyer types another ZIP code at Stripe than in the basket, the order is paid but no stock is set aside, because postage was worked out for the first one. Open the order, choose Cancel this order and approve the refund. The buyer then orders again.
+- Two people can pay for the last piece within the same minutes. The second order says that stock is short. Send another piece or cancel it.
+- Pier's address must stay the same while moved orders are open. If it changes, they cannot be sent from Stall.
+- Stall reads Stripe's refunds once a minute. If you refund part of a payment in Stripe and approve another refund in Stall within that minute, both are paid. Refund in one place only.
+- Until you record a refund made in Stripe, Reports and the sales tools count that money as kept. If one you recorded fails in Stripe later, Stall does not learn of it: check failed refunds in Stripe. Recording a refund does not reverse tax that Stripe Tax recorded: reverse that in Stripe.
+- netRecordedCents in stall.sales.reconcile still includes store credit, which never reaches a payout. Use the sales export to match payouts.
+- If your own address said stop at the relay, messages from the contact form are not forwarded to you. They stay in the desk inbox: read them there.
+
+Back up both stores and keys; docs/BACKUP-RESTORE.md now says how for a hosted shop. No migration, setting or binding change.
+
+Undo is signed v0.1.17 on the same store. There is nothing to undo in the database. v0.1.17 keeps every stop and sends those people no reminder. Follow docs/agents.md.
+
 ## 0.1.17 — 2026-12-23
 
 Read this first if you sell in the United States: Stall collects no sales tax on live payments. It works in Stripe's test mode only. A shop that must collect it pays it from its own pocket on every sale. Decide with your accountant before the first sale. The desk now says so before you connect Stripe and in the readiness list.

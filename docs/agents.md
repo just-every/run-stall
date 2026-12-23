@@ -442,6 +442,27 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.18 to v0.1.17 changes no data. Before you do:
+
+- End each promotion that was used in another currency. The older version applies it
+  again and counts both currencies in one budget.
+- If the shop sends through the company's mail relay, wait until the scheduled run
+  has told it the latest stops, and list the open orders of buyers who said stop. The
+  older version does not label its order mail, so the relay refuses it for them. Tell
+  those buyers yourself.
+
+The older version keeps every stop: nobody who said stop here, to another tool or at
+the relay gets a reminder. It has no `stall.stops.read` or `stall.stops.take`, and a
+credential made with them keeps its two catalog reads. A past or moved order without
+`taxCents` stays unknown, but sent again without the field it is refused as different:
+send `taxCents: null`. It gives no warning about a tracking number used twice.
+
+Import no unsubscribed people while you are back. They get no reminder from this shop,
+but v0.1.18 does not list them or tell the relay, unless you import the same list again
+there. After coming forward the credential has its tools again, a stop made in a
+customer account meanwhile is listed and told, and **Send** on an order sends the mail
+that the relay refused.
+
 Going back from v0.1.17 to v0.1.16 changes no data. Before you do:
 
 - Approve each drafted refund that you mean to pay. The older version can approve it,
