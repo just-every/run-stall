@@ -2097,6 +2097,8 @@ test('checkout links retain explicit guest tax consent and reserve promotions ag
   assert.equal((await h.api('/api/stall/cart/checkout',intent,{as:cookie})).orderId,bought.orderId);assert.equal(edge.sessions.size,1)
   const session=[...edge.sessions.values()][0];assert.equal(session.amount_total,8337);await deliverWebhook(h,secret,edge.pay(session.id))
   const order=(await h.api('/api/stall/orders?channel=checkout_link')).orders[0];assert.equal(order.tax.taxCents,637);assert.equal(order.promotion.discountCents,625);assert.equal(order.status,'reserved')
+  // A buyer who paid by card can add up the confirmation: goods, postage, code and tax make the total.
+  assert.match(h.messages.find(message=>message.subject==='Your order is confirmed').text,/Shipping: \$6\.25\nDiscount: -\$6\.25\nSales tax: \$6\.37\nTotal: \$83\.37/)
   const sales=await h.api('/api/stall/analytics/report?from=2020-01-01&to=2030-12-31&channel=checkout_link'),testPayment=sales.excludedTestOrders[0];assert.equal(sales.excludedTestOrders.length,1);assert.equal(testPayment.test,true);assert.deepEqual([testPayment.grossSalesCents,testPayment.netSalesCents,testPayment.discountsCents,testPayment.shippingCollectedCents,testPayment.taxCents,testPayment.netCollectedCents],[7700,7700,625,0,637,8337]);assert.equal(sales.totals.paidOrders,0);assert.equal(sales.totals.sessions,null);assert.equal(sales.totals.conversionRate,null);assert.equal(testPayment.references.taxTransaction,order.tax.transactionId)
   const report=await h.api('/api/stall/promotions/report?promotionId='+promotion.id);assert.equal(report.totals.paidUses,1);assert.equal(report.totals.committedDiscountCents,625)
  }finally{await h.close()}
