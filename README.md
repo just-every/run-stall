@@ -39,7 +39,7 @@ A fresh installation contains no invented stock, products, orders or payment pro
 
 ## First shop journey
 
-**Before you take real money:** Stall collects no US sales tax on live payments. Stripe Tax works here in Stripe's test mode only. If you must collect sales tax, every live sale leaves you to pay it yourself, so decide this with your accountant first.
+**Before you take real money:** Stall adds no US sales tax until the owner turns it on. Until then, if you must collect sales tax, every sale leaves you to pay it yourself, so decide this with your accountant first. Turning it on needs Stripe Tax, your registration with each state, the address your goods leave from and a tax code for each product. Nobody has tried it with real money yet. Read [US sales tax](docs/SALES-TAX.md).
 
 1. [Connect Pier and Stripe](docs/CONNECTIONS.md). In Pier, have two stocked, sellable SKUs and one customer representing the online shop. Pier remains the stock authority; Stall never copies inventory balances.
 2. Moving a shop from Shopify, WooCommerce, Squarespace or Etsy? Follow [Move a whole shop](docs/MOVE-IN.md#move-a-whole-shop). To try a small file, paste or upload a six-column product CSV in **Move in**. Use the [documented-shape synthetic fixture](fixtures/shopify-products.csv) to understand the columns; its SKUs must exist in your Pier installation before publication. Preview, inspect the rows and fingerprint, then explicitly apply. Imported listings stay unpublished. Open the import journal to inspect or undo untouched work.

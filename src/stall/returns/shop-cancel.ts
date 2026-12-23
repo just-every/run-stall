@@ -5,6 +5,7 @@ import { actorLabel,fail,refuseUnrecorded,text,type Actor,type Order } from '../
 import { refundCommand } from '../refunds'
 import { observeShipment } from '../shipment-sync'
 import { readOrder } from '../store'
+import { ensureSaleTax } from '../tax/transactions'
 import { openCase } from './cases'
 import { decideReturn } from './decide'
 import { requireDecider } from './policy'
@@ -33,8 +34,8 @@ export async function cancelOrder(env:Bindings,actor:Actor,p:Record<string,unkno
  if(reviewed.refunds.some(refund=>refund.status==='succeeded')) fail('REFUND_LIMIT',reviewed.payment?.intentId
   ?'Part of this payment was already refunded, so Stall cannot draft the whole refund. Refund the rest in Stripe, then choose More actions → Record a refund made in Stripe to close the order.'
   :'Part of this payment was already refunded. Settle the rest with the customer.')
- // Goods the warehouse sent, or a warehouse that cannot answer, stop this before the customer is told anything.
- const order=await observeShipment(env,actor,reviewed)
+ // Goods the warehouse sent, a warehouse that cannot answer, or sales tax that Stripe has not recorded and so cannot take back, stop this before the customer is told anything.
+ const order=await ensureSaleTax(env,await observeShipment(env,actor,reviewed))
  const caseId=await acceptCancellation(env,actor,order,reason)
  const {revision,refunds}=await readOrder(env.DB,order.id)
  // A refund that Stripe refused leaves the cancellation unpaid. Canceling again drafts its replacement.

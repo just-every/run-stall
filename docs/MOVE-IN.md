@@ -78,10 +78,12 @@ One order of work and one set of rules hold for every shop service. What differs
 is below, under [Shopify](#from-shopify), [WooCommerce](#from-woocommerce),
 [Squarespace](#from-squarespace) and [Etsy](#from-etsy).
 
-**First decide about sales tax.** Stall charges sales tax in Stripe's test mode
-only, so a shop taking real cards collects none. A shop that must collect US
-sales tax would pay it from its own pocket on every sale. Stay where you are, or
-settle with your accountant how you pay it, before anything else.
+**First decide about sales tax.** Stall adds no US sales tax until the owner
+turns it on. A shop that must collect it pays it from its own pocket on every
+sale until then. Turning it on needs Stripe Tax, a registration with each state,
+the address goods leave from and a tax code for each product. Nobody has tried it
+with real money yet. Read [US sales tax](SALES-TAX.md) and settle this with your
+accountant before anything else. If you cannot, stay where you are.
 
 An agent can do the preparation and the checks from exported files. Each upload
 and approval is made by a signed-in owner or administrator, because it changes

@@ -19,7 +19,7 @@ import { BatchPacking } from './batch-packing'
 import { customerName } from '../model'
 import { shippingBatchLimit } from '../shipping-batch-model'
 
-const urgency = ['Shortfall', 'Refund failed', 'Refund draft', 'Shipping draft', 'Not reserved']
+const urgency = ['Shortfall', 'Refund failed', 'Refund draft', 'Shipping draft', 'Sales tax pending', 'Not reserved']
 const rank = (order: Order) => { if (agentDrafted(order)) return -1; const need = needs(order); const at = need ? urgency.indexOf(need) : -1; return at < 0 ? urgency.length : at }
 const newest = (a: Order, b: Order) => b.createdAt.localeCompare(a.createdAt)
 

@@ -12,14 +12,16 @@ import { orders } from './store'
 const day = { type: 'string', format: 'date' }
 const instant = { type: 'string', format: 'date-time' }
 const cents = { type: 'integer' }
+const told = (description: string) => ({ ...cents, description })
+const withTax = (text: string) => told(`${text} It includes sales tax, which is not income.`)
 const units = { type: 'number', minimum: 0 }
 const period = { from: day, to: day, timeZone: { type: 'string' }, start: instant, endExclusive: instant }
 const totals = {
  currency: { type: 'string', pattern: '^[A-Z]{3}$' }, paidOrders: { type: 'integer' },
- grossSalesCents: cents, grossRecordedCents: cents, successfulRefundsCents: cents,
- pendingRefundsCents: cents, netRecordedCents: cents, paidElsewhereOrders: { type: 'integer', minimum: 0 }, paidElsewhereNetCents: cents, dispatchedUnits: units, outstandingReservedUnits: units,
+ grossSalesCents: told('Goods at the shop’s prices, before discounts. Tax added at checkout is not in it. Tax inside the prices is.'), grossRecordedCents: withTax('Everything buyers paid.'), successfulRefundsCents: withTax('Everything given back.'),
+ pendingRefundsCents: withTax('Refunds not finished yet.'), netRecordedCents: withTax('What buyers paid less what was given back. Take off taxCents for the shop’s own money.'), paidElsewhereOrders: { type: 'integer', minimum: 0 }, paidElsewhereNetCents: withTax('The part of netRecordedCents paid in another shop.'), dispatchedUnits: units, outstandingReservedUnits: units,
  discountsCents: cents, shippingCollectedCents: cents, shippingCostCents: cents, dispatchedOrdersWithoutShippingCost: { type: 'integer', minimum: 0 },
- paymentFeesCents: cents, cardOrdersWithoutFee: { type: 'integer', minimum: 0 }, taxCents: cents, ordersWithoutTaxRecord: { type: 'integer', minimum: 0 },
+ paymentFeesCents: cents, cardOrdersWithoutFee: { type: 'integer', minimum: 0 }, taxCents: told('Tax still held inside netRecordedCents, after refunds. It is owed to the state, or to the country when prices include tax. It is not income.'), ordersWithoutTaxRecord: { type: 'integer', minimum: 0 },
  products: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['sku', 'name', 'unitsSold', 'unitsRefunded', 'netSalesCents'],
   properties: { sku: { type: 'string' }, name: { type: 'string' }, unitsSold: units, unitsRefunded: units, netSalesCents: cents } } },
 }
@@ -121,7 +123,7 @@ export const salesTool = defineTool({
   properties: {
    period: { type: 'object', additionalProperties: false, required: Object.keys(period), properties: period },
    currencies: byCurrency, testCurrencies: byCurrency,
-   earlierSaleRefunds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['currency', 'count', 'cents'], properties: { currency: totals.currency, count: { type: 'integer', minimum: 1 }, cents } } },
+   earlierSaleRefunds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['currency', 'count', 'cents'], properties: { currency: totals.currency, count: { type: 'integer', minimum: 1 }, cents: withTax('Everything given back.') } } },
   },
  },
  classify({ from, to }) {

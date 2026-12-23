@@ -36,10 +36,16 @@ async function aboutOrder(db: D1Database, id: string, revisions: unknown[], desc
  return { target, ...await describe(order) }
 }
 
+/** What an amount that names no items means for the sales tax of the order. */
+const meaning = (order: Order, args: Args) => args.cause ? `Lost parcel.${order.tax ? ' The amount includes its share of the sales tax, and Stripe takes that share back.' : ''}`
+ : order.tax && args.taxShare === true ? 'Lower price. The amount includes its share of the sales tax, and Stripe takes that share back.'
+ : order.tax && args.taxUnchanged === true ? 'Gift. The recorded sales tax stays owed in full.' : 'A goodwill amount. No item is refunded.'
+
 function refund(order: Order, input: Args, first: string, items: string[]): ApprovalSummary {
  try {
-  const { amountCents } = refundValue(order, input)
-  return { amount: { value: amountCents / 100, currency: order.currency.toUpperCase() }, items: [first, ...items, ...paid(order)] }
+  const { amountCents, taxAllocation } = refundValue(order, input)
+  return { amount: { value: amountCents / 100, currency: order.currency.toUpperCase() },
+   items: [first, ...items, ...(taxAllocation?.taxCents ? [`Sales tax in this refund: ${sum(taxAllocation.taxCents, order.currency)}`] : []), ...paid(order)] }
  } catch (error) {
   if (error instanceof Problem) return { items: [first, ...items, ...paid(order), `Stall cannot draft this refund: ${error.message}`] }
   throw error
@@ -49,7 +55,7 @@ function refund(order: Order, input: Args, first: string, items: string[]): Appr
 export const refundSummary = (db: D1Database, args: Args) => aboutOrder(db, String(args.orderId), [args.revision], order => {
  const lines = args.lines as { sku: string; quantity: number }[] | undefined
  return refund(order, { ...args, kind: args.kind ?? (lines ? 'lines' : 'goodwill') }, exactly(draftOnly, args.revision),
-  [...(lines ? lines.map(line => 'Refund ' + item(order, line)) : ['A goodwill amount. No item is refunded.']), `Reason: ${args.reason}`])
+  [...(lines ? lines.map(line => 'Refund ' + item(order, line)) : [meaning(order, args)]), `Reason: ${args.reason}`])
 })
 
 export const dispatchSummary = (db: D1Database, args: Args) => aboutOrder(db, String(args.orderId), [args.revision], order => {

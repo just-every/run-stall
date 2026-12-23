@@ -1,4 +1,4 @@
-// Isolated Pier edge for manual sales and deterministic parcel receipts, and one payout at Stripe.
+// Isolated Pier edge for manual sales and deterministic parcel receipts, and at Stripe one payout and a Tax setup nobody has begun.
 const dispatched = new Map()
 const row = { currency: 'usd', created: 1775500000 }
 const payout = { ...row, id: 'po_door', object: 'payout', amount: 4728, arrival_date: Date.parse('2026-04-10') / 1000, status: 'paid', automatic: true, livemode: false }
@@ -10,6 +10,9 @@ const stripe = {
   { ...row, id: 'txn_out', type: 'payout', reporting_category: 'payout', amount: -4728, fee: 0, net: -4728, fee_details: [], source: null },
   { ...row, id: 'txn_door', type: 'charge', reporting_category: 'charge', amount: 4900, fee: 172, net: 4728, fee_details: [{ type: 'stripe_fee', amount: 172 }], source: { id: 'ch_door', object: 'charge', currency: 'usd', metadata: {} } },
  ] },
+ '/v1/account': { id: 'acct_door', country: 'US' },
+ '/v1/tax/settings': { object: 'tax.settings', status: 'pending', livemode: false, head_office: null, defaults: { tax_code: null } },
+ '/v1/tax/registrations': { object: 'list', has_more: false, data: [] },
 }
 export default {
  async fetch(request, { fixture }) {

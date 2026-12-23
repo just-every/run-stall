@@ -29,6 +29,10 @@ const missingOrder = () => new ToolRefusal('not_found', 'No available paid order
  next: 'Confirm the Stall order UUID against trusted records.',
 })
 const review = { next: 'Ask the reviewer to check the current order and refund history in Stall before proposing another refund.' }
+const nextStep: Record<string, string> = {
+ TAX_GOODWILL: 'Ask the person who wants this refund whether it is a lower price or a gift. Then call again with taxShare or taxUnchanged set to true and a new idempotency key. For a parcel that never arrived, send cause lost_parcel and neither of the two.',
+ TAX_RECOVERY: 'Stripe does not hold the tax of this order yet. Find the order in stall.work.list: record_tax says who does what. Propose the refund after that.',
+}
 
 async function paidOrder(db: D1Database, id: string) {
  const order = await readOrder(db, id).catch(error => {
@@ -74,7 +78,10 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
    inputSchema: {
     ...fields({ orderId: uuid, revision: uuid, kind: { const: 'goodwill' }, amountCents: { type: 'integer', minimum: 1 },
      lines: { type: 'array', minItems: 1, maxItems: 100, items: fields({ sku, quantity: count }) },
-     reason: { type: 'string', minLength: 1, maxLength: 500 }, taxUnchanged: { type: 'boolean' } }),
+     reason: { type: 'string', minLength: 1, maxLength: 500 },
+     cause: { const: 'lost_parcel', description: 'Give this with amountCents when a sent parcel never arrived. The sale is undone, so any sales tax goes back by itself: send neither taxShare nor taxUnchanged.' },
+     taxShare: { type: 'boolean', description: 'For an amountCents refund on an order with sales tax. true: the buyer pays a lower price, as for a flaw or a price difference. amountCents already includes its share of the tax, and Stripe takes that share back.' },
+     taxUnchanged: { type: 'boolean', description: 'For an amountCents refund on an order with sales tax. true: the money is a gift, as for a late parcel. The recorded sales tax stays owed in full. Send one of taxShare and taxUnchanged, never both.' } }),
     required: ['orderId', 'revision', 'reason'],
     oneOf: [{ required: ['amountCents'] }, { required: ['lines'] }],
    },
@@ -89,7 +96,7 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
      const { id, amountCents, status } = order.refunds.at(-1)!
      return { result: { orderId: order.id, revision: order.revision, refundId: id, amountCents, status } }
     } catch (error) {
-     if (error instanceof Problem) throw error.code === 'NOT_FOUND' ? missingOrder() : new ToolRefusal(error.code.toLowerCase(), error.message, review)
+     if (error instanceof Problem) throw error.code === 'NOT_FOUND' ? missingOrder() : new ToolRefusal(error.code.toLowerCase(), error.message, nextStep[error.code] ? { next: nextStep[error.code] } : review)
      // A competing native change can win after the revision check but before saveOrder.
      if ((await paidOrder(db, String(args.orderId))).revision !== args.revision) throw new ToolRefusal('changed', 'The order changed during preparation.', review)
      throw error

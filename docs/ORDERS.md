@@ -42,6 +42,7 @@ Before preparing or approving, Stall checks Pier for an existing dispatch. An or
 1. Select a paid order with no stock reserved. In **Stock substitution**, choose **Find same-price replacements**, or ask the shop agent to propose them.
 2. Review the original and replacement goods, quantities and price. Choose **Approve offer for shopper** to publish the offer to the shopper's private order page.
 3. The shopper signs in at `/order` with their verified order email and selects **Accept replacement**. If stock or price changed, review a new offer in the order desk.
+   On an order with calculated sales tax, Stall offers only goods with the same Stripe tax code.
 4. The **Replacement shipment draft** shows the goods the shopper accepted and when Pier stock was rechecked. Staff use this record to arrange reservation and fulfillment.
 
 ## Cancel an order you cannot send
@@ -65,9 +66,15 @@ If you refund a payment in Stripe's own dashboard, Stall notices within a few mi
 
 Stall checks the newest 100 refunds of your Stripe account each minute. For an older one, open **More actions → Record a refund made in Stripe**. Until a refund is recorded, Reports and the sales tools still count that money as kept. If a recorded refund fails later in Stripe, Stall does not learn of it.
 
+Stripe's own refund leaves recorded sales tax alone. When you record the refund, Stall has Stripe Tax [take back its share](SALES-TAX.md#refunds-and-changes).
+
 ## Refund one line
 
-These refunds require a paid order with confirmed shipping. Choose **Purchased items** for one line and quantity, **Shipping only** for postage, **Lost parcel** for a parcel that never came, or **Goodwill** for any other amount. Together they cannot exceed what the customer paid. **Lost parcel** starts with everything not yet refunded, items and postage. If Stripe Tax recorded sales tax on the order, **Lost parcel** is not offered: refund the items and then the postage, because an amount alone leaves that tax unchanged.
+These refunds require a paid order with confirmed shipping. Choose **Purchased items** for one line and quantity, **Shipping only** for postage, **Lost parcel** for a parcel that never came, or **Goodwill** for any other amount. Together they cannot exceed what the customer paid. **Lost parcel** starts with everything not yet refunded, items and postage.
+
+If the order has recorded [sales tax](SALES-TAX.md#refunds-and-changes), items and postage take their tax back with them. The amount of a lost parcel includes its share of the tax, and Stripe Tax takes that share back. For goodwill you choose: a lower price includes its share of the tax, and a gift leaves the recorded tax as it is.
+
+If the order says that the buyer paid for another address, or that its tax can no longer be recorded, you can refund the whole payment before anything is sent. See [After payment](SALES-TAX.md#after-payment).
 
 1. Open **More actions → Prepare a refund** on the shipped order.
 2. Choose the **Refund type** and **Order line**, enter **Refund quantity** and a **Reason**, and inspect **Refund · …**. Stall checks the remaining unrefunded quantity and paid amount.

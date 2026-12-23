@@ -26,8 +26,9 @@ quantities. Continuing explicitly creates a separate native cart; it does not
 replace an existing basket or start payment. The customer supplies their email
 and delivery address, answers the current checkout questions and reviews the
 exact total before entering Stripe. A discount is a code to evaluate at review,
-not a promise of eligibility. Enabled address-level tax requires the existing
-explicit shopper disclosure and a fresh quote for that address and selection.
+not a promise of eligibility. While [taxed sales](SALES-TAX.md) are on, the
+customer also agrees to send their address to Stripe Tax and reviews the sales
+tax for that address and selection before payment.
 Unpublished variants, insufficient stock, expired promotions and changed prices
 retain the native checkout refusals. No analytics or marketing consent is
 inferred from opening a link.

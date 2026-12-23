@@ -17,6 +17,7 @@ import { salesTool } from './agent-sales'
 import { salesExportTool } from './agent-sales-export'
 import { stopTools } from './agent-stops'
 import { withShopMoney } from './agent-summary'
+import { taxPrepareTool, taxSupportTools } from './agent-tax'
 import { workTool } from './agent-work'
 import { relayStops, STOP_ROUND } from './customers/company-stops'
 import { personalAgentPrefix, personalScopes } from './personal-grants'
@@ -52,8 +53,8 @@ export async function agentResponse(request: Request, original: Bindings) {
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
  const door = { request, trust }
- const support = [...refundTools(env, door), salesExportTool, codeSalesTool(env), ...payoutTools(env)]
- const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), ...stopTools(env, door), workTool(env)]
+ const support = [...refundTools(env, door), salesExportTool, codeSalesTool(env), ...payoutTools(env), ...taxSupportTools(env)]
+ const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), ...stopTools(env, door), taxPrepareTool(env, door), workTool(env)]
  const tools = [...catalogTools(), salesTool, ...support, ...delegated].map(withShopMoney)
  return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,

@@ -103,6 +103,12 @@ test('a live sale never passes without tax or records it twice when Stripe Tax f
   assert.deepEqual([(await setup()).quoteFailures.code,stripe.sessions.size],['TAX_UNAVAILABLE',0])
   tax.fault=null
   assert.equal((await quoting({...destination,line1:'synthetic-stall-nowhere'},400)).error.code,'TAX_ADDRESS')
+  // A headless storefront has no tax quote: it is refused before any payment, and the cart stays usable.
+  const customer=await h.signIn('headless-shopper@example.test'),origin='https://store.example.test',{token}=await h.api('/api/stall/v1/admin/apps',{label:'Storefront',origin,scopes:['cart:write','checkout:write']})
+  const headless=(path,body,status)=>h.api('/api/stall/v1'+path,body,{as:customer,...(status?{status}:{}),headers:{origin,authorization:`Bearer ${token}`,...(body?{'idempotency-key':crypto.randomUUID()}:{})}})
+  const cart=await headless('/carts',{lines}),delivery=(await headless(`/carts/${cart.id}/quote`,{postalCode:destination.postal_code})).services[0]
+  const refused=await headless('/checkout',{cartId:cart.id,expectedTotalCents:1500,shipping:{service:delivery.code,postalCode:destination.postal_code,quote:delivery.quote}},409)
+  assert.deepEqual([refused.error.code,(await headless('/carts/'+cart.id)).locked,stripe.sessions.size],['TAX_QUOTE_REQUIRED',false,0])
   const first=await unpaid();assert.equal((await setup()).quoteFailures,null)
 
   // The answer about the recorded tax breaks off. The minute's job finishes it, and a message that comes twice adds nothing.
@@ -116,6 +122,9 @@ test('a live sale never passes without tax or records it twice when Stripe Tax f
   // Lost for more than a day, Stripe refuses the reference it already has. The owner enters the original ID; a wrong one changes nothing.
   const lost=await unpaid();tax.fault='cut-sale';await pay(lost);await later(lost,30);await kit.minute(1800000)
   order=await orderNow(lost);assert.deepEqual([order.taxOpen.code,held()],['TAX_RECOVERY',2]);assert.match(order.taxOpen.message,new RegExp('stall-tax-sale-'+order.id))
+  // Until then it cannot be canceled either, and the customer is not told that it was.
+  await later(lost,30);assert.equal((await h.command('order.cancel',{orderId:order.id,revision:order.revision,reason:'Not packed yet'},{status:409})).error.code,'TAX_RECOVERY')
+  assert.deepEqual((await h.api('/api/stall/returns')).cases,[])
   assert.equal((await h.api('/api/stall/tax/recover',{orderId:order.id,transactionId:'tax_1'},{status:502})).error.code,'TAX_MISMATCH')
   assert.equal((await h.api('/api/stall/tax/recover',{orderId:order.id,transactionId:'tax_2'})).tax.transactionId,'tax_2')
 

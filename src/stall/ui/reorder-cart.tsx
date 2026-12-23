@@ -28,7 +28,7 @@ export function ReorderCart({initial,close,checkoutLink=false,recovered=false}:{
    const saved=await request<{cart:Cart}>('/api/stall/cart',{cartId:cart.id,revision:cart.revision,lines:cart.value.lines,customerEmail:email,shopper,...(storeCredit?{paymentMethod:initial.value.paymentMethod}:{}),...(cart.value.promotionCode?{promotionCode:cart.value.promotionCode}:{}),...(tax.quote?{taxQuoteId:tax.quote.quoteId,taxTotalCents:tax.quote.totalCents}:{}),shipping})
    setCart(saved.cart)
    setReview(await request<Review>('/api/stall/cart/review',{cartId:saved.cart.id,revision:saved.cart.revision}))
-  }catch(error){if(error instanceof RequestError&&error.code==='QUOTE_CHANGED')delivery.reload();setReview(undefined);setError(errorMessage(error))}finally{setBusy(false)}
+  }catch(error){if(error instanceof RequestError&&error.code==='QUOTE_CHANGED')delivery.reload();void tax.refused(error);setReview(undefined);setError(errorMessage(error))}finally{setBusy(false)}
  }
  async function pay(){
   if(!review||busy)return
@@ -45,7 +45,7 @@ export function ReorderCart({initial,close,checkoutLink=false,recovered=false}:{
    // Once payment starts, retry the same reviewed intent if Stripe's response is lost.
    if(current){
     setCart(current.cart)
-    if(!current.cart.locked||current.cart.revision!==cart.revision)setReview(undefined)
+    if(!current.cart.locked||current.cart.revision!==cart.revision){setReview(undefined);void tax.refused(error)}
    }
    setBusy(false)
   }

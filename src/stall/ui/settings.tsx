@@ -1,8 +1,9 @@
+import { useState } from 'react'
 import { currencyCode, shopCurrency, taxInPrices } from '../market'
 import { permits } from '../permissions'
 import { StorefrontThemeEditor } from './theme-editor'
 import { BankTransferSettings } from './bank-transfer'
-import { TaxCommerceControls } from './tax-checkout'
+import { TaxCommerceControls } from './tax-commerce'
 import { TaxSettings } from './tax-settings'
 import { TaxReports } from './tax-reports'
 import { Workflows } from './workflows'
@@ -29,6 +30,7 @@ const providerRows: Record<string, [string, string]> = { pier: ['Pier stock', 'C
 /** Each connection's name and job. A shop on this computer confirms payments by asking Stripe. */
 export const providers = (state: State): Record<string, [string, string]> => state.connectionDetails?.stripe.local && !state.connectionDetails.stripe.webhook ? { ...providerRows, webhook: ['Payment confirmations', 'Stall asks Stripe; webhooks are for an online shop'] } : providerRows
 export function Settings({ state, owner, busy, run, reload }: { state: State; owner: boolean; busy: boolean; run: Run; reload: () => Promise<void> }) {
+  const [taxChanges, setTaxChanges] = useState(0), stripeMode = state.connectionDetails?.stripe.mode
   const canEditTheme = !state.actor.agent && permits({ ...state.actor, agent: false }, 'admin')
   if (!['owner', 'admin'].includes(state.actor.role)) {
     const account = <Section title="Your staff account"><p>{state.actor.email} · {state.actor.staffRole?.replace('_',' ')}</p><p>Your permissions are checked on every action. Ask the owner to change your shop role.</p><a href="/auth/settings/identity">Account settings</a><Workflows settings={state} />{state.actor.staffRole==='administrator'&&<ShopTimeZone timeZone={state.timeZone??defaultTimeZone} busy={busy} run={run} />}</Section>
@@ -43,14 +45,14 @@ export function Settings({ state, owner, busy, run, reload }: { state: State; ow
       <ul className="st-connections">{Object.entries(state.connections).map(([name, ready]) => <li key={name}><div><strong>{providers(state)[name]?.[0] ?? name}</strong><small>{providers(state)[name]?.[1]}</small></div><Badge value={ready ? 'Configured' : 'Setup required'} tone={ready ? undefined : 'need'} /></li>)}</ul>
       <p>Pier holds stock and records what ships. Pick, pack and dispatch in Pier for warehouse work; Stall checks Pier when Orders refreshes and shows its shipment references and tracking. If you arrange delivery yourself, prepare and approve shipping in Stall to record that dispatch in Pier. Choose one place to dispatch each order.</p>
       {!!missing.length && <Notice>Still to connect: {missing.join(', ')}.</Notice>}
-      {owner && <><ProviderBoundaries /><ConnectPier state={state} busy={busy} run={run} /><ConnectStripe state={state} busy={busy} run={run} /></>}
+      {owner && <><ProviderBoundaries /><ConnectPier state={state} busy={busy} run={run} /><ConnectStripe state={state} busy={busy} run={run} taxChanges={taxChanges} /></>}
       <p className="st-small"><a href="https://github.com/just-every/run-stall/blob/main/docs/CONNECTIONS.md" target="_blank" rel="noreferrer">Pier and Stripe connection guide</a> · <a href="https://docs.stripe.com/checkout/quickstart" target="_blank" rel="noreferrer">Stripe setup guide</a></p>
     </Section>
     {!state.actor.agent && <ShopTimeZone timeZone={state.timeZone ?? defaultTimeZone} busy={busy} run={run} />}
     {!state.actor.agent && <AgentMail on={!!state.agentMail} busy={busy} run={run} />}
     {owner && (state.shippingCents == null ? <Section title="Shipping charge"><p>Shipping is priced by profiles. <a href="#shipping">Edit shipping profiles</a>.</p></Section> : <ShippingCharge shippingCents={state.shippingCents} busy={busy} run={run} />)}
     {owner && state.bankTransferSettings && <BankTransferSettings settings={state.bankTransferSettings} busy={busy} run={run} />}
-    {owner && (shopCurrency === 'usd' ? <><TaxSettings /><TaxCommerceControls /><TaxReports /></> : <Section title="Tax settings"><p>Stripe Tax calculates US sales tax in US dollars, so a shop that sells in {currencyCode} cannot use it. {taxInPrices ? `Your prices include ${taxInPrices.name}, number ${taxInPrices.number}. Each order records the ${taxInPrices.name} it holds, and the receipt shows it.` : 'Customers pay the prices you enter, and no tax is recorded on their orders. If your prices include a tax such as GST, ask your agent to name it in src/branding.json, as Extend your shop describes. Orders and receipts then record it.'}</p></Section>)}
+    {owner && (shopCurrency === 'usd' ? <><TaxSettings /><TaxCommerceControls key={stripeMode ?? 'none'} onChange={() => setTaxChanges(count => count + 1)} /><TaxReports /></> : <Section title="Tax settings"><p>Taxed sales cannot be turned on in this shop. Stripe Tax calculates US sales tax in US dollars, and this shop sells in {currencyCode}.{taxInPrices ? `Your prices include ${taxInPrices.name}, number ${taxInPrices.number}. Each order records the ${taxInPrices.name} it holds, and the receipt shows it.` : 'Customers pay the prices you enter, and no tax is recorded on their orders. If your prices include a tax such as GST, ask your agent to name it in src/branding.json, as Extend your shop describes. Orders and receipts then record it.'}</p></Section>)}
     <RiskReview state={state} busy={busy} run={run} />
     <ReturnPolicy busy={busy} run={run} />
     <Workflows settings={state} />
