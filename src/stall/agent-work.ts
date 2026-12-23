@@ -5,7 +5,7 @@ import { defineTool, type JsonSchema } from '../modules/agent-door/index.ts'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
-import { physicalLines, Problem, unrecordedCents, type Order } from './model'
+import { physicalLines, Problem, unrecordedCents, type OpenTax, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
@@ -19,7 +19,8 @@ import { approvedQuantities, parseInspection } from './returns/inspection'
 import { riskBlock } from './risk'
 import { refreshShipments } from './shipment-sync'
 import { orders } from './store'
-import { unresolvedRefund } from './ui/order-status'
+import { taxCommerceState } from './tax/commerce'
+import { openTax, taxTransactionDue, unresolvedRefund, wholePaymentBack, wholeRefundDue } from './ui/order-status'
 
 const day = 24 * 60 * 60 * 1000
 
@@ -28,6 +29,7 @@ const day = 24 * 60 * 60 * 1000
 const work = {
  read_message: 'This customer wrote to the shop after paying and the order has not been sent. Do not dispatch it yet. A person reads the message in the desk under Requests, because it may change the order or its address.',
  check_risk: 'A risk hold or an unfinished risk check stops this order from being sent. The owner or an administrator reviews it in the desk.',
+ record_tax: 'Stripe does not hold the sales tax of this order, or of a refund on it, yet.',
  resolve_shortfall: 'This order is paid and Pier could not hold all of its units. A person restocks in Pier and reconciles the order, agrees something else with the customer, or cancels the order under More actions, which drafts the whole refund. Do not dispatch it.',
  reserve_stock: 'This order is paid and its stock is not reserved. A person reconciles it in the desk.',
  resolve_claim: 'A parcel claim is open and the customer has neither a refund nor a replacement recorded against it. A person closes it on the order.',
@@ -42,6 +44,17 @@ const work = {
  tell_customer: 'The customer has not had the mail about a parcel that an agent sent or a return that an agent accepted. A person sends it from the order in the desk.',
 } as const
 const unrecordedRefund = 'Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
+/** Who settles an open tax depends on why it is open. The order's own message says why. */
+function taxWork(order: Order, { message, refundId }: OpenTax, canceled: boolean, restored: boolean) {
+ const waits = refundId ? 'The customer has this refund. Only the tax record is open.'
+  : canceled ? 'Its cancellation is accepted. The refund can be drafted once Stripe holds the tax. Never send this order.'
+  : 'Until then nothing can be sent, downloaded or refunded from this order.'
+ const who = wholeRefundDue(order) ? 'Do not send this order. Stripe can never record its sales tax. A person who may refund opens the order, prepares the refund of the whole payment and approves it. Stall refuses any other refund on it.'
+  : taxTransactionDue(order) ? `The owner looks for the transaction in Stripe, under Tax, Transactions, and enters its ID on the order. ${waits}`
+  : restored ? `This shop was restored from an archive. Stall asks Stripe again after the owner reviews taxed sales in Settings. ${waits}`
+  : `Stall asks Stripe again by itself, every minute for an hour and then twice an hour. A person acts only if the reason names something to put right. ${waits}`
+ return `${who} Reason: ${message}`
+}
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
 type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string; test?: true }
@@ -140,8 +153,8 @@ const lapsed = (order: Order, refund: Order['refunds'][number]) => refund.kind =
 
 async function readWork(env: Bindings) {
  const db = env.DB, now = Date.now(), recent = new Date(now - 7 * day).toISOString()
- const [{ all, shipments }, claims, held, messages, cases] = await Promise.all([
-  currentOrders(env), parcelClaimRecords(db),
+ const [{ all, shipments }, claims, { restored }, held, messages, cases] = await Promise.all([
+  currentOrders(env), parcelClaimRecords(db), taxCommerceState(env),
   db.prepare(`SELECT o.id FROM st_orders o WHERE json_extract(o.value_json,'$.status')='reserved' AND ${riskBlock('o.id')}`).all<{ id: string }>(),
   db.prepare(`SELECT lower(email) AS email,lower(trim(order_reference)) AS reference,received_at AS receivedAt FROM st_contact_messages
    WHERE review_reason IS NOT 'honeypot' ORDER BY received_at`).all<{ email: string; reference: string | null; receivedAt: number }>(),
@@ -179,10 +192,13 @@ async function readWork(env: Bindings) {
   // A failed attempt is owed only while the payment still covers it.
   const refund = left > 0 ? unresolvedRefund({ ...order, refunds: order.refunds.filter(entry => !lapsed(order, entry)) }) : undefined
   const refundCents = refund ? Math.min(refund.amountCents, left) : 0
-  const kept = Math.max(0, left - refundCents), unsent = canceled ? 0 : unsentCents(order, kept)
+  // An order whose tax can never be recorded is never sent: its whole payment goes back.
+  const tax = openTax(order), saleTax = !!tax && !order.tax?.transactionId, never = wholeRefundDue(order), undone = canceled || never
+  const kept = Math.max(0, left - refundCents), unsent = undone ? 0 : unsentCents(order, kept)
   if (refund) add('finish_refund', order, refund.startedAt ?? refund.approval?.at ?? order.createdAt, { amountCents: refundCents })
+  if (tax && !(never && refund)) add('record_tax', order, tax.since, { why: taxWork(order, tax, canceled, restored), ...(never ? { amountCents: kept } : {}) })
   // The whole payment of an accepted cancellation is one debt, drafted or not.
-  owe('refundsNotPaid', order, canceled ? refundCents + kept : refundCents)
+  owe('refundsNotPaid', order, undone ? refundCents + kept : refundCents)
   for (const claim of claims) if (claim.orderId === order.id && !claim.resolution) {
    add('resolve_claim', order, claim.openedAt, { amountCents: kept - unsent })
    owe('openClaims', order, kept - unsent)
@@ -190,7 +206,7 @@ async function readWork(env: Bindings) {
   owe('goodsNotSent', order, unsent)
   if (cancellation?.state === 'accepted') {
    const more = { caseId: cancellation.id, caseRevision: cancellation.revision }, since = cancellation.decided_at ?? cancellation.created_at
-   if (canceled && !refund && kept > 0)
+   if (canceled && !refund && !saleTax && kept > 0)
     add((!order.tax || order.tax.transactionId) && refundable(order, { kind: 'cancellation' }) ? 'refund_cancellation' : 'settle_refund', order, since, more)
    // Goods left anyway. A refund or a return on a fully sent order shows that a person has taken it up.
    if (started && kept > 0 && !refund && (order.status !== 'shipped' && order.status !== 'picked_up' || !order.refunds.some(entry => entry.status === 'succeeded')
@@ -202,7 +218,7 @@ async function readWork(env: Bindings) {
    const refused = unsentMail.refusal && explainRefusal(unsentMail.refusal)
    add('tell_customer', order, unsentMail.at, refused ? { why: `The ${unsentMail.notice} mail was not sent. ${refused.why} ${refused.next}` } : {})
   }
-  if (!['paid', 'reserved', 'shortfall'].includes(order.status) || !physicalLines(order.lines).length || (canceled && left <= 0)) continue
+  if (!['paid', 'reserved', 'shortfall'].includes(order.status) || !physicalLines(order.lines).length || (canceled && left <= 0) || wholePaymentBack(order)) continue
 
   // An unverified sender may name any order, so a message only asks for a person's eyes.
   const message = messages.results.findLast(entry => entry.receivedAt >= Date.parse((canceled && cancellation?.decided_at) || order.createdAt)
@@ -210,6 +226,8 @@ async function readWork(env: Bindings) {
   if (message) { add('read_message', order, new Date(message.receivedAt).toISOString()); continue }
   // Nothing goes out while a cancellation waits for an answer or after it was accepted.
   if (cancellation && (cancellation.state === 'accepted' || !started)) continue
+  // Stall reserves stock only after Stripe holds the tax of the sale.
+  if (saleTax) continue
   const kind: Kind = riskHeld.has(order.id) ? 'check_risk'
    : order.status === 'shortfall' ? 'resolve_shortfall'
    : order.status === 'paid' ? 'reserve_stock'
@@ -244,8 +262,8 @@ async function readWork(env: Bindings) {
 
  const [here, ...elsewhere] = [...owed].map(([currency, sums]) => ({ currency, ...sums, totalCents: Object.values(sums).reduce((sum, { cents }) => sum + cents, 0) }))
  const waiting = current.filter(order => inShopCurrency(order)).filter(order => !order.payment && !order.checkoutExpiredAt && !order.bankTransferArchived && order.createdAt >= recent && !analyticsTestOrder(order))
- // Canceled goods were not sold and need no restocking.
- const live = [...paid.values()].filter(order => !analyticsTestOrder(order) && (cancellations.get(order.id)?.state !== 'accepted' || fulfillmentStarted(order)))
+ // Goods of an order that is canceled or never sent were not sold and need no restocking.
+ const live = [...paid.values()].filter(order => !analyticsTestOrder(order) && !wholePaymentBack(order) && !wholeRefundDue(order) && (cancellations.get(order.id)?.state !== 'accepted' || fulfillmentStarted(order)))
  return {
   observedAt: new Date(now).toISOString(), steps,
   owedToCustomers: here, ...(elsewhere.length ? { owedInOtherCurrencies: elsewhere } : {}),

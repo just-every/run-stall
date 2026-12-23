@@ -44,10 +44,10 @@ the report's `currency`; paid orders in another currency are named in
 Gross paid includes verified paid orders only; net paid subtracts succeeded
 refunds only. Pending refunds remain separate. Neither refunds nor cancellation
 restore consumed budget. Codes, customer details, staff notes and provider
-credentials are excluded. Current orders have no calculated tax: the report
-labels tax amounts unavailable and does not imply a verified zero obligation.
-Combined campaign reports, tax reconciliation and wider discount types remain
-PROMO-001 work.
+credentials are excluded. For orders with calculated sales tax, `taxTotals` has
+the tax paid, taken back and still to be taken back. For orders without it the
+tax is unavailable, and `taxNotice` says that this proves no zero obligation.
+Combined campaign reports and wider discount types remain PROMO-001 work.
 
 An owner opens the native installation and creates an app with its native session:
 
@@ -82,7 +82,7 @@ All JSON responses are non-cacheable. Errors have `{ "error": { "code": "...", "
 | `PUT /carts/:id` | `cart:write` | `{revision,lines}`; compare-and-swap update. A stale revision fails. A prepared checkout locks the cart. |
 | `POST /carts/:id/quote` | `cart:write` | `{postalCode?,country?}`; without `country` the shop's own country applies. Current basket shipping options and quote fingerprints. |
 | `POST /checkout/confirm` | `checkout:write` | `{orderId}`; confirms only this customer/app's checkout through the existing verified payment reconciliation. Repeating does not create another effect. |
-| `POST /checkout` | `checkout:write` | `{cartId,expectedTotalCents?,shipping?}`; returns `orderId,url,status`. Requires `Idempotency-Key`. |
+| `POST /checkout` | `checkout:write` | `{cartId,expectedTotalCents?,shipping?}`; returns `orderId,url,status`. Requires `Idempotency-Key`. While the shop's [taxed sales](SALES-TAX.md) are on it answers 409 `TAX_QUOTE_REQUIRED`: this API has no tax step, so send the buyer to the shop's own storefront. |
 | `GET /orders?after=...` | `orders:read` | Own app orders, up to 50; `{orders,next}`. Pass the returned opaque `next` as `after`. |
 | `GET /orders/:id` | `orders:read` | Own app order status, dates, exact-cent totals, retail line fields, successful refund totals and shipped tracking. |
 

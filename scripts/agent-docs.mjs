@@ -104,6 +104,12 @@ morning, and again after each batch, with this call.
   \`stall.sales.reconcile\` counts that money as kept, and Stall refuses to ship or
   refund the order with \`STRIPE_REFUND\`. Pass the step to the owner with its \`why\`.
   Do not try another refund tool.
+- \`record_tax\` is a paid order, or a refund, whose sales tax Stripe does not hold yet.
+  \`why\` says who acts. When the tax can never be recorded, a person returns the whole
+  payment, and \`amountCents\` is what the buyer is owed. When Stripe may hold it already,
+  the owner enters its transaction ID on the order. Otherwise Stall asks Stripe again by
+  itself. No agent tool settles it. An order whose own tax is open is never offered to
+  dispatch or to refund.
 - \`owedToCustomers\` counts paid goods not sent, refunds not completed and open parcel
   claims, after completed refunds. An accepted cancellation is owed once, in
   \`refundsNotPaid\`, whether or not its refund is drafted. A claim is shown at the most
@@ -129,7 +135,8 @@ another shop, and that shop has the money. Subtract \`paymentFeesCents\` and
 fees from Stripe within minutes of a payment. If \`cardOrdersWithoutFee\` is above
 zero, say the fees are incomplete. A person records postage in Reports, so if
 \`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage is incomplete.
-\`taxCents\` is the tax held in those sales after refunds. Item costs are not included.
+\`taxCents\` is the tax held in those sales after refunds. It is part of
+\`netRecordedCents\` and is not income, so take it off too. Item costs are not included.
 Refunds count against the period of their original order. \`earlierSaleRefunds\` names
 money this shop gave back in the period for sales before it. Take that off too when
 you say what the week kept.
@@ -503,6 +510,9 @@ same fields. Never present those figures as income.
 - \`netRecordedCents\` deducts only \`successfulRefundsCents\` from recorded gross.
   Refunds apply to the original order as of the read. \`pendingRefundsCents\`
   excludes unapproved drafts.
+- Sales tax added at checkout is in every recorded and refunded amount, and never in
+  \`grossSalesCents\` or \`products\`. \`taxCents\` is the part of \`netRecordedCents\` that is
+  tax. It is owed to the state and is not income. Take it off before you say what the shop earned.
 - \`dispatchedUnits\` includes partial parcels and completed pickups.
   \`outstandingReservedUnits\` counts recorded reservations left after dispatch.
 
@@ -544,8 +554,8 @@ recorded twice can be recognized.
   payments staff recorded, because their notes can name a person.
 - \`reason\` is the kind of refund, never the text staff wrote. A \`goodwill\`
   refund is one \`other\` line, described as \`Lost parcel\` when that was the cause. Its \`tax\` is the part inside it when the
-  shop's prices include tax. Sales tax added at checkout stays as recorded, so there
-  its \`tax\` is 0.
+  shop's prices include tax. Where sales tax was added at checkout, \`tax\` is the share that
+  Stripe took back, null until Stripe has confirmed it, and 0 when the refund was a gift.
 
 \`leftOut\` gives the ID and reason of each record in the period that is not in the
 figures. Test payments, store credit, orders paid in another shop and paid imported
@@ -612,6 +622,56 @@ when the terms do not say, and keep to it. Then record the checkout and its code
 \`rattan.tracking.observe\`. Record each refund with the \`customer\` of its sale. Give the
 owner every sale with a null \`buyer\` or \`ownPurchase\`, and everything in \`leftOut\`.
 
+## Prepare live sales tax for the owner
+
+A US shop can add sales tax at checkout through the owner's own Stripe Tax. You can read
+what is missing, prepare part of it and ask. Only the owner turns it on, in the desk. No
+tool here does, and an approval of your call does not either. Request \`tax:read\`, and
+\`tax:prepare\` when you may save settings.
+
+\`\`\`json
+{"name":"stall.tax.inspect","arguments":{}}
+\`\`\`
+
+1. Read \`missing\`. A step with \`"by":"owner"\` is done by the owner, at Stripe or with their
+   state. Pass on its \`text\`. You can prepare a step with \`"by":"agent"\`.
+2. Ask the owner for the address the goods leave from. Propose a Stripe tax code for each
+   SKU in \`goods.withoutCode\`, say why, and let the owner decide. A wrong code charges
+   buyers the wrong tax, and Stall checks only the form of a code.
+3. Save both against \`configurationRevision\`. It is \`unsaved\` the first time.
+
+\`\`\`json
+{"name":"stall.tax.prepare","arguments":{"revision":"unsaved",
+ "shipFrom":{"line1":"1200 Cedar Avenue","city":"Austin","state":"TX","postal_code":"78702","country":"US"},
+ "taxCodes":[{"sku":"MUG-BLUE","taxCode":"txcd_99999999"}],"idempotency_key":"<fresh UUID>"}}
+\`\`\`
+
+   The company's policy for external actions decides whether the owner approves it first.
+   The approval lists the address and each SKU with its code. Codes for other SKUs and the
+   state thresholds stay as they are.
+4. Inspect again. When \`ready\` is true, send the owner \`decision.at\`. Tell them the \`price\`,
+   \`notTried\`, \`staysYours\` and \`trial\` in full: nobody has tried this with real money yet.
+
+Once taxed sales are on, or wait for the owner's review, \`stall.tax.prepare\` refuses with
+\`tax_in_use\`, because another code changes what buyers pay. \`openOrders\` and
+\`quoteFailures\` then show what went wrong. A buyer who cannot get a tax quote cannot pay,
+so tell the owner about \`quoteFailures\` at once.
+
+For a filing period, read the tax by month and state.
+
+\`\`\`json
+{"name":"stall.tax.report","arguments":{"from":"2026-10-01","to":"2026-12-31"}}
+\`\`\`
+
+- \`netTaxCents\` is \`taxCollectedCents\` plus \`refundedTaxCents\`, which is zero or negative.
+  It is owed to the state. It is not income. The owner files the return and pays.
+- A sale or refund counts on the day Stripe recorded its tax. Both \`from\` and \`to\` are included.
+- \`totals\` are the shop's own sales. A marketplace already paid the tax in
+  \`marketplaceTotals\`. Never add the two.
+- Take \`testTaxCents\` off: it comes from Stripe test payments and is owed to nobody.
+- If \`openOrders\` is above zero, the report may lack their tax. Read \`record_tax\` in
+  \`stall.work.list\` first.
+
 ## Refund from a verified support case
 
 1. Verify the shopper and order through the company's trusted support
@@ -650,8 +710,13 @@ owner every sale with a null \`buyer\` or \`ownPurchase\`, and everything in \`l
    Both forms need a shipped or collected order. When nothing has been sent, record the
    customer's cancellation instead (see Answer a customer's order question).
    All refunds on one order together never exceed what was paid.
-   Neither form moves stock. Goodwill leaves tax unchanged. For a taxed order, add
-   \`"taxUnchanged":true\` only with explicit confirmation from the reviewer.
+   Neither form moves stock. On an order with recorded sales tax, an \`amountCents\` refund
+   needs one more answer from the person who asked for it. Send \`"taxShare":true\` when the
+   buyer pays a lower price, as for a flaw: the amount includes its share of the tax and
+   Stripe takes that share back. Send \`"taxUnchanged":true\` when the money is a gift, as for
+   a late parcel: the recorded tax stays owed. Without either, Stall refuses with
+   \`tax_goodwill\`. For a parcel that never arrived send \`"cause":"lost_parcel"\` and
+   neither of the two. Its tax always goes back.
    When goods come back, use the separate inspected return flow above. Leave
    shipping and address corrections to staff. On a lost response retry identical arguments with the same key.
    A replay returns the original draft receipt. On conflict or changed revision,

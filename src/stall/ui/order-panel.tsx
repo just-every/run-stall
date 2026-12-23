@@ -8,7 +8,8 @@ import type { Approval, Order, Run } from './types'
 import { money as inCurrency } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
-import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
+import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund, wholePaymentBack, wholeRefundDue } from './order-status'
+import { OpenOrderTax } from './tax-open'
 import { CancelForm, parcelQuantity, RecoverForm, remainingQuantity, ShipForm, StripeRefundForm } from './order-forms'
 import { includedTaxLine } from '../included-tax'
 import { caseRefundDraft, customerName, sentByAgent, shipmentStarted, unrecordedCents, type ShipmentLine } from '../model'
@@ -181,12 +182,13 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
   const shipmentDraft = order.shipment?.status === 'draft'
   const activeParcel = shipmentDraft || order.shipment?.status === 'pending'
   const outside = unrecordedCents(order)
-  // Stall refuses to ship either of these, so the desk does not offer it.
-  const stopped = outside ? 'Shipping waits until the refund made in Stripe is recorded.' : !shipmentStarted(order.shipment) && order.refunds.some(refund => refund.kind === 'cancellation') ? 'Shipping is stopped because this order was canceled.' : ''
+  // Stall refuses to ship any of these, so the desk does not offer it.
+  const stopped = outside ? 'Shipping waits until the refund made in Stripe is recorded.' : !shipmentStarted(order.shipment) && order.refunds.some(refund => refund.kind === 'cancellation') ? 'Shipping is stopped because this order was canceled.' : wholePaymentBack(order) ? 'Nothing is sent, because the whole payment was returned.' : wholeRefundDue(order) ? 'Nothing is sent: this payment has to be returned.' : ''
   const canPrepare = can('shipment.prepare') && !stopped, sums = orderSums(order)
   return <>
     <div className="st-panel-customer"><div><h3>{name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
+    <OpenOrderTax order={order} run={run} owner={owner} />
     <section className="st-panel-block"><h3>Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})</h3>
       <ul className="st-items">{order.lines.map(line => { const gap = line.itemId ? short[line.itemId] : undefined; return <li key={line.sku}><div><span>{line.name}</span><small>{line.sku}{line.digitalFile && ' · Digital download'}</small>{line.description && <small>{line.description}</small>}{line.variant && <small>{Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')}</small>}{line.personalization?.map(answer => <small key={answer.key}>{answer.label}: {answer.fileId ? <a href={`/api/stall/uploads/${answer.fileId}`} target="_blank" rel="noreferrer">{answer.value}</a> : answer.value}{answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}</small>)}</div><span className="st-num">{money(line.unitCents)}</span><span className="st-qty">× {line.quantity}</span><span className="st-num">{money(line.quantity * line.unitCents)}</span>{gap && <p className="st-short">Short in Pier ({gap.reserved} of {gap.quantity} reserved)</p>}</li> })}</ul>
     </section>
@@ -197,7 +199,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
       {!!sums.discountCents && <p><span>Discount</span><span className="st-money">−{money(sums.discountCents)}</span></p>}
       {order.shipping?.estimate && <p className="st-small">Estimated delivery at checkout {deliveryEstimateLabel(order.shipping.estimate)}</p>}
       {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ${placeName(order.shipping.country ?? 'US', order.shipping.postalCode)}`, !!order.shipping.profiles.length && `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
-      {order.tax&&<><p><span>Sales tax</span><span className="st-money">{money(order.tax.taxCents)}</span></p><details><summary>Tax calculation and transaction</summary><dl className="st-definition"><div><dt>Calculation</dt><dd>{order.tax.calculationId}</dd></div><div><dt>Tax transaction</dt><dd>{order.tax.transactionId??'Awaiting original transaction evidence'}</dd></div></dl></details></>}
+      {order.tax&&<><p><span>Sales tax</span><span className="st-money">{money(order.tax.taxCents)}</span></p>{order.tax.notCollecting&&<p className="st-small">This shop did not collect sales tax in {order.tax.destination.state} when the customer paid.</p>}<details><summary>Tax calculation and transaction</summary><dl className="st-definition"><div><dt>Calculation</dt><dd>{order.tax.calculationId}</dd></div><div><dt>Tax transaction</dt><dd>{order.tax.transactionId??'Not recorded at Stripe yet'}</dd></div></dl></details></>}
       {order.movedFrom&&<>{!!order.movedFrom.taxCents&&<p><span>{taxName} collected in {order.movedFrom.system}</span><span className="st-money">{money(order.movedFrom.taxCents)}</span></p>}<p className="st-small">Moved from {order.movedFrom.system}{order.movedFrom.recordId&&` order ${order.movedFrom.recordId}`}. The payment is there, so refund it there and record the refund here.</p></>}
       <p><span>Order total · {order.currency.toUpperCase()}</span><strong>{money(order.totalCents)}</strong></p>
       {order.includedTax && <p className="st-small">{includedTaxLine(order.includedTax, order.totalCents, money)}</p>}
@@ -211,7 +213,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address>
       {canApprove && can('order.address.correct') && correctable(order) && <CorrectAddress key={order.revision} order={order} busy={busy} run={run} />}</section>}
-    <DeskSubstitution order={order} busy={busy} run={run} />
+    {!wholeRefundDue(order) && <DeskSubstitution order={order} busy={busy} run={run} />}
     {order.substitution?.status !== 'accepted' && (order.shipping?.service.kind === 'pickup' && (!order.shipment || shipmentDraft) ? <PickupPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : hasPhysical && <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' && canPrepare ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> parcel</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
       {(order.status === 'reserved' || order.shipment) && <><h4>Remaining to ship</h4><ul className="st-small st-parcel-lines">{order.lines.filter(line => !line.digitalFile).map(line => <li key={line.sku}>{line.sku} · {remainingQuantity(order, line)} remaining</li>)}</ul></>}
       <Dispatches order={order} />
@@ -221,7 +223,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
         : !order.shipment && <p className="st-small">{stopped || (order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.')}</p>}
       {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
     </section>)}
-    {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refund.label===stripeRefundLabel&&<>{stripeRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p><RefundMail order={order} refundId={refund.id} />{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
+    {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refund.label===stripeRefundLabel&&<>{stripeRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p><RefundMail order={order} refundId={refund.id} />{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??(refund.status==='succeeded'?'Not recorded at Stripe yet':'Recorded at Stripe once the refund succeeds')}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
     {canApprove && can('order.note.add') && <OrderNotes order={order} busy={busy} run={run} owner={owner} />}
     {canApprove && can('order.assign') && <OrderAssignment order={order} staff={staff} busy={busy} run={run} />}
     {canApprove && can('order.claim.open') && !order.erasedAt && (!order.shipping || order.shipping.service.kind === 'ship') &&
@@ -230,8 +232,8 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
     {canApprove && <OrderHistory orderId={order.id} revision={order.revision} busy={busy} />}
     {footer}
     <details className="st-more"><summary>More actions</summary>
-      {!!order.payment && can('refund.prepare') && !outside && !caseRefundDraft(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
-      {!!order.payment && can('order.cancel') && !order.erasedAt && !outside && !shipmentStarted(order.shipment) && !order.pickup?.collection && !order.refunds.some(refund => ['draft', 'pending', 'succeeded'].includes(refund.status)) && <details><summary>Cancel this order</summary><CancelForm order={order} busy={busy} run={run} /></details>}
+      {!!order.payment && can('refund.prepare') && !outside && !caseRefundDraft(order) && !wholePaymentBack(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
+      {!!order.payment && can('order.cancel') && !order.erasedAt && !outside && !wholeRefundDue(order) && !shipmentStarted(order.shipment) && !order.pickup?.collection && !order.refunds.some(refund => ['draft', 'pending', 'succeeded'].includes(refund.status)) && <details><summary>Cancel this order</summary><CancelForm order={order} busy={busy} run={run} /></details>}
       {!!order.payment?.intentId && can('refund.record') && !outside && <details><summary>Record a refund made in Stripe</summary><StripeRefundForm order={order} busy={busy} run={run} /></details>}
       {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />

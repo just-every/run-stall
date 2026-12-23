@@ -72,6 +72,11 @@ try {
    await expect(page.getByRole('button',{name:'Review current total',exact:true})).toBeDisabled()
    await expect(quote.getByRole('button',{name:'Calculate sales tax',exact:true})).toBeDisabled()
    await expect(page.getByText('Checking shipping options…',{exact:true})).toBeHidden()
+   tax.fault='offline'
+   await quote.getByRole('checkbox').check();await quote.getByRole('button',{name:'Calculate sales tax',exact:true}).click()
+   await expect(quote.getByRole('alert')).toContainText('Nothing was charged.')
+   await expect(page.getByRole('button',{name:'Review current total',exact:true})).toBeDisabled()
+   tax.fault=null
    await quote.getByRole('checkbox').check();await quote.getByRole('button',{name:'Calculate sales tax',exact:true}).click()
    await expect(quote.getByText('$6.37',{exact:true})).toBeVisible()
   }

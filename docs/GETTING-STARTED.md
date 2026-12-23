@@ -2,7 +2,7 @@
 
 Start beside your existing shop with two products and a Stripe test payment. A fresh Stall installation has no sample products, stock or orders. You can open the desk before connecting providers; purchases need both Pier and Stripe.
 
-**Stall collects no US sales tax on live payments.** Stripe Tax works here in Stripe's test mode only. If you must collect sales tax, every live sale leaves you to pay it yourself. Decide this with your accountant before the first sale.
+**Stall adds no US sales tax until the owner turns it on.** Until then, if you must collect sales tax, every sale leaves you to pay it yourself. Decide this with your accountant before the first sale. Turning it on needs Stripe Tax, your registration with each state, the address your goods leave from and a tax code for each product. Nobody has tried it with real money yet. Read [US sales tax](SALES-TAX.md).
 
 ## Open your local installation
 

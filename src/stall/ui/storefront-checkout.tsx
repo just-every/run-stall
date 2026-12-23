@@ -198,6 +198,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
       setProblem(errorMessage(error))
       delivery.reload()
       void questions.reload()
+      void tax.refused(error)
     } finally { setWorking(false) }
   }
 
@@ -214,6 +215,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
       else {
         delivery.reload()
         void questions.reload()
+        void tax.refused(error)
       }
       setWorking(false)
     }

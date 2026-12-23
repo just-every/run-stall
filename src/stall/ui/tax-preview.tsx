@@ -44,7 +44,7 @@ export function TaxPreview({configuration}:{configuration:TaxConfiguration}) {
  function changeLine(index:number,key:keyof LineDraft,value:string){setLines(current=>current.map((row,i)=>i===index?{...row,[key]:value}:row));setConsent(false);setResult(undefined)}
  function recover(record:PreviewRecord) {setId(record.id);setCalculationId(record.provider_id??'');setResult(undefined);setConsent(false);setError('')}
  return <details><summary>Address-level tax preview</summary><div className="st-stack">
-  <p>Preview USD tax with your connected Stripe test account. No payment, tax transaction, filing or sale exemption is created. Checkout keeps its current tax treatment.</p>
+  <p>Preview USD tax with your connected Stripe account. No payment, tax transaction, filing or sale exemption is created. Checkout keeps its current tax treatment.</p>
   <button type="button" className="st-secondary" disabled={busy} onClick={()=>void readBoundary()}>Read connected preview boundary</button>
   {boundary&&<details open><summary>Data sent to {boundary.provider}</summary><div className="st-stack">
    <p style={{overflowWrap:'anywhere'}}>Connected account: {boundary.accountId}. {boundary.purpose}.</p>
@@ -77,7 +77,7 @@ export function TaxPreview({configuration}:{configuration:TaxConfiguration}) {
     <label>Original Stripe calculation ID, for recovery<input name="tax-preview-calculation" maxLength={100} value={calculationId} disabled={busy} onChange={event=>{setCalculationId(event.target.value);setConsent(false);setResult(undefined)}} /></label>
     <button type="button" className="st-secondary" disabled={busy} onClick={()=>{setId(crypto.randomUUID());setCalculationId('');setResult(undefined);setConsent(false);setError('')}}>Start a different preview</button>
    </div></details>
-   {boundary&&<label className="st-check"><input name="tax-preview-consent" type="checkbox" required checked={consent} disabled={busy} onChange={event=>setConsent(event.target.checked)} />{boundary.consent}</label>}
+   {boundary&&<label className="st-checkbox"><input name="tax-preview-consent" type="checkbox" required checked={consent} disabled={busy} onChange={event=>setConsent(event.target.checked)} />{boundary.consent}</label>}
    <button disabled={busy||!boundary||!consent}>{busy?'Requesting tax preview…':calculationId?'Recover original tax preview':'Request tax preview'}</button>
   </form>
   {error&&<Notice error>{error} Keep the entered values and original preview ID when recovering an uncertain calculation.</Notice>}

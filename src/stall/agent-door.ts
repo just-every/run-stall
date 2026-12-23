@@ -15,6 +15,7 @@ import { publicationTools } from './agent-publication'
 import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
 import { salesExportTool } from './agent-sales-export'
+import { taxPrepareTool, taxSupportTools } from './agent-tax'
 import { workTool } from './agent-work'
 import { personalAgentPrefix, personalScopes } from './personal-grants'
 import { permits } from './permissions'
@@ -50,8 +51,8 @@ export async function agentResponse(request: Request, original: Bindings) {
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
  const door = { request, trust }
- const support = [...refundTools(env, door), salesExportTool, codeSalesTool(env), ...payoutTools(env)]
- const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), workTool(env)]
+ const support = [...refundTools(env, door), salesExportTool, codeSalesTool(env), ...payoutTools(env), ...taxSupportTools(env)]
+ const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), taxPrepareTool(env, door), workTool(env)]
  const tools = [...catalogTools(), salesTool, ...support, ...delegated]
  return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,

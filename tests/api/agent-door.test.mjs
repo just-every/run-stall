@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { checkTaxAgent } from '../agent-tax.mjs'
 import { installation } from './harness.mjs'
 
 const rpc = (shop, method, params, bearer) => shop.request('/mcp', {
@@ -27,7 +28,7 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.equal(resource.resource, shop.origin + '/mcp')
  assert.deepEqual(resource.scopes_supported, ['catalog:prepare', 'catalog:publish', 'catalog:read', 'catalog:refresh',
   'collections:publish', 'fulfillment:dispatch', 'orders:find', 'orders:list', 'orders:read', 'payouts:read', 'refunds:prepare', 'returns:accept', 'returns:prepare', 'returns:read', 'returns:request', 'sales:codes', 'sales:export', 'sales:read',
-  'shipping:publish', 'storefront:read', 'storefront:refresh', 'work:read'])
+  'shipping:publish', 'storefront:read', 'storefront:refresh', 'tax:prepare', 'tax:read', 'work:read'])
  t.diagnostic('Anonymous /mcp returned 401 with the resource-metadata challenge')
 
  const grant = await shop.api('/api/stall/agent-token', {})
@@ -37,7 +38,7 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.deepEqual(names, ['stall.catalog.list', 'stall.catalog.read'])
  for (const name of ['stall.storefront.inspect', 'stall.storefront.refresh', 'stall.shipping.set', 'stall.collection.save',
   'stall.catalog.prepare', 'stall.order.list', 'stall.shipment.dispatch', 'stall.return.list', 'stall.return.accept', 'stall.return.prepare_refund',
-  'stall.catalog.inspect', 'stall.catalog.publish', 'stall.catalog.refresh', 'stall.payout.list', 'stall.payout.read', 'stall.sales.by_code', 'stall.sales.export', 'stall.sales.reconcile', 'stall.order.read', 'stall.refund.prepare']) {
+  'stall.catalog.inspect', 'stall.catalog.publish', 'stall.catalog.refresh', 'stall.payout.list', 'stall.payout.read', 'stall.sales.by_code', 'stall.sales.export', 'stall.sales.reconcile', 'stall.order.read', 'stall.refund.prepare', 'stall.tax.inspect', 'stall.tax.prepare', 'stall.tax.report']) {
   const refused = await rpc(shop, 'tools/call', { name, arguments: {} }, grant.token)
   assert.equal(refused.status, 403)
   assert.equal((await refused.json()).error.data.code, 'insufficient_scope')
@@ -132,4 +133,7 @@ test('An owner can approve a held catalog read only while its native grant still
   assert.deepEqual([approval.state, approval.code], ['refused', 'insufficient_scope'], exercise)
  }
  t.diagnostic('The valid grant read the product. Revoked, expired, stale-version, and reassigned grants all refused at approval.')
+
+ // The same yes, asked by a paired Business agent for the shop's sales tax settings.
+ await checkTaxAgent(t)
 })

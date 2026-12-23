@@ -18,13 +18,21 @@ export function unresolvedRefund(order: Order) {
 }
 
 const digitalOnly = (order: Order) => !order.lines.some(line => !line.digitalFile)
-const digitalTaxPending = (order: Order) => digitalOnly(order) && order.status === 'paid' && !!order.tax && !order.tax.transactionId
-  && !order.refunds.some(refund => refund.kind === 'address_change' && refund.status === 'succeeded')
+/** Its tax could not be recorded, so the whole payment went back. Nothing is left to do or send. */
+export const wholePaymentBack = (order: Order) => order.refunds.some(refund => refund.kind === 'address_change' && refund.status === 'succeeded')
+/** The sales tax Stripe does not hold yet, for the sale or for one of its refunds. */
+export const openTax = (order: Order) => wholePaymentBack(order) ? undefined : order.taxOpen
+/** Stripe can never record this sale's tax: only returning the whole payment settles the order. */
+export const wholeRefundDue = (order: Order) => ['TAX_DESTINATION_CHANGED', 'TAX_NOT_RECORDED'].includes(openTax(order)?.code ?? '')
+/** The owner names the transaction that Stripe holds. Stall asks again by itself for every other open tax. */
+export const taxTransactionDue = (order: Order) => ['TAX_RECOVERY', 'TAX_MISMATCH'].includes(openTax(order)?.code ?? '')
+const saleTaxPending = (order: Order) => order.status === 'paid' && !!order.tax && !order.tax.transactionId && !wholePaymentBack(order) && (digitalOnly(order) || !!openTax(order))
 
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
   if (unrecordedCents(order)) return 'Refunded in Stripe'
-  if (canceledOrder(order)) return null
+  if (wholePaymentBack(order)) return null
+  if (canceledOrder(order)) return taxTransactionDue(order) ? 'Sales tax pending' : null
   if (order.bankTransfer && !order.payment) return order.bankTransferArchived ? null : 'Awaiting bank transfer'
   if (order.shipment?.status === 'partial') return 'Partly shipped'
   if (order.substitution?.status === 'accepted' && !order.shipment) return 'Replacement draft'
@@ -35,7 +43,7 @@ export function needs(order: Order): string | null {
   if (order.pickup?.collection && !order.pickup.collection.completedAt) return 'Pickup dispatch pending'
   const refund = unresolvedRefund(order)
   if (refund) return `Refund ${refund.status}`
-  if (digitalTaxPending(order)) return 'Sales tax pending'
+  if (saleTaxPending(order) || taxTransactionDue(order)) return 'Sales tax pending'
   if (order.status === 'paid' && !digitalOnly(order)) return 'Not reserved'
   return null
 }
@@ -48,13 +56,13 @@ export function draftOf(order: Order) {
 }
 export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:') || (order.substitution?.status==='proposed'&&order.substitution.proposedBy.startsWith('agent:'))
 
-/** True when reconcile has work to retry: payment or stock not settled, or a provider result still pending. */
-export const pendingWork = (order: Order) => order.substitution?.status !== 'accepted' && !(order.bankTransfer && !order.payment) && (['awaiting_payment', 'checkout_pending', 'shortfall'].includes(order.status) || (order.status === 'paid' && !digitalOnly(order)) || (order.status === 'reserved' && order.shipping?.service.kind !== 'pickup'))
-  || digitalTaxPending(order) || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
+/** True when reconcile has work to retry: payment, stock or sales tax not settled, or a provider result still pending. */
+export const pendingWork = (order: Order) => order.substitution?.status !== 'accepted' && !(order.bankTransfer && !order.payment) && (['awaiting_payment', 'checkout_pending', 'shortfall'].includes(order.status) || (order.status === 'paid' && !digitalOnly(order) && !wholePaymentBack(order) && !wholeRefundDue(order)) || (order.status === 'reserved' && order.shipping?.service.kind !== 'pickup'))
+  || (saleTaxPending(order) || !!openTax(order)) && !wholeRefundDue(order) || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
 
 export const orderTabs = [
   { id: 'needs', label: 'Needs action', counted: true, keep: (order: Order) => needs(order) !== null },
-  { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => !canceledOrder(order) && ['paid', 'reserved', 'shortfall'].includes(order.status) && !digitalOnly(order) },
+  { id: 'unfulfilled', label: 'Unfulfilled', counted: true, keep: (order: Order) => !canceledOrder(order) && !wholePaymentBack(order) && ['paid', 'reserved', 'shortfall'].includes(order.status) && !digitalOnly(order) },
   { id: 'pickup', label: 'Pickup queue', counted: true, keep: (order: Order) => !canceledOrder(order) && order.shipping?.service.kind === 'pickup' && ['paid', 'reserved', 'shortfall'].includes(order.status) && !['pending', 'partial', 'shipped'].includes(order.shipment?.status ?? '') },
   { id: 'shipped', label: 'Shipped', counted: false, keep: (order: Order) => order.status === 'shipped' },
   { id: 'refunds', label: 'Refunds', counted: false, keep: (order: Order) => order.refunds.length > 0 },
@@ -71,6 +79,7 @@ export function paymentPill(order: Order): [string, Tone] {
 }
 export function fulfilmentPill(order: Order): [string, Tone] {
   if (canceledOrder(order)) return ['Canceled', undefined]
+  if (wholePaymentBack(order)) return ['Not sent', undefined]
   const need = needs(order)
   if (need) return [need, ['Refund failed', 'Refund canceled'].includes(need) ? 'bad' : 'need']
   const pickup = pickupSummary(order)
@@ -97,7 +106,10 @@ export function matches(order: Order, query: string) {
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
   if (unrecordedCents(order)) return `Stripe shows ${money(unrecordedCents(order), order.currency)} refunded on this payment that this order does not have, so its money does not match Stripe. An owner or administrator records it here. Until then nothing can be sent or refunded from this order.`
-  if (digitalTaxPending(order)) return 'Payment received. Resolve the sales tax transaction before the buyer can download files.'
+  if (wholePaymentBack(order)) return 'The whole payment was returned because its sales tax could not be recorded. Nothing is left to send.'
+  if (wholeRefundDue(order)) return 'Payment received, but its sales tax cannot be recorded. Do not send this order. Return the whole payment.'
+  if (saleTaxPending(order)) return digitalOnly(order) ? 'Payment received. The buyer can download the files once Stripe holds this order’s sales tax.' : 'Payment received. Nothing can be sent until Stripe holds this order’s sales tax.'
+  if (needs(order) === 'Sales tax pending') return 'Stripe does not hold the sales tax of a refund on this order yet.'
   return canceledOrder(order) ? (order.reservation ? 'Canceled and refunded. Release the stock Pier still holds for this order.' : 'Canceled and refunded.')
     : order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'
     : order.substitution?.status === 'accepted' && !order.shipment ? 'The shopper accepted replacement goods. Review the replacement shipment draft.'

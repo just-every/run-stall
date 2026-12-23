@@ -48,14 +48,21 @@ export async function readTaxConfiguration(env:Bindings):Promise<TaxConfiguratio
  const row=await env.DB.prepare('SELECT revision,value_json FROM st_tax_configuration WHERE id=1').first<{revision:string;value_json:string}>()
  return row?{...JSON.parse(row.value_json),revision:row.revision}:{revision:null,shipFrom:null,categories:[],thresholds:[]}
 }
-export async function saveTaxConfiguration(env:Bindings,actor:Actor,p:SaveTaxConfiguration):Promise<TaxConfiguration> {
- owner(actor);await live(env,actor)
- const previous=await readTaxConfiguration(env)
+export function checkedTaxConfiguration(previous:TaxConfiguration,p:SaveTaxConfiguration):TaxConfigurationValue {
  if((p?.revision??null)!==previous.revision)fail('CHANGED','Tax settings changed elsewhere. Review the current settings before replacing them.')
- const value=configuration(p?.value),revision=crypto.randomUUID(),db=env.DB
+ return configuration(p?.value)
+}
+/** The caller has settled that this actor may write. `guards` must still hold in the same batch. */
+export async function writeTaxConfiguration(env:Bindings,actor:Actor,p:SaveTaxConfiguration,guards:D1PreparedStatement[]=[]):Promise<TaxConfiguration> {
+ await live(env,actor)
+ const previous=await readTaxConfiguration(env),value=checkedTaxConfiguration(previous,p),revision=crypto.randomUUID(),db=env.DB
  const write=previous.revision?db.prepare('UPDATE st_tax_configuration SET revision=?,value_json=? WHERE id=1 AND revision=?').bind(revision,JSON.stringify(value),previous.revision):db.prepare('INSERT OR IGNORE INTO st_tax_configuration(id,revision,value_json) VALUES(1,?,?)').bind(revision,JSON.stringify(value))
- await commit(db,actor,[write,changed(db),audit(db,actor,'shop','tax.configuration-saved')])
+ await commit(db,actor,[...guards,write,changed(db),audit(db,actor,'shop','tax.configuration-saved')])
  return {...value,revision}
+}
+export async function saveTaxConfiguration(env:Bindings,actor:Actor,p:SaveTaxConfiguration):Promise<TaxConfiguration> {
+ owner(actor)
+ return writeTaxConfiguration(env,actor,p)
 }
 type ExemptionRow={id:string;revision:string;customer_email:string;state:string;evidence_reference:string;expires_on:string;revoked:number;reviewed_by:string;reviewed_at:string;restored:number}
 const exemption=(row:ExemptionRow):TaxExemption=>({id:row.id,revision:row.revision,customerEmail:row.customer_email,state:row.state,evidenceReference:row.evidence_reference,expiresOn:row.expires_on,revoked:!!row.revoked,reviewedBy:row.reviewed_by,reviewedAt:row.reviewed_at,restored:!!row.restored})

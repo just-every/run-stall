@@ -119,7 +119,7 @@
     {
       "name": "stall.refund.prepare",
       "title": "Prepare a refund for review",
-      "description": "Draft a refund against the exact order revision: purchased items by SKU and quantity (Stall computes the amount), or a goodwill amount in cents of the shop's currency. The order must have been sent. A person must approve in Stall. Recheck the refund ID with stall.order.read.",
+      "description": "Draft a refund against the exact order revision: purchased items by SKU and quantity (Stall computes the amount), or a goodwill amount in cents of the shop's currency. On an order with sales tax, a goodwill amount also needs taxShare or taxUnchanged; a lost parcel needs only cause. The order must have been sent. A person must approve in Stall. Recheck the refund ID with stall.order.read.",
       "scope": "refunds:prepare",
       "readOnly": false,
       "classes": ["standard"],
@@ -182,7 +182,7 @@
     {
       "name": "stall.sales.reconcile",
       "title": "Reconcile recorded sales",
-      "description": "Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
+      "description": "Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. grossSalesCents and products hold no tax added at checkout; recorded and refund amounts do, and taxCents is the part owed to the state. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
       "scope": "sales:read",
       "readOnly": true,
       "classes": ["standard"],
@@ -223,6 +223,33 @@
       "readOnly": false,
       "classes": ["external"],
       "clauses": ["STORE-001", "AGENT-001"]
+    },
+    {
+      "name": "stall.tax.inspect",
+      "title": "See what live sales tax still needs",
+      "description": "Read whether taxed sales are on, what is missing before they can be, who does each step, products without a Stripe tax code, orders whose tax is open, the price and the limits. Only the owner turns taxed sales on, at decision.at. This tool changes nothing.",
+      "scope": "tax:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["TAX-001", "AGENT-001"]
+    },
+    {
+      "name": "stall.tax.prepare",
+      "title": "Prepare the sales tax settings",
+      "description": "Save the US address the goods leave from, Stripe tax codes for SKUs, or both, against configurationRevision from stall.tax.inspect. Works only while taxed sales are off, and never turns them on: only the owner does. Use an address the owner gave you. The owner answers for each code; Stall checks only its form.",
+      "scope": "tax:prepare",
+      "readOnly": false,
+      "classes": ["external"],
+      "clauses": ["TAX-001", "AGENT-001"]
+    },
+    {
+      "name": "stall.tax.report",
+      "title": "Report sales tax by state and month",
+      "description": "Add up recorded US sales tax for each month, state and channel: sales before tax, tax collected, tax given back in refunds and net tax, in cents. Tax is owed to the state and is not income. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. No customer or order details.",
+      "scope": "tax:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["TAX-001", "AGENT-001"]
     },
     {
       "name": "stall.work.list",
@@ -340,6 +367,16 @@
     { "id": "codes", "tool": "stall.sales.by_code", "args": { "codes": [{ "code": "PARTNER5" }] }, "expect": [{ "class": "standard" }] },
     { "id": "export", "tool": "stall.sales.export", "args": {}, "expect": [{ "class": "standard" }] },
     { "id": "sales", "tool": "stall.sales.reconcile", "args": {}, "expect": [{ "class": "standard" }] },
+    {
+      "id": "tax", "tool": "stall.tax.inspect", "args": {},
+      "target": { "kind": "storefront", "id": "shop" }, "expect": [{ "class": "standard" }]
+    },
+    {
+      "id": "taxCodes", "tool": "stall.tax.prepare",
+      "args": { "revision": { "$from": "tax", "pointer": "/configurationRevision" }, "taxCodes": [{ "sku": "DOOR-MUG", "taxCode": "txcd_99999999" }] },
+      "target": { "kind": "storefront", "id": "shop" }, "expect": [{ "class": "external", "facts": { "counterparty": "public", "measure": 1 } }]
+    },
+    { "id": "taxReport", "tool": "stall.tax.report", "args": {}, "expect": [{ "class": "standard" }] },
     { "id": "work", "tool": "stall.work.list", "args": { "limit": 1 }, "expect": [{ "class": "standard" }] }
   ],
   "witness": { "tool": "stall.catalog.list", "args": { "limit": 1 } }
