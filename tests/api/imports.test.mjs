@@ -885,6 +885,15 @@ test('MIGRATE-001: Shopify redirect preview and replay preserve direct product l
     assert.equal((await h.request(paths[0] + '/?campaign=old', { method: 'HEAD', as: '' })).headers.get('location'), '/shop/redirect-mug');
     assert.equal((await h.request(paths[0], { method: 'POST', body: {}, as: '' })).status, 404);
     assert.equal((await h.request('/chain', { as: '' })).status, 404);
+    // Squarespace keeps a product at /<store page>/p/<slug>, and that store page is often called shop.
+    for (const path of ['/shop/p/redirect-mug', '/pots/p/redirect-mug/']) {
+      const old = await h.request(path, { as: '' });
+      assert.equal(old.status, 301, path);
+      assert.equal(old.headers.get('location'), '/shop/redirect-mug');
+    }
+    assert.equal((await h.request('/shop/p/never-listed', { as: '' })).status, 404);
+    const squarespace = await h.api(endpoint + '/preview', { csv: 'Redirect from,Redirect to\n/shop/p/mug-2019,/shop/p/redirect-mug\n/shop/x/mug,/shop/redirect-mug' });
+    assert.deepEqual(squarespace.rows.map(row => [row.status, row.destination ?? row.code]), [['ready', '/shop/redirect-mug'], ['error', 'SOURCE_CONFLICT']]);
 
     const mappings = paths.map(fromPath => ({ fromPath, productId: 'REDIRECT-MUG' }));
     assert.deepEqual((await h.api('/api/stall/exports/records')).redirects, mappings);

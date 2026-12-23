@@ -21,7 +21,7 @@ export async function shopRedirect(request: Request, env: Bindings): Promise<Res
  if (!source || reservedRedirectSource(source)) return null
  const target = await env.DB.prepare(`SELECT r.product_id AS saved,p.value_json FROM st_shop_redirects r
   LEFT JOIN st_products p ON p.id=r.product_id WHERE r.from_path=?`).bind(source).first<{ saved: string; value_json: string | null }>()
- // Without a saved row, a product or collection address from Shopify finds the same handle here.
+ // Without a saved row, a product or collection address from the old shop finds the same handle here.
  if (!target) {
   const old = legacyPath(source)
   if (!old) return null

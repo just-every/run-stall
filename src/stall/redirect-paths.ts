@@ -13,9 +13,11 @@ export function legacyHandle(source: string): string {
 }
 
 export const collectionPath = (handle: string) => `/shop?collection=${handle}`
-/** What a Shopify product or collection address pointed at, from a canonical path. */
+/** Squarespace keeps a product at /<store page>/p/<slug>. The store page is often called shop. */
+const squarespaceProduct = /^\/[^/]+\/p\/([^/]+)$/
+/** What a Shopify or Squarespace product, or a Shopify collection address pointed at, from a canonical path. */
 export function legacyPath(path: string): { kind: 'product' | 'collection'; name: string } | null {
- const product = /^(?:\/collections\/[^/]+)?\/products\/([^/]+)$/.exec(path), collection = /^\/collections(?:\/([^/]+))?$/.exec(path)
+ const product = /^(?:\/collections\/[^/]+)?\/products\/([^/]+)$/.exec(path) ?? squarespaceProduct.exec(path), collection = /^\/collections(?:\/([^/]+))?$/.exec(path)
  return product ? { kind: 'product', name: decodeURIComponent(product[1]) } : collection ? { kind: 'collection', name: decodeURIComponent(collection[1] ?? 'all') } : null
 }
 
@@ -39,5 +41,5 @@ export function productRedirectHandle(path: string): string | undefined {
 export function reservedRedirectSource(path: string): boolean {
  const segment = decodeURIComponent(path.split('/')[1]).toLowerCase()
  return reserved.has(segment) || segment.startsWith('.') || segment.startsWith('_') ||
-  (segment === 'shop' && (path === '/shop/contact' || path === contactProductPath || !productRedirectHandle(path)))
+  (segment === 'shop' && (path === '/shop/contact' || path === contactProductPath || !(productRedirectHandle(path) || squarespaceProduct.test(path))))
 }
