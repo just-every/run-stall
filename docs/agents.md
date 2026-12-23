@@ -176,6 +176,8 @@ the shelf at once. Request `stock:elsewhere` and make one call for each order th
   use the day of the sale and keep to it for that sale. The goods must come off first.
 - Place and number identify the sale. If the owner tells you twice, call again: the answer
   says `alreadyRecorded` and nothing changes. Capital letters make no difference.
+- Once a week, ask for that place's list of orders or its statement and look for numbers you
+  have not recorded. Ask the owner what was in each and record it: nobody told you of that sale.
 - `left` is what is free now. Tell the owner to show that number in every other place.
 - Once the parcel has left, make the same call with `"sent":true`. Goods sold at a market are
   sent straight away.

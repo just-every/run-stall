@@ -322,9 +322,10 @@ both places, so read [what stays by hand](#selling-in-both-places) first.
    Read every row with a **Check**. Shorten the names. Write `etsy` under **Move**
    for pieces there is only one of: they are counted in Pier and stay for sale on
    Etsy alone. Write `no` for reserved listings and downloads, which have no shelf
-   to count. Write `draft` for a piece that needs a name or an
-   initial from the buyer: Etsy's file does not say which these are, and applying
-   the file publishes every piece that is not a draft.
+   to count. You can sell a download here too: add it under **Products** with a
+   variant that has the file attached as a private download. Write `draft` for a
+   piece that needs a name or an initial from the buyer: Etsy's file does not say
+   which these are, and applying the file publishes every piece that is not a draft.
 4. **Prepare.** Run the same command again. It names what is still missing, or
    writes the files and `report.json`. Where the text of a listing mentions Etsy
    ("message me on Etsy"), the product arrives as a draft. Rewrite those texts in
@@ -364,6 +365,8 @@ agree only while someone corrects them:
   Tell it again when the parcel has left. If you cannot look up the number, say so
   and tell it anyway: the piece must come off first. A market or a shop counter works
   the same way, with its date as the number.
+- Once a week, send your agent Etsy's monthly statement (**Finances**). It lists every
+  order number, so the agent finds the sale you forgot to tell it about.
 - Without an agent, enter a sales order in Pier for one customer such as "Etsy
   sales", with Etsy's order number. Name the warehouse, or nothing is set aside.
   Dispatch it when the parcel goes. Do not enter the sale in Stall: it would count
