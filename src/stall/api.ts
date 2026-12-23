@@ -72,6 +72,7 @@ import { businessTimeZone,configureShop } from './preferences'
 import { orderNoteCommand } from './order-notes'
 import { createManualOrder,draftOrderCommand,orderDrafts,publicInvoice,recordBankTransfer } from './manual-orders'
 import { bankTransferAvailable,bankTransferSettings,configureBankTransfer } from './bank-transfer'
+import { correctAddress } from './order-address'
 import { assignOrder } from './order-assignment'
 import { parcelClaimCommand,parcelClaimDesk } from './parcel-claims'
 import { orderHistory,searchOrders } from './order-search'
@@ -312,6 +313,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='payment.bank-transfer.configure') result=await configureBankTransfer(env,actor,payload)
    else if(['order.claim.open','order.claim.update','order.claim.close'].includes(type)) result=await parcelClaimCommand(env,actor,type,payload)
    else if(type==='order.assign') result=await assignOrder(env,actor,payload)
+   else if(type==='order.address.correct') result=await correctAddress(env,actor,payload)
    else if(type==='shipping.configure') result=await configureShipping(env,actor,payload)
    else if(['shipping.profile.save','shipping.profile.delete'].includes(type)) result=await profileCommand(env,actor,type,payload)
    else if(type==='shipping.place') result=await placeCommand(env,actor,payload)

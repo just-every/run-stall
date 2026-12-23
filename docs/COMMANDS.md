@@ -21,6 +21,7 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 | `shop.configure` | `timeZone` | Person saves a canonical IANA time zone for business displays; timestamp fields remain UTC. |
 | `order.mail.send` | `orderId,revision,notice:"confirmation"\|"pickup"\|"tracking",dispatchId?` | Person sends one order mail that is known not to have gone out: the tracking mail of a parcel an agent sent, the shipping reference of a parcel a person sent and Pier has no tracking for, or a mail the managed relay refused for a reason the owner has since cleared. A mail that went out, or may have, is refused. |
 | `order.assign` | `orderId,revision,assigneeId` | Person assigns active staff, or passes null to unassign. Responsibility is revision-checked and grants no access; history is retained. |
+| `order.address.correct` | `orderId,revision,name,line1,line2?,city` | Person corrects the recipient, street and city of a paid order before any parcel leaves. State, postal code and country stay; an order with calculated sales tax is refused. A note keeps the earlier address. |
 | `order.note.add` | `orderId,revision,text` | Signed-in owner/admin appends an attributable internal note (up to 2,000 characters). |
 | `order.note.redact` | `orderId,revision,noteId,reason` | Owner replaces note text and records redaction attribution/reason. |
 | `order.tag.add` / `order.tag.remove` | `orderId,revision,tag` | Signed-in owner/admin adds/removes an internal plain-text tag (up to 50 tags, 40 characters each). |
