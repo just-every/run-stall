@@ -4748,7 +4748,7 @@
       "executable": false
     },
     "src/stall/substitutions.ts": {
-      "sha256": "0624fafa8a6a67b23081389b8df9a1c7cb420a31632306df7912e9c96237c358",
+      "sha256": "d543ee4bed9e432eab17137c42e5ff2430a589a9070d57f213e8f9afcd127f88",
       "executable": false
     },
     "src/stall/tax/agent-configuration.ts": {
@@ -5612,7 +5612,7 @@
       "executable": false
     },
     "tests/api/substitutions.test.mjs": {
-      "sha256": "a2ec33f2ccfb14fcb609c874f65ca6791c105795fdcc19cd50ca995922610c9f",
+      "sha256": "f7415ca05d806a9ea8b12d87247f85eb44fdc3dde01c991afc4d3e5b0a4f6985",
       "executable": false
     },
     "tests/api/tax-commerce.mjs": {

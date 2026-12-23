@@ -1,7 +1,9 @@
 import type { Bindings } from '../auth.server'
 import { customerSessionGuard,ownOrder } from './customers/account'
+import { addressUndecided,refuseUndecided } from './address-change'
+import { noteAddressChange } from './address-decision'
 import { approvalAuthority,exactRevision } from './fulfilment'
-import { actorLabel,approval,canOfferSubstitution,fail,physicalLines,requirePerson,shortageDraft,text,type Actor,type Order,type SubstitutionChange,type SubstitutionLine } from './model'
+import { actorLabel,approval,canOfferSubstitution,fail,physicalLines,refuseUnrecorded,requirePerson,shortageDraft,text,unrecordedCents,type Actor,type Order,type SubstitutionChange,type SubstitutionLine } from './model'
 import { decimal,originalReservationAttempted,substitutionStock } from './pier'
 import { originalReservationWork } from './pier-work'
 import { assertRiskClear,riskBlock } from './risk'
@@ -51,11 +53,16 @@ function checkedLines(order:Order,changes:SubstitutionChange[],stock:Stock) {
 function eligible(order:Order) {
  if(order.substitution?.status==='accepted'||!canOfferSubstitution(order))
   fail('SUBSTITUTION_ORDER','Substitutions require a paid order without a shipment, an active refund, or reserved stock.')
+ // Replacement goods leave under the same conditions as the original ones.
+ refuseUnrecorded(order)
+ refuseUndecided(order)
 }
 
 export async function substitutionCommand(env:Bindings,actor:Actor,type:string,input:Record<string,unknown>) {
- const order=await readOrder(env.DB,text(input.orderId,'Order'))
- exactRevision(order,input)
+ const reviewed=await readOrder(env.DB,text(input.orderId,'Order'))
+ exactRevision(reviewed,input)
+ // An order whose stock was never asked for has not had its address compared yet.
+ const order=await noteAddressChange(env,reviewed,actor)
  eligible(order)
  await assertRiskClear(env,order.id)
  if(type==='substitution.propose') {
@@ -76,6 +83,7 @@ export async function acceptSubstitution(env:Bindings,shopper:Actor,order:Order,
  const offer=order.substitution
  if(offer?.id!==offerId||offer.status==='proposed') fail('SUBSTITUTION_CHANGED','This offer changed. Refresh your order to review the current offer.')
  if(offer.status==='accepted') return order
+ if(unrecordedCents(order)||addressUndecided(order)) fail('SUBSTITUTION_STALE','The shop has to look at this order again before it can send a replacement. Contact the shop.')
  eligible(order)
  await assertRiskClear(env,order.id)
  const db=env.DB,{sql,args}=approvalAuthority(offer.approval)

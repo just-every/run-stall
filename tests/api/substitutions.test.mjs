@@ -57,7 +57,13 @@ test('AI-001: a verified shopper accepts one exact stock substitution after staf
   assert.equal((await approve(proposed,{...agent,status:403})).error.code,'PERSON_REQUIRED')
   assert.equal((await approve({...proposed,revision:paid.revision},{status:409})).error.code,'CHANGED')
 
+  // A payment that went back in Stripe buys no replacement, whether it went back before the offer or after it.
+  const noted=value=>h.db.prepare("UPDATE st_orders SET value_json=json_patch(value_json,json(?)) WHERE id=?").bind(JSON.stringify({stripeRefunds:value}),paid.id).run()
+  const back=[{id:'re_elsewhere',amountCents:paid.totalCents,at:new Date().toISOString()}]
+  await noted(back);assert.equal((await approve(proposed,{status:409})).error.code,'STRIPE_REFUND');await noted(null)
+
   const approved=await approve(proposed)
+  await noted(back);assert.equal((await accept(firstOffer,{status:409})).error.code,'SUBSTITUTION_STALE');await noted(null)
   assert.equal(approved.substitution.status,'offered')
   assert.equal(approved.substitution.shipmentDraft,undefined)
   assert.deepEqual((await own()).substitution.changes,[{
