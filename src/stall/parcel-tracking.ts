@@ -1,4 +1,4 @@
-import { fail, type ParcelTracking, type PierDispatch } from './model'
+import { fail, type ParcelTracking, type PierDispatch, type Shipment } from './model'
 
 export function trackingCode(value: unknown) {
  const code = typeof value === 'string' && value.length <= 500 ? value.trim() : ''
@@ -23,6 +23,16 @@ export function tellableTracking(observed: PierDispatch['tracking'], reference: 
  if (approved) return [approved]
  const typed = typedTracking(reference)
  return typed ? [{ trackingCode: typed }] : observed
+}
+
+type Parcelled = { id: string; shipment?: Pick<Shipment, 'reference' | 'tracking' | 'dispatches'> }
+/** Spaces, dashes, case and the carrier's name in front do not make another number. */
+const plainNumbers = (tracking: PierDispatch['tracking']) => tracking.flatMap(entry => entry.trackingCode ? [entry.trackingCode.replace(carriers, '').replace(/[\s-]/g, '').toUpperCase()] : [])
+/** Other orders whose customer was told, or is about to be told, the number typed for this parcel. */
+export function ordersWithTracking<Named extends Parcelled>(orders: Named[], orderId: string, reference: string, tracking?: ParcelTracking): Named[] {
+ const typed = plainNumbers(tellableTracking([], reference, tracking))
+ return typed.length ? orders.filter(({ id, shipment }) => id !== orderId && shipment &&
+  plainNumbers([...tellableTracking([], shipment.reference, shipment.tracking), ...(shipment.dispatches ?? []).flatMap(dispatch => dispatch.tracking)]).some(number => typed.includes(number))) : []
 }
 
 /** What a person wants the customer to be sent about a parcel they carried to the carrier themselves. */

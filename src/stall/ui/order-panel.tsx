@@ -28,6 +28,7 @@ import { deliveryEstimateLabel } from './shipping-options'
 import { ParcelClaims } from './parcel-claims'
 import { RefundMail, UnsentMail } from './order-mail'
 import { DeskSubstitution } from './substitution'
+import { SameTracking } from './same-tracking'
 
 const moneyOf = (order: Order) => (cents: number) => inCurrency(cents, order.currency)
 type Editing = 'shipment' | 'refund' | null
@@ -96,7 +97,7 @@ const refusalLine = (code: string) => code === 'charge_already_refunded' ? 'Stri
   : code === 'resource_missing' ? 'Stripe refused this refund because the connected Stripe key cannot see this payment. A test payment needs the test key it was made with. After that:'
   : `Stripe refused this refund and no money moved${code === 'refused' ? '' : ` (${code})`}. See the payment in Stripe for the reason.`
 
-function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Order; busy: boolean; run: Run; canApprove: boolean; editing: Editing; edit: (to: Editing) => void }) {
+function NextStep({ order, orders, busy, run, canApprove, editing, edit }: { order: Order; orders: Order[]; busy: boolean; run: Run; canApprove: boolean; editing: Editing; edit: (to: Editing) => void }) {
   const can=useCan()
   const editButton = useRef<HTMLButtonElement>(null)
   const openedHere = useRef(false)
@@ -115,7 +116,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
   return <>
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
-      {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} /></>
+      {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} />{!editing && <SameTracking orders={orders} orderId={order.id} reference={shipment.reference} tracking={shipment.tracking} />}</>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">{refund.kind==='cancellation'?'From an accepted cancellation':'From a return inspection'}</a></>}{order.movedFrom&&<> <strong>Refund {order.movedFrom.recordId} in {order.movedFrom.system} first. Approving here only records it.</strong></>}</p>
         : (outside || !retry && order.shipment?.status !== 'pending') && <p>{statusLine(order)}</p>}
       {outside && canApprove && can('refund.record') && <StripeRefundForm order={order} busy={busy} run={run} />}
@@ -138,6 +139,7 @@ function NextStep({ order, busy, run, canApprove, editing, edit }: { order: Orde
 
 type OrderDetailsProps = {
   order: Order
+  orders: Order[]
   staff: Record<string, string>
   busy: boolean
   run: Run
@@ -171,7 +173,7 @@ export function OrderPanel({ previous, next, ...details }: OrderDetailsProps & {
   </div>
 }
 
-function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, footer }: OrderDetailsProps) {
+function OrderDetails({ order, orders, staff, busy, run, canApprove, owner, agentMail, footer }: OrderDetailsProps) {
   const can=useCan(), money = moneyOf(order)
   const { shortTime } = useBusinessTime()
   const person = usePerson(), short = shortBy(order), details = order.shippingDetails, name = customerName(order), address = details?.address
@@ -186,7 +188,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
   const canPrepare = can('shipment.prepare') && !stopped, sums = orderSums(order)
   return <>
     <div className="st-panel-customer"><div><h3>{name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
-    <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
+    <NextStep order={order} orders={orders} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     <section className="st-panel-block"><h3>Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})</h3>
       <ul className="st-items">{order.lines.map(line => { const gap = line.itemId ? short[line.itemId] : undefined; return <li key={line.sku}><div><span>{line.name}</span><small>{line.sku}{line.digitalFile && ' · Digital download'}</small>{line.description && <small>{line.description}</small>}{line.variant && <small>{Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')}</small>}{line.personalization?.map(answer => <small key={answer.key}>{answer.label}: {answer.fileId ? <a href={`/api/stall/uploads/${answer.fileId}`} target="_blank" rel="noreferrer">{answer.value}</a> : answer.value}{answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}</small>)}</div><span className="st-num">{money(line.unitCents)}</span><span className="st-qty">× {line.quantity}</span><span className="st-num">{money(line.quantity * line.unitCents)}</span>{gap && <p className="st-short">Short in Pier ({gap.reserved} of {gap.quantity} reserved)</p>}</li> })}</ul>
     </section>
@@ -215,9 +217,9 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
     {order.substitution?.status !== 'accepted' && (order.shipping?.service.kind === 'pickup' && (!order.shipment || shipmentDraft) ? <PickupPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : hasPhysical && <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' && canPrepare ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> parcel</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
       {(order.status === 'reserved' || order.shipment) && <><h4>Remaining to ship</h4><ul className="st-small st-parcel-lines">{order.lines.filter(line => !line.digitalFile).map(line => <li key={line.sku}>{line.sku} · {remainingQuantity(order, line)} remaining</li>)}</ul></>}
       <Dispatches order={order} />
-      {shipmentDraft && editing === 'shipment' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} initial={order.shipment} onCancel={() => setEditing(null)} />
+      {shipmentDraft && editing === 'shipment' && canPrepare ? <ShipForm key={order.revision} order={order} orders={orders} busy={busy} run={run} initial={order.shipment} onCancel={() => setEditing(null)} />
         : activeParcel && order.shipment ? <><h4>{shipmentDraft ? 'Parcel for approval' : order.shipment.approval?.by.startsWith('agent:') ? 'Delegated parcel' : 'Approved parcel'}</h4><p className="st-reference">{order.shipment.reference}</p>{order.shipment.tracking && <p className="st-small">Tracking for the customer: {order.shipment.tracking.trackingCode}{order.shipment.tracking.trackingUrl && ` · ${order.shipment.tracking.trackingUrl}`}</p>}<ParcelContents order={order} lines={order.shipment.lines} /><p className="st-small">Prepared by {person(order.shipment.preparedBy)}</p><ApprovalRecord approval={order.shipment.approval} /></>
-        : order.status === 'reserved' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} />
+        : order.status === 'reserved' && canPrepare ? <ShipForm key={order.revision} order={order} orders={orders} busy={busy} run={run} />
         : !order.shipment && <p className="st-small">{stopped || (order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.')}</p>}
       {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
     </section>)}

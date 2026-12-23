@@ -4,13 +4,14 @@ import type { Order, Run } from './types'
 import type { Shipment, ShipmentLine } from '../model'
 import { money } from './api'
 import { humanLabel, shortId } from './presentation'
+import { SameTracking } from './same-tracking'
 
 const units = 1_000_000
 const lineUnits = (itemId: string, lines: ShipmentLine[]) => lines.reduce((sum, line) => line.itemId === itemId ? sum + Math.round(Number(line.quantity) * units) : sum, 0)
 export const parcelQuantity = (itemId: string, lines: ShipmentLine[]) => lineUnits(itemId, lines) / units
 export const remainingQuantity = (order: Order, line: Order['lines'][number]) => order.status === 'shipped' || !line.itemId ? 0 : (line.quantity * units - lineUnits(line.itemId, order.shipment?.dispatches?.flatMap(dispatch => dispatch.lines ?? []) ?? [])) / units
 
-export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order; busy: boolean; run: Run; initial?: Shipment; onCancel?: () => void }) {
+export function ShipForm({ order, orders, busy, run, initial, onCancel }: { order: Order; orders: Order[]; busy: boolean; run: Run; initial?: Shipment; onCancel?: () => void }) {
   const available = order.lines.filter(line => line.itemId && !line.digitalFile).map(line => ({ ...line, max: Math.floor(remainingQuantity(order, line)) })).filter(line => line.max > 0)
   const [reference, setReference] = useState(initial?.reference ?? '')
   const [code, setCode] = useState(initial?.tracking?.trackingCode ?? ''), [link, setLink] = useState(initial?.tracking?.trackingUrl ?? '')
@@ -30,6 +31,7 @@ export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order
     <label>Shipping reference<input autoFocus={!!initial} required maxLength={160} value={reference} disabled={busy} placeholder="Carrier or your own parcel name" onChange={event => setReference(event.target.value)} /></label>
     <label>Tracking number for the customer (optional)<input maxLength={500} value={code} required={!!link.trim()} disabled={busy} onChange={event => setCode(event.target.value)} /></label>
     <label>Tracking link (optional)<input type="url" pattern="https://.*" maxLength={1000} value={link} disabled={busy} placeholder="https://" onChange={event => setLink(event.target.value)} /></label>
+    <SameTracking orders={orders} orderId={order.id} reference={reference} tracking={tracking} />
     <p className="st-small">With a tracking number, the customer gets one email when you approve the parcel. Without one, Stall sends nothing about it unless a label from Pier brings its own.</p>
     <fieldset disabled={busy}><legend>Quantities in this parcel</legend>
       {available.map(line => <label key={line.sku}>{line.name} ({line.sku})<input type="number" min={0} max={line.max} step={1} value={quantities[line.sku] ?? ''} onChange={event => setQuantities({ ...quantities, [line.sku]: event.target.value })} /></label>)}

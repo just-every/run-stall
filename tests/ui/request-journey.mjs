@@ -20,7 +20,7 @@ try {
   }
   const before = (await h.api('/api/stall/state')).orders.find(o => o.id === shipped)
   let as = h.cookie
-  await journey.context.unroute('**/api/stall/**')
+  // The newest route answers first. The kit's own stays: taking it away while the page still waits for an answer hands that request to the network.
   await journey.context.route('**/api/stall/**', async route => {
     const req = route.request(), url = new URL(req.url())
     const headers = Object.fromEntries(Object.entries(req.headers()).filter(([name]) => name === 'x-stall-order-token')), raw = req.postDataBuffer(), type = req.headers()['content-type'] ?? ''

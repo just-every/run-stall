@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { archive, installation, restore } from './harness.mjs'
-import { deliverWebhook, publish, purchase, stripeEdge } from './network.mjs'
+import { publish, stripeEdge } from './network.mjs'
+import { checkStoppedBuyerMail, cups } from './stopped-buyer-mail.mjs'
 import { volumeStock } from './volume-stock.mjs'
 
 const day = 86_400_000
@@ -36,7 +37,7 @@ function mailRelay() {
 }
 
 export async function stopsJourney() {
- const relay = mailRelay(), stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
+ const relay = mailRelay(), stock = volumeStock(['MUG-BLUE', ...cups]), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
  const settings = {
   outboundService: request => new URL(request.url).hostname === 'relay.example.test' ? relay.handle(request) : edge.handle(request),
   bindings: { PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
@@ -182,10 +183,7 @@ export async function stopsJourney() {
   assert.deepEqual([toldOf(lea).length, toldOf('lea@xn--kln-sna.example').length], [0, 1])
 
   // Mail about their own order still goes to somebody who said stop.
-  const bought = await purchase(h, edge, { email: eve, skus: ['MUG-BLUE'], quantities: [1] })
-  assert.equal((await deliverWebhook(h, secret, edge.pay(bought.session.id))).response.status, 200)
-  const confirmation = relay.sent.find(mail => mail.to === eve)
-  assert.ok(confirmation?.kind === 'transactional' && confirmation.subject !== 'Your basket is waiting')
+  await checkStoppedBuyerMail({ shop: h, edge, secret, sent: relay.sent, email: eve })
 
   // After an erasure only a one-way mark is left. A stop that comes later does not bring the address back.
   const paul = 'paul@example.test'

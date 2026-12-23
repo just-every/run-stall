@@ -58,9 +58,15 @@ try {
   for (const order of [...paid, unpaid]) await page.getByRole('checkbox', { name: `Pack order ${label(order)}` }).check()
   await panel.getByRole('button', { name: 'Review batch', exact: true }).click()
   await expect(panel.getByText(`Order ${label(unpaid)} · Payment has not been recorded or verified.`)).toBeVisible()
-  for (const [index, order] of paid.entries())
-    await panel.getByLabel(`Tracking reference for order ${label(order)}`).fill(`USPS DEMO-${index + 1}`)
-  await panel.getByRole('button', { name: 'Review tracking references' }).click()
+  // One number for two orders is pointed out on both of them before anything is dispatched.
+  const repeated = panel.getByText('has this tracking number too', { exact: false })
+  for (const references of [['USPS 9400 1000 0000 0000 0000 01', '9400100000000000000001'], ['USPS DEMO-1', 'USPS DEMO-2']]) {
+    for (const [index, order] of paid.entries()) await panel.getByLabel(`Tracking reference for order ${label(order)}`).fill(references[index])
+    await panel.getByRole('button', { name: 'Review tracking references' }).click()
+    await expect(panel.getByRole('button', { name: 'Approve dispatch' })).toBeVisible()
+    await expect(repeated).toHaveCount(references[0].includes('DEMO') ? 0 : 2)
+    if (await repeated.count()) await panel.getByRole('button', { name: 'Edit tracking references' }).click()
+  }
   await expect(panel.getByText('USPS DEMO-1', { exact: false })).toBeVisible()
   await page.setViewportSize({ width: 390, height: 1000 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Batch review fits a 390px viewport')

@@ -606,6 +606,16 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   await deliverWebhook(h,secret,edge.pay(reduced.id,home));
   assert.match(confirmed('A$67.55'),/— A\$64\.00\n\nShipping: A\$9\.95\nDiscount: -A\$6\.40\nTotal: A\$67\.55\nIncludes GST: A\$6\.14/);
 
+  // The discount of an earlier currency is no part of this budget, so the promotion ends where the shop's currency changed.
+  const again=()=>h.api('/api/stall/promotions/quote',{lines,customerEmail:'second@example.test',promotionCode:'WOOL10',shipping:{country:'AU',postalCode:'7250'}},{as:''});
+  const listed=async()=>(await h.api('/api/stall/promotions')).promotions.map(({otherCurrencyUses})=>otherCurrencyUses);
+  const sellIn=code=>h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.currency',?) WHERE id=?").bind(code,reducedId).run();
+  assert.deepEqual([(await again()).applicable,await listed()],[true,[0,0]]);
+  await sellIn('usd');
+  const ended=await again();
+  assert.deepEqual([ended.applicable,ended.reason,(await listed()).sort()],[false,'CURRENCY',[0,1]]);
+  await sellIn(currency);
+
   const sale=(address,total)=>({idempotencyKey:randomUUID(),customerEmail:'staff-sale@example.test',name:address.name,address,lines,expectedTotalCents:total,amountCents:total,method:'cash',receivedOn:new Date(Date.now()-86400000).toISOString().slice(0,10)});
   await h.command('order.manual',sale(texas,8395),{status:400});
   const recorded=await h.command('order.manual',sale(nz,8395));

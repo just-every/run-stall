@@ -1,7 +1,7 @@
 import { promotionRule,storedRule } from './rules'
 import type { Bindings } from '../../auth.server'
 import { audit,changed,commit,digest,live } from '../access'
-import { fail,integer,requirePerson,text,type Actor } from '../model'
+import { fail,integer,requirePerson,shopCurrency,text,type Actor } from '../model'
 import { instant,promotionCode,type Promotion } from './model'
 
 export function manager(actor:Actor) {
@@ -12,8 +12,9 @@ export async function promotionList(env:Bindings,actor:Actor) {
  manager(actor);await live(env,actor)
  const rows=await env.DB.prepare(`SELECT p.rule_json,p.id,p.revision,p.starts_at AS startsAt,p.ends_at AS endsAt,p.minimum_cents AS minimumBasketCents,p.max_customer_uses AS maxUsesPerCustomer,p.max_total_uses AS maxTotalUses,p.max_discount_cents AS maxShippingDiscountCents,p.revoked_at AS revokedAt,
   COUNT(CASE WHEN a.status='reserved' THEN 1 END) AS reservedUses,COUNT(CASE WHEN a.status='used' THEN 1 END) AS usedUses,
-  COALESCE(SUM(CASE WHEN a.status='reserved' THEN a.discount_cents ELSE 0 END),0) AS reservedDiscountCents,COALESCE(SUM(CASE WHEN a.status='used' THEN a.discount_cents ELSE 0 END),0) AS usedDiscountCents
-  FROM st_promotions p LEFT JOIN st_promotion_allocations a ON a.promotion_id=p.id GROUP BY p.id ORDER BY p.created_at,p.id`).all()
+  COALESCE(SUM(CASE WHEN a.status='reserved' THEN a.discount_cents ELSE 0 END),0) AS reservedDiscountCents,COALESCE(SUM(CASE WHEN a.status='used' THEN a.discount_cents ELSE 0 END),0) AS usedDiscountCents,
+  COUNT(CASE WHEN json_extract(o.value_json,'$.currency')<>? THEN 1 END) AS otherCurrencyUses
+  FROM st_promotions p LEFT JOIN st_promotion_allocations a ON a.promotion_id=p.id LEFT JOIN st_orders o ON o.id=a.order_id GROUP BY p.id ORDER BY p.created_at,p.id`).bind(shopCurrency).all()
  return {promotions:rows.results.map((row:any)=>{const {rule_json,...value}=row;return {...value,rule:storedRule(row)}}),budgetPolicy:'Reserved and used checkouts both consume the limits. An unpaid checkout’s reservation is released a day later, once Stripe reports it expired or never created. Cancellation and refunds never release promotion budget automatically.'}
 }
 export async function savePromotion(env:Bindings,actor:Actor,p:any) {

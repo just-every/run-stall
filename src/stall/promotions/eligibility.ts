@@ -13,7 +13,7 @@ import { storedRule,discountClass,type Rule,type Targets } from './rules'
 import { calculate } from './calculation'
 
 type Context={lines:Line[];shipping:OrderShipping;country?:string;verifiedEmail?:string}
-type Usage={uses:number;discount:number;customerUses:number}
+type Usage={uses:number;discount:number;customerUses:number;otherCurrency:number}
 export async function customerKey(env:Bindings,address:string) {
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign'])
  return [...new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode('stall-promotion-customer:'+email(address))))].map(v=>v.toString(16).padStart(2,'0')).join('')
@@ -74,7 +74,9 @@ export async function qualification(env:Bindings,code:unknown,address:string,sub
   const discountCents=result.lineDiscounts.reduce((n,v)=>n+v,0)+result.shippingDiscountCents
   if(!discountCents)deny('NO_QUALIFYING_ITEMS','This basket has no qualifying discount value. Add the required qualifying and reward items.')
   if(selectedHash&&batchCodes.some(c=>c.code_hash===selectedHash)&&await env.DB.prepare('SELECT 1 FROM st_promotion_allocations WHERE code_hash=?').bind(selectedHash).first())deny('CODE_USED','This single-use code has already been reserved or redeemed.')
-  const usage=await env.DB.prepare('SELECT COUNT(*) AS uses,COALESCE(SUM(discount_cents),0) AS discount,COALESCE(SUM(CASE WHEN customer_key=? THEN 1 ELSE 0 END),0) AS customerUses FROM st_promotion_allocations WHERE promotion_id=?').bind(customer,promotion.id).first<Usage>()
+  const usage=await env.DB.prepare('SELECT COUNT(*) AS uses,COALESCE(SUM(discount_cents),0) AS discount,COALESCE(SUM(CASE WHEN customer_key=? THEN 1 ELSE 0 END),0) AS customerUses,(SELECT COUNT(*) FROM st_promotion_allocations b JOIN st_orders o ON o.id=b.order_id WHERE b.promotion_id=? AND json_extract(o.value_json,\'$.currency\')<>?) AS otherCurrency FROM st_promotion_allocations WHERE promotion_id=?').bind(customer,promotion.id,shopCurrency,promotion.id).first<Usage>()
+  // Its budget is a sum of cents. Cents of two currencies are no sum, so it ends where the shop's currency changed.
+  if(usage!.otherCurrency)deny('CURRENCY','This promotion was used in another currency and no longer applies.')
   if(usage!.customerUses>=promotion.max_customer_uses)deny('CUSTOMER_LIMIT','This customer has already reserved or used the allowed number of checkouts.')
   if(usage!.uses>=promotion.max_total_uses)deny('TOTAL_LIMIT','All checkouts available under this promotion are reserved or used.')
   if(usage!.discount+discountCents>promotion.max_discount_cents)deny('DISCOUNT_BUDGET','The remaining promotion budget cannot cover this discount.')

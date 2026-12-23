@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { errorMessage, request } from './api'
 import { Notice } from './primitives'
 import { shortId, When } from './presentation'
+import type { Order } from './types'
+import { SameTracking } from './same-tracking'
 import type { BatchDetails, BatchHistory, BatchOutcome, BatchReview } from '../shipping-batch-model'
 
-export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
-  orderIds: string[]; busy: boolean; lockSelection: (locked: boolean) => void; refresh: () => void
+export function BatchPacking({ orderIds, orders, busy, lockSelection, refresh }: {
+  orderIds: string[]; orders: Order[]; busy: boolean; lockSelection: (locked: boolean) => void; refresh: () => void
 }) {
   const [review, setReview] = useState<BatchReview>()
   const [references, setReferences] = useState<Record<string, string>>({})
@@ -17,6 +19,11 @@ export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
   const [history, setHistory] = useState<BatchHistory>()
   const canDispatch = !dispatchAttempted || !outcomes.length || outcomes.some(order => order.status === 'pending')
   const disabled = busy || working
+  // The numbers of this batch are compared with each other too. A tracking number typed with a prepared parcel goes along.
+  const parcels = orders.map(({ id, shipment }) => {
+    const reference = review?.eligible.some(order => order.orderId === id) ? references[id]?.trim() : undefined
+    return { id, shipment: reference && reference !== shipment?.reference ? { id, reference, status: 'draft' as const, preparedBy: '' } : shipment }
+  })
 
   async function loadHistory(before?: string) {
     setWorking(true); setError('')
@@ -96,7 +103,8 @@ export function BatchPacking({ orderIds, busy, lockSelection, refresh }: {
           Tracking reference for order {shortId(order.orderId)}
           <input value={references[order.orderId] ?? ''} maxLength={160} required disabled={disabled}
             onChange={event => setReferences({ ...references, [order.orderId]: event.target.value })} />
-        </label>)}</div> : <ul>{review.eligible.map(order => <li key={order.orderId}>Order {shortId(order.orderId)} · {order.reference}</li>)}</ul>}
+        </label>)}</div> : <ul>{review.eligible.map(order => <li key={order.orderId}>Order {shortId(order.orderId)} · {order.reference}
+          {!dispatchAttempted && <SameTracking orders={parcels} orderId={order.orderId} reference={order.reference} tracking={parcels.find(parcel => parcel.id === order.orderId)?.shipment?.tracking} />}</li>)}</ul>}
       </>}
       {review.skipped.length > 0 && <>
         <h3>Skipped orders</h3>

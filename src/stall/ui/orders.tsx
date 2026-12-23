@@ -82,7 +82,7 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
       {state.shipmentSync?.error && <Notice error>Shipping could not be refreshed: {state.shipmentSync.error} Showing the last recorded shipment state.</Notice>}
       {entry==='manual'&&canApprove&&can('order.manual')&&<ManualOrder busy={busy} run={run} close={()=>{setEntry(null);setTab('all')}} />}
       {entry==='drafts'&&canApprove&&can('order.draft.save')&&<DraftOrders state={state} busy={busy} run={run} />}
-      {canPack && batchIds && <BatchPacking orderIds={batchIds} busy={busy} lockSelection={setBatchLocked} refresh={refresh} />}
+      {canPack && batchIds && <BatchPacking orderIds={batchIds} orders={orders} busy={busy} lockSelection={setBatchLocked} refresh={refresh} />}
       <OrderFilterBar filters={filters} skus={[...new Set(orders.flatMap(order => order.lines.map(line => line.sku)))].sort()} timeZone={timeZone} change={setFilters} />
       {found.error && <Notice error>{found.error}</Notice>}
       <nav className="st-tabs" aria-label="Order status">{orderTabs.map(item => { const count = item.counted ? orders.filter(item.keep).length : 0; return <button key={item.id} aria-current={tab === item.id ? 'true' : undefined} onClick={() => { setTab(item.id); setSelectedId('') }}>{item.label}{!!count && <span className="st-tab-count">{count}</span>}</button> })}</nav>
@@ -99,7 +99,7 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
         </table></div>}
     </section></HydrationUnit>
     {selected && <HydrationUnit><aside className="st-order-panel" ref={panel} aria-label={`Order ${shortId(selected.id)}`}>
-      <OrderPanel order={selected} staff={state.staff ?? {}} busy={busy} run={run} canApprove={canApprove} owner={state.actor.role==='owner'} agentMail={state.agentMail}
+      <OrderPanel order={selected} orders={orders} staff={state.staff ?? {}} busy={busy} run={run} canApprove={canApprove} owner={state.actor.role==='owner'} agentMail={state.agentMail}
         previous={position > 0 ? () => select(shown[position - 1], false) : undefined}
         next={position >= 0 && position < shown.length - 1 ? () => select(shown[position + 1], false) : undefined}
         footer={<p className="st-agent-line"><Icon name="agent" /><span>Shop agent prepared work on {agentOrders} order{agentOrders === 1 ? '' : 's'} this week, <strong>{waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you.` : 'nothing needs you.'}</strong></span></p>} />

@@ -10,7 +10,7 @@ import { HydrationUnit } from '../../base/hydration/unit'
 import { shortId, useBusinessTime, When } from './presentation'
 import { localInstant, minute, shopTime } from '../workflows/time'
 
-type Promotion = { rule:Rule;id: string; revision: string; startsAt: string; endsAt: string; minimumBasketCents: number; maxUsesPerCustomer: number; maxTotalUses: number; maxShippingDiscountCents: number; revokedAt: string | null; reservedUses: number; usedUses: number; reservedDiscountCents: number; usedDiscountCents: number }
+type Promotion = { rule:Rule;id: string; revision: string; startsAt: string; endsAt: string; minimumBasketCents: number; maxUsesPerCustomer: number; maxTotalUses: number; maxShippingDiscountCents: number; revokedAt: string | null; reservedUses: number; usedUses: number; reservedDiscountCents: number; usedDiscountCents: number; otherCurrencyUses: number }
 type Data = { promotions: Promotion[]; budgetPolicy: string }
 const dollars = (cents: number) => (cents / 100).toFixed(2)
 function PromotionEditor({ editing, busy, save, close }: { editing?: Promotion; busy: boolean; save: (body: unknown) => Promise<boolean>; close: () => void }) {
@@ -59,6 +59,7 @@ export function Promotions() {
       {data.promotions.map(promotion => <article className="st-panel st-stack" key={promotion.id} aria-label={`Promotion ${promotion.id}`}>
         <h3>{promotion.rule.type==='free_shipping'?'Free shipping':promotion.rule.type==='buy_get'?'Buy X get Y':promotion.rule.type==='product'?'Product discount':'Order discount'} · {promotion.rule.method==='automatic'?'Automatic':'Code'} · {shortId(promotion.id)}</h3><p style={{ overflowWrap: 'anywhere' }}>Reference: {promotion.id}</p>
         <p>{promotion.revokedAt ? 'Revoked' : 'Configured window'} · <When at={promotion.startsAt} /> to <When at={promotion.endsAt} /></p>
+        {promotion.otherCurrencyUses > 0 && <Notice>This promotion was used before the shop sold in {currencyCode}. Its budget cannot add up two currencies, so new checkouts do not get it. Create a new promotion.</Notice>}
         <p>Minimum basket: {money(promotion.minimumBasketCents)} · {promotion.maxUsesPerCustomer} checkout(s) per customer · {promotion.maxTotalUses} in total</p>
         <p>Reserved: {promotion.reservedUses} ({money(promotion.reservedDiscountCents)}) · Paid: {promotion.usedUses} ({money(promotion.usedDiscountCents)})</p>
         <p>{promotion.rule.type==='free_shipping'?'Shipping discount budget':'Promotion budget'}: {money(promotion.maxShippingDiscountCents)} · Remaining: {money(promotion.maxShippingDiscountCents - promotion.reservedDiscountCents - promotion.usedDiscountCents)}</p>

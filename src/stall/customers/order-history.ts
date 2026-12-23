@@ -1,4 +1,4 @@
-import { shopCurrency,unnamedTax,type Currency } from '../market'
+import { shopCurrency,type Currency } from '../market'
 import type { Bindings } from '../../auth.server'
 import { audit,commit,digest } from '../access'
 import { email,fail,integer,Problem,text,type Actor } from '../model'
@@ -57,7 +57,8 @@ async function normalize(p:any) {
    exact(line,['sku','name','quantity','unitCents'])
    return {sku:text(line.sku,'SKU',100),name:text(line.name,'Purchased product name',200),quantity:integer(line.quantity,'Quantity',1,1000000),unitCents:integer(line.unitCents,'Original unit cents',0,99999999)}
   })
-  const shippingCents=integer(r.shippingCents??0,'Shipping cents',0,99999999),namedTax=r.taxCents===undefined?unnamedTax:r.taxCents,taxCents=namedTax===null?null:integer(namedTax,'Tax cents',0,99999999),totalCents=integer(r.totalCents,'Original total cents',0,99999999),discountCents=integer(r.discountCents??0,'Discount cents',0,99999999)
+  // A row that says nothing about tax, or null, leaves it not recorded.
+  const shippingCents=integer(r.shippingCents??0,'Shipping cents',0,99999999),taxCents=r.taxCents==null?null:integer(r.taxCents,'Tax cents',0,99999999),totalCents=integer(r.totalCents,'Original total cents',0,99999999),discountCents=integer(r.discountCents??0,'Discount cents',0,99999999)
   if(lines.reduce((sum,line)=>sum+line.quantity*line.unitCents,shippingCents+(taxCents??0)-discountCents)!==totalCents)fail('TOTAL_MISMATCH',`Order ${recordId}: lines, shipping and tax, less discountCents, must equal the original total.`,400)
   if(r.refunds!==undefined&&(!Array.isArray(r.refunds)||r.refunds.length>100))fail('INPUT','Supply at most 100 historical refund rows.',400)
   const refundIds=new Set<string>()
@@ -78,7 +79,7 @@ async function normalize(p:any) {
    shippingDetails={name:address.name,address}
   }
   const value:HistoricalOrder={id:'history-'+sourceKey,createdAt:stamp(r.createdAt),status:r.status,totalCents,currency:shopCurrency,paid:r.paid,lines,shippingCents,taxCents,...(discountCents?{discountCents}:{}),...(shippingDetails?{shippingDetails}:{}),refunds,shipment:tracking(r.tracking),source:{system:source,recordId},imported:true}
-  return {id:value.id,sourceKey,email:mailbox,value}
+  return {id:value.id,sourceKey,email:mailbox,value,taxUnnamed:r.taxCents===undefined}
  }))
 }
 async function preview(env:Bindings,actor:Actor,p:any) {
@@ -93,10 +94,12 @@ async function preview(env:Bindings,actor:Actor,p:any) {
  const live=await liveSourceOrders(env.DB,rows.map(row=>row.value.source))
  if(live.length)fail('HISTORY_OPEN_ORDER',`${live.slice(0,10).join(', ')} already moved as an order this shop fulfils. Leave ${live.length===1?'it':'them'} out of the history, or it would count twice.`)
  const revision=state.results[0].revision,existing=new Map(stored.results.map(row=>[row.source_key,row])),named=new Map(stored.results.map(row=>{const {source}=JSON.parse(row.value_json) as HistoricalOrder;return [sameOrder(source),source]}))
- const result=rows.map(row=>{
+ const result=rows.map(({taxUnnamed,...row})=>{
   const old=existing.get(row.sourceKey),same=named.get(sameOrder(row.value.source))
+  // Before 0.1.18 a US dollar shop recorded an unnamed tax as 0. That row again is still the same one.
+  const facts=[row.value,...(taxUnnamed?[{...row.value,taxCents:0}]:[])].map(value=>JSON.stringify(value))
   if(!old&&same)fail('HISTORY_CONFLICT',`${row.value.source.recordId} is already here from ${same.system} as ${same.recordId}. Use that name and number again, or the order would count twice.`)
-  if(old&&(old.id!==row.id||old.email!==row.email||old.value_json!==JSON.stringify(row.value)))fail('HISTORY_CONFLICT','A source order already has different or erased facts. Preserve it and reconcile the source before another import.')
+  if(old&&(old.id!==row.id||old.email!==row.email||!facts.includes(old.value_json)))fail('HISTORY_CONFLICT','A source order already has different or erased facts. Preserve it and reconcile the source before another import.')
   return {...row,duplicate:!!old}
  })
  await commit(env.DB,actor,[])

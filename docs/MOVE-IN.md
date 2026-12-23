@@ -95,8 +95,8 @@ history row), and Stall refuses an order in any currency but the shop's own. An
 order without one is in US dollars. A price outside the United States
 usually holds its tax already, such as GST. Those orders keep their full totals
 and say `taxCents: null`, which means not recorded; how much of each was tax stays
-in the export. A shop outside US dollars also reads an omitted `taxCents` as not
-recorded. In a US dollar shop an omitted one is 0.
+in the export. An omitted `taxCents` says the same in every shop. Write 0 only when
+the old shop took no tax.
 
 1. **Export** everything the old shop lets you have. Write down by hand what no
    export holds: shipping rates, discount rules, who belongs to a collection,

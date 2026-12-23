@@ -143,5 +143,16 @@ test('reviewed historical imports preserve exact facts without live effects and 
   assert.deepEqual(await destination.api(base+'/apply',{...payload,fingerprint:duplicates.fingerprint,confirmed:true}),{imported:0,duplicates:3})
   assert.equal(edge.calls.length,snapshot.calls)
   assert.equal(h.messages.length,snapshot.mail)
+  // Tax nobody named is not recorded, in US dollars as well. Where an earlier version wrote 0 for it, the same record is still the same order.
+  const {taxCents:_,...untaxed}={...row,totalCents:2500,recordId:'synthetic-stall-1619'}
+  const take=async rows=>{const body={source:payload.source,rows},checked=await h.api(base+'/preview',body);return h.api(base+'/apply',{...body,fingerprint:checked.fingerprint,confirmed:true})}
+  await take([{...untaxed,taxCents:0},{...untaxed,recordId:'synthetic-stall-1620'}])
+  const recordedTax=async()=>(await h.db.prepare("SELECT json_extract(value_json,'$.taxCents') AS tax FROM st_customer_order_history WHERE json_extract(value_json,'$.source.recordId') IN ('synthetic-stall-1619','synthetic-stall-1620') ORDER BY json_extract(value_json,'$.source.recordId')").all()).results.map(({tax})=>tax)
+  assert.deepEqual(await recordedTax(),[0,null])
+  assert.deepEqual(await take([untaxed]),{imported:0,duplicates:1})
+  assert.deepEqual(await recordedTax(),[0,null])
+  const moving=(recordId,tax)=>h.command('order.manual',{customerEmail:email,name:row.address.name,address:row.address,lines:[{sku:'MUG-BLUE',quantity:1,unitCents:1000}],expectedTotalCents:1000,movedFrom:{system:'Shopify',recordId,placedAt:'2026-08-30T10:00:00Z',currency:'USD',...tax}})
+  const zero=await moving('#1',{taxCents:0}),unknown=await moving('#2')
+  assert.deepEqual([zero.movedFrom.taxCents,unknown.movedFrom.taxCents,(await moving('#1')).id],[0,null,zero.id])
  } finally {await destination?.close();await h.close();await pier.close()}
 })

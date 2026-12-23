@@ -1,4 +1,4 @@
-import { anAddress,countryPart,currencyWords,postalLabel,shipsTo,unnamedTax,type Country } from './market'
+import { anAddress,countryPart,currencyWords,postalLabel,shipsTo,type Country } from './market'
 import { includedTaxTo } from './included-tax'
 import { placeValue } from './delivery-address'
 import type { Bindings } from '../auth.server'
@@ -119,8 +119,8 @@ async function moveOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
  if(Date.parse(placedAt)>Date.now()) fail('INPUT','The order was placed in the future.',400)
  const paid=new Map<string,number>(p.lines.map((line:any)=>[text(line.sku,'SKU',100),integer(line.unitCents,'Price paid in cents',0,99999999)]))
  const [shippingCents,discountCents]=[[from.shippingCents,'Shipping cents'],[from.discountCents,'Discount cents']].map(([value,name])=>integer(value??0,name as string,0,99999999))
- // null says the old shop's tax is inside the prices and how much it was is not recorded.
- const namedTax=from.taxCents===undefined?unnamedTax:from.taxCents,taxCents=namedTax===null?null:integer(namedTax,'Tax cents',0,99999999)
+ // null, or no taxCents at all, says that how much tax the old shop took is not recorded.
+ const taxCents=from.taxCents==null?null:integer(from.taxCents,'Tax cents',0,99999999)
  const goods=selection.map(line=>line.quantity*paid.get(line.sku)!),goodsCents=goods.reduce((sum,cents)=>sum+cents,0)
  const totalCents=integer(p.expectedTotalCents,'Total paid in cents',50,99999999)
  if(discountCents>goodsCents||goodsCents-discountCents+shippingCents+(taxCents??0)!==totalCents) fail('TOTAL_MISMATCH',`Order ${ref.recordId}: lines, shipping and tax, less the discount on the items, must equal the total paid.`,400)
@@ -131,12 +131,15 @@ async function moveOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
  const receivedOn=new Intl.DateTimeFormat('en-CA',{timeZone:await businessTimeZone(env.DB),year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(placedAt))
  const payment:PaymentInput={method:'other',receivedOn,amountCents:totalCents,reference:`${ref.system} ${ref.recordId}`}
  const checkoutKey=await digest('moved:'+sourceKey(ref))
- const requestDigest=await digest(JSON.stringify({ref:sourceKey(ref),placedAt,lines:selection.map(line=>[line.sku,line.quantity,paid.get(line.sku)]),customerEmail,shippingDetails,shippingCents,discountCents,taxCents,totalCents,note,shippingName,...gift}))
+ const factsDigest=(taxCents:number|null)=>digest(JSON.stringify({ref:sourceKey(ref),placedAt,lines:selection.map(line=>[line.sku,line.quantity,paid.get(line.sku)]),customerEmail,shippingDetails,shippingCents,discountCents,taxCents,totalCents,note,shippingName,...gift}))
+ const requestDigest=await factsDigest(taxCents)
  const existing=()=>env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<{id:string}>()
  const prior=await existing()
  const recorded=async(id:string)=>{
   const order=await readOrder(env.DB,id)
-  if(order.requestDigest!==requestDigest||order.erasedAt) fail('ORDER_MOVED',`${ref.system} order ${ref.recordId} is already here with different details. Review that order instead of recording it again.`)
+  // Before 0.1.18 a US dollar shop recorded an unnamed tax as 0. Sending that order again still finds it.
+  const same=order.requestDigest===requestDigest||from.taxCents===undefined&&order.requestDigest===await factsDigest(0)
+  if(!same||order.erasedAt) fail('ORDER_MOVED',`${ref.system} order ${ref.recordId} is already here with different details. Review that order instead of recording it again.`)
   return order
  }
  if(prior) return reservePaid(env,await recorded(prior.id),actor)

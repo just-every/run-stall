@@ -38,8 +38,9 @@ country the shopper was quoted for. Give a country its own rate under
 If a shop changes its market after it has sold something, each earlier order keeps
 the currency it was paid in. Totals in Reports, customers and promotions leave it
 out and name it beside them. A draft order must be edited and saved again before it
-can be shared or paid. A promotion's budget counts cents of both currencies, so end
-the old promotions and create new ones.
+can be shared or paid. A promotion already used in the earlier currency stops
+applying, because its budget cannot add up two currencies. The desk says so: create
+a new one. Check the amounts of the promotions nobody has used yet.
 
 Outside US dollars, Pier reserves and dispatches the stock without a price or
 payment, because it keeps sales in US dollars. Stripe Tax and store credit are

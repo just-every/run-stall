@@ -41,8 +41,6 @@ export const currencyCode = shopCurrency.toUpperCase()
 export const homeCountry = shipsTo[0]
 /** A US shop's customers may also keep a Canadian address in their address book. */
 export const addressCountries: Country[] = shipsTo.includes('US') ? [...shipsTo, 'CA'] : shipsTo
-/** What an order from another system means when it names no tax: none in a US dollar shop, where tax is added on top; elsewhere not known, because prices hold it. */
-export const unnamedTax = shopCurrency === 'usd' ? 0 : null
 /** Orders keep the currency they were paid in. One that is not the shop's is written out, as in "USD 39.95". */
 export const money = (cents: number, currency: string = shopCurrency, useGrouping = true) => new Intl.NumberFormat('en-US',
  { style: 'currency', currency, useGrouping, currencyDisplay: inShopCurrency({ currency }) ? 'symbol' : 'code' }).format(cents / 100)
