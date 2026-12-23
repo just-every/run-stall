@@ -39,8 +39,10 @@ test('What Etsy leaves out is asked for, never guessed', () => {
 test('Move in says what Etsy\'s file is, and takes the prepared one with the price of each size', async t => {
  const pier = await pierInstallation({ stock: [] })
  t.after(() => pier.close())
- const h = await installation({ bindings: pier.bindings, outboundService: pier.forward })
+ const h = await installation({ outboundService: pier.forward })
  t.after(() => h.close())
+ // The owner connects Pier in Settings, as the guide says, with nothing in the server's own settings.
+ await h.command('connection.pier', { origin: pier.origin, key: pier.bindings.PIER_SESSION.replace('pier_channel=', '') })
  const refused = await h.api('/api/stall/imports/preview', { csv: file }, { status: 409 })
  assert.equal(refused.error.code, 'CSV_ETSY')
  const { products, pier: stock } = prepare(listings, filled)

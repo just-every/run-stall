@@ -10,6 +10,7 @@ import { authorizeProductImport } from './imports/context'
 import { nativeCatalogFile, previewCatalog, applyCatalog, exportCatalog } from './imports/native-catalog'
 import { dryRunProductImport, applyProductImport, listProductImports, getProductImport, undoProductImport } from './imports'
 import { applyRedirects, previewRedirects } from './imports/redirects'
+import { withConnections } from './connections'
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 export async function toolsResponse(request: Request, original: Bindings, migrations?: (db: D1Database) => Promise<MigrationReplay>): Promise<Response | null> {
@@ -53,10 +54,12 @@ export async function toolsResponse(request: Request, original: Bindings, migrat
    return json(await (path.endsWith('/preview') ? previewRedirects(env.DB, input) : applyRedirects(env.DB, actor, input)))
   }
   authorize(actor,'bulk')
+  // Pier may be connected in Settings instead of the server's own settings.
+  const connected = env.RER_DEMO === '1' ? env : await withConnections(env)
   if (path === '/api/stall/imports' && request.method === 'GET') return json({ jobs: await listProductImports(env.DB, actor) })
-  if (path === '/api/stall/imports/preview' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (nativeCatalogFile(input.csv) ? previewCatalog(env, actor, input) : dryRunProductImport(env.DB, actor, input))) }
+  if (path === '/api/stall/imports/preview' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (nativeCatalogFile(input.csv) ? previewCatalog(connected, actor, input) : dryRunProductImport(env.DB, actor, input))) }
   requirePerson(actor)
-  if (path === '/api/stall/imports/apply' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (nativeCatalogFile(input.csv) ? applyCatalog(env, actor, input) : applyProductImport(env.DB, actor, input))) }
+  if (path === '/api/stall/imports/apply' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (nativeCatalogFile(input.csv) ? applyCatalog(connected, actor, input) : applyProductImport(env.DB, actor, input))) }
   if (path === '/api/stall/imports/catalog.csv' && request.method === 'GET') { await authorizeProductImport(env.DB, actor); const response = await exportCatalog(env.DB); await commit(env.DB, actor, [audit(env.DB, actor, 'catalog', 'catalog.exported')]); return response }
   const match = /^\/api\/stall\/imports\/([^/]+)(\/undo)?$/.exec(path)
   if (match && match[2] && request.method === 'POST') return json(await undoProductImport(env.DB, actor, match[1]))
