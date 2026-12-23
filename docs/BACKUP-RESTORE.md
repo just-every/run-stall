@@ -97,7 +97,7 @@ rehearsal disconnected from live stock and payment accounts.
 
 As owner, open **Settings → Erase customer details**, enter **Customer email** and select **Review customer erasure**. Review the mailbox, type `ERASE` and select **Permanently erase customer details**.
 
-This removes the customer's retained email, delivery address and checkout request identifiers from matching Stall orders. Anonymous commercial, stock, shipping and approval history remains. Paid orders must be shipped or canceled, and pending provider work resolved first. A card checkout the customer left unpaid blocks erasure until a day has passed and Stripe reports it expired. An unpaid bank transfer order blocks it until [the shop closes the order](ORDERS.md#bank-transfer-checkout). Erasure cannot be undone.
+This removes the customer's name, email, delivery address, order note and checkout request identifiers from matching Stall orders, and their basket, saved addresses, reviews, uploaded files, return requests and contact messages. The text of staff notes on their orders goes too. Each sale stays with its items, dates, amounts and tax, but without a name. Paid orders must be shipped or canceled, and pending provider work resolved first. A card checkout the customer left unpaid blocks erasure until a day has passed and Stripe reports it expired. An unpaid bank transfer order blocks it until [the shop closes the order](ORDERS.md#bank-transfer-checkout). Erasure cannot be undone.
 
 Stripe, Pier, sign-in identity and previously downloaded archives are separate custody. Handle those records separately, and protect or retire old backups. Take a new archive after erasure so you retain the current erasure journal.
 
