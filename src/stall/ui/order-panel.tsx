@@ -166,6 +166,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
   const person = usePerson(), short = shortBy(order), details = order.shippingDetails, address = details?.address
   const [editing, setEditing] = useState<Editing>(null)
   const refunded = order.refunds.filter(refund => refund.status === 'succeeded').reduce((sum, refund) => sum + refund.amountCents, 0)
+  const lineDiscountCents = order.promotion?.lineDiscounts?.reduce((sum, line) => sum + line.discountCents, 0) ?? 0
   const hasPhysical = order.lines.some(line => !line.digitalFile)
   const shipmentDraft = order.shipment?.status === 'draft'
   const activeParcel = shipmentDraft || order.shipment?.status === 'pending'
@@ -179,6 +180,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
     <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : order.confirmation.refusal ? '' : `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
     <UnsentMail order={order} busy={busy} run={run} canApprove={canApprove} />
     <section className="st-panel-block st-sums">
+      {!order.movedFrom && !!lineDiscountCents && <p><span>Discount</span><span className="st-money">−{money(lineDiscountCents)}</span></p>}
       <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(order.shippingCents ?? 0)}</span></p>
       {order.shipping?.estimate && <p className="st-small">Estimated delivery at checkout {deliveryEstimateLabel(order.shipping.estimate)}</p>}
       {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ${placeName(order.shipping.country ?? 'US', order.shipping.postalCode)}`, !!order.shipping.profiles.length && `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
