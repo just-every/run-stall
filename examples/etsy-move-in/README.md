@@ -24,7 +24,7 @@ The order of the whole move is in [Coming from Etsy](../../docs/MOVE-IN.md#comin
 | SKU | Etsy's own when it is there, is legal and belongs to one listing. Otherwise a suggestion. |
 | Price, On the shelf | Empty for a piece with choices. Etsy's file has one price and one count for all of them. |
 | Cost | Optional, in US dollars. Pier uses it for what was earned. |
-| Move | `no` leaves the row on Etsy. |
+| Move | `no` leaves the row on Etsy. `draft` on one row brings the piece in unpublished, for example until it can ask for an initial. |
 | Check | Why the row needs a look. |
 
 The second run stops with a list while anything is missing. Then it writes

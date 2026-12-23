@@ -73,7 +73,7 @@ export function prepare(listings, sheet, warehouse = 'Main', { currency = 'usd' 
   const moving = own.filter(row => !/^no$/i.test(row.Move))
   if (!moving.length) { left.push(listing.title); continue }
   if (listing.currency.toLowerCase() !== currency) { wrong.push(`${where} is priced in ${listing.currency} and this shop sells in ${currency.toUpperCase()}. Nothing is converted.`); continue }
-  const name = moving[0].Name, handle = code(name).toLowerCase().replaceAll('.', '-').slice(0, 80)
+  const name = moving[0].Name, handle = code(name).toLowerCase().replace(/[.-]+/g, '-').slice(0, 80)
   if (handles.has(handle)) wrong.push(`${where} and "${handles.get(handle)}" have the same name. Give each its own in the Name column.`)
   handles.set(handle, name)
   for (const row of moving) {
@@ -90,8 +90,8 @@ export function prepare(listings, sheet, warehouse = 'Main', { currency = 'usd' 
   if (uncounted) wrong.push(`${where}: count and fill in On the shelf for ${uncounted}. Etsy's file shows ${listing.quantity} for the whole listing.`)
   if (/etsy/i.test(listing.description)) mentions.push(name)
   if (listing.description.length > 4000) wrong.push(`${where}: its description has ${listing.description.length} characters and Stall keeps 4,000. Shorten it in the Etsy file you use here.`)
-  // A page that says "message me on Etsy" waits as a draft until someone has rewritten it.
-  products.push({ listing, handle, name, moving, status: /etsy/i.test(listing.description) ? 'draft' : 'active' })
+  // A page that says "message me on Etsy" waits as a draft until someone has rewritten it. So does one the owner marks.
+  products.push({ listing, handle, name, moving, status: /etsy/i.test(listing.description) || moving.some(row => /^draft$/i.test(row.Move)) ? 'draft' : 'active' })
  }
  if (wrong.length) throw Object.assign(new Error(`Not ready yet:\n- ${wrong.join('\n- ')}`), { wrong })
  // The same column names Shopify's product file has, which Stall's Move in reads with options, prices and photos.

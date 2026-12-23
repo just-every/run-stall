@@ -20,7 +20,7 @@ const shop = [
 ]
 const file = csv(head, shop), listings = readListings(file)
 const sheet = change => csv(pieceColumns, pieces(listings).map(row => change(Object.fromEntries(pieceColumns.map((name, n) => [name, row[n]])))))
-const filled = sheet(row => ({ ...row, Price: row.Value === '7' ? '44.00' : row.Price || '40.00', 'On the shelf': { 6: '2', 7: '4' }[row.Value] ?? row['On the shelf'], Move: /^RESERVED/.test(row['Etsy title']) ? 'no' : 'yes' }))
+const filled = sheet(row => ({ ...row, Price: row.Value === '7' ? '44.00' : row.Price || '40.00', 'On the shelf': { 6: '2', 7: '4' }[row.Value] ?? row['On the shelf'], Move: /^RESERVED/.test(row['Etsy title']) ? 'no' : /^Pebble/.test(row.Name) ? 'draft' : 'yes' }))
 
 test('What Etsy leaves out is asked for, never guessed', () => {
  const all = rows(sheet(row => row))
@@ -72,6 +72,7 @@ test('Move in says what Etsy\'s file is, and takes the prepared one with the pri
  assert.deepEqual(named('Fern band').details.variants.map(({ sku, options, unitCents }) => [sku, options, unitCents]), [['FERN-BAND-6', { 'Ring size': '6' }, 4000], ['FERN-BAND-7', { 'Ring size': '7' }, 4400]])
  assert.equal(named('Moon & star studs').description, 'Made by hand.\nShips in a box.')
  assert.equal(named('Leaf drops').active, false, 'a page that sends buyers to Etsy is not published')
+ assert.equal(named('Pebble studs').active, false, 'a piece the owner marked waits for its field')
  assert.equal(named('Fern band').active, true)
  assert.equal(state.length, 4)
  const shelf = (await h.api('/api/stall/catalogue')).items

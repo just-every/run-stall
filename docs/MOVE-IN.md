@@ -240,17 +240,21 @@ both places, so read [what stays by hand](#selling-in-both-places) first.
    number, and often a missing or shared SKU.
 3. **Fill it in.** Count the shelf and write the price and count of each size.
    Read every row with a **Check**. Shorten the names. Write `no` under **Move**
-   for reserved listings and downloads.
+   for reserved listings and downloads, and for pieces there is only one of if
+   they stay on Etsy alone. Write `draft` for a piece that needs a name or an
+   initial from the buyer: Etsy's file does not say which these are, and applying
+   the file publishes every piece that is not a draft.
 4. **Prepare.** Run the same command again. It names what is still missing, or
    writes the files and `report.json`. Where the text of a listing mentions Etsy
    ("message me on Etsy"), the product arrives as a draft. Rewrite those texts in
    your copy of the Etsy file and run it again, or edit the drafts in Products.
-5. **Stock.** Import the three `pier-*.csv` files through Pier's reviewed import.
+5. **Stock.** In Pier, open **Imports**, then **Import Pier native CSV instead**,
+   and take the three `pier-*.csv` files through its review.
 6. **Products.** Upload `products.csv` to **Shop desk → Move in**, copy the
    photos while the Etsy listings still exist, preview again and apply. The
    preview calls the file a Shopify export because it uses the same columns.
-7. **Personalization.** Etsy's file does not say which pieces need a name or an
-   initial. Add the field under **Products** before you publish them.
+7. **Drafts.** Under **Products**, add the field for the name or initial, rewrite
+   the texts that name Etsy, and publish each draft.
 
 ### What does not come across from Etsy
 
@@ -266,11 +270,16 @@ both places, so read [what stays by hand](#selling-in-both-places) first.
 Stall and Pier have no connection to Etsy. The shelf is one, and the two counts
 agree only while someone corrects them:
 
-- After every Etsy sale, take the piece off the shelf in Pier.
+- After every Etsy sale, take the piece off the shelf in Pier at once. Enter a
+  sales order there for one customer such as "Etsy sales", with Etsy's order
+  number, and dispatch it when the parcel goes. The shop here shows the lower
+  count as soon as the order is saved. Do not enter the sale in Stall: it would
+  count as the shop's own.
 - After every sale here, lower the quantity on Etsy. `report.json` lists where
   Etsy's count and the shelf differ on the first day.
 - A piece there is only one of can be sold twice in the time between. Offer it in
-  one place, or be ready to refund the second buyer.
+  one place, or be ready to [cancel the second order](RETURNS.md#cancel-an-order-you-cannot-send)
+  and refund it.
 - Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
   the fees of each.
 
