@@ -51,8 +51,8 @@ export function MovedRecords() {
     if (kind === 'consent') { await request('/api/stall/customers/consent/import', { rows, confirmed: true }); return { added: rows.length, known: 0 } }
     const door = `/api/stall/customers/${kind === 'customers' ? 'import' : 'history'}`, input = { rows, ...(kind === 'history' ? { source: source.trim() } : {}) }
     const { fingerprint } = await request<{ fingerprint: string }>(`${door}/preview`, input)
-    const { imported, duplicates } = await request<{ imported: number; duplicates: number }>(`${door}/apply`, { ...input, fingerprint, confirmed: true })
-    return { added: imported, known: duplicates }
+    const { imported, completed = 0, duplicates } = await request<{ imported: number; completed?: number; duplicates: number }>(`${door}/apply`, { ...input, fingerprint, confirmed: true })
+    return { added: imported, known: completed + duplicates }
   }
   async function run() {
     if (lock.current) return

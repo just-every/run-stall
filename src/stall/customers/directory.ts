@@ -39,9 +39,12 @@ export async function preview(env:Bindings,a:Actor,p:any) {
  directoryAuthority(a,true)
  const rows=importRows(p),existing=(await env.DB.prepare('SELECT email,customer_id FROM st_customer_emails ORDER BY email').all<any>()).results
  const revisions=(await env.DB.prepare('SELECT id,revision FROM st_customers ORDER BY id').all()).results
- const seen=new Set<string>(),result=rows.map((row,index)=>{const known=existing.find(e=>e.email===row.email);const duplicate=seen.has(row.email)||!!known;seen.add(row.email);return {row:index,...row,status:duplicate?'duplicate':'new',...(known?{customerId:known.customer_id}:{})}})
+ // An order opens a customer record with a mailbox and nothing else. Someone who
+ // ordered before the old list arrived still gets the name and tags on that list.
+ const blank=new Set((await env.DB.prepare("SELECT id FROM st_customers WHERE json_extract(value_json,'$.name')='' AND json_array_length(value_json,'$.tags')=0").all<{id:string}>()).results.map(r=>r.id))
+ const seen=new Set<string>(),result=rows.map((row,index)=>{const known=existing.find(e=>e.email===row.email),repeated=seen.has(row.email);seen.add(row.email);return {row:index,...row,status:repeated?'duplicate':!known?'new':blank.has(known.customer_id)&&(row.name||row.tags.length)?'complete':'duplicate',...(known?{customerId:known.customer_id as string}:{})}})
  await live(env,a)
- return {rows:result,fingerprint:await digest(JSON.stringify({rows,existing,revisions})),newCount:result.filter(r=>r.status==='new').length,duplicateCount:result.filter(r=>r.status==='duplicate').length}
+ return {rows:result,fingerprint:await digest(JSON.stringify({rows,existing,revisions})),newCount:result.filter(r=>r.status==='new').length,completedCount:result.filter(r=>r.status==='complete').length,duplicateCount:result.filter(r=>r.status==='duplicate').length}
 }
 export async function importCustomers(env:Bindings,a:Actor,p:any) {
  const checked=await preview(env,a,p)
@@ -54,8 +57,11 @@ export async function importCustomers(env:Bindings,a:Actor,p:any) {
   const id=crypto.randomUUID()
   statements.push(env.DB.prepare('INSERT INTO st_customers VALUES(?,?,?,?)').bind(id,crypto.randomUUID(),JSON.stringify({name:r.name,tags:r.tags,notes:[]}),stamp),env.DB.prepare('INSERT INTO st_customer_emails VALUES(?,?)').bind(r.email,id),audit(env.DB,a,id,'customer.imported'))
  }
+ for(const r of checked.rows.filter(r=>r.status==='complete')) {
+  statements.push(env.DB.prepare("UPDATE st_customers SET value_json=json_set(value_json,'$.name',?,'$.tags',json(?)),revision=? WHERE id=? AND json_extract(value_json,'$.name')='' AND json_array_length(value_json,'$.tags')=0").bind(r.name,JSON.stringify(r.tags),crypto.randomUUID(),r.customerId!),changed(env.DB),audit(env.DB,a,r.customerId!,'customer.imported'))
+ }
  await commit(env.DB,a,statements)
- return {imported:checked.newCount,duplicates:checked.duplicateCount,...await directory(env,a)}
+ return {imported:checked.newCount,completed:checked.completedCount,duplicates:checked.duplicateCount,...await directory(env,a)}
 }
 export async function customerCommand(env:Bindings,a:Actor,p:any) {
  directoryAuthority(a)
