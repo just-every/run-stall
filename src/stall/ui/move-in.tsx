@@ -7,6 +7,7 @@ import { RecordDetail, Notice, Section } from './primitives'
 import { ImportJournal, SourceCoverage, type Journal } from './import-journal'
 import { Dialog } from './dialog'
 import { ReviewImport } from './review-import'
+import { MovedRecords } from './moved-records'
 import { OpenOrders } from './open-orders'
 import type { RedirectPreview } from '../imports/redirects'
 
@@ -215,6 +216,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     <ImportJournal jobs={jobs} journal={journal} busy={busy} onOpen={id => void act(async () => setJournal(await request<Journal>(`/api/stall/imports/${encodeURIComponent(id)}`)))} onUndo={id => setUndoId(id)} onResume={() => void act(resumeJournal)} />
     {undoId && <Dialog title="Undo this import?" busy={busy} onClose={() => setUndoId('')}><p>Restore the before-images for job {shortId(undoId)}. Later changes and orders can prevent reversal. Review the journal afterwards.</p><div className="st-actions"><button autoFocus className="st-secondary" disabled={busy} onClick={() => setUndoId('')}>Cancel</button><button className="st-danger" disabled={busy} onClick={() => { const id = undoId; setUndoId(''); void act(() => undo(id)) }}>Undo import</button></div></Dialog>}
     {canImportRedirects && <RedirectImport />}
+    <MovedRecords />
     <OpenOrders reload={reload} />
     <ReviewImport />
   </Section>

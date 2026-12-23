@@ -105,6 +105,32 @@ try {
   assert.ok(!(await page.locator('main').innerText()).includes(trackingCode))
   assert.deepEqual((await h.api(account,undefined,{as:bob})).orders,[])
   await screenshot('CUSTOMER-001-history-other-account',page.locator('main'),width)
+
+  // A whole old shop: people, choices and orders chosen together, in any order, with one approval.
+  const mover=`synthetic-stall-${fixture+5}@example.test`,file=(name,value)=>({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(value))})
+  const past={...rows[0],recordId:`synthetic-stall-${fixture+6}`,email:mover,refunds:[],status:'shipped',tracking:undefined}
+  as=h.cookie
+  await page.goto(ready.url+'/app#move-in')
+  await page.reload()
+  const box=page.getByRole('region',{name:'Bring in customers, marketing choices and past orders',exact:true}),picker=box.getByLabel('Prepared JSON files',{exact:true})
+  await picker.setInputFiles([file('report.json',{totals:1})])
+  await box.getByText('report.json is not a list of 1 to 200 customers, marketing choices or finished orders.',{exact:true}).waitFor()
+  const all=broken=>[file('history-1.json',[past]),file('history-2.json',[{...past,recordId:past.recordId+'-b',totalCents:past.totalCents+(broken?1:0)}]),file('consent-1.json',[{email:mover,channel:'email',status:'unsubscribed'}]),file('customers-1.json',[{email:mover,name:'Moved Person'}])]
+  const send=async()=>{await box.getByRole('checkbox').check();await box.getByRole('button',{name:'Bring in 4 files',exact:true}).click()}
+  await picker.setInputFiles(all(true))
+  await box.getByText('1 said no to email · 0 said no to texts · 0 said yes, with proof',{exact:true}).waitFor()
+  await box.getByText('2 orders · $56.01 paid · $0.00 refunded',{exact:true}).waitFor()
+  assert.ok(await box.getByRole('button',{name:'Bring in 4 files',exact:true}).isDisabled(),'nothing goes in before the owner approves')
+  await send()
+  await box.getByText(/^history-2\.json: .*The files before it are in\./).waitFor()
+  await picker.setInputFiles(all(false))
+  await send()
+  await box.getByText('Every file is in. Compare the counts below with the old shop.',{exact:true}).waitFor()
+  await box.getByText('1 brought in · 1 already here',{exact:true}).waitFor()
+  await screenshot('CUSTOMER-001-moved-records',box,width)
+  assert.equal((await h.db.prepare('SELECT count(*) n FROM st_customer_order_history WHERE email=?').bind(mover).first()).n,2,'a second pass adds no order twice')
+  assert.deepEqual((await h.db.prepare("SELECT channel,subscribed FROM st_customer_consents WHERE email=?").bind(mover).all()).results.at(-1),{channel:"email",subscribed:0},'a no to marketing comes along')
+  assert.equal(h.messages.filter(message=>JSON.stringify(message).includes(mover)).length,0,'nobody is written to')
  }
  assert.deepEqual(journey.errors,[])
  await journey.dev.assertRunning()

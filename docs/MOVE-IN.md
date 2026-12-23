@@ -79,9 +79,13 @@ recorded. In a US dollar shop an omitted one is 0.
    [native catalog file](#complete-native-catalog-files).
 6. **Rates, promotions, redirects.** One service per region under **Shipping**,
    each promotion by hand, then the redirect file.
-7. **Customers.** Customers, consent, then history, in files of up to 200 rows.
-   Shopify's export has no date for a yes to marketing. Carry every no. Ask the
-   owner for dated proof before anyone is marked subscribed.
+7. **Customers.** In **Shop desk → Move in → Bring in customers, marketing
+   choices and past orders**, choose every `customers-N.json`, `consent-N.json`
+   and `history-N.json` together. Compare the counts with `report.json`, approve
+   once, and the files go in one after another. If one is refused, the page names
+   it and continues from there. Shopify's export has no date for a yes to
+   marketing. Carry every no. Ask the owner for dated proof before anyone is
+   marked subscribed.
 8. **Cut over.** Close Shopify's checkout, export orders and inventory once
    more, and prepare again from those files. In **Open orders**, check the
    order numbers and the total, and move them. From then on send those orders
