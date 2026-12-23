@@ -61,14 +61,14 @@ out in `_notice`.
 | `stall.payout.list` | `payouts:read` | List the payouts Stripe sent to the bank between two arrival dates, from and to (YYYY-MM-DD, both included). Then call stall.payout.read for each one that is paid. Amounts are in the smallest unit of the currency. |
 | `stall.payout.read` | `payouts:read` | Read one Stripe payout with every sale, refund, dispute and fee inside it, as Stripe's own objects. Give the whole answer unchanged to a bookkeeping tool, such as the stripe argument of pantry.payout.record. The lines always add up to the payout. No shopper or card details. |
 | `stall.refund.prepare` | `refunds:prepare` | Draft a refund against the exact order revision: purchased items by SKU and quantity (Stall computes the amount), or a goodwill amount in cents of the shop's currency. The order must have been sent. A person must approve in Stall. Recheck the refund ID with stall.order.read. |
-| `stall.return.accept` | `returns:accept` | Accept an eligible routine return against both exact revisions. Record a buyer-visible explanation. No refusal, exchange, stock movement, outbound message or refund. |
+| `stall.return.accept` | `returns:accept` | Accept an eligible routine return against both exact revisions. Record a buyer-visible explanation. No refusal, exchange, stock movement or refund. The customer's mail waits for a person, unless the owner said that Stall sends it by itself. The order gets a new revision. |
 | `stall.return.list` | `returns:read` | Page through request IDs, order IDs, revisions, case and inspection states. Use caseId for one request. Keep exceptions with staff. |
 | `stall.return.prepare_refund` | `returns:prepare` | Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment. |
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
 | `stall.sales.by_code` | `sales:codes` | List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export. |
 | `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
-| `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Sends no mail to the customer. Recheck the order before recovery. |
+| `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. The tracking mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery. |
 | `stall.shipping.set` | `shipping:publish` | Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff. |
 | `stall.storefront.inspect` | `storefront:read` | Read the shop's public address, the time zone its days are counted in, live headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection. |
 | `stall.storefront.refresh` | `storefront:refresh` | Change only heroTitle and heroText against the live publishedId when no theme draft exists. Verify the new revision and shop page. |
@@ -375,15 +375,20 @@ show operational status without customer contact details, notes or files.
 
 - Dispatch only the full original Pier reservation for a paid `reserved` order
   with service `ship` and shipment `none`. Confirm `shipped`, parcel ID and
-  order revision. Your dispatch tells the customer nothing, even when tracking
-  arrives later. Once Pier has tracking, `stall.work.list` shows
-  `tell_customer` and a person sends that mail once from the order in the desk. Leave cancellations, substitutions, risk holds, refunds,
+  order revision. Leave cancellations, substitutions, risk holds, refunds,
   existing drafts, pickups and partial shipments to staff.
+- Your dispatch or acceptance does not mail the customer. Once Pier has tracking,
+  or at once after an accepted return, `stall.work.list` shows `tell_customer`
+  and a person sends that mail once from the order. There, or in Settings, an owner
+  or administrator can say yes once: then Stall sends the later ones by itself, and
+  they are not on the list. No grant gives you that yes. Read `mail` in
+  `stall.order.read` before you say that a customer was told.
 - Accept only a `requested` return with `routine: true` under the unchanged rules
   checked at the time of request. A buyer note or photo, dispute, cancellation,
   exchange or promise of personal review requires a person. All refusals stay
   with people. Acceptance records a buyer-visible explanation. Verify that
-  the case is `accepted`. No stock or money moves.
+  the case is `accepted`. No stock or money moves. The order has a new revision, so
+  read it again before the next write.
 - A person confirms receipt and inspects goods. `returns:prepare` drafts only
   the first refund for inspected, approved quantities or an accepted cancellation. Use the latest
   `orderRevision` as `revision`. Check with `stall.order.read`. Only a person

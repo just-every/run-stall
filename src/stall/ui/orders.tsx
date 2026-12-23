@@ -99,7 +99,7 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
         </table></div>}
     </section></HydrationUnit>
     {selected && <HydrationUnit><aside className="st-order-panel" ref={panel} aria-label={`Order ${shortId(selected.id)}`}>
-      <OrderPanel order={selected} staff={state.staff ?? {}} busy={busy} run={run} canApprove={canApprove} owner={state.actor.role==='owner'}
+      <OrderPanel order={selected} staff={state.staff ?? {}} busy={busy} run={run} canApprove={canApprove} owner={state.actor.role==='owner'} agentMail={state.agentMail}
         previous={position > 0 ? () => select(shown[position - 1], false) : undefined}
         next={position >= 0 && position < shown.length - 1 ? () => select(shown[position + 1], false) : undefined}
         footer={<p className="st-agent-line"><Icon name="agent" /><span>Shop agent prepared work on {agentOrders} order{agentOrders === 1 ? '' : 's'} this week, <strong>{waiting ? `${waiting} need${waiting === 1 ? 's' : ''} you.` : 'nothing needs you.'}</strong></span></p>} />

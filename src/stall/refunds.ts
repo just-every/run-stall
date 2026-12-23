@@ -14,6 +14,7 @@ import { canRetryReturnRefund,returnRefundQuantities } from './returns/inspectio
 import { fulfillmentStarted } from './returns/eligibility'
 import { observeShipment } from './shipment-sync'
 import { refundCredit } from './customers/balances'
+import { sendNotices,withRefund } from './customer-notices'
 function refundResult(order:Order,r:Refund,result:any):Refund {
  if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==r.amountCents||result.currency!==order.currency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
  return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status}
@@ -129,14 +130,15 @@ export async function finishRefund(env:Bindings,actor:Actor,order:Order,r:Refund
  await liveApproval(env,actor,r.approval,'finance')
  if(order.payment?.source==='store_credit') {
   const next:Refund={...r,status:'succeeded',source:'store_credit',label:storeCreditRefundLabel}
-  order=await saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},'refund.store-credit-restored',actor,'store_credit',{
-   before:refundCredit(env.DB,order.id,r.id,r.amountCents,actor.id,new Date().toISOString())
+  const paid=withRefund(env,order,next)
+  order=await saveOrder(env,paid.order,'refund.store-credit-restored',actor,'store_credit',{
+   before:refundCredit(env.DB,order.id,r.id,r.amountCents,actor.id,new Date().toISOString()),after:paid.after
   })
-  return ensureRefundTax(env,order,next)
+  return sendNotices(env,await ensureRefundTax(env,order,next))
  }
  if(order.payment?.source==='staff') {
-  const next:Refund={...r,source:'staff',label:staffRefundLabel,status:'succeeded'}
-  return saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},'refund.staff-recorded',actor)
+  const paid=withRefund(env,order,{...r,source:'staff',label:staffRefundLabel,status:'succeeded'})
+  return sendNotices(env,await saveOrder(env,paid.order,'refund.staff-recorded',actor,'stripe',{before:[],after:paid.after}))
  }
  let result:any
  try {result=r.stripeId||recoveredStripeId?await retrieveRefund(env,r.stripeId??recoveredStripeId!):await createRefund(env,order,r,allowCreate)}
@@ -147,6 +149,7 @@ export async function finishRefund(env:Bindings,actor:Actor,order:Order,r:Refund
  }
  const next=refundResult(order,r,result)
  await observedStripeWork(env.DB,`stall-refund-${r.id}`,next.stripeId!)
- order=await saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},`refund.${next.status}`,actor)
- return ensureRefundTax(env,order,next)
+ const paid=withRefund(env,order,next)
+ order=await saveOrder(env,paid.order,`refund.${next.status}`,actor,'stripe',{before:[],after:paid.after})
+ return sendNotices(env,await ensureRefundTax(env,order,next))
 }

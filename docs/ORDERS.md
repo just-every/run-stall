@@ -33,7 +33,7 @@ To change a prepared parcel or refund before approval, select **Edit** and prepa
 
 Approval dispatches the reviewed quantities through Pier. Stall prices shipping at checkout from your shipping profiles and keeps the service, ZIP code and charge on the order. Arrange physical delivery before approving each dispatch. [Shipping profiles](SHIPPING.md)
 
-Stall sends the customer one tracking email per parcel, once it has a tracking number or link. A label from Pier brings its own; without one, Stall uses the tracking number you approved with the parcel. A tracking number typed as the **Shipping reference**, here or in Pier, counts too when it has a carrier's form: 12 to 34 digits, a UPS `1Z` number or a postal number such as `RA123456785US`, with or without the carrier's name before it. A parcel with none of these sends no email by itself: the order shows **Mail not sent**, and **Send tracking email** gives the customer its shipping reference. When an agent dispatched the parcel, here or in Pier, Stall does not send it by itself: the order shows **Mail not sent**, and you select **Send tracking email**. The same place explains a mail that the managed relay refused. **Send** appears again when the owner can clear the reason, such as turning on mail to customers. Someone who said stop is not written to again.
+Stall sends the customer one tracking email per parcel, once it has a tracking number or link. A label from Pier brings its own; without one, Stall uses the tracking number you approved with the parcel. A tracking number typed as the **Shipping reference**, here or in Pier, counts too when it has a carrier's form: 12 to 34 digits, a UPS `1Z` number or a postal number such as `RA123456785US`, with or without the carrier's name before it. A parcel with none of these sends no email by itself: the order shows **Mail not sent**, and **Send tracking email** gives the customer its shipping reference. When an agent dispatched the parcel, here or in Pier, the order shows **Mail not sent**, and you select **Send tracking email**. One yes covers the later ones: **Send tracking email, and later ones without asking** sends this one, and from then on Stall sends the tracking mail of agents' parcels, and the mail about returns that agents accept, by itself. An owner or administrator takes it back under **Settings → Email about agents’ work**. Mails that already waited still need a press. The same place explains a mail that the managed relay refused. **Send** appears again when the owner can clear the reason, such as turning on mail to customers. Someone who said stop is not written to again.
 
 Before preparing or approving, Stall checks Pier for an existing dispatch. An order already shipped there names its shipment instead of offering another shipment. A revoked or unrecognized connection key shows Pier's exact reason. After a Pier restore, create a new Stall key in **Pier → Channels**, then paste it into **Stall → Settings → Connect Pier**. If the restored Pier lacks an order or a dispatch Stall already recorded, restore its original business history before shipping again. When a refresh cannot check Pier, Orders shows the reason and clearly marks its shipment information as the last recorded state.
 
@@ -52,7 +52,7 @@ When two buyers pay for the last piece at once, one order becomes a **shortfall*
 2. Read the refund. It covers the whole payment, postage included. Select **Approve … refund · revision …**.
 3. In Pier, open the order under **Sales orders** and select **Cancel unshipped demand and release reservations**. Until then a backorder there can claim the next stock you receive.
 
-This works for any paid order that has not been sent and has no refund yet. An unapproved parcel is dropped. Stall checks Pier first: if a parcel has left, or Pier does not answer, nothing changes. If part of the payment was already refunded, refund the rest in Stripe and then [record it](#settle-a-refund-made-in-stripe), which closes the order. The reason shows on the customer's order page. Stall sends no mail about it, so write to the customer yourself.
+This works for any paid order that has not been sent and has no refund yet. An unapproved parcel is dropped. Stall checks Pier first: if a parcel has left, or Pier does not answer, nothing changes. If part of the payment was already refunded, refund the rest in Stripe and then [record it](#settle-a-refund-made-in-stripe), which closes the order. The reason shows on the customer's order page. Once the refund went through, the customer gets [one email](#mail-about-refunds-cancellations-and-returns) with that reason, the amount and the day.
 
 If Stripe refuses the refund, no money moved and the order says so. Settle the cause in Stripe, then cancel again: that drafts a replacement for approval. For a payment Stall did not take, such as cash, give the money back yourself. The approval only records it.
 
@@ -76,6 +76,18 @@ These refunds require a paid order with confirmed shipping. Choose **Purchased i
 5. Check the refund state. **succeeded** confirms completion. Use reconciliation to retrieve a pending operation's latest result; resolve a pending refund before preparing another. For **failed** or **canceled**, inspect the existing operation in Stripe before deciding whether to prepare another refund.
 
 A refund changes money only. Handle a physical return and any restock separately in Pier. **Activity** and **Payment, stock reservation & provider details** retain actors and provider references.
+
+## Mail about refunds, cancellations and returns
+
+The customer gets one email, once, when:
+
+- a refund went through: the amount, the day, the items and where the money goes back to
+- an order was canceled: the same, and your reason, once its refund went through
+- a return or exchange was accepted: the items, what was paid for them, the day and your explanation
+
+These are order mails, not marketing. The reason you type for a plain refund is a note for the shop and is not in the email. A refund made in Stripe itself is told when you record it, with the day it was made there.
+
+Nothing is sent while mail to customers is off, and nothing goes out later by itself. The order says so under the refund. If the managed relay refused the mail because the owner has mail to customers turned off, **Mail not sent** offers the button once that has changed. When an agent accepted the return, a person sends its mail, or you gave the one yes described [above](#ship-a-reserved-order). For an order that moved here from another shop, the email says that you paid the money back there, so do that before you record it.
 
 ## Record a lost or damaged parcel claim
 

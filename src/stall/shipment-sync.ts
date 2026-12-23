@@ -4,6 +4,7 @@ import { assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from '
 import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
 import { sendTrackingNotices } from './order-mail'
+import { mailsForAgents } from './customer-mail-rule'
 import { tellableTracking, trackingCode, trackingUrl, typedTracking } from './parcel-tracking'
 
 const plain = (value:unknown):string|undefined => typeof value==='string'&&value.length<=500?value:undefined
@@ -98,12 +99,14 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
   }
  }
  const previousDispatches=new Map(previous?.dispatches?.map(dispatch=>[dispatch.id,dispatch]))
- const records:PierDispatch[]=dispatched.map((value:any)=>{
-  const dispatch=dispatchRecord(value,parcels.get(value.id))
+ const observed:PierDispatch[]=dispatched.map((value:any)=>dispatchRecord(value,parcels.get(value.id)))
+ const agentMail=observed.some(sentByAgent)&&await mailsForAgents(env.DB)
+ const records=observed.map(dispatch=>{
   const saved=previousDispatches.get(dispatch.id)
   // Record the decision with the receipt, before tracking can arrive on a
-  // later refresh (including one handled by an older Worker).
-  if(sentByAgent(dispatch)&&(!saved?.trackingNotice||saved.trackingNotice.status==='queued'))
+  // later refresh (including one handled by an older Worker). The owner's one
+  // yes lets an agent's parcel be told like any other.
+  if(sentByAgent(dispatch)&&!agentMail&&(!saved?.trackingNotice||saved.trackingNotice.status==='queued'))
    dispatch.trackingNotice={status:'suppressed',at:new Date().toISOString()}
   else if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
   else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
@@ -164,9 +167,9 @@ export async function refreshShipments(env:Bindings,actor:Actor|undefined,histor
 /** The minute's check for a shop whose desk nobody has open: paid orders still waiting for a parcel, and parcels whose
  * tracking email is still queued. Pier is read only while there is one. */
 export async function refreshWaitingShipments(env:Bindings) {
- const rows=(await env.DB.prepare(`SELECT id FROM st_orders WHERE json_extract(value_json,'$.reservation') IS NOT NULL AND json_extract(value_json,'$.pickup') IS NULL
-  AND (json_extract(value_json,'$.status')='reserved' OR instr(value_json,'"trackingNotice":{"status":"queued"')>0) ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20`).all<{id:string}>()).results
- const waiting:Order[]=[]
- for(const row of rows) waiting.push(await readOrder(env.DB,row.id))
+ // Every waiting order, not the oldest ones only: a few that never ship would keep the later parcels from being seen.
+ const rows=(await env.DB.prepare(`SELECT value_json,revision FROM st_orders WHERE json_extract(value_json,'$.reservation') IS NOT NULL AND json_extract(value_json,'$.pickup') IS NULL
+  AND (json_extract(value_json,'$.status')='reserved' OR instr(value_json,'"trackingNotice":{"status":"queued"')>0) ORDER BY json_extract(value_json,'$.createdAt')`).all<{value_json:string;revision:string}>()).results
+ const waiting:Order[]=rows.map(row=>({...JSON.parse(row.value_json),revision:row.revision}))
  if(waiting.length) await refreshShipments(env,undefined,waiting)
 }

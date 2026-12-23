@@ -167,7 +167,7 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  order = await shop.command('order.reconcile', { orderId })
  await shop.command('refund.approve', { orderId, revision, refundId })
  assert.deepEqual((await lookup()).structuredContent, { ...snapshot, revision: order.revision, netRecordedCents: 4400,
-  refunds: [{ ...draft, status: 'succeeded' }] })
+  refunds: [{ ...draft, status: 'succeeded' }], mail: [...snapshot.mail, { notice: 'refund', status: 'sent', at: order.customerNotices[0].at }] })
  assert.equal(error(await propose(fresh({ revision: order.revision, amountCents: 4401 }))), 'refund_limit')
  const final = { ...shipped, successfulRefundsCents: 500, netRecordedCents: 4400, products: [{ ...sale.products[0], netSalesCents: 4400 }] }
  await check(final)
@@ -728,7 +728,9 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  const [buyer] = (await shop.api('/api/stall/returns/eligibility?orderId=' + orderId)).cases
  assert.deepEqual([buyer.state, buyer.progress.length, buyer.refund, buyer.goodsReceivedAt], ['accepted', 2, null, null])
  const { audit, orders } = await shop.api('/api/stall/state')
- const refund = write({ orderId, revision: orderRevision, caseId })
+ // The mail to the customer waits on the order for a person, so the order has a new revision.
+ assert.equal(refusal(await invoke('return.prepare_refund', write({ orderId, revision: orderRevision, caseId }), await token('returns:prepare'))), 'changed')
+ const refund = write({ orderId, revision: (await view()).orderRevision, caseId })
  const proposer = await token('returns:prepare')
  const propose = 'return.prepare_refund'
  await invoke(propose, refund, await token('refunds:prepare'), 403)
@@ -754,15 +756,17 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)
  assert.equal(shop.messages.length, 0)
  // The agent sees that nobody told the customer. A person sends that mail, once.
- const [untold] = (await run('order.read', { orderId }, await token('orders:read'))).mail.filter(entry => entry.notice === 'tracking')
- assert.deepEqual([untold.status, untold.next], ['not_sent', 'A person sends the tracking mail from the order.'])
+ const { mail } = await run('order.read', { orderId }, await token('orders:read'))
+ assert.deepEqual(mail.filter(entry => entry.notice !== 'confirmation').map(entry => [entry.notice, entry.status, entry.next]), [
+  ['tracking', 'not_sent', 'A person sends the tracking mail from the order.'], ['return', 'not_sent', 'A person sends the mail from the order.']])
  const tell = { orderId, notice: 'tracking', dispatchId: tracked.shipment.dispatches[0].id }
  const told = await Promise.all([tracked.revision, tracked.revision].map(revision => shop.request('/api/stall/commands', { method: 'POST', body: { type: 'order.mail.send', payload: { ...tell, revision } } })))
  assert.deepEqual(told.map(response => response.status).sort(), [200, 409])
  const mailed = (await shop.api('/api/stall/state')).orders.find(o => o.id === orderId)
  assert.equal(mailed.shipment.dispatches[0].trackingNotice.status, 'submitted')
  assert.equal((await shop.command('order.mail.send', { ...tell, revision: mailed.revision }, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
- assert.deepEqual(shop.messages.map(message => message.subject), ['Track your shipment'])
+ await shop.command('order.mail.send', { orderId, revision: mailed.revision, notice: 'return', noticeId: caseId })
+ assert.deepEqual(shop.messages.map(message => message.subject), ['Track your shipment', 'Your return is accepted'])
  await policy([], { revoked: { agents: [], consents: [context.consent] } })
  await invoke('order.list', {}, reader, 401)
  await invoke('return.list', {}, cases, 401)
@@ -816,9 +820,10 @@ test('An agent answers one customer, records a cancellation and drafts its whole
  assert.deepEqual([done.status, done.refundedCents, done.refunds[0].status], ['canceled', order.totalCents, 'succeeded'])
  const [figures] = (await invoke('sales.reconcile', {}, await token('sales:read'))).result.structuredContent.currencies
  assert.equal(figures.outstandingReservedUnits, 2, 'only the other order still waits for its parcel')
- // The owner hears once of each paid order. Nobody hears of the request, the decision or the refund.
- assert.deepEqual(shop.messages.map(m => [String(m.to), m.subject.split(':')[0]]).sort(), [ana, 'ben@example.test', 'owner@example.test', 'owner@example.test']
-  .map(to => [to, to.startsWith('owner') ? 'New order' : shop.messages.find(m => /confirmed/.test(m.subject)).subject]))
+ // The owner hears once of each paid order. The customer hears nothing of the request or the decision, and once when the money is back.
+ const confirmed = shop.messages.find(m => /confirmed/.test(m.subject)).subject
+ assert.deepEqual(shop.messages.map(m => [String(m.to), m.subject.split(':')[0]]).sort(), [[ana, 'Your order is canceled'], [ana, confirmed],
+  ['ben@example.test', confirmed], ['owner@example.test', 'New order'], ['owner@example.test', 'New order']])
 
  // Goods that left the warehouse after the draft stop the payment.
  const late = (await find(undefined, 'ben@example.test')).orders[0]

@@ -10,7 +10,7 @@ import { canTell, stopCodes, type MailRefusal } from './order-notices'
 import { physicalLines, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
-const plainHtml = (text: string) => `<pre style="font:inherit;white-space:pre-wrap">${text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)}</pre>`
+export const plainHtml = (text: string) => `<pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`
 export const lineDetail = (line: Line, currency: string) => [...(line.variant ? [Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')] : []),
  ...(line.personalization ?? []).map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${money(answer.addOnCents, currency)} each)` : ''}`)]
 /** One plain-text confirmation once payment is verified. Durable outbox, delivery and bounce evidence belong to MAIL-001. */
@@ -25,7 +25,7 @@ export function confirmationText(order: Order) {
   ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${amount(order.totalCents)}`, `Store credit remaining after purchase: ${amount(order.payment.remainingCreditCents)}`] : [])].join('\n')
 }
 /** A guest has no account to look in. This is how they name the order and reach the shop about it. */
-const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
+export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
 /** What an earlier order mail to this mailbox was told, when that was to stop. The quotes keep a customer's own text from matching. */
 async function priorStop(env: Bindings, email: string): Promise<MailRefusal | undefined> {
  for (const code of stopCodes) {
@@ -71,7 +71,7 @@ export async function sendConfirmation(env: Bindings, order: Order): Promise<Ord
   const sender = operatorMail(env)
   if (!sender && env.MAIL_PROVIDER === 'none') off = true
   if (sender && env.MAIL_FROM) {
-   const text = `${confirmationText(order)}\n\n${helpText(env, order)}`, html = `<pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`
+   const text = `${confirmationText(order)}\n\n${helpText(env, order)}`, html = plainHtml(text)
    const result = await deliver(env, order, { deliveryId: `stall-confirmation-${order.id}`, subject: shopName === 'Stall' ? 'Your order is confirmed' : `Your ${shopName} order is confirmed`, text, html })
    if (result.status === 'accepted') status = 'sent'
    off = result.status === 'development'

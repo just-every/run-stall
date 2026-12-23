@@ -99,6 +99,34 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   assert.deepEqual([mail.to, mail.subject, mail.text], ['counter@example.test', 'Your order is on its way', 'Your shipment USPS 9400 1111 is on its way.'])
   assert.equal((await tell(parcel, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
 
+  // The shop cannot send an order. Its customer hears once, when the money is back, and only while mail to customers is on.
+  const written = email => h.messages.filter(message => String(message.to) === email && /canceled|refund/i.test(message.subject))
+  const cancel = async (email, answer) => {
+   const { id, revision } = await buy(email), draft = await h.command('order.cancel', { orderId: id, revision, reason: 'The last mug broke.' })
+   assert.equal(written(email).length, 0, 'no money has moved yet')
+   refusal = answer
+   const approval = { orderId: id, revision: draft.revision, refundId: draft.refunds[0].id }, done = await h.command('refund.approve', approval)
+   assert.deepEqual(await h.command('refund.approve', approval), done)
+   return done
+  }
+  const canceled = await cancel('canceled@example.test'), day = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'America/Chicago' }).format(new Date())
+  assert.deepEqual(written('canceled@example.test').map(({ subject, text }) => [subject, text.split('\n\nOrder: ')[0]]), [['Your order is canceled',
+   `Your order is canceled and will not be sent. $${(canceled.totalCents / 100).toFixed(2)} was refunded on ${day}.\nIt goes back to the way you paid. Your bank may take 5 to 10 days to show it.\n\nThe shop says: The last mug broke.`]])
+  const off = await cancel('canceled-off@example.test', { code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off' }), [notice] = off.customerNotices
+  assert.deepEqual([notice.status, notice.kind], ['failed', 'cancellation'])
+  refusal = undefined
+  const minute = async () => assert.equal((await (await h.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '* * * * *' })).outcome, 'ok')
+  const tries = written('canceled-off@example.test').length
+  await minute()
+  assert.equal(written('canceled-off@example.test').length, tries, 'nothing goes out later by itself')
+  await h.command('order.mail.send', { orderId: off.id, revision: off.revision, notice: 'cancellation', noticeId: notice.id })
+  assert.equal(written('canceled-off@example.test').length, tries + 1)
+  // The work stopped after the refund was recorded and before its mail: the shop's own minute sends it, once.
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.customerNotices[0].status','queued') WHERE id=?").bind(off.id).run()
+  await minute()
+  await minute()
+  assert.equal(written('canceled-off@example.test').length, tries + 2)
+
   // A code nobody has met yet stays readable, and nothing but the code is kept.
   const unknown = await buy('unknown@example.test', { code: 'business_mail_new_rule', detail: 'private words' })
   assert.deepEqual(unknown.confirmation.refusal, { code: 'business_mail_new_rule' })

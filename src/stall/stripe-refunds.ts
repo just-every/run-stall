@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { sendNotices, withRefund } from './customer-notices'
 import { exactRevision } from './fulfilment'
 import { refusedStripeWork } from './integration-work'
 import { actorLabel, approval, fail, Problem, text, type Actor, type Order, type Refund, type StripeRefund } from './model'
@@ -95,18 +96,21 @@ export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record
  const closes = found.length > 0 && before + sum(found) === order.totalCents && !fulfillmentStarted(order) && !order.tax && !!order.customerEmail
  const caseId = closes ? await acceptCancellation(env, actor, order, reason) : undefined
  if (closes) order = await readOrder(env.DB, order.id)
- const recorded = [...known]
+ let next: Order = { ...noted(order, []), refunds: known, ...(closes ? { shipment: undefined } : {}) }
+ const events: (() => D1PreparedStatement[])[] = []
  for (const [index, { stripeId, amountCents, at }] of found.entries()) {
   const closing = closes && index === found.length - 1
-  const left = order.lines.map(({ sku, quantity }) => ({ sku, quantity: quantity - recorded.filter(refund => refund.status === 'succeeded').reduce((n, refund) => n + (refund.lines.find(line => line.sku === sku)?.quantity ?? 0), 0) }))
+  const left = order.lines.map(({ sku, quantity }) => ({ sku, quantity: quantity - next.refunds.filter(refund => refund.status === 'succeeded').reduce((n, refund) => n + (refund.lines.find(line => line.sku === sku)?.quantity ?? 0), 0) }))
   const value: Pick<Refund, 'kind' | 'lines' | 'taxTreatment' | 'accountingCategory' | 'returnCaseId'> =
    closing ? { kind: 'cancellation', lines: left.filter(line => line.quantity > 0), taxTreatment: 'no_tax_recorded', accountingCategory: 'cancellation', returnCaseId: caseId }
-   : (!order.tax && await returnOf(env, { ...order, refunds: recorded }, amountCents))
+   : (!order.tax && await returnOf(env, next, amountCents))
     || { kind: 'goodwill', lines: [], taxTreatment: order.tax ? 'goodwill_tax_unchanged' : 'no_tax_recorded', accountingCategory: 'goodwill' }
-  recorded.push({ id: crypto.randomUUID(), ...value, amountCents, reason, status: 'succeeded', preparedBy: actorLabel(actor), approval: approval(actor, order.revision), startedAt: at, stripeId, label: stripeRefundLabel })
+  const paid = withRefund(env, next, { id: crypto.randomUUID(), ...value, amountCents, reason, status: 'succeeded', preparedBy: actorLabel(actor), approval: approval(actor, order.revision), startedAt: at, stripeId, label: stripeRefundLabel })
+  next = paid.order
+  events.push(paid.after)
  }
- let saved = await saveOrder(env, { ...noted(order, []), refunds: recorded, ...(closes ? { shipment: undefined } : {}) }, found.length ? 'refund.recorded-from-stripe' : 'refund.checked-in-stripe', actor, 'stripe',
-  { before: [], after: () => lost.map(refund => refusedStripeWork(env.DB, `stall-refund-${refund.id}`)) })
- for (const refund of recorded.slice(known.length)) saved = await ensureRefundTax(env, saved, refund)
- return saved
+ let saved = await saveOrder(env, next, found.length ? 'refund.recorded-from-stripe' : 'refund.checked-in-stripe', actor, 'stripe',
+  { before: [], after: () => [...lost.map(refund => refusedStripeWork(env.DB, `stall-refund-${refund.id}`)), ...events.flatMap(event => event())] })
+ for (const refund of next.refunds.slice(known.length)) saved = await ensureRefundTax(env, saved, refund)
+ return sendNotices(env, saved)
 }

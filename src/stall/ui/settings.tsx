@@ -21,6 +21,7 @@ import { Operations } from './operations'
 import { BusinessExports } from './business-exports'
 import { ShippingCharge } from './shipping-charge'
 import { ShopTimeZone } from './time-zone'
+import { AgentMail } from './order-mail'
 import { defaultTimeZone } from './presentation'
 import { ProviderBoundaries } from './provider-boundaries'
 
@@ -46,6 +47,7 @@ export function Settings({ state, owner, busy, run, reload }: { state: State; ow
       <p className="st-small"><a href="https://github.com/just-every/run-stall/blob/main/docs/CONNECTIONS.md" target="_blank" rel="noreferrer">Pier and Stripe connection guide</a> · <a href="https://docs.stripe.com/checkout/quickstart" target="_blank" rel="noreferrer">Stripe setup guide</a></p>
     </Section>
     {!state.actor.agent && <ShopTimeZone timeZone={state.timeZone ?? defaultTimeZone} busy={busy} run={run} />}
+    {!state.actor.agent && <AgentMail on={!!state.agentMail} busy={busy} run={run} />}
     {owner && (state.shippingCents == null ? <Section title="Shipping charge"><p>Shipping is priced by profiles. <a href="#shipping">Edit shipping profiles</a>.</p></Section> : <ShippingCharge shippingCents={state.shippingCents} busy={busy} run={run} />)}
     {owner && state.bankTransferSettings && <BankTransferSettings settings={state.bankTransferSettings} busy={busy} run={run} />}
     {owner && (shopCurrency === 'usd' ? <><TaxSettings /><TaxCommerceControls /><TaxReports /></> : <Section title="Tax settings"><p>Stripe Tax calculates US sales tax in US dollars, so a shop that sells in {currencyCode} cannot use it. {taxInPrices ? `Your prices include ${taxInPrices.name}, number ${taxInPrices.number}. Each order records the ${taxInPrices.name} it holds, and the receipt shows it.` : 'Customers pay the prices you enter, and no tax is recorded on their orders. If your prices include a tax such as GST, ask your agent to name it in src/branding.json, as Extend your shop describes. Orders and receipts then record it.'}</p></Section>)}

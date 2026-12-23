@@ -25,7 +25,7 @@ import { pickupLabels, pickupSummary } from '../pickup'
 import { PickupPlace } from './pickup'
 import { deliveryEstimateLabel } from './shipping-options'
 import { ParcelClaims } from './parcel-claims'
-import { UnsentMail } from './order-mail'
+import { RefundMail, UnsentMail } from './order-mail'
 import { DeskSubstitution } from './substitution'
 
 const moneyOf = (order: Order) => (cents: number) => inCurrency(cents, order.currency)
@@ -141,6 +141,7 @@ type OrderDetailsProps = {
   run: Run
   canApprove: boolean
   owner: boolean
+  agentMail?: boolean
   footer: ReactNode
 }
 
@@ -168,7 +169,7 @@ export function OrderPanel({ previous, next, ...details }: OrderDetailsProps & {
   </div>
 }
 
-function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: OrderDetailsProps) {
+function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, footer }: OrderDetailsProps) {
   const can=useCan(), money = moneyOf(order)
   const { shortTime } = useBusinessTime()
   const person = usePerson(), short = shortBy(order), details = order.shippingDetails, name = customerName(order), address = details?.address
@@ -188,7 +189,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
       <ul className="st-items">{order.lines.map(line => { const gap = line.itemId ? short[line.itemId] : undefined; return <li key={line.sku}><div><span>{line.name}</span><small>{line.sku}{line.digitalFile && ' · Digital download'}</small>{line.description && <small>{line.description}</small>}{line.variant && <small>{Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')}</small>}{line.personalization?.map(answer => <small key={answer.key}>{answer.label}: {answer.fileId ? <a href={`/api/stall/uploads/${answer.fileId}`} target="_blank" rel="noreferrer">{answer.value}</a> : answer.value}{answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}</small>)}</div><span className="st-num">{money(line.unitCents)}</span><span className="st-qty">× {line.quantity}</span><span className="st-num">{money(line.quantity * line.unitCents)}</span>{gap && <p className="st-short">Short in Pier ({gap.reserved} of {gap.quantity} reserved)</p>}</li> })}</ul>
     </section>
     <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : order.confirmation.refusal ? '' : `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
-    <UnsentMail order={order} busy={busy} run={run} canApprove={canApprove} />
+    <UnsentMail order={order} busy={busy} run={run} canApprove={canApprove} agentMail={!!agentMail} />
     <section className="st-panel-block st-sums">
       <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(sums.shippingCents)}</span></p>
       {!!sums.discountCents && <p><span>Discount</span><span className="st-money">−{money(sums.discountCents)}</span></p>}
@@ -218,7 +219,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
         : !order.shipment && <p className="st-small">{stopped || (order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.')}</p>}
       {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
     </section>)}
-    {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refund.label===stripeRefundLabel&&<>{stripeRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p>{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
+    {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refund.label===stripeRefundLabel&&<>{stripeRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p><RefundMail order={order} refundId={refund.id} />{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
     {canApprove && can('order.note.add') && <OrderNotes order={order} busy={busy} run={run} owner={owner} />}
     {canApprove && can('order.assign') && <OrderAssignment order={order} staff={staff} busy={busy} run={run} />}
     {canApprove && can('order.claim.open') && !order.erasedAt && (!order.shipping || order.shipping.service.kind === 'ship') &&

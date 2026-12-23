@@ -356,15 +356,20 @@ show operational status without customer contact details, notes or files.
 
 - Dispatch only the full original Pier reservation for a paid \`reserved\` order
   with service \`ship\` and shipment \`none\`. Confirm \`shipped\`, parcel ID and
-  order revision. Your dispatch tells the customer nothing, even when tracking
-  arrives later. Once Pier has tracking, \`stall.work.list\` shows
-  \`tell_customer\` and a person sends that mail once from the order in the desk. Leave cancellations, substitutions, risk holds, refunds,
+  order revision. Leave cancellations, substitutions, risk holds, refunds,
   existing drafts, pickups and partial shipments to staff.
+- Your dispatch or acceptance does not mail the customer. Once Pier has tracking,
+  or at once after an accepted return, \`stall.work.list\` shows \`tell_customer\`
+  and a person sends that mail once from the order. There, or in Settings, an owner
+  or administrator can say yes once: then Stall sends the later ones by itself, and
+  they are not on the list. No grant gives you that yes. Read \`mail\` in
+  \`stall.order.read\` before you say that a customer was told.
 - Accept only a \`requested\` return with \`routine: true\` under the unchanged rules
   checked at the time of request. A buyer note or photo, dispute, cancellation,
   exchange or promise of personal review requires a person. All refusals stay
   with people. Acceptance records a buyer-visible explanation. Verify that
-  the case is \`accepted\`. No stock or money moves.
+  the case is \`accepted\`. No stock or money moves. The order has a new revision, so
+  read it again before the next write.
 - A person confirms receipt and inspects goods. \`returns:prepare\` drafts only
   the first refund for inspected, approved quantities or an accepted cancellation. Use the latest
   \`orderRevision\` as \`revision\`. Check with \`stall.order.read\`. Only a person

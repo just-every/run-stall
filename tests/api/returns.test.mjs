@@ -162,8 +162,16 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   const damaged={sku,quantity:1,condition:'damaged',disposition:'quarantine',approved:false}
   const inspect={caseId:id,revision:(await staffCase(id)).revision,groups:[resellable,damaged]}
   assert.equal((await h.command('return.inspect',inspect,{status:409})).error.code,'RETURN_STATE')
-  const accept=async item=>h.command('return.decide',{caseId:item.id,revision:item.revision,decision:'accept',explanation:'Please send the goods back for inspection.'})
-  await accept(await staffCase(id))
+  // The accepted request puts the customer's mail on the order, so the order has a new revision.
+  const accept=async(item,bought)=>{
+   await h.command('return.decide',{caseId:item.id,revision:item.revision,decision:'accept',explanation:'Please send the goods back for inspection.'})
+   assert.notEqual((await staffCase(item.id)).orderRevision,bought.revision)
+   bought.revision=(await staffCase(item.id)).orderRevision
+  }
+  const mails=()=>h.messages.filter(message=>/^Your (return|refund|order)/.test(message.subject)).map(message=>[message.to[0],message.subject,message.text])
+  await accept(await staffCase(id),order)
+  const day=new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'America/Chicago'}).format(new Date()),help=bought=>`\n\nOrder: ${bought.id.slice(0,8)}\nQuestions, a cancellation or a return? Write to us: ${h.origin}/shop/contact`
+  assert.deepEqual(mails(),[[email,'Your return is accepted',`The shop accepted your return on ${day}.\n\n2 × Blue ceramic mug\n\nYou paid for these items: $49.00\nSend the items back as the return policy describes. The shop decides about the refund once it has received and checked them.\n\nThe shop says: Please send the goods back for inspection.${help(order)}`]])
   inspect.revision=(await staffCase(id)).revision
   const prepare={caseId:id,orderId:order.id,revision:order.revision,reason:'One received mug approved after inspection.'}
   assert.equal((await h.command('refund.prepare',prepare,{status:409})).error.code,'RETURN_INSPECTION')
@@ -211,6 +219,9 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   assert.deepEqual(await h.command('return.inspect',inspect),first)
   assert.deepEqual(confirmed.refunds.map(r=>[r.id,r.status]),[[refund.id,'succeeded']])
   assert.deepEqual([...edge.refunds.values()].map(r=>r.amount),[unitCents])
+  // One mail once the money went back, with the amount and the day. The reason is the staff's own note.
+  assert.deepEqual(mails().slice(1),[[email,'Your refund',`$24.50 was refunded on ${day}.\n\n1 × Blue ceramic mug\n\nIt goes back to the way you paid. Your bank may take 5 to 10 days to show it.${help(order)}`]])
+  assert.equal((await accountCase()).progress.at(-1).text,'Refunded: $24.50.')
   assert.equal(edge.calls.filter(call=>call.method==='POST'&&call.path==='/v1/refunds').length,1)
   const outcome={status:'succeeded',amountCents:unitCents,source:'stripe',lines:[{sku,quantity:1}]}
   assert.deepEqual((await accountCase()).refund,outcome)
@@ -221,14 +232,14 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   assert.deepEqual(edge.pierCalls,[])
 
   const otherCase=await request(foreignOrder.id,1)
-  await accept(await staffCase(otherCase.id))
+  await accept(await staffCase(otherCase.id),foreignOrder)
   const legacy=await h.api('/api/stall/returns',{requestId:otherCase.id,orderRevision:foreignOrder.revision,lines:[{sku,quantity:1}]},{status:201})
   const inspectedLegacy=await h.command('return.inspect',{caseId:otherCase.id,revision:(await staffCase(otherCase.id)).revision,groups:[damaged]})
   assert.equal(inspectedLegacy.receiptId,legacy.id)
   assert.equal((await h.command('refund.prepare',{...prepare,caseId:otherCase.id,orderId:foreignOrder.id,revision:foreignOrder.revision},{status:409})).error.code,'RETURN_INSPECTION')
 
   const retryOrder=await shippedOrder(1),retryCase=await request(retryOrder.id,1)
-  await accept(await staffCase(retryCase.id))
+  await accept(await staffCase(retryCase.id),retryOrder)
   await h.command('return.inspect',{caseId:retryCase.id,revision:(await staffCase(retryCase.id)).revision,groups:[resellable]})
   const standalone=await h.command('refund.prepare',{orderId:retryOrder.id,revision:retryOrder.revision,lines:[{sku,quantity:1}],reason:'Standalone refund draft.'})
   const initial={...prepare,caseId:retryCase.id,orderId:retryOrder.id,revision:standalone.revision}
@@ -290,7 +301,7 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
 
   const manual=await shippedOrder(1,'staff')
   const manualCase=await request(manual.id,1)
-  await accept(await staffCase(manualCase.id))
+  await accept(await staffCase(manualCase.id),manual)
   await h.command('return.inspect',{caseId:manualCase.id,revision:(await staffCase(manualCase.id)).revision,groups:[resellable]})
   const manualDraft=await h.command('refund.prepare',{...prepare,caseId:manualCase.id,orderId:manual.id,revision:manual.revision})
   const stripeCalls=edge.calls.length

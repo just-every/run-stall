@@ -1,6 +1,9 @@
 import type { Bindings } from '../../auth.server'
 import { audit,changed,commit,live } from '../access'
-import { actorLabel,fail,text,type Actor } from '../model'
+import { mailsForAgents } from '../customer-mail-rule'
+import { queueNotice,sendNotices } from '../customer-notices'
+import { actorLabel,fail,Problem,text,type Actor,type Order } from '../model'
+import { refundValue } from '../refund-values'
 import { reserveExchange } from '../pier'
 import { readOrder } from '../store'
 import { refreshShipments } from '../shipment-sync'
@@ -57,6 +60,12 @@ export async function returnCommand(env:Bindings,actor:Actor,type:string,p:any) 
  return decideReturn(env,actor,p)
 }
 
+/** What the customer paid for these items. Reward items were free, so their mail names no amount. */
+function paidFor(order:Order,lines:CaseLine[]) {
+ try {return refundValue(order,{kind:'lines',lines:lines.map(({sku,quantity})=>({sku,quantity}))}).amountCents}
+ catch(error) {if(error instanceof Problem)return 0;throw error}
+}
+
 export async function decideReturn(env:Bindings,actor:Actor,p:any,delegatedOrderRevision?:string) {
  if(!delegatedOrderRevision) requireDecider(actor)
  else if(actor.businessTool!=='stall.return.accept'||!actor.businessConsent||!actor.businessGuards||p.decision!=='accept') fail('FORBIDDEN','Use signed return acceptance authority.',403)
@@ -85,12 +94,19 @@ export async function decideReturn(env:Bindings,actor:Actor,p:any,delegatedOrder
  const cancellationGuard=state==='accepted'&&row.kind==='cancellation'
   ? [env.DB.prepare('INSERT INTO st_guard(value) SELECT count(*) FROM st_orders WHERE id=? AND revision=?').bind(order.id,order.revision)]
   : []
+ // A cancellation has its mail once the money is back. An agent's acceptance waits for a person, or for the owner's one yes.
+ const told=state==='accepted'&&row.kind!=='cancellation'
+  ?queueNotice(order,{id:row.id,kind:'return',day:at,amountCents:paidFor(order,JSON.parse(row.lines_json))},!!actor.agent&&!await mailsForAgents(env.DB)):order
+ const next={...told,revision:crypto.randomUUID()}
  await commit(env.DB,actor,[
   ...guards,...cancellationGuard,
+  ...(told===order?[]:[env.DB.prepare('UPDATE st_orders SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(next),next.revision,order.id,order.revision),changed(env.DB)]),
   env.DB.prepare("UPDATE st_return_cases SET state=?,revision=?,decided_at=?,decided_by=?,decision_note=?,reservation_json=? WHERE id=? AND revision=? AND state='requested'").bind(state,crypto.randomUUID(),at,actorLabel(actor),explanation,reservation?JSON.stringify(reservation):null,row.id,row.revision),
   changed(env.DB),
   env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) VALUES(?,?,?,?)').bind(crypto.randomUUID(),row.id,at,message),
   audit(env.DB,actor,row.order_id,`${row.kind}.${state}`),
  ])
+ // The minute's job sends what an agent's acceptance may send.
+ if(told!==order&&!actor.agent) await sendNotices(env,next)
  return {id:row.id,state,reservation}
 }

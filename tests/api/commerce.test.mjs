@@ -125,6 +125,27 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   assert.equal(result.shipment.dispatches[0].trackingNotice.status,'submitted');
   await h.command('order.reconcile',{orderId:delegated.id});
   assert.deepEqual(messages().slice(6).map(message=>[message.to[0],message.text]),[['tracking-agent@example.test','Your shipment WAREHOUSE-NINE is on its way.\n\nTracking: TRACK-NINE']]);
+  // One yes covers the parcels agents send later, also when tracking follows the parcel. Twenty older orders that never ship keep none of them back.
+  assert.equal((await h.command('order.mail.rule',{on:'yes'},{status:400})).error.code,'INPUT');
+  await h.command('order.mail.rule',{on:true});
+  const unsent=await paid('tracking-unsent@example.test',1);
+  for(let n=0;n<20;n++) await h.db.prepare("INSERT INTO st_orders(id,value_json,revision) SELECT ?,json_set(value_json,'$.id',?,'$.checkoutKey',?,'$.payment.sessionId',?,'$.payment.intentId',?,'$.createdAt','2026-01-01T00:00:00.000Z'),? FROM st_orders WHERE id=?").bind(...Array(6).fill('open-'+n),unsent.id).run();
+  const covered=await paid('tracking-covered@example.test',1),parcel=dispatch(covered.native,'pier-dispatch-10','WAREHOUSE-TEN');
+  parcel.recordedBy='agent';
+  await minute();
+  assert.equal((await order(h,covered.id)).shipment.dispatches[0].trackingNotice,undefined);
+  parcel.tracking=[{trackingCode:'TRACK-TEN'}];
+  await order(h,covered.id);await minute();
+  const atOnce=await paid('tracking-at-once@example.test',1);
+  dispatch(atOnce.native,'pier-dispatch-11','WAREHOUSE-ELEVEN',[{trackingCode:'TRACK-ELEVEN'}]).recordedBy='agent';
+  await minute();await minute();
+  assert.deepEqual(messages().slice(7).map(message=>[message.to[0],message.text.split('\n').at(-1)]),[['tracking-covered@example.test','Tracking: TRACK-TEN'],['tracking-at-once@example.test','Tracking: TRACK-ELEVEN']]);
+  // Taken back, a person sends each one again.
+  await h.command('order.mail.rule',{on:false});
+  const asked=await paid('tracking-asked@example.test',1);
+  dispatch(asked.native,'pier-dispatch-12','WAREHOUSE-TWELVE',[{trackingCode:'TRACK-TWELVE'}]).recordedBy='agent';
+  assert.equal((await order(h,asked.id)).shipment.dispatches[0].trackingNotice.status,'suppressed');
+  assert.equal(messages().length,9);
  } finally { release.resolve();await h.close(); }
 });
 test('MAIL-001 restores tracking and notice history without granting mail authority',async()=>{

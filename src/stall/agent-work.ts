@@ -39,7 +39,7 @@ const work = {
  decide_request: 'This request needs a personal answer. A person decides it in the desk under Requests.',
  finish_shipment: 'Delivery of this order was started or changed by hand, or it is a pickup, local delivery or partly refunded order. A person finishes it in the desk.',
  dispatch: 'This order is paid and fully reserved, and nothing holds it. Send the oldest first.',
- tell_customer: 'The customer has not had the tracking mail for a parcel that an agent sent. A person sends it from the order in the desk.',
+ tell_customer: 'The customer has not had the mail about a parcel that an agent sent or a return that an agent accepted. A person sends it from the order in the desk.',
 } as const
 const unrecordedRefund = 'Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
 type Kind = keyof typeof work

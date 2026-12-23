@@ -128,7 +128,7 @@
     {
       "name": "stall.return.accept",
       "title": "Accept a routine return",
-      "description": "Accept an eligible routine return against both exact revisions. Record a buyer-visible explanation. No refusal, exchange, stock movement, outbound message or refund.",
+      "description": "Accept an eligible routine return against both exact revisions. Record a buyer-visible explanation. No refusal, exchange, stock movement or refund. The customer's mail waits for a person, unless the owner said that Stall sends it by itself. The order gets a new revision.",
       "scope": "returns:accept",
       "readOnly": false,
       "classes": ["external"],
@@ -191,7 +191,7 @@
     {
       "name": "stall.shipment.dispatch",
       "title": "Dispatch one fully reserved order",
-      "description": "Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Sends no mail to the customer. Recheck the order before recovery.",
+      "description": "Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. The tracking mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery.",
       "scope": "fulfillment:dispatch",
       "readOnly": false,
       "classes": ["external"],
