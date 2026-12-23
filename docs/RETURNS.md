@@ -30,7 +30,7 @@ On an accepted cancellation in `/app#requests`, prepare the refund, then review 
 
 ## Inspection and refund
 
-On an accepted return in `/app#requests`, enter the quantity received, condition and disposition for each group of units and mark which groups qualify for a refund. The owner or administrator records one final inspection per case. For a case with an existing receipt, match its recorded quantities. Dispositions are recorded for staff to carry out in their stock system.
+On an accepted return in `/app#requests`, enter the quantity received, condition and disposition for each group of units and choose for each group whether to refund it. The form saves only when every group has all three answers. The owner or administrator records one final inspection per case. For a case with an existing receipt, match its recorded quantities. Dispositions are recorded for staff to carry out in their stock system.
 
 Prepare the return refund on the same case, then open the order and review and approve the draft. Stall calculates the original paid item value and allocated tax using only the approved units. Published return fees and shipping adjustments require separate handling. For a pending refund, return to the order and reconcile the original operation. If Stripe reports that the refund failed or was canceled, prepare a replacement from the case and approve it separately. Stall retains the earlier attempt and shows the confirmed amount on the shopper’s case after Stripe confirms it or after authorized staff record a refund of a staff-paid order.
 
