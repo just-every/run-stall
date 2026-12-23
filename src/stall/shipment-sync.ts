@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { fail, physicalLines, Problem, sentByAgent, type Actor, type Order, type PierDispatch, type Shipment } from './model'
+import { fail, physicalLines, Problem, sentByAgent, shortageDraft, type Actor, type Order, type PierDispatch, type Shipment } from './model'
 import { assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from './pier'
 import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
@@ -126,7 +126,8 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  }
  const status=complete?'shipped' as const:order.status==='shipped'?'reserved' as const:order.status
  if(JSON.stringify(shipment)!==JSON.stringify(previous)||status!==order.status) {
-  order=await saveOrder(env,{...order,status,shipment},confirmedId?'shipment.shipped':'shipment.observed',actor,'pier')
+  // Goods that left were found after all, so the refund Stall drafted for a sold-out order goes.
+  order=await saveOrder(env,{...order,status,shipment,refunds:order.refunds.filter(refund=>!shortageDraft(refund))},confirmedId?'shipment.shipped':'shipment.observed',actor,'pier')
  }
  return sendTrackingNotices(env,order,actor)
 }

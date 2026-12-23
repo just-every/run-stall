@@ -19,8 +19,10 @@ const field = (path: string) => `json_extract(o.value_json,'$.${path}')`
 /** Orders whose goods Pier still counts as free. Takes the current time less `unansweredMs`. */
 const holding = `${field('hold.until')} IS NOT NULL AND ${field('reservation')} IS NULL AND CASE WHEN ${field('payment')} IS NULL
  THEN ${field('checkoutExpiredAt')} IS NULL AND ${field('hold.until')}>?
- ELSE ${field('status')}='paid' AND ${field('substitution.status')} IS NOT 'accepted' AND NOT EXISTS(SELECT 1 FROM json_each(o.value_json,'$.refunds') r
-  WHERE json_extract(r.value,'$.kind') IN ('cancellation','address_change') AND json_extract(r.value,'$.status') IN ('pending','succeeded')) END`
+ ELSE ${field('status')}='paid' AND ${field('substitution.status')} IS NOT 'accepted'
+  AND NOT EXISTS(SELECT 1 FROM st_return_cases c WHERE c.order_id=o.id AND c.kind='cancellation' AND c.state='accepted')
+  AND (SELECT coalesce(sum(json_extract(r.value,'$.amountCents')),0)<${field('totalCents')} AND NOT coalesce(max(json_extract(r.value,'$.kind') IN ('cancellation','address_change')),0)
+   FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status') IN ('pending','succeeded')) END`
 const horizon = () => new Date(Date.now() - unansweredMs).toISOString()
 
 type Row = { id: string; paid: number; until: string; lines: string; providerId: string | null }
