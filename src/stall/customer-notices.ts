@@ -3,7 +3,7 @@ import { operatorMail } from '../mail.server.mjs'
 import { money } from './market'
 import type { Actor, CustomerNotice, Order, Refund } from './model'
 import { deliver, helpText, plainHtml } from './order-mail'
-import { stripeRefundLabel } from './payment-labels'
+import { disputeLabel, settledInStripe } from './payment-labels'
 import { businessTimeZone } from './preferences'
 import { orderNumber } from './source-orders'
 import { readOrder, saveOrder } from './store'
@@ -21,9 +21,10 @@ export function queueNotice(order: Order, told: Told, heldForPerson = false): Or
 export function withRefund(env: Bindings, order: Order, refund: Refund): { order: Order; after: () => D1PreparedStatement[] } {
  const known = order.refunds.find(entry => entry.id === refund.id), next = { ...order, refunds: known ? order.refunds.map(entry => entry === known ? refund : entry) : [...order.refunds, refund] }
  if (refund.status !== 'succeeded' || known?.status === 'succeeded') return { order: next, after: () => [] }
- const at = new Date().toISOString(), day = refund.label === stripeRefundLabel ? refund.startedAt ?? at : at
+ const at = new Date().toISOString(), day = settledInStripe(refund) ? refund.startedAt ?? at : at
  return {
-  order: queueNotice(next, { id: refund.id, kind: refund.kind === 'cancellation' ? 'cancellation' : 'refund', day, amountCents: refund.amountCents }),
+  // The customer took a disputed payment back through their bank, so no mail promises them a refund.
+  order: refund.label === disputeLabel ? next : queueNotice(next, { id: refund.id, kind: refund.kind === 'cancellation' ? 'cancellation' : 'refund', day, amountCents: refund.amountCents }),
   // Without this the request keeps saying that no money has moved.
   after: () => refund.returnCaseId ? [env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) SELECT ?,id,?,? FROM st_return_cases WHERE id=?')
    .bind(crypto.randomUUID(), at, `Refunded: ${money(refund.amountCents, order.currency)}.`, refund.returnCaseId)] : [],

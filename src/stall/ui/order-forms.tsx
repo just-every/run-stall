@@ -40,7 +40,7 @@ export function ShipForm({ order, orders, busy, run, initial, onCancel }: { orde
   </form>
 }
 
-/** Someone refunded the payment in Stripe itself. Recording it moves no money: Stall reads the refund from Stripe. */
+/** Someone refunded the payment in Stripe itself, or a dispute was lost. Recording it moves no money: Stall reads the refund from Stripe. */
 export function StripeRefundForm({ order, busy, run }: { order: Order; busy: boolean; run: Run }) {
   const [reason, setReason] = useState('')
   return <form className="st-stack" onSubmit={event => { event.preventDefault(); void run('refund.record', { orderId: order.id, revision: order.revision, reason }) }}>

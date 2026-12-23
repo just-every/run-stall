@@ -74,10 +74,10 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
   throw error
  }
 }
-/** A file is given back with its own line, or once the whole payment went back, here or in Stripe itself. */
+/** A file is given back with its own line, or once the whole payment went back, here, in Stripe itself or through the customer's bank. */
 export function downloadRefunded(order:Order,sku:string) {
  const succeeded=order.refunds.filter(refund=>refund.status==='succeeded')
- const returned=[...succeeded,...(order.stripeRefunds??[]).filter(refund=>!refund.pending)].reduce((sum,refund)=>sum+refund.amountCents,0)
+ const returned=[...succeeded,...(order.stripeRefunds??[]).filter(refund=>!refund.pending||refund.dispute)].reduce((sum,refund)=>sum+refund.amountCents,0)
  return returned>0&&returned>=order.totalCents||succeeded.some(refund=>refund.kind==='address_change'||refund.lines.some(line=>line.sku===sku))
 }
 

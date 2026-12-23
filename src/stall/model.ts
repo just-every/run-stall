@@ -23,11 +23,15 @@ export type Line={productSku?:string;variant?:Record<string,string>;personalizat
 export const physicalLines=(lines:Line[])=>lines.filter(line=>!line.digitalFile)
 export type RefundKind='lines'|'shipping'|'goodwill'|'address_change'|'cancellation'
 export type Refund={kind?:RefundKind;returnCaseId?:string;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'proportional_tax_reversed'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change'|'cancellation';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff'|'store_credit';label?:string;cause?:'lost_parcel';refusal?:string}
-/** A refund Stripe holds for an order's payment that the order does not: someone made it in Stripe itself. */
-export type StripeRefund={stripeId:string;amountCents:number;at:string;pending?:true}
+/** Money Stripe took off an order's payment that the order does not have: someone refunded it in Stripe itself, or with
+ * `dispute` the customer's bank took it back. A dispute is `pending` until the bank decides. */
+export type StripeRefund={stripeId:string;amountCents:number;at:string;pending?:true;dispute?:true}
 export const unrecordedCents=(order:Pick<Order,'stripeRefunds'>)=>(order.stripeRefunds??[]).reduce((sum,refund)=>sum+refund.amountCents,0)
+/** The customer's bank took money of this payment back: `open` until it decides, then `lost` until a person records it. */
+export const disputeOf=(order:Pick<Order,'stripeRefunds'>)=>{const found=(order.stripeRefunds??[]).filter(refund=>refund.dispute);return found.some(refund=>refund.pending)?'open' as const:found.length?'lost' as const:undefined}
 /** Money or goods leave only once the order agrees with Stripe, so nobody is refunded twice. */
 export function refuseUnrecorded(order:Pick<Order,'stripeRefunds'>) {
+ if(disputeOf(order)) fail('STRIPE_DISPUTE',disputeOf(order)==='open'?'The customer’s bank took this payment back and has not decided yet. Nothing can be sent or refunded until the dispute in Stripe is closed.':'The customer’s bank took this payment back for good. Record it on the order first.')
  if(unrecordedCents(order)) fail('STRIPE_REFUND','Stripe shows a refund of this payment that this order does not. Record it on the order first.')
 }
 export type TrackingNotice={refusal?:MailRefusal;status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}

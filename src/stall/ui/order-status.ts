@@ -3,14 +3,14 @@
 import type { Order } from './types'
 import { humanLabel } from './presentation'
 import { addressUndecided } from '../address-change'
-import { asksPierAgain, canceledOrder, customerName, unrecordedCents } from '../model'
+import { asksPierAgain, canceledOrder, customerName, disputeOf, unrecordedCents } from '../model'
 import { money } from '../market'
-import { stripeRefundLabel } from '../payment-labels'
+import { settledInStripe } from '../payment-labels'
 import { pickupLabels, pickupSummary } from '../pickup'
 
 export function unresolvedRefund(order: Order) {
   // A refund made in Stripe and recorded since settles the attempts before it.
-  const settled = order.refunds.findLastIndex(refund => refund.label === stripeRefundLabel)
+  const settled = order.refunds.findLastIndex(settledInStripe)
   return order.refunds.find(refund => refund.status === 'draft' || refund.status === 'pending')
     ?? order.refunds.slice(settled + 1).find(refund => refund.returnCaseId
       ? (refund.status === 'failed' || refund.status === 'canceled') && refund === order.refunds.findLast(attempt => attempt.returnCaseId === refund.returnCaseId)
@@ -36,6 +36,7 @@ const atPayment = (order: Order) => ['awaiting_payment', 'checkout_pending'].inc
 
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
+  if (disputeOf(order)) return disputeOf(order) === 'open' ? 'Bank dispute open' : 'Bank dispute lost'
   if (unrecordedCents(order)) return 'Refunded in Stripe'
   if (wholePaymentBack(order)) return null
   if (canceledOrder(order)) return taxTransactionDue(order) ? 'Sales tax pending' : null
@@ -112,6 +113,7 @@ export function matches(order: Order, query: string) {
 }
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
+  if (disputeOf(order)) return `The customer’s bank took ${money(unrecordedCents(order), order.currency)} of this payment back. ${disputeOf(order) === 'open' ? 'Answer the dispute in Stripe before the date it names. Nothing can be sent or refunded from this order until it is closed.' : 'The dispute is lost. An owner or administrator records it here. Until then nothing can be sent or refunded from this order.'}`
   if (unrecordedCents(order)) return `Stripe shows ${money(unrecordedCents(order), order.currency)} refunded on this payment that this order does not have, so its money does not match Stripe. An owner or administrator records it here. Until then nothing can be sent or refunded from this order.`
   if (wholePaymentBack(order)) return 'The whole payment was returned because its sales tax could not be recorded. Nothing is left to send.'
   if (wholeRefundDue(order)) return 'Payment received, but its sales tax cannot be recorded. Do not send this order. Return the whole payment.'

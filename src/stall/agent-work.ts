@@ -6,12 +6,12 @@ import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
 import { addressChoice, addressLine, addressUndecided } from './address-change'
-import { asksPierAgain, canceledOrder, physicalLines, Problem, shortageDraft, unrecordedCents, type OpenTax, type Order } from './model'
+import { asksPierAgain, canceledOrder, disputeOf, physicalLines, Problem, shortageDraft, unrecordedCents, type OpenTax, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
 import { explainRefusal, sendableNotices } from './order-notices'
-import { stripeRefundLabel } from './payment-labels'
+import { settledInStripe } from './payment-labels'
 import { netLineCents } from './promotions/paid-values'
 import { refundValue } from './refund-values'
 import { routineGuards } from './returns/decide'
@@ -46,6 +46,10 @@ const work = {
  tell_customer: 'The customer has not had the mail about a parcel that an agent sent or a return that an agent accepted. A person sends it from the order in the desk.',
 } as const
 const unrecordedRefund = 'Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
+const disputedPayment = {
+ open: 'The customer’s bank took this payment back, and the dispute is open in Stripe. A person answers it there, before the date Stripe names. Do not dispatch the order or draft a refund. If the shop wins, this step goes away by itself.',
+ lost: 'The customer’s bank took this payment back for good, so sales totals for this order are too high. The owner or an administrator opens the order and records it. Do not draft a refund and do not dispatch the order.',
+}
 /** Who settles an open tax depends on why it is open. The order's own message says why. */
 function taxWork(order: Order, { message, refundId }: OpenTax, canceled: boolean, restored: boolean) {
  const waits = refundId ? 'The customer has this refund. Only the tax record is open.'
@@ -194,11 +198,11 @@ async function readWork(env: Bindings) {
  for (const order of paid.values()) {
   const cancellation = cancellations.get(order.id), started = fulfillmentStarted(order)
   const canceled = cancellation?.state === 'accepted' && !started
-  const outside = unrecordedCents(order)
+  const outside = unrecordedCents(order), dispute = disputeOf(order)
   const left = order.totalCents - outside - order.refunds.reduce((sum, entry) => sum + (entry.status === 'succeeded' ? entry.amountCents : 0), 0)
   if (outside) {
    // Until a person records it, no draft can be approved and nothing may be sent, so no other step on this order would work.
-   add('settle_refund', order, order.stripeRefunds![0].at, { amountCents: outside, why: unrecordedRefund })
+   add('settle_refund', order, order.stripeRefunds![0].at, { amountCents: outside, why: dispute ? disputedPayment[dispute] : unrecordedRefund })
    owe('goodsNotSent', order, canceled ? 0 : unsentCents(order, Math.max(0, left)))
    continue
   }
@@ -265,7 +269,7 @@ async function readWork(env: Bindings) {
    continue
   }
   // A person recorded a refund made in Stripe since this return was asked for. They have settled it.
-  if (order.refunds.some(entry => entry.label === stripeRefundLabel && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
+  if (order.refunds.some(entry => settledInStripe(entry) && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
   const inspection = parseInspection(row.inspection), lines = inspection ? approvedQuantities(inspection) : []
   const open = order.refunds.filter(entry => !lapsed(order, entry))
   if (row.kind !== 'return' || open.some(entry => entry.returnCaseId === row.id || entry === unresolvedRefund({ ...order, refunds: open }))) continue

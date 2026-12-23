@@ -685,6 +685,18 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   assert.deepEqual([sent.refunds.at(-1).status,sent.refunds.at(-1).cause],['succeeded','lost_parcel']);
   const kept=(await tool('stall.sales.reconcile')).currencies.find(entry=>entry.currency==='AUD');
   assert.deepEqual([kept.successfulRefundsCents,kept.taxCents],[500+1000+6755+6395,672]);
+
+  // A bank takes a payment back. Nothing leaves while it decides. A lost one is recorded like a refund, without a mail that promises money.
+  const [post2]=await offered(tas),{orderId:disputed}=await checkout(tas,{...place(tas),service:post2.code,quote:post2.quote});
+  await deliverWebhook(h,secret,edge.pay(sessionOf(disputed).id,home));
+  const claim=edge.dispute(sessionOf(disputed)),mails=h.messages.length;await minute();
+  const held=await order(disputed),refused=async(type,more)=>(await h.command(type,{orderId:disputed,revision:held.revision,...more},{status:409})).error.code;
+  assert.deepEqual([held.stripeRefunds[0].pending,await refused('shipment.prepare',{reference:'AUPOST-10'}),await refused('refund.record',{reason:'Too early'})],[true,'STRIPE_DISPUTE','STRIPE_DISPUTE']);
+  claim.status='won';await minute();
+  assert.equal((await order(disputed)).stripeRefunds,undefined,'the goods may leave again');
+  claim.status='lost';await minute();
+  const over=await h.command('refund.record',{orderId:disputed,revision:(await order(disputed)).revision,reason:'The bank decided for the customer'});
+  assert.deepEqual([over.refunds.map(refund=>[refund.kind,refund.amountCents]),h.messages.length],[[['cancellation',7395]],mails]);
   await h.api('/api/stall/customer-balances',{commandId:randomUUID(),type:'issue',email:'buyer@example.test',kind:'credit',amountCents:500,currency:'usd',revision:'initial',reason:'Test',confirmed:true},{status:409});
  }finally{await h.close()}
 });

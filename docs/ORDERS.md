@@ -84,6 +84,16 @@ Stall checks the newest 100 refunds of your Stripe account each minute. For an o
 
 Stripe's own refund leaves recorded sales tax alone. When you record the refund, Stall has Stripe Tax [take back its share](SALES-TAX.md#refunds-and-changes).
 
+## When a bank takes a payment back
+
+A customer can dispute a payment with their bank, and the bank then takes the money back. Stall notices within a few minutes. The order says **Bank dispute open**, and nobody can send it, refund it or offer a replacement, your agent included.
+
+1. Answer the dispute in Stripe before the date Stripe names.
+2. If you win, the order continues by itself.
+3. If you lose, the order says **Bank dispute lost**. Open it, enter a reason and select **Record the refund from Stripe**. No money moves and the customer gets no email.
+
+An inquiry that has not taken any money does not stop the order. Goods that already left cannot be called back. A restricted Stripe key must be able to read disputes. Without that right Stall works as before, but does not notice a dispute.
+
 ## Refund one line
 
 These refunds require a paid order with confirmed shipping. Choose **Purchased items** for one line and quantity, **Shipping only** for postage, **Lost parcel** for a parcel that never came, or **Goodwill** for any other amount. Together they cannot exceed what the customer paid. **Lost parcel** starts with everything not yet refunded, items and postage.

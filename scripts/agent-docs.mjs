@@ -115,7 +115,9 @@ morning, and again after each batch, with this call.
   longer matches Stripe's until a person opens the order and records it. Until then
   \`stall.sales.reconcile\` counts that money as kept, and Stall refuses to ship or
   refund the order with \`STRIPE_REFUND\`. Pass the step to the owner with its \`why\`.
-  Do not try another refund tool.
+  Do not try another refund tool. It is also a payment that the customer's bank took
+  back. Stall then refuses with \`STRIPE_DISPUTE\`, and \`why\` says whether the owner
+  still has to answer the dispute in Stripe or has to record a lost one.
 - \`record_tax\` is a paid order, or a refund, whose sales tax Stripe does not hold yet.
   \`why\` says who acts. When the tax can never be recorded, a person returns the whole
   payment, and \`amountCents\` is what the buyer is owed. When Stripe may hold it already,
