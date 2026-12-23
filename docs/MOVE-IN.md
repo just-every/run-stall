@@ -113,6 +113,19 @@ the script. Import each as history when it has settled. Leave Shopify open until
 - Money. Payments and refunds of moved orders stay with Shopify Payments.
 - A yes to marketing without dated proof. Every no comes along, for email and,
   when the customer export has that column, for texts.
+- **Sales tax at the checkout.** Stripe Tax works in Stripe's test mode only, so
+  a shop taking real cards charges no sales tax. A shop that must collect it
+  should stay in Shopify, or decide with its accountant to pay it out of its
+  prices.
+- Who has already used a discount code. A code for one use per customer starts
+  again for everybody. Each promotion also needs an end date, a most uses and a
+  most money to give away.
+- Free shipping "from" an amount after the discount. Stall looks at the goods
+  before a discount code.
+- Sales over a counter. There is no till, and a sale entered by hand needs the
+  customer's email and address.
+- Boxes an app put together from other products. Pack them, give them a SKU and
+  count them as finished pieces.
 - [Gift cards that still hold money](#gift-cards-that-still-hold-money), and
   selling new ones. Free products, and products without their own SKU.
 - Customer phone numbers, notes and default addresses.
