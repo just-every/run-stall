@@ -5,7 +5,7 @@ import { defineTool, type JsonSchema } from '../modules/agent-door/index.ts'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
-import { physicalLines, Problem, unrecordedCents, type Order } from './model'
+import { physicalLines, Problem, unrecordedCents, unrecordedRefunds, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
@@ -41,7 +41,9 @@ const work = {
  dispatch: 'This order is paid and fully reserved, and nothing holds it. Send the oldest first.',
  tell_customer: 'The customer has not had the mail about a parcel that an agent sent or a return that an agent accepted. A person sends it from the order in the desk.',
 } as const
-const unrecordedRefund = 'Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
+const unrecordedRefund = 'Someone refunded this amount in Stripe itself. The customer gets it from Stripe and the sales totals already subtract it. The order does not say yet what it was for. The owner or an administrator opens the order, records the refund and names the goods if it was for goods. No stock has moved for it: goods that come back need a return. Do not draft another refund and do not dispatch the order.'
+const failedInStripe = 'Someone refunded this amount in Stripe itself, and Stripe says it failed, so the customer does not have it. The sales totals no longer subtract it. Nobody recorded what it was for. The owner or an administrator decides whether it is still owed, and clears it on the order.'
+const failedAfterPaid = (code?: string) => `Stripe first reported this refund as paid and it failed later${code && code !== 'unknown' ? ` (${code})` : ''}. The money is back with the shop and the customer does not have it. A person prepares and approves a new refund on the order, or pays the customer another way. Do not tell the customer that the money is on its way.`
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
 type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string; test?: true }
@@ -172,15 +174,16 @@ async function readWork(env: Bindings) {
   const left = order.totalCents - outside - order.refunds.reduce((sum, entry) => sum + (entry.status === 'succeeded' ? entry.amountCents : 0), 0)
   if (outside) {
    // Until a person records it, no draft can be approved and nothing may be sent, so no other step on this order would work.
-   add('settle_refund', order, order.stripeRefunds![0].at, { amountCents: outside, why: unrecordedRefund })
+   add('settle_refund', order, unrecordedRefunds(order)[0].at, { amountCents: outside, why: unrecordedRefund })
    owe('goodsNotSent', order, canceled ? 0 : unsentCents(order, Math.max(0, left)))
    continue
   }
+  for (const { at, amountCents } of order.stripeRefunds ?? []) add('settle_refund', order, at, { amountCents, why: failedInStripe })
   // A failed attempt is owed only while the payment still covers it.
   const refund = left > 0 ? unresolvedRefund({ ...order, refunds: order.refunds.filter(entry => !lapsed(order, entry)) }) : undefined
   const refundCents = refund ? Math.min(refund.amountCents, left) : 0
   const kept = Math.max(0, left - refundCents), unsent = canceled ? 0 : unsentCents(order, kept)
-  if (refund) add('finish_refund', order, refund.startedAt ?? refund.approval?.at ?? order.createdAt, { amountCents: refundCents })
+  if (refund) add('finish_refund', order, refund.failedAt ?? refund.startedAt ?? refund.approval?.at ?? order.createdAt, { amountCents: refundCents, ...(refund.failedAt ? { why: failedAfterPaid(refund.refusal) } : {}) })
   // The whole payment of an accepted cancellation is one debt, drafted or not.
   owe('refundsNotPaid', order, canceled ? refundCents + kept : refundCents)
   for (const claim of claims) if (claim.orderId === order.id && !claim.resolution) {
@@ -229,7 +232,7 @@ async function readWork(env: Bindings) {
    continue
   }
   // A person recorded a refund made in Stripe since this return was asked for. They have settled it.
-  if (order.refunds.some(entry => entry.label === stripeRefundLabel && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
+  if (order.refunds.some(entry => entry.label === stripeRefundLabel && entry.status === 'succeeded' && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
   const inspection = parseInspection(row.inspection), lines = inspection ? approvedQuantities(inspection) : []
   const open = order.refunds.filter(entry => !lapsed(order, entry))
   if (row.kind !== 'return' || open.some(entry => entry.returnCaseId === row.id || entry === unresolvedRefund({ ...order, refunds: open }))) continue

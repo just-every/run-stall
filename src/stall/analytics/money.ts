@@ -1,4 +1,5 @@
 import { includedTaxLeft } from '../included-tax'
+import { moneyBack } from '../model'
 import type { CostRecord,Money,ReportLine,ReportOrder } from './report-model'
 
 /** Integer largest remainder allocation keeps every cent in the report. */
@@ -11,7 +12,7 @@ export function allocate(total:number,weights:number[]):number[] {
  return parts.map(p=>p.cents)
 }
 export function orderMoney(order:ReportOrder,cost:CostRecord|null,costEnabled:boolean):{money:Money;lines:ReportLine[]} {
- const refunds=order.refunds.filter(r=>r.status==='succeeded'),refundsCents=refunds.reduce((n,r)=>n+r.amountCents,0)
+ const refunds=moneyBack(order).filter(r=>r.status==='succeeded'),refundsCents=refunds.reduce((n,r)=>n+r.amountCents,0)
  const grossSalesCents=order.lines.reduce((n,l)=>n+l.quantity*l.unitCents,0)
  const discountsCents=order.promotion?.discountCents??0
  const shipping=order.shippingCents??0

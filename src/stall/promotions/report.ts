@@ -1,7 +1,7 @@
 import { currencyCode, inShopCurrency, otherCurrencyOrders, shopCurrency } from '../market'
 import type { Bindings } from '../../auth.server'
 import { live } from '../access'
-import { fail, integer, text, type Actor } from '../model'
+import { fail, integer, refundedCents as refundedOn, text, type Actor } from '../model'
 import { manager } from './management'
 
 /** Commercial facts only: no code, customer identity, staff notes or provider credentials. */
@@ -19,8 +19,10 @@ export async function promotionReport(env: Bindings, actor: Actor, params: URLSe
       json_extract(o.value_json,'$.tax.taxCents') AS taxCents,
       COALESCE((SELECT SUM(json_extract(r.value,'$.taxAllocation.taxCents')) FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='succeeded' AND json_extract(r.value,'$.taxReversalId') IS NOT NULL),0) AS refundedTaxCents,
       COALESCE((SELECT SUM(json_extract(r.value,'$.taxAllocation.taxCents')) FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='succeeded' AND json_extract(r.value,'$.taxReversalId') IS NULL),0) AS pendingTaxReversalCents,
-      COALESCE((SELECT SUM(json_extract(r.value,'$.amountCents')) FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='succeeded'),0) AS refundedCents,
-      COALESCE((SELECT SUM(json_extract(r.value,'$.amountCents')) FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending'),0) AS pendingRefundCents,
+      COALESCE((SELECT SUM(json_extract(r.value,'$.amountCents')) FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='succeeded'),0)
+        +COALESCE((SELECT SUM(json_extract(r.value,'$.amountCents')) FROM json_each(o.value_json,'$.stripeRefunds') r WHERE json_extract(r.value,'$.pending') IS NULL AND json_extract(r.value,'$.failed') IS NULL),0) AS refundedCents,
+      COALESCE((SELECT SUM(json_extract(r.value,'$.amountCents')) FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending'),0)
+        +COALESCE((SELECT SUM(json_extract(r.value,'$.amountCents')) FROM json_each(o.value_json,'$.stripeRefunds') r WHERE json_extract(r.value,'$.pending') IS NOT NULL AND json_extract(r.value,'$.failed') IS NULL),0) AS pendingRefundCents,
       q.id AS qualificationEventId,d.id AS redemptionEventId
     FROM st_promotion_allocations a JOIN st_orders o ON o.id=a.order_id
     LEFT JOIN st_headless_events q ON q.id='promotion.qualified.'||a.order_id||CASE WHEN a.promotion_id=json_extract(o.value_json,'$.promotion.id') THEN '' ELSE '.'||a.promotion_id END
@@ -59,7 +61,7 @@ export async function campaignReport(env:Bindings,actor:Actor) {
   env.DB.prepare("SELECT id,resource_id AS promotionId,occurred_at AS occurredAt FROM st_headless_events WHERE kind='promotion' ORDER BY occurred_at,id"),
  ])
  const rows=orders.results.map((row:any)=>{
-  const o=JSON.parse(row.value_json),paid=!!o.payment,refunds=o.refunds.filter((r:any)=>r.status==='succeeded'),refundedCents=refunds.reduce((n:number,r:any)=>n+r.amountCents,0),refundedTaxCents=refunds.reduce((n:number,r:any)=>n+(r.taxReversalId?r.taxAllocation?.taxCents??0:0),0),pendingTaxReversalCents=refunds.reduce((n:number,r:any)=>n+(!r.taxReversalId?r.taxAllocation?.taxCents??0:0),0)
+  const o=JSON.parse(row.value_json),paid=!!o.payment,refunds=o.refunds.filter((r:any)=>r.status==='succeeded'),refundedCents=refundedOn(o),refundedTaxCents=refunds.reduce((n:number,r:any)=>n+(r.taxReversalId?r.taxAllocation?.taxCents??0:0),0),pendingTaxReversalCents=refunds.reduce((n:number,r:any)=>n+(!r.taxReversalId?r.taxAllocation?.taxCents??0:0),0)
   return {orderId:o.id,currency:o.currency,paid,subtotalCents:o.lines.reduce((n:number,l:any)=>n+l.unitCents*l.quantity,0),discountCents:o.promotion.discountCents,lineDiscountCents:o.promotion.lineDiscounts?.reduce((n:number,l:any)=>n+l.discountCents,0)??0,shippingCents:o.shippingCents??0,taxCents:o.tax?.taxCents??null,totalCents:o.totalCents,refundedCents,refundedTaxCents,pendingTaxReversalCents,netPaidCents:paid?o.totalCents-refundedCents:0,promotions:o.promotion.components?.map((c:any)=>({id:c.id,revision:c.revision,discountCents:c.discountCents}))??[{id:o.promotion.id,revision:o.promotion.revision,discountCents:o.promotion.discountCents}]}
  })
  const paid=rows.filter(r=>r.paid&&inShopCurrency(r)),others=otherCurrencyOrders(rows.filter(r=>r.paid).map(r=>({...r,id:r.orderId}))),sum=(key:keyof typeof rows[number])=>paid.reduce((n,r)=>n+Number(r[key]??0),0)

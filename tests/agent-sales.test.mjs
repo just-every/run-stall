@@ -7,6 +7,7 @@ import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws
 import { checkApprovalWait } from './agent-approval-wait.mjs'
 import { checkCodeSales } from './agent-code-sales.mjs'
 import { checkPayouts } from './agent-payouts.mjs'
+import { checkRefundTruth } from './agent-refund-truth.mjs'
 import { installation } from './api/harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './api/network.mjs'
 import { volumeStock } from './api/volume-stock.mjs'
@@ -98,7 +99,7 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const replay = async () => assert.equal((await deliverWebhook(shop, secret, paid, { id: event.id })).value.replayed, true)
  await replay()
  const sale = { currency: 'USD', paidOrders: 1, grossSalesCents: 4900, grossRecordedCents: 4900,
-  successfulRefundsCents: 0, pendingRefundsCents: 0, netRecordedCents: 4900, paidElsewhereOrders: 0, paidElsewhereNetCents: 0, dispatchedUnits: 0, outstandingReservedUnits: 2,
+  successfulRefundsCents: 0, pendingRefundsCents: 0, netRecordedCents: 4900, paidElsewhereOrders: 0, paidElsewhereNetCents: 0, storeCreditOrders: 0, storeCreditNetCents: 0, stripeNetCents: 4900, refundsToRecordCents: 0, dispatchedUnits: 0, outstandingReservedUnits: 2,
   discountsCents: 0, shippingCollectedCents: 0, shippingCostCents: 0, dispatchedOrdersWithoutShippingCost: 0,
   paymentFeesCents: 0, cardOrdersWithoutFee: 1, taxCents: 0, ordersWithoutTaxRecord: 1,
   products: [{ sku, name: 'Blue mug', unitsSold: 2, unitsRefunded: 0, netSalesCents: 4900 }] }
@@ -169,7 +170,7 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  assert.deepEqual((await lookup()).structuredContent, { ...snapshot, revision: order.revision, netRecordedCents: 4400,
   refunds: [{ ...draft, status: 'succeeded' }], mail: [...snapshot.mail, { notice: 'refund', status: 'sent', at: order.customerNotices[0].at }] })
  assert.equal(error(await propose(fresh({ revision: order.revision, amountCents: 4401 }))), 'refund_limit')
- const final = { ...shipped, successfulRefundsCents: 500, netRecordedCents: 4400, products: [{ ...sale.products[0], netSalesCents: 4400 }] }
+ const final = { ...shipped, successfulRefundsCents: 500, netRecordedCents: 4400, stripeNetCents: 4400, products: [{ ...sale.products[0], netSalesCents: 4400 }] }
  await check(final)
  await shop.restart()
  await replay()
@@ -1035,6 +1036,8 @@ test('Cancellation, item and goodwill refunds on one payment never return more t
  const after = await totals()
  assert.deepEqual(after.currencies, currencies)
  assert.equal(after.testCurrencies[0].grossRecordedCents, 4900)
+ // The same holds when somebody refunds in Stripe itself, an answer is lost or a paid refund fails later.
+ await checkRefundTruth({ shop, edge, sku, act, buy, at, send, approve, paidBack, totals })
 })
 
 test('Delegated dispatch reconciles only its exact Pier receipt after a lost reply and on later refresh', async t => {
@@ -1421,7 +1424,7 @@ test('A new shop reaches its first test sale, one refunded item, readable totals
  const totals = (await invoke('sales.reconcile', {}, sales)).result.structuredContent
  assert.deepEqual(totals.currencies, [])
  assert.deepEqual(totals.testCurrencies, [{ currency: 'USD', paidOrders: 1, grossSalesCents: 4900, grossRecordedCents: 5500,
-  successfulRefundsCents: 2450, pendingRefundsCents: 0, netRecordedCents: 3050, paidElsewhereOrders: 0, paidElsewhereNetCents: 0, dispatchedUnits: 2, outstandingReservedUnits: 0,
+  successfulRefundsCents: 2450, pendingRefundsCents: 0, netRecordedCents: 3050, paidElsewhereOrders: 0, paidElsewhereNetCents: 0, storeCreditOrders: 0, storeCreditNetCents: 0, stripeNetCents: 3050, refundsToRecordCents: 0, dispatchedUnits: 2, outstandingReservedUnits: 0,
   discountsCents: 0, shippingCollectedCents: 600, shippingCostCents: 0, dispatchedOrdersWithoutShippingCost: 1,
   paymentFeesCents: 0, cardOrdersWithoutFee: 1, taxCents: 0, ordersWithoutTaxRecord: 1,
   products: [{ sku, name: 'Blue cup', unitsSold: 2, unitsRefunded: 1, netSalesCents: 2450 }] }])

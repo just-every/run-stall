@@ -17,6 +17,8 @@ export type AnalyticsReport={
  paidElsewhere:{orders:number;netCollectedCents:number};
  /** The part of the totals paid with store credit, which brings in no new money. */
  paidWithStoreCredit:{orders:number;netCollectedCents:number};
+ /** The part of the refunds someone made in Stripe itself and nobody has recorded on the order yet. */
+ refundsToRecord:{orders:number;refundsCents:number};
  channels:({value:string;paidOrders:number;conversionOrders:number} & Money)[];dates:({value:string;paidOrders:number;conversionOrders:number} & Money)[];
  bestSellers:{products:Seller[];variants:Seller[]};traffic:Record<Dimension,TrafficRow[]>;
  funnel:{visits:number|null;productViews:number|null;addToCart:number|null;checkouts:number|null;payments:number|null};

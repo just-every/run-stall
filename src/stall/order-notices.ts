@@ -88,5 +88,5 @@ export function noticeView(order: MailedOrder) {
 }
 const string = { type: 'string' }
 export const noticeSchema = { type: 'array', items: { type: 'object' as const, additionalProperties: false, required: ['notice', 'status', 'at'], properties: {
- notice: { enum: ['confirmation', 'pickup', 'tracking', 'refund', 'cancellation', 'return'] }, status: { enum: ['sent', 'not_sent', 'unconfirmed', 'waiting'] }, at: string, parcel: string, code: string, reason: string, why: string, next: string,
+ notice: { enum: ['confirmation', 'pickup', 'tracking', 'refund', 'cancellation', 'return', 'refund_failed'] }, status: { enum: ['sent', 'not_sent', 'unconfirmed', 'waiting'] }, at: string, parcel: string, code: string, reason: string, why: string, next: string,
 } } }

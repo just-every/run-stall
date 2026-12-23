@@ -8,7 +8,8 @@ import { readOrder,saveOrder } from './store'
 import { refundValue } from './refund-values'
 import { exactRevision,liveApproval } from './fulfilment'
 import { staffRefundLabel,storeCreditRefundLabel } from './payment-labels'
-import { observedStripeWork,refusedStripeWork } from './integration-work'
+import { observedStripeWork,refusedStripeWork,unsentStripeWork } from './integration-work'
+import { beforeRefund,failureReason,GivenBack } from './stripe-refund-state'
 import { live } from './access'
 import { canRetryReturnRefund,returnRefundQuantities } from './returns/inspection'
 import { fulfillmentStarted } from './returns/eligibility'
@@ -17,7 +18,7 @@ import { refundCredit } from './customers/balances'
 import { sendNotices,withRefund } from './customer-notices'
 function refundResult(order:Order,r:Refund,result:any):Refund {
  if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==r.amountCents||result.currency!==order.currency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
- return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status}
+ return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status,...(['failed','canceled'].includes(result.status)?{refusal:failureReason(result)}:{})}
 }
 async function paidAtReviewedAddress(env:Bindings,order:Order) {
  try {await requireTaxDestination(env,order.tax!,paidTaxAddress(order));return true}
@@ -141,8 +142,13 @@ export async function finishRefund(env:Bindings,actor:Actor,order:Order,r:Refund
   return sendNotices(env,await saveOrder(env,paid.order,'refund.staff-recorded',actor,'stripe',{before:[],after:paid.after}))
  }
  let result:any
- try {result=r.stripeId||recoveredStripeId?await retrieveRefund(env,r.stripeId??recoveredStripeId!):await createRefund(env,order,r,allowCreate)}
+ try {result=r.stripeId||recoveredStripeId?await retrieveRefund(env,r.stripeId??recoveredStripeId!):await createRefund(env,order,r,allowCreate,()=>beforeRefund(env,order,r))}
  catch(error) {
+  if(error instanceof GivenBack) {
+   // The yes was for another balance. The refund is a draft again and the order shows what Stripe holds.
+   const {seen}=error,{approval:_,startedAt:__,...draft}=r
+   await saveOrder(env,{...seen.order,refunds:seen.order.refunds.map(x=>x.id===r.id?{...draft,status:'draft'}:x)},'refund.held-back',actor,'stripe',{before:unsentStripeWork(env.DB,`stall-refund-${r.id}`),after:seen.after})
+  }
   if(!(error instanceof StripeRefusal)) throw error
   const {refusal}=error
   return saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?{...r,status:'failed',refusal}:x)},'refund.refused',actor,'stripe',{before:[],after:()=>[refusedStripeWork(env.DB,`stall-refund-${r.id}`)]})

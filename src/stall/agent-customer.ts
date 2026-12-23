@@ -6,7 +6,8 @@ import { commit } from './access'
 import { historicalOrders } from './customers/order-history'
 import { withConnections } from './connections'
 import { exactRevision } from './fulfilment'
-import { actorLabel, canceledOrder, fail, type Order } from './model'
+import { actorLabel, canceledOrder, fail, refundedCents, type Order } from './model'
+import { stripeRefundSchema, stripeRefundView } from './order-refund-view'
 import { noticeSchema, noticeView } from './order-notices'
 import { customerCases, openCase, orderCases } from './returns/cases'
 import { eligibility } from './returns/eligibility'
@@ -65,9 +66,9 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
      cancellation: fields({ eligible: boolean, reason: string }, ['reason']),
      returns: list(fields({ sku: string, eligible: boolean, quantity: count, reasons: list(string) })),
      returnsCloseAt: string, requests: list(caseFields),
-     refunds: list(fields({ refundId: uuid, status: string, amountCents: cents })), mail: noticeSchema,
+     refunds: list(fields({ refundId: uuid, status: string, amountCents: cents })), refundedInStripe: stripeRefundSchema, mail: noticeSchema,
      movedFrom: movedSchema,
-    }, ['estimatedDelivery', 'returnsCloseAt', 'movedFrom'])),
+    }, ['estimatedDelivery', 'returnsCloseAt', 'refundedInStripe', 'movedFrom'])),
     more: boolean, unmatchedOrders: count,
     delivery: { enum: ['current', 'last_recorded'] },
     earlierOrders: list(fields({ number: string, system: string, placedAt: string, status: string, currency, totalCents: cents, refundedCents: cents,
@@ -105,7 +106,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
       service: order.shipping?.service.kind ?? 'ship',
       ...(estimate ? { estimatedDelivery: { earliest: estimate.earliest, latest: estimate.latest } } : {}),
       currency: order.currency.toUpperCase(), totalCents: order.totalCents,
-      refundedCents: order.refunds.reduce((sum, r) => sum + (r.status === 'succeeded' ? r.amountCents : 0), 0),
+      refundedCents: refundedCents(order),
       items: order.lines.map(({ sku, name, quantity }) => ({ sku, name, quantity })),
       parcels: (order.shipment?.dispatches ?? []).map(d => ({
        ...(d.shippedAt ? { shippedAt: d.shippedAt } : {}), ...(d.deliveryStatus ? { deliveryStatus: d.deliveryStatus } : {}),
@@ -117,14 +118,14 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
       returns: canceled ? [] : view.lines.map(({ sku, eligible, remaining, reasons }) => ({ sku, eligible, quantity: remaining, reasons })),
       ...(view.returnsOpen?.endsAt ? { returnsCloseAt: view.returnsOpen.endsAt } : {}),
       requests: requests.map(caseView),
-      refunds: order.refunds.map(({ id, status, amountCents }) => ({ refundId: id, status, amountCents })), mail: noticeView(order), ...movedView(order),
+      refunds: order.refunds.map(({ id, status, amountCents }) => ({ refundId: id, status, amountCents })), ...stripeRefundView(order), mail: noticeView(order), ...movedView(order),
      }
     }))
     const policy = stored?.value
     // Paid orders the shop brought along from its old system. Nothing can be sent, returned or refunded on them here.
     const past = (await historicalOrders(env.DB, email)).filter(order => order.paid && (wanted === null || plain(order.source.recordId) === wanted))
     const earlier = past.slice(0, 10).map(order => ({ number: order.source.recordId, system: order.source.system, placedAt: order.createdAt, status: order.status, currency: order.currency.toUpperCase(), totalCents: order.totalCents,
-     refundedCents: order.refunds.reduce((sum, r) => sum + (r.status === 'succeeded' ? r.amountCents : 0), 0), items: order.lines.map(({ sku, name, quantity }) => ({ sku, name, quantity })) }))
+     refundedCents: refundedCents(order), items: order.lines.map(({ sku, name, quantity }) => ({ sku, name, quantity })) }))
     return { result: {
      orders, more: matched.length > shown.length || results.length > recorded.length || past.length > earlier.length,
      unmatchedOrders: history.length - matched.length, delivery: current ? 'current' : 'last_recorded',

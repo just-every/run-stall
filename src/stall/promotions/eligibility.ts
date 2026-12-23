@@ -1,7 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { digest } from '../access'
 import { homeCountry,shopCurrency,stateKey } from '../market'
-import { email,fail,type Order,type Line,type OrderShipping } from '../model'
+import { email,fail,refundedCents,type Order,type Line,type OrderShipping } from '../model'
 import { priceSelection,selectLines } from '../order-selection'
 import { catalogue } from '../pier'
 import { collectionMembers } from '../discover'
@@ -27,7 +27,7 @@ async function customerEligible(env:Bindings,rule:Rule,address:string,verifiedEm
  const mailboxes=(await env.DB.prepare('SELECT email FROM st_customer_emails WHERE customer_id=?').bind(profile.id).all<{email:string}>()).results.map(r=>r.email)
  const purchases=(await orders(env.DB)).filter(o=>!o.erasedAt&&o.payment&&o.customerEmail&&mailboxes.includes(o.customerEmail.toLowerCase()))
  const past=(await historyBusinessRecords(env.DB)).filter(r=>r.email&&mailboxes.includes(r.email)&&r.value.paid).map(r=>r.value),allPaid=[...purchases,...past]
- const spent=allPaid.reduce((n,o)=>n+o.totalCents-o.refunds.filter(r=>r.status==='succeeded').reduce((n,r)=>n+r.amountCents,0),0),tags=JSON.parse(profile.value_json).tags??[]
+ const spent=allPaid.reduce((n,o)=>n+o.totalCents-refundedCents(o),0),tags=JSON.parse(profile.value_json).tags??[]
  const addresses=(await env.DB.prepare('SELECT email,value_json FROM st_customer_addresses').all<{email:string;value_json:string}>()).results.filter(r=>mailboxes.includes(r.email))
  const states=[...allPaid.map(o=>o.shippingDetails?.address.state),...addresses.map(r=>JSON.parse(r.value_json).state)]
  for(const id of rule.segmentIds){const row=await env.DB.prepare('SELECT value_json FROM st_customer_segments WHERE id=?').bind(id).first<{value_json:string}>();if(!row)continue;const s=JSON.parse(row.value_json);if((!s.tag||tags.includes(s.tag))&&spent>=s.minimumSpentCents&&allPaid.length>=s.minimumOrders&&(!s.state||states.some(state=>stateKey(state)===s.state)))return true}

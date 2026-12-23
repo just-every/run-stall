@@ -4,7 +4,8 @@ import { reportWindow } from './analytics/report'
 import type { ReportOrder } from './analytics/report-model'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { includedTaxRefunded, shareTax, taxInside } from './included-tax'
-import type { Order, RefundKind } from './model'
+import { plainMoney } from './market'
+import { unrecordedRefunds, type Order, type RefundKind } from './model'
 import { decimal, SCALE } from './pier'
 import { netLineCents, refundedLineCents } from './promotions/paid-values'
 import { orders } from './store'
@@ -114,7 +115,13 @@ export function orderEntries(order: ReportOrder, dayOf: (at: string) => string):
  })
  const sale = entry('sale', id, date, payment.paidAt, taxedLines(order, saleParts(order), order.totalCents, () => taxInside(order.totalCents, order.includedTax!), order.tax?.taxCents),
   { number, payment: { provider, reference: payment.intentId ?? null }, total: order.totalCents }, barred)
- return [sale, ...order.refunds.flatMap((refund, index) => {
+ const unusable = (id: string, at: string, reason: string) => entry('refund', id, dayOf(at), at, null, {}, barred ?? reason)
+ // Its goods are not known until a person records it, so it cannot be a line of the books yet.
+ const toRecord = unrecordedRefunds(order).map(({ stripeId, amountCents, at }) => unusable(stripeId, at,
+  `${plainMoney(amountCents, order.currency)} was refunded in Stripe itself on order ${id} and nobody has recorded it there. Read this period again when a person has.`))
+ return [sale, ...toRecord, ...order.refunds.flatMap((refund, index) => {
+  if (refund.failedAt) return [unusable(refund.id, refund.failedAt,
+   `This refund of ${plainMoney(refund.amountCents, order.currency)} on order ${id} was recorded as paid on ${dayOf(refund.startedAt ?? refund.failedAt)} and failed on this day. The money is back with the shop. If it is in your books, reverse it.`)]
   if (refund.status !== 'pending' && refund.status !== 'succeeded') return []
   const kind = refund.kind ?? 'lines', whole = kind === 'address_change' || kind === 'cancellation' && refund.amountCents === order.totalCents
   const lines = taxedLines(order, whole ? saleParts(order) : refundParts(order, index), refund.amountCents,

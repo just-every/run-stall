@@ -17,10 +17,10 @@ Supported kinds:
 | `contacts` | Everyone in the customer directory, with a marketing choice or with a balance, whether or not they bought here: name, tags, goodwill credit, gift balance, saved addresses and, for email and SMS, `yes`, `no` or `unknown` with the date and place of the answer. A refusal always wins. For a yes brought in with proof, that is the proof's own date and source. |
 | `past-orders` | Orders that were closed in another shop and imported as history, with their original shop, number, time, address, lines, total, tax and refunds. They are not in `orders`. |
 | `reviews` | Every review with its product, rating, text, reviewer, date, reply, whether shoppers see it (`shown`), and picture links. |
-| `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. `status` is `canceled` for an order that was canceled and refunded before anything was sent. |
+| `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. `status` is `canceled` for an order that was canceled and refunded before anything was sent. `stripeRefunds` lists refunds made in Stripe itself that nobody has recorded on the order. |
 | `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity and prices. |
 | `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. Store credit uses source `store_credit` and records `remainingCreditCents` on the original receipt. |
-| `refunds` | Every refund including drafts, pending, failed and canceled attempts, with line quantities, refund kind, explicit tax treatment/accounting category and approval evidence. `returnCaseId` links inspection-based attempts to the case in `records`. Shipping and goodwill refunds have empty line arrays. Completed store credit refunds identify the original ledger source. |
+| `refunds` | Every refund including drafts, pending, failed and canceled attempts, with line quantities, refund kind, explicit tax treatment/accounting category and approval evidence. `returnCaseId` links inspection-based attempts to the case in `records`. Shipping and goodwill refunds have empty line arrays. Completed store credit refunds identify the original ledger source. A refund made in Stripe itself that nobody has recorded has its `stripeId` and a `label` that says so, and no `id`. `refusal` is Stripe's code for a failed refund. `failedAt` is the time Stall learned that a refund it had recorded as paid failed. |
 | `shipments` | Every locally recorded draft or shipment, including observed partial dispatches and retained tracking. |
 | `parcel-claims` | Each open or closed lost or damaged parcel claim, its order and dispatch, claim revision, staff assignment, evidence, carrier and insurance references, opening actor and time, and linked resolution with its decision, actor, time and reviewed revision. Dispatch and resolution are JSON cells. |
 | `reconciliation` | Per-order local payment/refund totals and checkout, intent, reservation and shipment references/status. |
@@ -91,7 +91,8 @@ customer book; take `contacts` for the whole directory. No marketing consent or
 lawful basis is inferred: a person without an answer is `unknown`. Erased contact
 details are not reconstructed; their opaque order/financial history remains.
 Customer paid totals include orders with local payment confirmation or a labelled staff record, and
-refunded totals only succeeded refunds. Reconciliation's `netRecordedCents` is
+refunded totals only succeeded refunds. Both include refunds made in Stripe itself,
+recorded on the order or not. Reconciliation's `netRecordedCents` is
 confirmed order money minus succeeded refunds; pending refunds are separate.
 It is not provider settlement, fee, payout, bank or tax reconciliation.
 

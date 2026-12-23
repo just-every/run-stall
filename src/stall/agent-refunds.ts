@@ -4,7 +4,8 @@ import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema, type ToolDefinition } from '../modules/agent-door/index.ts'
 import { businessActor, type BusinessDoor } from './agent-authority'
 import { analyticsTestOrder } from './analytics/test-mode'
-import { canceledOrder, Problem } from './model'
+import { canceledOrder, moneyBack, Problem, refundedCents } from './model'
+import { stripeRefundSchema, stripeRefundView } from './order-refund-view'
 import { noticeSchema, noticeView } from './order-notices'
 import { authorizeCommand } from './permissions'
 import { refundCommand } from './refunds'
@@ -53,7 +54,7 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
    outputSchema: { ...fields({
     orderId: uuid, revision: uuid, currency: { type: 'string', pattern: '^[A-Z]{3}$' }, totalCents: cents,
     status: { enum: ['paid', 'shortfall', 'reserved', 'shipped', 'picked_up', 'canceled'] }, netRecordedCents: cents, pendingRefundsCents: cents,
-    refunds: { type: 'array', items: fields(receipt) }, test: { type: 'boolean' },
+    refunds: { type: 'array', items: fields(receipt) }, refundedInStripe: stripeRefundSchema, test: { type: 'boolean' },
     lines: { type: 'array', items: fields({ sku, quantity: count, unitCents: cents, refundedQuantity: cents }) },
     mail: noticeSchema, movedFrom: movedSchema,
    }), required: ['orderId', 'revision', 'currency', 'totalCents', 'status', 'netRecordedCents', 'pendingRefundsCents', 'refunds', 'test', 'lines', 'mail'] },
@@ -64,10 +65,10 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
     const refunded = (id: string) => order.refunds.filter(r => ['pending', 'succeeded'].includes(r.status))
      .reduce((n, r) => n + (r.lines.find(line => line.sku === id)?.quantity ?? 0), 0)
     const lines = order.lines.map(({ sku, quantity, unitCents }) => ({ sku, quantity, unitCents, refundedQuantity: refunded(sku) }))
-    const sum = (state: string) => refunds.reduce((n, r) => n + (r.status === state ? r.amountCents : 0), 0)
+    const pendingRefundsCents = moneyBack(order).reduce((n, r) => n + (r.status === 'pending' ? r.amountCents : 0), 0)
     return { result: {
      orderId, revision: order.revision, currency: order.currency.toUpperCase(), totalCents: order.totalCents,
-     status: canceledOrder(order) ? 'canceled' : order.status, netRecordedCents: order.totalCents - sum('succeeded'), pendingRefundsCents: sum('pending'), refunds, test: analyticsTestOrder(order), lines,
+     status: canceledOrder(order) ? 'canceled' : order.status, netRecordedCents: order.totalCents - refundedCents(order), pendingRefundsCents, refunds, ...stripeRefundView(order), test: analyticsTestOrder(order), lines,
      mail: noticeView(order), ...movedView(order),
     } }
    },

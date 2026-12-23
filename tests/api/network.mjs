@@ -96,7 +96,12 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
   refunds.set(id,{id,created:Math.floor(Date.now()/1000),object:'refund',payment_intent,amount,currency,metadata:{},status:'succeeded'});
   return id;
  }
- return {refundInStripe,refuseNextRefund(code){refuseRefund=code;},handle,sessions,refunds,calls,pierCalls,pay,expire,testNextCheckout(){nextTest=true},loseNextPierResponse(type){losePierType=type;},loseNextCheckoutResponse(){loseCheckoutResponse=true;},refuseNextCheckout(){refuseCheckout=true;},loseNextRefundResponse(){loseRefundResponse=true;},failNextRefund(){failRefund=true;}};
+ /** The buyer's bank sends a refund back days after Stripe reported it as paid. */
+ function failRefundLater(id,failure_reason='expired_or_canceled_card') {
+  const refund=refunds.get(id);assert.equal(refund?.status,'succeeded');
+  refunds.set(id,{...refund,status:'failed',failure_reason,failure_balance_transaction:'txn_'+randomUUID().replaceAll('-','')});
+ }
+ return {refundInStripe,failRefundLater,refuseNextRefund(code){refuseRefund=code;},handle,sessions,refunds,calls,pierCalls,pay,expire,testNextCheckout(){nextTest=true},loseNextPierResponse(type){losePierType=type;},loseNextCheckoutResponse(){loseCheckoutResponse=true;},refuseNextCheckout(){refuseCheckout=true;},loseNextRefundResponse(){loseRefundResponse=true;},failNextRefund(){failRefund=true;}};
 }
 export async function deliverWebhook(h,secret,session,{id='evt_'+randomUUID().replaceAll('-',''),timestamp=Math.floor(Date.now()/1000),type='checkout.session.completed',signatureBody,bodySuffix=''}={}) {
  const event={id,object:'event',type,data:{object:session}},body=JSON.stringify(event)+bodySuffix;

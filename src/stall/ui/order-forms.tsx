@@ -1,7 +1,8 @@
 // The order panel's shipping and provider-recovery forms.
 import { useState, type FormEvent } from 'react'
 import type { Order, Run } from './types'
-import type { Shipment, ShipmentLine } from '../model'
+import { unrecordedRefunds, type Shipment, type ShipmentLine } from '../model'
+import { refundedLineCents } from '../promotions/paid-values'
 import { money } from './api'
 import { humanLabel, shortId } from './presentation'
 import { SameTracking } from './same-tracking'
@@ -42,11 +43,23 @@ export function ShipForm({ order, orders, busy, run, initial, onCancel }: { orde
 
 /** Someone refunded the payment in Stripe itself. Recording it moves no money: Stall reads the refund from Stripe. */
 export function StripeRefundForm({ order, busy, run }: { order: Order; busy: boolean; run: Run }) {
-  const [reason, setReason] = useState('')
-  return <form className="st-stack" onSubmit={event => { event.preventDefault(); void run('refund.record', { orderId: order.id, revision: order.revision, reason }) }}>
-    <p className="st-small">Stall reads this payment’s refunds from Stripe and records the ones this order does not have. No money moves. If nothing was sent and the whole payment was refunded, the order closes as canceled and the customer reads your reason.</p>
+  const [reason, setReason] = useState(''), [quantities, setQuantities] = useState<Record<string, number>>({})
+  const found = unrecordedRefunds(order), currency = order.currency
+  // Sales tax is reversed only by a refund made in Stall, so a taxed order is recorded without goods.
+  const goods = found.length === 1 && !order.tax ? order.lines : []
+  const lines = goods.flatMap(({ sku }) => quantities[sku] ? [{ sku, quantity: quantities[sku] }] : [])
+  const chosen = lines.reduce((sum, { sku, quantity }) => sum + refundedLineCents(order, sku, quantity), 0), fits = !lines.length || chosen === found[0].amountCents
+  const record = (value: Record<string, unknown>) => run('refund.record', { orderId: order.id, revision: order.revision, ...value })
+  if (!found.length && order.stripeRefunds?.length) return <div><button disabled={busy} onClick={() => void record({})}>Clear the failed refund</button></div>
+  return <form className="st-stack" onSubmit={event => { event.preventDefault(); void record({ reason, ...(lines.length ? { lines } : {}) }) }}>
+    <p className="st-small">Stall reads this payment’s refunds from Stripe and records the ones this order does not have. No money moves. If nothing was sent and the whole payment was refunded, the order closes as canceled and the customer reads your reason.{order.refunds.some(refund => refund.status === 'draft') ? ' The refund that waits for approval on this order is dropped, because Stripe may already have paid it. Prepare it again if it is still owed.' : ''}</p>
+    {!!goods.length && <fieldset disabled={busy}><legend>What was the {money(found[0].amountCents, currency)} for?</legend>
+      <p className="st-small">Name the goods the customer got their money back for. Leave them at 0 for goodwill, postage or part of a price. No stock moves here: goods that come back need a return, or a count in Pier.</p>
+      {goods.map(line => <label key={line.sku}>{line.name} ({line.sku})<input type="number" min={0} max={line.quantity} step={1} value={quantities[line.sku] ?? 0} onChange={event => setQuantities({ ...quantities, [line.sku]: Number(event.target.value) })} /></label>)}
+      {!fits && <p className="st-small" role="status">These goods cost {money(chosen, currency)}. Stripe paid back {money(found[0].amountCents, currency)}.</p>}
+    </fieldset>}
     <label>Reason for the refund<input required maxLength={500} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} /></label>
-    <div><button disabled={busy || !reason.trim()}>Record the refund from Stripe</button></div>
+    <div><button disabled={busy || !reason.trim() || !fits}>Record the refund from Stripe</button></div>
   </form>
 }
 
