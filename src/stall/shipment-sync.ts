@@ -4,7 +4,7 @@ import { assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from '
 import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
 import { sendTrackingNotices } from './order-mail'
-import { trackingCode, trackingUrl } from './parcel-tracking'
+import { tellableTracking, trackingCode, trackingUrl, typedTracking } from './parcel-tracking'
 
 const plain = (value:unknown):string|undefined => typeof value==='string'&&value.length<=500?value:undefined
 function dispatchRecord(value:any,parcel?:PierDispatch['parcel']):PierDispatch {
@@ -19,8 +19,7 @@ function dispatchRecord(value:any,parcel?:PierDispatch['parcel']):PierDispatch {
  return {id:value.id,reference:value.reference,
   ...(typeof value.createdAt==='string'&&Number.isFinite(Date.parse(value.createdAt))?{shippedAt:value.createdAt}:{}),
   ...(plain(value.deliveryStatus)?{deliveryStatus:plain(value.deliveryStatus)}:{}),
-  // Labels bought in Pier bring their own tracking. Without one, use what the approved parcel says.
-  tracking:!observed.some(t=>t.trackingCode||t.trackingUrl)&&parcel?.tracking?[parcel.tracking]:observed,
+  tracking:tellableTracking(observed,value.reference,parcel?.tracking),
   lines:value.lines.map(({orderLineId,itemId,quantity}:any)=>({orderLineId,itemId,quantity})),
   ...(parcel?{parcel}:{})}
 }
@@ -107,7 +106,9 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
    dispatch.trackingNotice={status:'suppressed',at:new Date().toISOString()}
   else if(saved?.trackingNotice) dispatch.trackingNotice=saved.trackingNotice
   else if(!order.trackingMailRestored&&!order.erasedAt&&order.customerEmail&&dispatch.tracking.some(t=>t.trackingCode||t.trackingUrl)
-   &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))) {
+   &&!saved?.tracking.some(t=>trackingCode(t.trackingCode)||trackingUrl(t.trackingUrl))
+   // A parcel recorded before its typed number was read may have arrived long ago.
+   &&!(saved&&dispatch.tracking.length===1&&dispatch.tracking[0].trackingCode===typedTracking(dispatch.reference))) {
    dispatch.trackingNotice={status:'queued',at:new Date().toISOString()}
   }
   return dispatch
