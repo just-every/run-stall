@@ -78,7 +78,7 @@ export async function checkOwnerRequest({ shop, edge, secret, sku, context, prod
  assert.deepEqual((await stops.read()).ask, { title: 'Take stops said elsewhere', lines: ['From now on Stall sends no marketing mail to this person. Mail about their own orders still goes.',
   'maya@example.test said stop on 2026-02-01: A phone call', 'Left out, because the address, the day or the place is missing: 1', 'In the same answer, the agent reads who else said stop since its last call.'] })
  // No yes could send this order again, so the owner is not asked.
- const refused = (await call('shipment.dispatch', write({ orderId: bought.orderId, revision: randomUUID() })))._meta['com.runeditrun/error']
+ const refused = (await call('shipment.dispatch', write({ orderId: bought.orderId, revision: (await order()).revision })))._meta['com.runeditrun/error']
  assert.notEqual(refused.code, 'approval_required')
 
  // A customer who is erased leaves the requests that name them too, and none of those can run any more.

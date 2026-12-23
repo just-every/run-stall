@@ -54,10 +54,11 @@ function refuseUnready(order:Order) {
 /** Checked before the owner is asked: their yes could not send this parcel. One that was begun is judged when the call runs. */
 export async function checkDispatch(db:D1Database,p:{orderId:string;revision:string}) {
  const order=await readOrder(db,p.orderId)
- if(order.shipment) return
+ if(order.shipment?.status==='pending') return
  if(order.erasedAt||!order.payment) fail('NOT_FOUND','Paid order not found.',404)
  exactRevision(order,p)
  refuseUnready(order)
+ if(order.shipment) fail('SHIPMENT','Leave the existing shipment to its original workflow.')
 }
 // A delegation covers the entire original reservation. Never consume a desk
 // draft, substitute goods, collect a pickup or authorize a different parcel.
