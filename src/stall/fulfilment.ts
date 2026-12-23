@@ -8,7 +8,7 @@ import { refuseUndecided } from './address-change'
 import { parcelTracking } from './parcel-tracking'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
-import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,type Actor,type Approval,type Order } from './model'
+import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,unrecordedCents,type Actor,type Approval,type Order } from './model'
 export function approvalAuthority(a:Approval,right='fulfillment') {
  return {
   sql:`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))`,
@@ -51,10 +51,15 @@ function refuseUnready(order:Order) {
   fail('SHIPMENT','Use a paid, reserved shipping order without an open or completed refund.')
  if(!order.shipment) {refuseUnrecorded(order);refuseUndecided(order)}
 }
-/** Checked before the owner is asked: their yes could not send this parcel. One that was begun is judged when the call runs. */
+/** Checked before the owner is asked: their yes could not send this parcel. One that was begun is judged when the call runs,
+ * unless money went back since. */
 export async function checkDispatch(db:D1Database,p:{orderId:string;revision:string}) {
  const order=await readOrder(db,p.orderId)
- if(order.shipment?.status==='pending') return
+ if(order.shipment?.status==='pending') {
+  if(unrecordedCents(order)||order.refunds.some(r=>['pending','draft','succeeded'].includes(r.status)))
+   fail('PARCEL_REFUNDED','Money of this order went back, or is about to, after its parcel was begun.')
+  return
+ }
  if(order.erasedAt||!order.payment) fail('NOT_FOUND','Paid order not found.',404)
  exactRevision(order,p)
  refuseUnready(order)

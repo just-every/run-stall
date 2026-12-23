@@ -20,7 +20,7 @@ Stall checks the verified payment's session, amount and currency before recordin
 
 ### While a customer pays
 
-The goods are held for 35 minutes from the moment the customer goes to Stripe. The shop then shows one piece less, and **On hold** when it was the last. The next buyer reads that someone else is paying for it and in how many minutes it may be free, before they pay. The payment page closes with the hold. The goods come back when the customer returns to the shop without paying, when the page expires, or when a bank debit fails. A bank debit that is still on its way keeps its goods for up to 14 days.
+The goods are held for 35 minutes from the moment the customer goes to Stripe. The shop then shows one piece less, and **On hold** when it was the last. The next buyer reads that someone else is paying for it and in how many minutes it may be free, before they pay. The payment page closes with the hold. The goods come back when the customer returns to the shop without paying, in the browser where they checked out or signed in, when the page expires, or when a bank debit fails. A bank debit that is still on its way keeps its goods for up to 14 days.
 
 Pier keeps the count. A hold is the unpaid order itself, so Pier's own screens still show the piece as free and nothing has to be released. An order to be paid by bank transfer holds nothing until you record the money.
 

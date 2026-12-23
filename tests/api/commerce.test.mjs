@@ -505,7 +505,7 @@ test('free shipping promotions reserve real checkout budgets atomically and rede
  } finally {await h.close();await pier.close()}
 });
 test('unpaid checkouts hold their goods and promotion budget only until Stripe reports they can no longer be paid',async()=>{
- const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
+ const pier=await pierInstallation({stock:[['MUG-BLUE','Blue ceramic mug','24.50',20],['TOWEL-NAT','Natural linen towel','18.00',20],['CUP','Small cup','5.00',30]]}),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1331',STRIPE_WEBHOOK_SECRET:secret},outboundService:request=>pierSilent&&new URL(request.url).hostname!=='api.stripe.com'?Response.json({},{status:503}):edge.handle(request)});
  let pierSilent=false;
  try {
@@ -520,13 +520,17 @@ test('unpaid checkouts hold their goods and promotion budget only until Stripe r
   // Two buyers want the last towels in the same moment. One gets to pay, the other hears why before paying.
   await publish(h,'TOWEL-NAT','Natural linen towel',1800);
   const towels=async()=>(await h.api('/api/stall/catalogue',undefined,{as:''})).items.find(item=>item.sku==='TOWEL-NAT').available,atPayment=n=>[...edge.sessions.values()].find(s=>s.client_reference_id===n.orderId);
-  const want=async n=>{const response=await h.request('/api/stall/checkout',{method:'POST',as:'',headers:{'cf-connecting-ip':'203.0.113.'+n},body:{lines:[{sku:'TOWEL-NAT',quantity:20}],customerEmail:`synthetic-stall-1336-${n}@example.test`,expectedTotalCents:36625,idempotencyKey:randomUUID()}});return {...await response.json(),status:response.status}};
+  const want=async n=>{const response=await h.request('/api/stall/checkout',{method:'POST',as:'',headers:{'cf-connecting-ip':'203.0.113.'+n},body:{lines:[{sku:'TOWEL-NAT',quantity:20}],customerEmail:`synthetic-stall-1336-${n}@example.test`,expectedTotalCents:36625,idempotencyKey:randomUUID()}});return {...await response.json(),status:response.status,receipt:response.headers.getSetCookie().find(value=>value.includes('; Path=/api/stall/checkout;'))?.split(';')[0]}};
   const [first,second]=(await Promise.all([201,202].map(want))).sort((a,b)=>a.status-b.status);
   assert.deepEqual([first.status,second.status],[200,409]);
   assert.match((await want(203)).error.message,/Other buyers are paying for the last 20 right now\. If they do not finish, you can buy it in about 3\d minutes/);
   assert.equal(await towels(),'0');
   edge.expire(atPayment(first).id);await sweep();
   assert.equal(await towels(),'20','the goods come back with the closed page');
+  // Only the browser that checked out closes its payment page. Any other learns the status and nothing else.
+  const left=await want(206),leave=as=>h.api('/api/stall/checkout/leave',{orderId:left.orderId},{as});
+  assert.deepEqual(await leave(''),{status:'awaiting_payment'});assert.deepEqual([atPayment(left).status,await towels()],['open','0']);
+  assert.deepEqual(await leave(left.receipt),{status:'closed'});assert.deepEqual([atPayment(left).status,await towels()],['expired','20']);
   // Paid while Pier is silent, then canceled: the refund the owner reviewed stays, and no goods are taken for it later.
   const unanswered=await want(205);pierSilent=true;
   assert.equal((await deliverWebhook(h,secret,edge.pay(atPayment(unanswered).id))).response.status,503);
@@ -566,6 +570,13 @@ test('unpaid checkouts hold their goods and promotion budget only until Stripe r
   }
   for(const door of ['promotions/quote','checkout'])assert.equal((await ask(door,'SYNTHETIC-WRONG',1))[0],429);
   assert.deepEqual(await ask('promotions/quote','SYNTHETIC-STALL-1335',2),[200,'QUALIFIED'],'another client is not held up');
+  // More pages than one run looks at are over and unanswered. A buyer whose payment message was lost still gets a turn.
+  await publish(h,'CUP','Small cup',500);
+  const cup=n=>h.api('/api/stall/checkout',{lines:[{sku:'CUP',quantity:1}],customerEmail:`cup-${n}@example.test`,expectedTotalCents:1125,idempotencyKey:randomUUID()},{as:'',headers:{'cf-connecting-ip':'192.0.2.'+n}});
+  for(let n=1;n<=21;n++)await cup(n);
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.hold.until',?) WHERE json_extract(value_json,'$.hold.until') IS NOT NULL").bind(new Date(Date.now()-60000).toISOString()).run();
+  const waiting=await cup(22);edge.pay(atPayment(waiting).id);await sweep();
+  assert.ok((await order(h,waiting.orderId)).payment,'an open checkout does not wait behind those that are over');
  } finally {await h.close();await pier.close()}
 });
 async function reviseProduct(h,sku,name,unitCents) {

@@ -165,10 +165,11 @@ export async function confirmFromStripe(env:Bindings,order:Order):Promise<Order>
  validateSession(order,session)
  return session.payment_status==='paid'?paidSession(env,order,session.id):settleHold(env,order,session)
 }
-/** The buyer came back from Stripe without paying: close the page, so the goods and the basket are free now. */
-export async function leaveCheckout(env:Bindings,orderId:string) {
+/** The buyer came back from Stripe without paying: close the page, so the goods and the basket are free now.
+ * Any other visitor learns only the status, and the page stays open for its buyer. */
+export async function leaveCheckout(env:Bindings,orderId:string,buyer:(order:Order)=>Promise<boolean>) {
  let order=await readOrder(env.DB,orderId)
- if(order.hold&&order.checkout&&!order.payment&&!order.checkoutExpiredAt) {
+ if(order.hold&&order.checkout&&!order.payment&&!order.checkoutExpiredAt&&await buyer(order)) {
   // Stripe refuses to close a page that has just been paid. Its own answer decides.
   try {order=await settleHold(env,order,await expireCheckout(env,order))}
   catch(error) {if(!(error instanceof Problem)) throw error;order=await confirmFromStripe(env,await readOrder(env.DB,orderId))}
@@ -210,7 +211,7 @@ export async function confirmReturn(env:Bindings,orderId:string,visitor?:Visitor
 }
 /** The scheduled check (every minute, also under rer dev): orders still awaiting
  * payment from the last day, while their Checkout Sessions can still be paid. A page
- * whose time is over comes first, because its goods wait for the answer. */
+ * whose time is over and one that is still open take turns, so neither kind waits for the other. */
 export async function checkAwaitingPayments(env:Bindings) {
  const attempt=await startPaymentCheck(env)
  const result:{checked:number;confirmed:number;failed:number;lastErrorCode?:string}={checked:0,confirmed:0,failed:0}
@@ -222,7 +223,7 @@ export async function checkAwaitingPayments(env:Bindings) {
   const now=new Date().toISOString(),since=new Date(Date.now()-25*3600000).toISOString(),until="json_extract(value_json,'$.hold.until')"
   const rows=(await env.DB.prepare(`SELECT id FROM st_orders WHERE json_extract(value_json,'$.bankTransfer') IS NULL AND json_extract(value_json,'$.payment') IS NULL AND json_extract(value_json,'$.checkoutExpiredAt') IS NULL
    AND (json_extract(value_json,'$.status')='awaiting_payment' AND (json_extract(value_json,'$.createdAt')>? OR ${until}>?) OR json_extract(value_json,'$.status')='checkout_pending' AND ${until}<=? AND ${until}>?)
-   ORDER BY coalesce(${until}<=?,0) DESC,random() LIMIT 20`).bind(since,since,now,since,now).all<{id:string}>()).results
+   ORDER BY row_number() OVER (PARTITION BY coalesce(${until}<=?,0) ORDER BY random()) LIMIT 20`).bind(since,since,now,since,now).all<{id:string}>()).results
   for(const row of rows) {
    result.checked++
    try { if((await confirmFromStripe(env,await readOrder(env.DB,row.id))).payment) result.confirmed++ }
