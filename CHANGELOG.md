@@ -1,5 +1,31 @@
 # Changes
 
+## 0.1.19 — 2026-12-23
+
+- **Update today.** This version only mends: it closes faults in who can read an order, in discount codes, in limits for one visitor, and in goods and downloads after a refund. There is no migration and nothing new to grant.
+- **Look once, after the update:**
+  - digital orders that were refunded in full, also in Stripe itself: until this update their files stayed open for up to seven days after the payment;
+  - short discount codes that can be guessed: replace them with generated ones;
+  - that no public shop runs on a Stripe test key.
+- **What honest buyers notice:** who opens an order in another browser signs in or asks for a link. So does who placed the order before the update, also in the same browser. An order's link is mailed at most three times a day.
+- A Cloudflare rate rule in front of the shop still helps against somebody with many addresses.
+
+What is now right:
+
+- The order page shows what was bought to the browser that checked out and to the signed-in buyer. Any other browser sees only whether the order is paid.
+- A client may try ten unknown discount codes a minute. A code that exists does not count.
+- One internet address can start 30 baskets and 30 checkouts and send 30 contact messages a minute, and a basket holds a limited amount of text. Buyers behind one shared address share these.
+- A download closes once the whole payment went back, here or in Stripe. After a partial refund it stays open.
+- An approved parcel that has not left waits when Stripe shows a refund, until a person records that refund.
+- Every unpaid checkout of the last day gets its turn when Stall asks Stripe for late payments.
+- The state an agent reads says which order text customers typed. Return reasons and upload file types are taken only from their lists.
+
+No tool, grant or credential changes. The known faults listed under 0.1.18 stay as they are. If you come from v0.1.17 or earlier, read the notes of 0.1.18 first.
+
+Back up both stores and keys; docs/BACKUP-RESTORE.md says how for a hosted shop. No migration, setting or binding change.
+
+Undo is signed v0.1.18 on the same store. There is nothing to undo in the database, and every order, link and basket stays. None of these mends holds while you are back, so come forward again soon. Follow docs/agents.md.
+
 ## 0.1.18 — 2026-12-23
 
 Read this first if you moved a shop in with the scripts and send through your company's mail relay. The scripts marked everybody without a marketing yes as unsubscribed, also people who only left the box empty. The first scheduled run after the update tells the relay all of them. From then on no tool of your company can send them a marketing letter, and that cannot be undone. If it would be wrong for your list, do not update yet.

@@ -220,7 +220,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "aec11f072d31d2ab68476716ac51fcc3b1d8868841b39daafe1c13fa9dd9df9e",
+      "sha256": "7715c854983c49aaff20abc3b505dffb37ed3d58a22f0a57e4c619e1a61d1412",
       "executable": false
     },
     "composition.lock.json": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "f1e70ccaad11c4864bb51b2e89692540f3fe54700ebe2793c357bcc0682067f4",
+      "sha256": "7ea26bb2bfdcbccc9f77cc722a71de868f2496b0298cd748621a96397672e879",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -292,7 +292,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "ce3e8c1040beadb0ac8bd14162a3f5f4fdd0d3a11e0c7072fc173eae601de5ca",
+      "sha256": "cddf0b2a182d2e03182db4f7c9ed115bc2d97446f7ad9c6407b54f15db74fdaa",
       "executable": false
     },
     "docs/OPERATIONS.md": {
@@ -788,7 +788,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "bbd02df2ddf3a513895ac89d45a73179da9a35b942e64d20d90b77e002d216b3",
+      "sha256": "b98eba211c893057bce5cb9b79d29fc6fe0ff635e4fd99800775c4e4b301a199",
       "executable": false
     },
     "packaging.json": {
@@ -1024,7 +1024,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "8c4e0198c8252013d553ae56f07399fc32aca05ac4fc4833f1eb8bc3e0412d7e",
+      "sha256": "9fb6618ef51af5d3363dfa61364951fc0a3acda1a9a4e3f2a93b9f9d87ac5a9e",
       "executable": false
     },
     "rer-project.json": {
@@ -1044,7 +1044,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "b21038be566a7998e7ce811da05c98dfe05549669690584f3d67b41e274e9582",
+      "sha256": "aa6363aa124befc06cd62286700bdfe2eea530dfef43a054bbd7f8d6792a52de",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -1240,7 +1240,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "1f78279ef658453470a39666ded2114942cde93673ac405bf7fde3a6b8952f8e",
+      "sha256": "ac380e1e5c61e4767383da19ae5d8bc478014dc9c17b282f7410ff66cb3f999c",
       "executable": false
     },
     "src/auth.server.ts": {

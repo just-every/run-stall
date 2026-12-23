@@ -442,6 +442,14 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.19 to v0.1.18 changes no data. Before you do, have a person
+record each refund made in Stripe, and check the parcels that are approved and have
+not left. None of the mends of v0.1.19 holds on the older version, so come forward
+again soon. Files of digital orders that were refunded in full are open there again
+until seven days after the payment. Every order, basket and mailed order link keeps
+working in both directions. After coming forward, a buyer who ordered meanwhile signs
+in or asks for a link to see what was bought.
+
 Going back from v0.1.18 to v0.1.17 changes no data. Before you do:
 
 - End each promotion that was used in another currency. The older version applies it
