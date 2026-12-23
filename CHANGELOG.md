@@ -1,5 +1,48 @@
 # Changes
 
+## 0.1.21 — 2026-12-23
+
+A shop that also sells on Etsy, on Shopify or at a market now keeps one count, and money given back in Stripe is seen by every part of Stall and never paid a second time.
+
+You can keep your old shop open for good. Tell your agent what sold there, with that shop's order number, and one call, stall.sale.elsewhere, takes the piece off the shelf in Pier. Nobody can then buy it here. Told twice, it counts once. The answer names the most that the other shop may still offer. If a paid order here already has the last piece, the call is refused and nothing is recorded: one of the two buyers cannot have it. If a buyer here is still paying when it sells there, that buyer's whole payment is drafted as a refund for your yes. The agent's list also names pieces on the shelf that this shop does not offer.
+
+Money given back in Stripe itself counts at once in Reports and in every agent's figures. Until you record what it was for, the parcel stays here and no second refund can go out. If you refund in Stripe and approve a refund here in the same minute, the second does not go out: it waits until you have recorded the first. Stall now also learns when a refund that Stripe called paid fails days later. The order says so, the customer gets a mail, the money counts as yours again, and sales tax that went back with it is recorded once more, by itself. You then approve a new refund, or pay the customer another way.
+
+A bank transfer that never comes can be closed: Stop waiting for this transfer. The buyer now gets the bank details by mail, with a short order number. That number stands on the page after payment and in the mails, and finds the order in the desk. The confirmation shows the delivery address, the tracking mail says what is in the parcel, and the mail that accepts a return says where to send it. A buyer who gave Stripe another postal code than the one you priced now reads that the shop checks it first. The agent and you both see when a buyer left a note or a gift wish.
+
+Somebody who says stop a second time, after a new yes, is stopped again everywhere: the relay and your other tools hear it, with the right day.
+
+Updating from an old version has its own page now, UPGRADING.md. It says what to do in which order, what only you decide, and how to go back over several versions.
+
+What an agent can now do: with the new grant stock:elsewhere, stall.sale.elsewhere records a sale made in another place. No existing grant or credential gains it: you give it in the Business. stall.shipment.dispatch takes a trackingNumber, and refuses one that another order already has. stall.return.list names the items a customer asks to return or exchange. stall.sales.reconcile always gives four more fields: storeCreditOrders, storeCreditNetCents, stripeNetCents and refundsToRecordCents. Use stripeNetCents to match payouts. It also names money that came in for older orders. Agent clients should list the tools again.
+
+What you still do by hand: tell your agent of each sale in the other shop, or enter it in Pier, but never both for one sale. Lower the other shop's number after each sale here. Record what each refund made in Stripe was for. Cancel an Etsy order, take back an Etsy parcel or add a new item in Pier itself. Exchange goods only for another size or colour of the same product.
+
+If you keep stock in Pier v0.1.10 or later and record Stall's sales export in Pantry, choose Entered from Stall's sales export in Pier's Books. Otherwise your sales stand in the books twice.
+
+If you go back to v0.1.20, first send the tracking mail of parcels that agents sent with a number: the older version forgets that number for good. Wait two minutes for other mail, and record or clear every refund made in Stripe. The older version counts unrecorded ones as kept again, and does not notice a refund that fails later. Sales recorded for other places stay off the shelf in Pier. A bank transfer order you closed reads as waiting there.
+
+Known faults that can cost money or lose a record:
+
+- A piece you have only one of can be sold here and on Etsy in the same minutes. One buyer then gets the money back. Offer such a piece in one place only.
+- If a person entered a sale in Pier under another name than the place and its order number, Stall cannot see that and the call takes the goods off a second time. Pier's stock then shows too little: cancel the second order there.
+- Pier's own screens still show a piece as free while a buyer pays for it here. Before you sell your last piece somewhere else, look at the shop.
+- An order to be paid by bank transfer holds no stock until you record the money. Check the stock before you ask for it.
+- When goods sell out during a payment, the page the buyer comes back to says so, but the confirmation mail does not. Write to that buyer the same day. Stripe's own payment page was never tried with such an order.
+- If Stripe does not answer when a payment page should close, its goods can stay held for up to a day longer. They come back by themselves.
+- Pier's address must stay the same while moved orders are open. If it changes, they cannot be sent from Stall.
+- Stall asks Stripe just before it sends a refund. A refund made in Stripe within that instant is still paid as well. Refund in one place only.
+- Stall looks for refunds that failed later for 90 days. After that, check failed refunds in Stripe.
+- A failed refund that you pay in another way, such as cash, stays open on the order. Note it there and do not approve a second one.
+- A card dispute is not marked on its order. Stripe takes the money while the sale still counts here. stall.payout.read lists disputes, so look at each payout, and do not refund a disputed order.
+- If a dispatch reached Pier and its answer was lost, the agent's daily limit does not count that parcel. Check the parcels in Pier before you raise a limit.
+- If you give money back as goodwill after making an archive, and later restore that archive, the restored shop records that refund with a share of the tax, also when it was a gift. Compare it with Stripe's record before you file.
+- If your own address said stop at the relay, messages from the contact form are not forwarded to you. They stay in the desk inbox: read them there.
+
+Back up both stores and keys. No migration. No setting or binding change.
+
+Undo is signed v0.1.20 on the same store. Follow docs/agents.md.
+
 ## 0.1.20 — 2026-12-23
 
 A call that needs your yes now reaches you, a US shop can take live orders with sales tax, and a buyer who paid gets the goods or the money back.

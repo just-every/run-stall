@@ -280,7 +280,7 @@ customers, orders and reviews leave as ordinary CSV files. Product imports can
 also be undone from their journal. Moved orders and imported history have no bulk
 undo, and importing them again adds nothing twice.
 
-**To an earlier version of Stall.** v0.1.19 runs on the same store and changes no
+**To an earlier version of Stall.** v0.1.20 runs on the same store and changes no
 data by itself. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
 says what to do first and what it shows of each new record.
 
@@ -458,8 +458,8 @@ you sold only here.
 
 Use these steps only when no agent can call
 [`stall.sale.elsewhere`](agents.md#record-a-sale-made-in-another-place), and never
-both for one sale. These are Pier's tools, not Stall's. They need the scopes `pier:read` and
-`pier:write` at Pier. Etsy's order number is `3141592653` in this example.
+both for one sale. These are Pier's tools, not Stall's. They need the scopes
+`pier:read` and `pier:write` at Pier. Etsy's order number is `3141592653` in this example.
 
 1. `pier.stock.read` with `{"sku":"VASE"}`. Keep the item's `id` and the name of
    the warehouse that has the piece, under `locations`.

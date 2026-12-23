@@ -530,6 +530,26 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.21 to v0.1.20 changes no data by itself, and there is no migration.
+Before you go back:
+
+- Send the tracking mail of each parcel that an agent sent with a \`trackingNumber\`, or
+  note the number. The older version forgets it for good when it reads Pier again.
+- Wait two minutes for mail that is due, such as the one about a refund that failed.
+- Have a person record or clear every refund made in Stripe. The older version counts an
+  unrecorded one as money kept.
+- Answer the requests that agents have waiting. The older version does not know
+  \`stall.sale.elsewhere\`, so a yes to one runs nothing.
+
+The older version keeps every record. A refund that failed later stays failed there, and
+a person can approve a new one. It does not notice a refund that fails while you are
+back; v0.1.21 finds it after coming forward. A sale made elsewhere stays off the shelf in
+Pier. Mark its order as sent there, and enter further sales of other places in Pier with
+the place and number as the PO, such as \`Etsy 3141592653\`: v0.1.21 then knows them. A
+bank transfer order that was closed reads as waiting there, and is closed again after
+coming forward. Somebody who said stop again meanwhile is told to the relay after coming
+forward.
+
 Going back from v0.1.20 to v0.1.19 changes no data by itself. Keep migration 0068: the
 older version works with it. The older version takes sales tax in Stripe's test mode
 only, so while taxed sales are on for live payments it refuses every checkout. Before
@@ -733,6 +753,10 @@ Request \`sales:export\`. \`stall.sales.export\` lists each sale and each refund
 \`\`\`json
 {"name":"stall.sales.export","arguments":{"from":"2026-12-01","to":"2026-12-31"}}
 \`\`\`
+
+If the shop keeps its stock in Pier v0.1.10 or later, the owner first chooses
+**Entered from Stall's sales export** in Pier's **Books**. Otherwise Pier and this export
+both enter the same sales, and they stand in the books twice.
 
 1. Give the whole answer, unchanged, to the bookkeeping tool, such as Pantry's
    \`pantry.sales.record\`. Do not add, round or convert anything.

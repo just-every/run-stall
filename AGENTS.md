@@ -157,6 +157,9 @@ on a hosted backup. A database-only dump leaves object storage behind.
   drafts or `/shop` for the storefront. Keep the exact SKU through approval.
 - Before an update of a deployed shop, back up its database as in
   [Back up a hosted shop](docs/BACKUP-RESTORE.md#back-up-a-hosted-shop-before-an-update).
+- To update a company, also over several versions, start at [UPGRADING.md](UPGRADING.md)
+  in the new release. It says what to do in which order, what only the owner decides
+  and how to go back.
 - Keep the catalogue id `stall`, the deployment project `commerce/stall` and
   the `DB` binding stable across updates. Preserve company branding and first
   content when applying a release to a customized shop.
