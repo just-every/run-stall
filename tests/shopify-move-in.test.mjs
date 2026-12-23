@@ -116,9 +116,12 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  const review = await look(files['products_export.csv']), excludedRows = rejected(review).map(entry => entry.source.location.row)
  assert.deepEqual([review.missingPhotos, excludedRows.length], [undefined, 2], 'only the free sample and the gift card stay behind')
  const input = { csv: files['products_export.csv'], fingerprint: review.fingerprint, reviewedAt: review.reviewedAt, excludedRows }
+ const front = async () => { const answer = await shop.request('/', { as: '' }); return [answer.status, answer.headers.get('location')] }
+ assert.deepEqual(await front(), [200, null], 'nothing is for sale yet')
  let job
  do job = await shop.api('/api/stall/imports/apply', input); while (job.state === 'applying')
  assert.equal(job.state, 'completed')
+ assert.deepEqual(await front(), [302, '/shop'], 'a customer who types the bare address finds the shop')
  await note('products', { job, diagnostics: review.diagnostics })
 
  // Every product, price, variant, photo and publication equals the source.
