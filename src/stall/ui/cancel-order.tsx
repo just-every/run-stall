@@ -16,7 +16,7 @@ export function CancelOrder({ order, busy, run }: { order: Order; busy: boolean;
   }
   return <form className="st-stack" aria-label="Cancel this order" onSubmit={cancel}>
     <p className="st-small">For an order you cannot send. It stops shipping and prepares a refund of the whole payment, {money(order.totalCents, order.currency)}, shipping included. You approve the money in the next step.</p>
-    {order.reservation && <p className="st-small">Pier still holds these items for the order. Cancel the order in Pier too, so they can be sold or written off.</p>}
+    {order.reservation && <p className="st-small">Pier still holds these items for the order. Once you cancel the order there too, they are for sale again. If an item is broken, take its product off sale here first, then write it off in Pier.</p>}
     <label>Explanation the customer will read<textarea required maxLength={500} value={explanation} disabled={busy} onChange={event => setExplanation(event.target.value)} /></label>
     <p className="st-small">The customer sees it on their order page. Stall sends no email about it, so write to them yourself.</p>
     <button disabled={busy || !explanation.trim()}>Cancel order and prepare refund</button>
