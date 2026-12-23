@@ -4,6 +4,7 @@ import { customerRegistrationErasureStatements } from './customers/registration'
 import { balanceErasureStatements } from './customers/balances'
 import { cartErasureStatements } from './customers/cart'
 import { privacyErasureStatements } from './customers/privacy'
+import { tellStops } from './customers/stops'
 import { customerErasureStatements } from './customers'
 import { workflowErasureStatements } from './workflows'
 import { headlessErasureStatements } from './headless'
@@ -38,6 +39,8 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
  if (await env.DB.prepare(unsettled + ' LIMIT 1').bind(address).first()) {
   fail('PENDING_EFFECT', 'Resolve open payments, shipments and refunds before erasing customer details.')
  }
+ // Only a one-way mark of a stop is left afterwards, so tell the company's mail relay first.
+ await tellStops(env)
  const portability = await createPortability({ db: env.DB, policy: portabilityPolicy })
  const erasedAt = new Date().toISOString()
  // Customer-uploaded files leave with the contact; the order line keeps only that a file was erased.
@@ -63,6 +66,8 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   env.DB.prepare("DELETE FROM st_parcel_claims WHERE order_id IN (SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=?)").bind(address),
   ...workflowErasureStatements(env.DB,address),
   ...headlessErasureStatements(env.DB,address),
+  // The door keeps an answer for a repeated call. Taking stops twice is safe, so an answer that names this person can go.
+  env.DB.prepare("DELETE FROM agent_door_calls WHERE instr(lower(outcome),?)>0 AND decision_id IN (SELECT id FROM agent_door_audit WHERE json_extract(row,'$.tool')='stall.stops.take')").bind(address),
   env.DB.prepare("UPDATE st_promotion_allocations SET customer_key='erased:'||order_id WHERE order_id IN (SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=?)").bind(address),
   env.DB.prepare("DELETE FROM st_uploads WHERE order_id IN (SELECT id FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=?)").bind(address),
   ...await portability.invalidateTransfersStatements(),

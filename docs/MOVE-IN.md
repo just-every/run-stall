@@ -125,8 +125,12 @@ recorded. In a US dollar shop an omitted one is 0.
    page names it and continues from there. A customer is one email address,
    however it is written. An order is one old number, with or without its `#`:
    it comes in once, as history or as an open order, never as both.
-8. **Marketing.** Carry every no. A yes needs its date and place: the owner
-   reads them on that page and confirms them. Nobody is subscribed without.
+8. **Marketing.** Carry every no. The scripts write each no as `unsubscribed`,
+   which stops the letters of every tool of the company and cannot be taken back
+   at its mail relay. Keep that for people who said stop, and change a no that
+   may be a box left empty to `unknown` before you import the file. A yes needs
+   its date and place: the owner reads them on that page and confirms them.
+   Nobody is subscribed without.
 9. **Cut over.** Close the old checkout, export once more, and prepare again from
    those files. In **Bring in paid orders still to be sent**, check the order
    numbers and the total, and move them. From then on send those orders only from

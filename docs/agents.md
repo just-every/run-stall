@@ -10,7 +10,9 @@ the owner ticks **Let this agent read the sales report and today’s work list**
 for a new credential, it also covers `sales:read` and `work:read`. Use
 `stall.sales.reconcile` for what sold and what was kept after fees, and
 `stall.work.list` for what to send today. Both only read. Prepare the drafts
-with the [agent commands](COMMANDS.md); a person approves them.
+with the [agent commands](COMMANDS.md); a person approves them. When the owner
+ticks **Let this agent read who said stop to marketing mail**, it covers
+`stops:read` and `stops:write`.
 For a paired Business, request the required scope with `rer business call app.access`
 for the installation. Keep the short-lived bearer in memory. Active owner
 sponsorship and consent are required. Use `/agents` to inspect activity and
@@ -70,6 +72,8 @@ out in `_notice`.
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. The tracking mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery. |
 | `stall.shipping.set` | `shipping:publish` | Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff. |
+| `stall.stops.read` | `stops:read` | List the people who said not to write to them, as this tool knows them, since a mark: when and where they said it, to this tool or elsewhere. In the order this tool learned of them, so one that comes late is not missed. address_unknown counts stops kept only as a one-way mark, whose address this tool cannot tell. Read again with the returned mark next time; when more is true, at once. |
+| `stall.stops.take` | `stops:write` | Give this tool the people who told the company, or another tool, not to write to them. From then on it sends them no letter, also none that is already prepared, approved or queued. Their own bills, receipts, sign-in codes, orders and appointments still go. It only ever adds a stop. The same stop again changes nothing, and a yes the person gave to this tool after the stop stays and is listed in newer_yes. Works for addresses this tool has never seen. An empty list is fine. Give since as well to get, in the same answer, the stops this tool learned of since that mark, without those you just gave: then one call to each tool is the whole round. When an answer brings a stop that an earlier tool does not have, call that tool once more. If a tool does not answer, keep its mark and repeat later: nothing is lost and nothing counts twice. |
 | `stall.storefront.inspect` | `storefront:read` | Read the shop's public address, the time zone its days are counted in, live headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection. |
 | `stall.storefront.refresh` | `storefront:refresh` | Change only heroTitle and heroText against the live publishedId when no theme draft exists. Verify the new revision and shop page. |
 | `stall.work.list` | `work:read` | List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts and stock to reorder. No buyer details. |
@@ -291,7 +295,8 @@ asks for, and `returns:prepare` to draft a refund. Each needs its own consent.
    the old shop, and Stall only records that. Never say Stall has paid it back.
    `mail` shows what the customer was sent. For a mail with `not_sent`, give
    its `why` and follow its `next`. After `business_mail_recipient_opted_out`
-   or `business_mail_recipient_did_not_ask` do not write to that person first.
+   send that person no letters; mail about their own order may still go. After
+   `business_mail_recipient_did_not_ask` do not write to that person first.
 3. When `cancellation.eligible` or a `returns` line is `eligible`, record the
    request with the current `revision`. A return needs `items` with a SKU, quantity
    and reason (`wrong_size`, `defective`, `not_as_described`, `changed_mind`
@@ -495,6 +500,36 @@ Verify Pause, owner access, accepted cases, original parcels, tracking
 suppression and open reviews. In v0.1.12 routine acceptance and reserved
 dispatch still run before review. Cached successes can still replay. Downgrading leaves effects, grants and approvals in place. Keep
 unwanted grants withdrawn and obtain owner confirmation before resuming.
+
+## Carry stops between tools
+
+A person who tells one tool of the company not to write to them should hear from
+none. Call `stall.stops.take` with the stops you have and the `mark` from Stall's
+last answer as `since`:
+
+```json
+{"name":"stall.stops.take","arguments":{"stops":[{"email":"buyer@example.test","at":"2026-03-31","said_to":"A phone call with the owner"}],"since":"","idempotency_key":"<fresh UUID>"}}
+```
+
+The answer lists the stops Stall learned of since that mark, without the ones you
+just gave. Take them to the other tools with `at` and `said_to` unchanged. When
+`more` is true, call again with the new mark. An empty mark means from the start.
+
+- Stall has one kind of marketing mail, the basket reminder. After a stop it is
+  not sent, also when it was already prepared. Mail about the person's own order
+  and sign-in links still go.
+- A stop is a marketing yes the person took back, the unsubscribe link, an
+  imported `unsubscribed` or a refusal by the company's mail relay. A marketing
+  box that was never ticked holds mail back in this shop but is not listed.
+- `newer_yes` lists people who allowed marketing mail here after that stop. It
+  was not applied. Only the person lifts a stop, by choosing marketing mail again.
+- `address_unknown` counts erased people. They stay stopped, and Stall does not
+  store their address again.
+
+A shop that sends through the company's mail relay tells it each stop on the next
+scheduled run, and asks it before each reminder. An opt-out at the relay cannot be
+taken back: after a new yes in the shop the relay still refuses the reminder, and
+the shop's history records `cart.reminder-refused`.
 
 ## Reconcile sales
 

@@ -15,7 +15,9 @@ import { publicationTools } from './agent-publication'
 import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
 import { salesExportTool } from './agent-sales-export'
+import { stopTools } from './agent-stops'
 import { workTool } from './agent-work'
+import { relayStops, STOP_ROUND } from './customers/company-stops'
 import { personalAgentPrefix, personalScopes } from './personal-grants'
 import { permits } from './permissions'
 
@@ -51,10 +53,11 @@ export async function agentResponse(request: Request, original: Bindings) {
  })
  const door = { request, trust }
  const support = [...refundTools(env, door), salesExportTool, codeSalesTool(env), ...payoutTools(env)]
- const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), workTool(env)]
+ const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), ...stopTools(env, door), workTool(env)]
  const tools = [...catalogTools(), salesTool, ...support, ...delegated]
  return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,
+  instructions: STOP_ROUND('stall', !!relayStops(env)),
   origin: env.AUTH_ORIGIN, trust, capabilities: surface.capabilities as AgentDoorOptions["capabilities"],
   tools, notTools: surface.notTools as AgentDoorOptions["notTools"], resources: [],
   people: {

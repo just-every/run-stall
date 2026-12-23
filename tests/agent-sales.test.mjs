@@ -875,12 +875,12 @@ test('The work list follows a cancellation and an item refund without a refused 
  const { shop, stock, edge, sku, act, order, buy, at, ask, caseRow, accept, send, leave, approve, work } = await supportShop(t)
  const ana = await buy('ana@example.test')
  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
- // Each relay refusal gives an agent its own reason and next step. Only a mail the owner can release becomes work.
+ // Each relay refusal gives an agent its own reason and next step. Only a mail that may still go becomes work: a buyer who wants no letters still hears about their order.
  const mailSaid = refusal => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json(?)) WHERE id=?").bind(JSON.stringify({ status: refusal ? 'failed' : 'sent', at: new Date().toISOString(), ...(refusal ? { refusal } : {}) }), ana).run()
  for (const [refusal, why, next, waits] of [
   [{ code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off' }, /not turned on mail to customers/, /Keep the mail/, true],
   [{ code: 'business_mail_reply_address_forbidden' }, /reply address/, /owner fixes the reply address/, true],
-  [{ code: 'business_mail_recipient_opted_out' }, /told the shop to stop/, /Never write to them again/, false],
+  [{ code: 'business_mail_recipient_opted_out' }, /told the company to stop/, /Send them no letters/, true],
   [{ code: 'business_mail_recipient_did_not_ask' }, /did not ask/, /Do not write to them again/, false],
   [{ code: 'business_mail_new_rule' }, /business_mail_new_rule/, /Nothing was sent/, false],
  ]) {

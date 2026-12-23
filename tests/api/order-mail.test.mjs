@@ -6,9 +6,10 @@ import { installation } from './harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './network.mjs'
 import { checkAddressCorrection } from './order-address.mjs'
 import { checkOrderLinkMail } from './order-link-mail.mjs'
+import { stopsJourney } from './stops.mjs'
 import { volumeStock } from './volume-stock.mjs'
 
-test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 240_000 }, async () => {
+test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 300_000 }, async () => {
  const stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
  let refusal
  const h = await installation({ outboundService: edge.handle, mailResponse: () => refusal && Response.json(refusal, { status: 403 }), bindings: {
@@ -59,12 +60,19 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   refusal = undefined
   assert.equal((await send(address)).confirmation.status, 'sent')
 
-  // Stop means stop, on this order and on the next.
-  for (const code of ['business_mail_recipient_opted_out', 'business_mail_recipient_did_not_ask']) {
+  // A person who never asked for order mail gets none, on this order or the next. One who only wants no letters paid for
+  // the order: an earlier refusal holds back neither its mail nor that of the next one.
+  for (const [code, goes] of [['business_mail_recipient_did_not_ask', false], ['business_mail_recipient_opted_out', true]]) {
    const email = `${code}@example.test`, first = await buy(email, { error: code }), written = () => h.messages.filter(message => message.to === email).length, count = written()
-   assert.equal((await send(first, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
-   assert.deepEqual((await buy(email)).confirmation.refusal, { code })
-   assert.equal(written(), count, 'nobody writes to them again')
+   assert.deepEqual(first.confirmation.refusal, { code })
+   if (goes) {
+    assert.equal((await buy(email)).confirmation.status, 'sent')
+    assert.equal((await send(first)).confirmation.status, 'sent')
+   } else {
+    assert.equal((await send(first, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
+    assert.deepEqual((await buy(email)).confirmation.refusal, { code })
+   }
+   assert.equal(written() - count, goes ? 2 : 0)
   }
 
   // A basket reminder waits for the owner, and a stop ends all marketing mail to that person.
@@ -136,4 +144,5 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   await checkOrderLinkMail({ h, edge, secret, refuse: answer => { refusal = answer } })
   await checkAddressCorrection({ h, edge, secret })
  } finally { await h.close() }
+ await stopsJourney()
 })

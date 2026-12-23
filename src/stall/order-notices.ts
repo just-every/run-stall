@@ -4,15 +4,19 @@ import { sentByAgent, type CustomerNotice, type Order, type PierDispatch, type T
 export type MailRefusal = { code: string; reason?: string }
 export type NoticeKind = 'confirmation' | 'pickup' | 'tracking' | CustomerNotice['kind']
 
+/** This person wants no letters. They still paid for their order, so its mail goes. */
+const optedOut = 'business_mail_recipient_opted_out'
+/** This person may not be the buyer at all, so order mail ends too. */
+export const didNotAsk = 'business_mail_recipient_did_not_ask'
 const stopped = {
- business_mail_recipient_opted_out: { why: 'This person told the shop to stop writing.', next: 'Never write to them again. Answer only if they contact the shop.' },
- business_mail_recipient_did_not_ask: { why: 'This person said they did not ask for the order or code mail they were sent.', next: 'Do not write to them again. A person checks whether the email address on the order is right.' },
+ [optedOut]: { why: 'This person told the company to stop writing, and the mail relay refused this mail.', next: 'Mail about their own order may still go: a person sends it from the order. Send them no letters.' },
+ [didNotAsk]: { why: 'This person said they did not ask for the order or code mail they were sent.', next: 'Do not write to them again. A person checks whether the email address on the order is right.' },
 }
 const later = {
  outside_mail_off: { why: 'The owner has not turned on mail to customers.', next: 'Keep the mail. Once the owner turns on mail to customers, a person sends it from the order.' },
  business_mail_reply_address_forbidden: { why: 'The mail relay does not accept the shop’s reply address.', next: 'The owner fixes the reply address. Then a person sends the mail from the order.' },
 }
-export const stopCodes = Object.keys(stopped)
+/** Either answer ends letters, such as a basket reminder. */
 export const isStop = (refusal?: MailRefusal) => !!refusal && refusal.code in stopped
 /** The owner can clear this one, and then the same mail can go. */
 export const canWait = (refusal?: MailRefusal) => refusal?.code === 'business_mail_recipient_forbidden' ? refusal.reason === 'outside_mail_off' : refusal?.code === 'business_mail_reply_address_forbidden'
@@ -65,8 +69,8 @@ export function orderNotices(order: MailedOrder): Notice[] {
 /** The mails a person may send now. None of them reached the customer, so sending one cannot repeat it. */
 export function sendableNotices(order: MailedOrder) {
  const notices = orderNotices(order)
- if (order.erasedAt || !order.customerEmail || notices.some(entry => isStop(entry.refusal))) return []
- return notices.filter(entry => entry.status === 'not_sent' && (canWait(entry.refusal) || entry.byAgent || entry.byHand)
+ if (order.erasedAt || !order.customerEmail || notices.some(entry => entry.refusal?.code === didNotAsk)) return []
+ return notices.filter(entry => entry.status === 'not_sent' && (canWait(entry.refusal) || entry.refusal?.code === optedOut || entry.byAgent || entry.byHand)
   && (entry.notice !== 'tracking' || entry.tellable) && !(entry.dispatchId && order.trackingMailRestored) && !entry.restored
   && (entry.notice !== 'pickup' || order.status === 'reserved'))
 }

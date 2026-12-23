@@ -18,6 +18,7 @@ import { readTaxConfiguration,saveTaxConfiguration,readTaxExemptions,saveTaxExem
 import { taxLiability,taxReportCsv,taxNexus } from './tax/reports'
 import { taxOwner,taxBoundaryFor,taxReadiness,taxHistory,previewTax } from './tax'
 import { sendCartReminders } from './customers/recovery'
+import { tellStops } from './customers/stops'
 import { cartResponse } from './customers/cart'
 import { guestOrderResponse } from './customers/guest-orders'
 import { mailOrderLinks } from './customers/order-link-mail'
@@ -68,7 +69,7 @@ import { menuLinks } from './menu-links'
 import { checkAwaitingPayments,confirmReturn,webhook } from './payments'
 import { recordPaymentFees } from './payment-fees'
 import { noteStripeRefunds,recordStripeRefunds } from './stripe-refunds'
-import { newGrantId,personalTools,readsReports } from './personal-grants'
+import { carriesStops,newGrantId,personalTools,readsReports } from './personal-grants'
 import { localShop,rawBody } from './stripe'
 import { operationsSnapshot,probeProviders } from './operations'
 import { configureShipping,generalFlatCents } from './shipping-charge'
@@ -276,12 +277,12 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/agent-token'&&request.method==='POST') {
    requirePerson(actor)
    if(actor.role!=='owner') fail('FORBIDDEN','Only the human owner may grant personal agent access.',403)
-   const {expiresInDays=7,reports}=request.body?await body(request):{}
-   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join(''),id=newGrantId(reports),expiresAt=grantExpiry(expiresInDays)
+   const {expiresInDays=7,reports,stops}=request.body?await body(request):{}
+   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join(''),id=newGrantId(reports,stops),expiresAt=grantExpiry(expiresInDays)
    await commit(env.DB,actor,[env.DB.prepare('INSERT INTO st_agent_tokens VALUES(?,?,?,?,?)').bind(id,await digest(token),actor.id,actor.version,expiresAt),audit(env.DB,actor,id,'agent.granted')])
    return json({id,token,expiresAt,tools:personalTools(id)})
   }
-  if(path==='/api/stall/agent-token'&&request.method==='GET') { authorize(actor,'admin');return json({grants:(await env.DB.prepare('SELECT id,actor_id AS actorId,expires_at AS expiresAt FROM st_agent_tokens WHERE actor_id=? ORDER BY expires_at DESC').bind(actor.id).all<{id:string}>()).results.map(grant=>({...grant,reports:readsReports(grant.id)}))}) }
+  if(path==='/api/stall/agent-token'&&request.method==='GET') { authorize(actor,'admin');return json({grants:(await env.DB.prepare('SELECT id,actor_id AS actorId,expires_at AS expiresAt FROM st_agent_tokens WHERE actor_id=? ORDER BY expires_at DESC').bind(actor.id).all<{id:string}>()).results.map(grant=>({...grant,reports:readsReports(grant.id),stops:carriesStops(grant.id)}))}) }
   if(path==='/api/stall/agent-token/revoke'&&request.method==='POST') {
    requirePerson(actor)
    if(actor.role!=='owner') fail('FORBIDDEN','Only the human owner may revoke personal agent access.',403)
@@ -346,6 +347,7 @@ export async function stallScheduled(original:Bindings,now=Date.now()) {
  if(base.RER_DEMO==='1') return
  const env=await withConnections(base)
  await env.DB.batch([...analyticsRetentionStatements(env.DB),expireContactMessages(env.DB)])
+ await tellStops(env)
  await expireCustomerRegistrations(env)
  await checkAwaitingPayments(env)
  await recordPaymentFees(env)

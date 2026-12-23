@@ -6,7 +6,8 @@ import { shopName } from './storefront-brand'
 import { inShopCurrency, money, namesCountry } from './market'
 import { includedTaxLine } from './included-tax'
 import { orderSums } from './order-sums'
-import { canTell, isStale, stopCodes, type MailRefusal } from './order-notices'
+import { learnRefusal } from './customers/stops'
+import { canTell, didNotAsk, isStale, isStop, type MailRefusal } from './order-notices'
 import { physicalLines, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
@@ -26,20 +27,19 @@ export function confirmationText(order: Order) {
 }
 /** A guest has no account to look in. This is how they name the order and reach the shop about it. */
 export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
-/** What an earlier order mail to this mailbox was told, when that was to stop. The quotes keep a customer's own text from matching. */
-async function priorStop(env: Bindings, email: string): Promise<MailRefusal | undefined> {
- for (const code of stopCodes) {
-  if (await env.DB.prepare("SELECT 1 FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=? AND instr(value_json,?)>0 LIMIT 1").bind(email.toLowerCase(), `"refusal":{"code":"${code}"`).first()) return { code }
- }
-}
+/** Whether an earlier order mail to this mailbox was one its reader did not ask for. The quotes keep a customer's own text from matching. */
+const wrongMailbox = (env: Bindings, email: string) =>
+ env.DB.prepare("SELECT 1 FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=? AND instr(value_json,?)>0 LIMIT 1").bind(email.toLowerCase(), `"refusal":{"code":"${didNotAsk}"`).first()
 type OrderMessage = { deliveryId: string; subject: string; text: string; html: string }
-/** One order mail to the customer. A mailbox that said stop is not written to again. */
+/** One order mail to the customer. A buyer who wants no letters still gets it; a person who never asked for order mail does not. */
 export async function deliver(env: Bindings, order: Order, message: OrderMessage) {
  const sender = operatorMail(env)
  if (!sender || !env.MAIL_FROM || !order.customerEmail) return { status: 'rejected' as const, refusal: undefined }
- const refusal = await priorStop(env, order.customerEmail)
- if (refusal) return { status: 'rejected' as const, refusal }
- return sender.send({ ...message, from: env.MAIL_FROM, to: [order.customerEmail], headers: { 'Auto-Submitted': 'auto-generated' } })
+ if (await wrongMailbox(env, order.customerEmail)) return { status: 'rejected' as const, refusal: { code: didNotAsk } as MailRefusal }
+ const result = await sender.send({ ...message, kind: 'transactional', from: env.MAIL_FROM, to: [order.customerEmail], headers: { 'Auto-Submitted': 'auto-generated' } })
+ // The refusal also holds back letters. The outcome of this mail stands even if that cannot be recorded, and the relay is asked again before each letter.
+ if (isStop(result.refusal)) await learnRefusal(env, order.customerEmail).catch(() => {})
+ return result
 }
 
 type PickupNotice = { notice: 'sent' | 'failed' | 'uncertain' | 'off'; refusal?: MailRefusal }
@@ -98,7 +98,7 @@ export async function tellOwner(env: Bindings, orderId: string) {
    ...(open ? ['', 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
    '', `Open your shop desk: ${env.AUTH_ORIGIN}/app`,
   ].join('\n')
-  await sender.send({ deliveryId: `stall-new-order-${order.id}`, from: env.MAIL_FROM, to: [env.OWNER_EMAIL], subject: `${short ? 'New order, not enough stock' : 'New order'}: ${total}`, text, html: plainHtml(text), headers: { 'Auto-Submitted': 'auto-generated' } })
+  await sender.send({ deliveryId: `stall-new-order-${order.id}`, kind: 'transactional', from: env.MAIL_FROM, to: [env.OWNER_EMAIL], subject: `${short ? 'New order, not enough stock' : 'New order'}: ${total}`, text, html: plainHtml(text), headers: { 'Auto-Submitted': 'auto-generated' } })
  } catch { /* The paid order stays in the desk. */ }
 }
 
