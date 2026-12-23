@@ -4416,7 +4416,7 @@
       "executable": false
     },
     "src/stall/portability-policy.mjs": {
-      "sha256": "dbea688e92f04df980d211a00a9ec7b8aa5fd7da488f19888abed7d5a00e129d",
+      "sha256": "3bb0a45f34d89a719be6f98fbf6c7a6321bdebfd2021501f72312a4efa83cdbb",
       "executable": false
     },
     "src/stall/preferences.ts": {
