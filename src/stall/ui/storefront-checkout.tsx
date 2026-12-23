@@ -113,7 +113,9 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
   const served = delivers(address.country)
   const zip = postalKey(address.country, address.postal_code)
   const delivery = useShippingQuote(served || digitalOnly ? cart.value.lines : [], digitalOnly ? '' : address.postal_code, cart.value.shipping?.service, address.country)
-  const shipping = delivery.chosen && { service: delivery.chosen.code, quote: delivery.chosen.quote, ...(digitalOnly ? {} : { ...destination(address.country), postalCode: zip }) }
+  // Someone who collects the order gives no address. A ZIP code already typed stays with its quote.
+  const collected = delivery.chosen?.kind === 'pickup', noAddress = digitalOnly || collected
+  const shipping = delivery.chosen && { service: delivery.chosen.code, quote: delivery.chosen.quote, ...(digitalOnly ? {} : { ...destination(address.country), ...(collected && !zip ? {} : { postalCode: zip }) }) }
   const purchase = { lines: cart.value.lines, customerEmail: email.trim(), shipping }
   const promotion = usePromotionCode(purchase, cart.value.promotionCode)
   const promotionCode = promotion.code.trim()
@@ -130,7 +132,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
 
   function details(): CartShopper {
     return {
-      ...(digitalOnly ? {} : { address }),
+      ...(noAddress ? {} : { address }),
       fieldsRevision: questions.definition?.revision,
       answers: Object.fromEntries((questions.definition?.fields ?? []).map(field => [field.key, questions.answers[field.key] ?? ''])),
       note: questions.note, giftMessage: questions.giftMessage, giftReceipt: questions.giftReceipt,
@@ -180,7 +182,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
 
   async function reviewOrder(event: FormEvent) {
     event.preventDefault()
-    if (busy || !questions.definition || ((served || digitalOnly) && (!shipping || (!digitalOnly && !zip) || tax.blocked || promotion.blocked))) return
+    if (busy || !questions.definition || ((served || digitalOnly) && (!shipping || (!noAddress && !zip) || tax.blocked || promotion.blocked))) return
     setWorking(true)
     changed()
     try {
@@ -223,7 +225,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
       <label>Email for your order<input ref={emailInput} type="email" autoComplete="email" maxLength={254} required readOnly={!!accountEmail} disabled={busy} value={email} onChange={event => { setEmail(event.target.value); changed() }} /></label>
       {!accountEmail && <button type="button" className="st-secondary" disabled={busy} onClick={() => void signIn()}>Save email and sign in</button>}
       {!digitalOnly && <fieldset className="st-stack" disabled={busy}><legend>Delivery address</legend>
-        <AddressFields value={address} change={value => { setAddress(value); changed() }} />
+        {collected ? <><p>You collect this order, so no address is needed.</p><button type="button" className="st-secondary" onClick={() => { delivery.setPicked(''); changed() }}>Have it delivered instead</button></> : <AddressFields value={address} change={value => { setAddress(value); changed() }} />}
       </fieldset>}
       {served || digitalOnly ? <>
         <ShippingChoice state={delivery} zip={address.postal_code} country={address.country} busy={busy} />

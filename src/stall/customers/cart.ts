@@ -105,7 +105,7 @@ export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
  const address=details?.address,shipping={...(value.shipping??{}),...(address&&delivers(address.country)?{country:address.country,postalCode:address.postal_code}:{})}
  const priced=await priceSelection(env,selected,undefined,shipping)
  if(priced.shipping.service.kind!=='digital') {
-  if(!value.storefront&&!address)fail('ADDRESS_REQUIRED','Choose a native delivery address before checkout review.',400)
+  if(!value.storefront&&!address&&priced.shipping.service.kind!=='pickup')fail('ADDRESS_REQUIRED','Choose a native delivery address before checkout review.',400)
   if(address&&!delivers(address.country))fail('DESTINATION_UNAVAILABLE',`This shop’s current checkout serves ${adjectives(shipsTo,'and')} delivery only. Your ${countryName(address.country)==='Canada'?'Canadian ':''}address and basket are preserved.`,400)
  }
  if(value.paymentMethod&&value.paymentMethod!=='stripe'&&priced.lines.some(line=>line.digitalFile))

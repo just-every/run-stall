@@ -73,11 +73,11 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   const pending:Order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...(shopper?{shopper}:{}),...(bankTransfer?{bankTransfer:true as const,taxTreatment:'no_tax_recorded' as const}:{}),...(shippingDetails?{shippingDetails}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:bankTransfer?'awaiting_payment':'checkout_pending',createdAt:at,requestDigest,checkoutKey,...(physicalLines(lines).length?{pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!}:{}),refunds:[]}
   order=pending
   if(credit) {
-   if(!shopper?.address)fail('ADDRESS_REQUIRED','Choose a delivery address before paying with store credit.',400)
+   if(!shopper?.address&&shipping.service.kind!=='pickup')fail('ADDRESS_REQUIRED','Choose a delivery address before paying with store credit.',400)
    if(totalCents<=0||credit.creditCents<totalCents)fail('CREDIT_INSUFFICIENT','Store credit must cover the full reviewed total.')
-   const {name,...address}=shopper.address
-   if(tax)await requireTaxDestination(env,tax,address)
-   order={...order,status:'paid',shippingDetails:{name,address},payment:{source:'store_credit',paidAt:at,remainingCreditCents:credit.creditCents-totalCents}}
+   const shippingDetails=shopper?.address&&(({name,...address})=>({name,address}))(shopper.address)
+   if(tax&&shippingDetails)await requireTaxDestination(env,tax,shippingDetails.address)
+   order={...order,status:'paid',...(shippingDetails?{shippingDetails}:{}),payment:{source:'store_credit',paidAt:at,remainingCreditCents:credit.creditCents-totalCents}}
   }
   // Unique checkout key prevents two orders even if concurrent requests observed no row.
   const files=lines.flatMap(line=>line.personalization?.flatMap(answer=>answer.fileId?[answer.fileId]:[])??[])
