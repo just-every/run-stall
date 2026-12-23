@@ -50,7 +50,7 @@ export function sitePages({ styles, contract }: SiteContext): SiteBuild {
   )
   return {
     pages: [
-      { path: '/', html: document('Stall — Your stall never closes', 'Free, open source online shops for US makers and small shops: storefront and checkout, sales tax, labels and tracking, returns and abandoned carts. An alternative to Shopify, Squarespace Commerce and BigCommerce.', <Landing />) },
+      { path: '/', html: document('Stall — Your stall never closes', 'Free, open source online shops for US makers and small shops: storefront and checkout, packing slips and tracking, returns and cart reminders. An alternative to Shopify, Squarespace Commerce and BigCommerce.', <Landing />) },
       { path: '/run', html: runPageHtml(identity, data, contract) },
       ...(contract ? [{ path: '/contract', html: contractPageHtml(identity, data, contract) }] : []),
       { path: '/docs', html: document('Docs · Stall', 'Guides for running your shop on Stall.', <DocsIndex />) },
