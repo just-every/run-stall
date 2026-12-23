@@ -1196,6 +1196,7 @@ for (const mode of ['autonomous', 'review']) test(`Delegated dispatch (${mode}) 
   note: 'Personal review please', lines: [{ sku, quantity: 1, reason: 'changed_mind' }] }, { status: 201 })).case
  const [personal] = (await run('return.list', { caseId: exception.id })).cases
  assert.equal(personal.routine, false)
+ assert.deepEqual([personal.lines, personal.hasNote], [[{ sku, quantity: 1, reason: 'changed_mind' }], true])
  const personalArgs = { caseId: personal.caseId, revision: personal.revision, orderRevision: personal.orderRevision }
  assert.equal(refusal(await invoke('return.accept', write(personalArgs))), 'person_required')
  await policy([{ ...rule, do: 'review' }])

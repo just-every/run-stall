@@ -137,7 +137,7 @@
     {
       "name": "stall.return.list",
       "title": "Check return progress",
-      "description": "Page through request IDs, order IDs, revisions, case and inspection states. Use caseId for one request. Keep exceptions with staff.",
+      "description": "Page through request IDs, order IDs, revisions, the items asked for, case and inspection states. toSku is the replacement an exchange asks for. hasNote says the customer wrote words that only a person reads in the desk. Use caseId for one request. Keep exceptions with staff.",
       "scope": "returns:read",
       "readOnly": true,
       "classes": ["standard"],

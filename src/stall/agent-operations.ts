@@ -7,13 +7,15 @@ import { dispatchReserved } from './fulfilment'
 import { authorize, authorizeCommand } from './permissions'
 import { refundCommand } from './refunds'
 import { decideReturn } from './returns/decide'
-import { routineNotice } from './returns/eligibility'
+import { routineNotice, type CaseLine } from './returns/eligibility'
 
 const uuid = { type: 'string', format: 'uuid' }
 const string = { type: 'string' }
 const fields = (properties: Record<string, JsonSchema>, required = Object.keys(properties)) => ({
  type: 'object' as const, additionalProperties: false, required, properties,
 })
+/** What the customer asks for, never the words they wrote. */
+const requestedLine = fields({ sku: string, quantity: { type: 'integer' }, reason: string, toSku: string }, ['sku', 'quantity'])
 const page = { after: uuid, limit: { type: 'integer', minimum: 1, maximum: 50 } }
 const list = (key: string, row: JsonSchema) => fields({ [key]: { type: 'array', items: row }, nextCursor: uuid }, [key])
 const read: ToolDefinition['classify'] = ({ limit, caseId, orderId }) => [{ class: 'standard', facts: { measure: caseId || orderId ? 1 : Number(limit ?? 25) } }]
@@ -65,16 +67,18 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
    ...surface.tools.find(t => t.name === 'stall.return.list')!, classes: ['standard'], classify: read,
    inputSchema: fields({ ...page, caseId: uuid }, []),
    outputSchema: list('cases', fields({ caseId: uuid, orderId: uuid, revision: uuid, orderRevision: uuid,
-    kind: string, state: string, routine: { type: 'boolean' }, received: { type: 'boolean' }, inspected: { type: 'boolean' } })),
+    kind: string, state: string, lines: { type: 'array', items: requestedLine }, hasNote: { type: 'boolean' },
+    routine: { type: 'boolean' }, received: { type: 'boolean' }, inspected: { type: 'boolean' } })),
    async run({ after = '', limit = 25, caseId = null }, { db }) {
     const { results } = await db.prepare(`SELECT c.id AS caseId,c.order_id AS orderId,c.revision,o.revision AS orderRevision,c.kind,c.state,
-     EXISTS(SELECT 1 FROM st_return_events WHERE case_id=c.id AND text=?) AS routine,
+     c.lines_json AS linesJson,c.note IS NOT NULL AS hasNote,EXISTS(SELECT 1 FROM st_return_events WHERE case_id=c.id AND text=?) AS routine,
      r.id IS NOT NULL AS received,r.inspection_json IS NOT NULL AS inspected
      FROM st_return_cases c JOIN st_orders o ON o.id=c.order_id LEFT JOIN st_return_receipts r ON r.request_id=c.id
      WHERE c.id>? AND (? IS NULL OR c.id=?) AND json_extract(o.value_json,'$.erasedAt') IS NULL ORDER BY c.id LIMIT ?`)
-     .bind(routineNotice, after, caseId, caseId, Number(limit)+1).all<{caseId:string; routine:number; received:number; inspected:number}>()
-    const cases = results.slice(0, Number(limit)).map(({routine, received, inspected, ...row}) =>
-     ({...row, routine: !!routine, received: !!received, inspected: !!inspected}))
+     .bind(routineNotice, after, caseId, caseId, Number(limit)+1).all<{caseId:string; linesJson:string; hasNote:number; routine:number; received:number; inspected:number}>()
+    const cases = results.slice(0, Number(limit)).map(({linesJson, hasNote, routine, received, inspected, ...row}) =>
+     ({...row, lines: (JSON.parse(linesJson) as CaseLine[]).map(({ sku, quantity, reason, toSku }) => ({ sku, quantity, ...(reason ? { reason } : {}), ...(toSku ? { toSku } : {}) })),
+      hasNote: !!hasNote, routine: !!routine, received: !!received, inspected: !!inspected}))
     return { result: { cases, ...(results.length > cases.length ? { nextCursor: cases.at(-1)!.caseId } : {}) } }
    },
   }),
