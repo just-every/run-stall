@@ -98,6 +98,10 @@ test('RETURN-001: eligible-line requests, policy, human decisions, exchange rese
   await decide(cancelled.id,'accept','Not yet picked, so we will cancel it.')
   // The accepted exchange sets one replacement aside once; later stock loss refuses nothing already promised.
   const ordersBefore=(await pier.api('/api/pier/state')).orders.length
+  // While the payment is back in Stripe and not recorded here, no replacement is set aside.
+  const noted=value=>h.db.prepare("UPDATE st_orders SET value_json=json_patch(value_json,json(?)) WHERE id=?").bind(JSON.stringify({stripeRefunds:value}),shipped).run()
+  await noted([{id:'re_elsewhere',amountCents:500,at:new Date().toISOString()}])
+  assert.equal((await decide(accepted.id,'accept','Swapping for the large size.',{status:409})).error.code,'STRIPE_REFUND');await noted(null)
   const done=await decide(accepted.id,'accept','Swapping for the large size.')
   assert.equal(done.state,'accepted');assert.equal((await pier.api('/api/pier/state')).orders.length,ordersBefore+1)
   await decide(accepted.id,'accept','Again',{status:409});assert.equal((await pier.api('/api/pier/state')).orders.length,ordersBefore+1)

@@ -4616,11 +4616,11 @@
       "executable": false
     },
     "src/stall/returns/decide.ts": {
-      "sha256": "46a6a051b024e7c4eac317edb9925dddfd84635a2a9c8f40b1b84e7a7bf85521",
+      "sha256": "4c4fcb78c6cdc5139f796dc13536a61fd6d2a26e941bcfce2a02070317f1b33a",
       "executable": false
     },
     "src/stall/returns/eligibility.ts": {
-      "sha256": "b130bf004354aa4a95561b9cb015169ac8786c7048254de86e24bf24be7d7cf4",
+      "sha256": "9e96132efe7e4ec7238bc53eac7925d9018be45b2fe0d605e3f1547db81a04b6",
       "executable": false
     },
     "src/stall/returns/index.ts": {
@@ -5580,7 +5580,7 @@
       "executable": false
     },
     "tests/api/returns.test.mjs": {
-      "sha256": "68b39580177415f747ae119b1ec39bbd5556cf0b7c8356edc62179a5b3f1fdb8",
+      "sha256": "e18a580d1cbcae3c5ef07b1a746e9de01db9b59949dc4e8cda985327698a6dbc",
       "executable": false
     },
     "tests/api/reviews.test.mjs": {
