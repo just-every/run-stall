@@ -593,10 +593,13 @@ refunds of those orders. Dates, `cursor` and `next` work as in `stall.sales.expo
   before the shop recorded codes on orders is not found.
 
 In Rattan, record each sale with `rattan.source.reconcile`. Use `id` for both `id` and
-`saleId`, `buyer` for `customer`, and `occurredAt`, `mode` and `cents` as they are. Then
-record the checkout and its code with `rattan.tracking.observe`. Record each refund with
-the `customer` of its sale. Give the owner every sale with a null `buyer` or
-`ownPurchase`, and everything in `leftOut`.
+`saleId`, and `occurredAt`, `mode` and `cents` as they are. Use `buyer` for `customer`
+when a partner earns on a customer's first purchase, or on later ones for a set time. Use
+`id` for `customer` when each order earns by itself, because Rattan otherwise pays a
+returning buyer's next order only within `renewalDays`. Ask the owner which was agreed
+when the terms do not say, and keep to it. Then record the checkout and its code with
+`rattan.tracking.observe`. Record each refund with the `customer` of its sale. Give the
+owner every sale with a null `buyer` or `ownPurchase`, and everything in `leftOut`.
 
 ## Refund from a verified support case
 
