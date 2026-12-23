@@ -176,3 +176,13 @@ export async function refreshShipments(env:Bindings,actor:Actor|undefined,histor
  else shipmentSync.checkedAt=new Date().toISOString()
  return {orders:updated,shipmentSync}
 }
+
+/** The minute's check for a shop whose desk nobody has open: paid orders still waiting for a parcel, and parcels whose
+ * tracking email is still queued. Pier is read only while there is one. */
+export async function refreshWaitingShipments(env:Bindings) {
+ const rows=(await env.DB.prepare(`SELECT id FROM st_orders WHERE json_extract(value_json,'$.reservation') IS NOT NULL AND json_extract(value_json,'$.pickup') IS NULL
+  AND (json_extract(value_json,'$.status')='reserved' OR instr(value_json,'"trackingNotice":{"status":"queued"')>0) ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20`).all<{id:string}>()).results
+ const waiting:Order[]=[]
+ for(const row of rows) waiting.push(await readOrder(env.DB,row.id))
+ if(waiting.length) await refreshShipments(env,undefined,waiting)
+}

@@ -43,7 +43,7 @@ import { products,orders } from './store'
 import { productCommand } from './products'
 import { pickupCommand,shipmentCommand } from './fulfilment'
 import { substitutionCommand } from './substitutions'
-import { refreshShipments } from './shipment-sync'
+import { refreshShipments,refreshWaitingShipments } from './shipment-sync'
 import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
 import { checkout } from './checkout'
@@ -335,6 +335,7 @@ export async function stallScheduled(original:Bindings,now=Date.now()) {
  await env.DB.batch([...analyticsRetentionStatements(env.DB),expireContactMessages(env.DB)])
  await expireCustomerRegistrations(env)
  await checkAwaitingPayments(env)
+ await refreshWaitingShipments(env)
  await releaseExpiredHolds(env)
  await sendCartReminders(env,now)
  await runWorkflows(env)

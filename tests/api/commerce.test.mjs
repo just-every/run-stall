@@ -97,6 +97,13 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.status','shipped','$.shipment',json(?)) WHERE id=?").bind(JSON.stringify({...legacyShipment,id:sent.id,reference:sent.reference,pierShipmentId:sent.id,dispatches:[{id:sent.id,reference:sent.reference,tracking:[]}]}),early.id).run();
   assert.equal((await order(h,early.id)).shipment.dispatches[0].trackingNotice,undefined);
   assert.equal(messages().length,4);
+
+  // Nobody has the desk open: the shop's own minute finds the parcel and writes to the customer once.
+  const alone=await paid('tracking-alone@example.test',1);
+  dispatch(alone.native,'pier-dispatch-8','9400 1000 0000 0000 0000 19');
+  const minute=async()=>assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok');
+  await minute();await minute();
+  assert.deepEqual(messages().slice(4).map(message=>[message.to,message.text.split('\n').at(-1)]),[[['tracking-alone@example.test'],'Tracking: 9400 1000 0000 0000 0000 19']]);
  } finally { release.resolve();await h.close(); }
 });
 test('MAIL-001 restores tracking and notice history without granting mail authority',async()=>{
