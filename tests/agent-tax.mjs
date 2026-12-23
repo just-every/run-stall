@@ -68,7 +68,7 @@ export async function agentTaxShop() {
 export const refusal = result => result._meta['com.runeditrun/error']
 
 export async function checkTaxAgent(t) {
- const { shop, tax, rpc, call, run, approve, order, buy } = await agentTaxShop()
+ const { shop, tax, edge, rpc, call, run, approve, order, buy } = await agentTaxShop()
  t.after(() => shop.close())
  const write = args => ({ ...args, idempotency_key: randomUUID() }), code = result => refusal(result)?.code
  await publish(shop, 'MUG-BLUE', 'Blue mug', 1000); await publish(shop, 'TOWEL-NAT', 'Linen towel', 500)
@@ -186,5 +186,17 @@ export async function checkTaxAgent(t) {
  await shop.command('refund.approve', { orderId: moved.id, revision: draft.revision });
  ({ steps, owed } = await look(moved.id))
  assert.deepEqual([steps, owed], [[], [0, 0]])
+
+ // Pier failed after the owner's yes, and then the money went back in Stripe. The owner is not asked about that parcel again.
+ const begun = await buy(), yes = await send(begun.id), { handle } = edge
+ edge.handle = async request => request.method === 'POST' && (await request.clone().text()).includes('dispatch.create') ? Response.json({}, { status: 503 }) : handle(request)
+ await approve(yes)
+ edge.handle = handle
+ assert.equal((await order(begun.id)).shipment.status, 'pending')
+ edge.refundInStripe([...edge.sessions.values()].find(row => row.client_reference_id === begun.id), begun.totalCents)
+ await minute(0)
+ const over = refusal(await send(begun.id))
+ assert.deepEqual([over.code, over.business_request], ['parcel_refunded', undefined])
+ assert.match(over.next, /^Do not resubmit\. A parcel may be pending or already dispatched\./)
  t.diagnostic('An agent read, prepared and asked. Only the owner turned taxed sales on, and open tax never became a step that Stall refuses.')
 }

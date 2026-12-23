@@ -12,7 +12,7 @@ export async function checkoutReceiptCookies(env: Bindings, orderId: string) {
  if (!env.SESSION_SECRET) return []
  const order = await readOrder(env.DB, orderId), value = await receipt(env, order)
  const secure = new URL(env.AUTH_ORIGIN).protocol === 'https:' ? '; Secure' : ''
- const paths = ['/api/stall/checkout/confirm', ...(order.lines.some(line => line.digitalFile) ? ['/api/stall/downloads/' + order.id] : [])]
+ const paths = ['/api/stall/checkout',...(order.lines.some(line => line.digitalFile) ? ['/api/stall/downloads/' + order.id] : [])]
  return paths.map(path => `${cookieName(order.id)}=${value}; Path=${path}; HttpOnly; SameSite=Strict; Max-Age=2592000${secure}`)
 }
 
@@ -22,7 +22,7 @@ export async function holdsCheckoutReceipt(request: Request, env: Bindings, orde
  return !!env.SESSION_SECRET && !!cookie && cookie === await receipt(env, order)
 }
 
-/** What was bought is shown to the browser that checked out and to the signed-in buyer. */
+/** What was bought is shown to the browser that checked out and to the signed-in buyer. Only they may close its payment page. */
 export async function readsCheckout(request: Request, env: Bindings, order: Order) {
  if (await holdsCheckoutReceipt(request, env, order)) return true
  try { return order.customerEmail?.toLowerCase() === (await customerActor(request, env)).email.toLowerCase() }

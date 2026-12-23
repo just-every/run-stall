@@ -8,7 +8,7 @@ import { refuseUndecided } from './address-change'
 import { ordersWithTracking,parcelTracking } from './parcel-tracking'
 import { observeShipment } from './shipment-sync'
 import { orders,readOrder,saveOrder,type OrderWriteContext } from './store'
-import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,type Actor,type Approval,type Order,type ParcelTracking } from './model'
+import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,unrecordedCents,type Actor,type Approval,type Order,type ParcelTracking } from './model'
 export function approvalAuthority(a:Approval,right='fulfillment') {
  return {
   sql:`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))`,
@@ -51,7 +51,6 @@ function refuseUnready(order:Order) {
   fail('SHIPMENT','Use a paid, reserved shipping order without an open or completed refund.')
  if(!order.shipment) {refuseUnrecorded(order);refuseUndecided(order)}
 }
-/** Checked before the owner is asked: their yes could not send this parcel. One that was begun is judged when the call runs. */
 type Dispatch={orderId:string;revision:string;tracking?:ParcelTracking}
 /** The number an agent gives for a parcel. One that another customer already got is a mix-up, and no person looks at it here. */
 async function agentTracking(db:D1Database,p:Dispatch) {
@@ -59,9 +58,15 @@ async function agentTracking(db:D1Database,p:Dispatch) {
  if(tracking&&ordersWithTracking(await orders(db),p.orderId,'',tracking).length) fail('TRACKING_USED','Another order already has this tracking number.')
  return tracking
 }
+/** Checked before the owner is asked: their yes could not send this parcel. One that was begun is judged when the call runs,
+ * unless money went back since. */
 export async function checkDispatch(db:D1Database,p:Dispatch) {
  const order=await readOrder(db,p.orderId)
- if(order.shipment?.status==='pending') return
+ if(order.shipment?.status==='pending') {
+  if(unrecordedCents(order)||order.refunds.some(r=>['pending','draft','succeeded'].includes(r.status)))
+   fail('PARCEL_REFUNDED','Money of this order went back, or is about to, after its parcel was begun.')
+  return
+ }
  if(order.erasedAt||!order.payment) fail('NOT_FOUND','Paid order not found.',404)
  exactRevision(order,p)
  refuseUnready(order)

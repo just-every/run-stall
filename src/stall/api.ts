@@ -188,8 +188,8 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/tax/mode'&&request.method==='GET')return json(await publicTaxCommerce(env))
   if(path==='/api/stall/tax/quote'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s checkout to review tax.',403)
-   // Stripe may charge the shop for each calculation, and anybody can ask for one.
    const client=await clientKey(env,request)
+   // Stripe may charge the shop for each calculation, and anybody can ask for one.
    await rate(env,'tax-quote:'+client,20)
    return json(await quoteTax(env,await body(request),client,await verifiedTaxCustomer(request,env)))
   }
@@ -208,7 +208,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   }
   if(path==='/api/stall/checkout/leave'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own order page.',403)
-   return json(await leaveCheckout(env,text((await body(request)).orderId,'Order')))
+   return json(await leaveCheckout(env,text((await body(request)).orderId,'Order'),order=>readsCheckout(request,env,order)))
   }
   const actor=await current(request,env)
   if(path==='/api/stall/customer/orders'&&request.method==='GET') { requirePerson(actor);await requireProvenEmail(env,actor.sessionId!,actor.id);return json({orders:(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail===actor.email).map(({id,createdAt,status,lines,totalCents,currency})=>({id,createdAt,status,lines:lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),totalCents,currency}))}) }

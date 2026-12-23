@@ -6,7 +6,7 @@ Order, payment, approval and shipment times show their time-zone abbreviation. T
 
 ## Follow payment and stock
 
-Customers select products at `/shop`, enter their email, select **Review order**, then **Pay … with Stripe**. Stripe hosts payment and collects delivery details. Card details never enter Stall. Returning to `/order` does not mark an order paid. That page shows what was bought in the browser that checked out and to the signed-in buyer. Any other browser sees only whether the order is paid. One internet address can start 30 baskets and 30 checkouts and send 30 contact messages a minute. Stall emails the owner's address once for each order paid in the shop, with the items, the total and a warning when the stock does not cover it.
+Customers select products at `/shop`, enter their email, select **Review order**, then **Pay … with Stripe**. Stripe hosts payment. Card details never enter Stall. Returning to `/order` does not mark an order paid. That page shows what was bought in the browser that checked out and to the signed-in buyer. Any other browser sees only whether the order is paid. One internet address can start 30 baskets and 30 checkouts and send 30 contact messages a minute. Stall emails the owner's address once for each order paid in the shop, with the items, the total and a warning when the stock does not cover it.
 
 | State | What to do |
 | --- | --- |
@@ -20,7 +20,7 @@ Stall checks the verified payment's session, amount and currency before recordin
 
 ### While a customer pays
 
-The goods are held for 35 minutes from the moment the customer goes to Stripe. The shop then shows one piece less, and **On hold** when it was the last. The next buyer reads that someone else is paying for it and in how many minutes it may be free, before they pay. The payment page closes with the hold. The goods come back when the customer returns to the shop without paying, when the page expires, or when a bank debit fails. A bank debit that is still on its way keeps its goods for up to 14 days.
+The goods are held for 35 minutes from the moment the customer goes to Stripe. The shop then shows one piece less, and **On hold** when it was the last. The next buyer reads that someone else is paying for it and in how many minutes it may be free, before they pay. The payment page closes with the hold. The goods come back when the customer returns to the shop without paying, in the browser where they checked out or signed in, when the page expires, or when a bank debit fails. A bank debit that is still on its way keeps its goods for up to 14 days.
 
 Pier keeps the count. A hold is the unpaid order itself, so Pier's own screens still show the piece as free and nothing has to be released. An order to be paid by bank transfer holds nothing until you record the money.
 
