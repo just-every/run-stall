@@ -28,6 +28,22 @@ Supported kinds:
 | `redirects` | Imported product redirects with the legacy `fromPath` and the Stall `productId`. Those mappings also appear under `redirects` in the JSON records and travel in the installation archive. |
 | `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` attempt/observation history; order lines/payments/refunds/shipments are nested under each order. |
 
+## Leave for another shop
+
+Take `products`, `contacts`, `past-orders`, `orders`, `lines`, `refunds` and
+`records`, and the stock on hand from Pier. Then check the number of people, the
+yes and no answers and the order totals against the desk before you close anything.
+
+- The files use Stall's own columns. Prices are integer cents, and a product's
+  options, variants and tags are in its `details` cell, so another service needs
+  them rearranged into its own layout first.
+- `products` names each photo but does not hold it. Photos are in the
+  installation archive. Save them from the shop while it is still open.
+- Customer sign-ins, saved baskets and the tie between a payment and later
+  refunds do not move. Refund an order where it was paid.
+- Send news only to people marked `yes`, and take the file on the day you leave,
+  because people can change their answer until then.
+
 Complete JSON includes the same claim records under `parcelClaims`. Installation
 archives restore claim fields and order audit history. Staff IDs remain historical
 references. Reassign an open case to authorized staff at the receiving installation.
