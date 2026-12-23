@@ -159,13 +159,16 @@ the shelf at once. Request \`stock:elsewhere\` and make one call for each order 
 - \`reference\` is the order number in that place. A market has none: use its date, and
   add a word for a second list of the same day. If the owner cannot look a number up now,
   use the day and the piece, such as \`2027-01-12 blue mug\`, and keep to that for this sale
-  even when the number is known. The goods must come off first.
+  even when the number is known. Add a word if a second order that day has the same piece.
+  The goods must come off first.
 - Place and number identify the sale. If the owner tells you twice, call again: the answer
   says \`alreadyRecorded\` and nothing changes. Capital letters make no difference.
 - Once a week, ask for that place's list of orders or its statement and look for numbers you
-  have not recorded. Ask the owner what was in each. If you recorded that sale by its day,
-  leave it. Record the others: nobody told you of them.
-- \`left\` is what is free now. Tell the owner to show that number in every other place.
+  have not recorded. Leave out orders cancelled there and those from before the shelf was
+  counted for the move. Ask the owner what was in each of the others. If you recorded that
+  sale by its day, leave it. Record the rest: nobody told you of them. When a list covers one
+  month, ask for the last month's list once more after it has ended.
+- \`left\` is what is free now, and the most every other place may offer.
 - Once the parcel has left, make the same call with \`"sent":true\`. Goods sold at a market are
   sent straight away. The tracking number stays in that place.
 - \`ELSEWHERE_SOLD_OUT\` means that the goods are not free. Nothing is recorded. If you have

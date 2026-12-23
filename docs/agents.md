@@ -65,7 +65,7 @@ out in `_notice`.
 | `stall.return.list` | `returns:read` | Page through request IDs, order IDs, revisions, case and inspection states. Use caseId for one request. Keep exceptions with staff. |
 | `stall.return.prepare_refund` | `returns:prepare` | Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment. |
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
-| `stall.sale.elsewhere` | `stock:elsewhere` | Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Repeating a sale changes nothing. Then show left in every other place. No buyer names. |
+| `stall.sale.elsewhere` | `stock:elsewhere` | Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names. |
 | `stall.sales.by_code` | `sales:codes` | List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export. |
 | `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
@@ -179,13 +179,16 @@ the shelf at once. Request `stock:elsewhere` and make one call for each order th
 - `reference` is the order number in that place. A market has none: use its date, and
   add a word for a second list of the same day. If the owner cannot look a number up now,
   use the day and the piece, such as `2027-01-12 blue mug`, and keep to that for this sale
-  even when the number is known. The goods must come off first.
+  even when the number is known. Add a word if a second order that day has the same piece.
+  The goods must come off first.
 - Place and number identify the sale. If the owner tells you twice, call again: the answer
   says `alreadyRecorded` and nothing changes. Capital letters make no difference.
 - Once a week, ask for that place's list of orders or its statement and look for numbers you
-  have not recorded. Ask the owner what was in each. If you recorded that sale by its day,
-  leave it. Record the others: nobody told you of them.
-- `left` is what is free now. Tell the owner to show that number in every other place.
+  have not recorded. Leave out orders cancelled there and those from before the shelf was
+  counted for the move. Ask the owner what was in each of the others. If you recorded that
+  sale by its day, leave it. Record the rest: nobody told you of them. When a list covers one
+  month, ask for the last month's list once more after it has ended.
+- `left` is what is free now, and the most every other place may offer.
 - Once the parcel has left, make the same call with `"sent":true`. Goods sold at a market are
   sent straight away. The tracking number stays in that place.
 - `ELSEWHERE_SOLD_OUT` means that the goods are not free. Nothing is recorded. If you have

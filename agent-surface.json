@@ -164,7 +164,7 @@
     {
       "name": "stall.sale.elsewhere",
       "title": "Take a sale made in another place off the shelf",
-      "description": "Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Repeating a sale changes nothing. Then show left in every other place. No buyer names.",
+      "description": "Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names.",
       "scope": "stock:elsewhere",
       "readOnly": false,
       "classes": ["standard"],

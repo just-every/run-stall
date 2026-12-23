@@ -363,12 +363,13 @@ agree only while someone corrects them:
 - After every Etsy sale, tell your agent at once: what sold and Etsy's order
   number. It takes the piece off the shelf with one call,
   [`stall.sale.elsewhere`](agents.md#record-a-sale-made-in-another-place), and the
-  shop here shows the lower count straight away. Telling it twice changes nothing.
-  Tell it again when the parcel has left. If you cannot look up the number, say so
-  and tell it anyway: the piece must come off first. A market or a shop counter works
-  the same way, with its date as the number.
-- Once a week, send your agent Etsy's monthly statement (**Finances**). It lists every
-  order number, so the agent finds the sale you forgot to tell it about.
+  shop here shows the lower count straight away. Telling it the same number twice
+  changes nothing. Tell it again when the parcel has left. If you cannot look up the
+  number, say so and tell it anyway: the piece must come off first. A market or a shop
+  counter works the same way, with its date as the number.
+- Once a week, send your agent Etsy's monthly statement (**Finances**), and after the
+  end of a month that month's once more. It lists every order number, so the agent
+  finds the sale you forgot to tell it about.
 - That call needs an agent of a paired Business with `stock:elsewhere`. The personal
   credential of a standalone shop only reads. Then, or without an agent, enter a sales
   order in Pier for one customer such as "Etsy sales", with Etsy's order number. Name
@@ -382,21 +383,23 @@ agree only while someone corrects them:
   one place, or be ready to [cancel the second order](ORDERS.md#cancel-an-order-you-cannot-send)
   and refund it. The morning list names every piece on the shelf that this shop does
   not offer.
-- **From Etsy to this shop.** Deactivate the piece on Etsy first. Then add it under
-  **Products** with the SKU it has in Pier, with its photos. The agent can prepare the
-  text and price, but not photos.
+- **From Etsy to this shop.** Deactivate the piece on Etsy first, and look whether it
+  sold there just before. Then add it under **Products** with the SKU it has in Pier,
+  with its photos. The agent can prepare the text and price, but not photos.
 - **From this shop to Etsy.** First take it off sale here: **Edit product**, clear
   **Available for publication**, **Prepare revision**, then approve that revision. That
   takes it off. A buyer who is at the payment page already can still pay for up to a
   day. Put it on Etsy a day later, or once the agent's morning list shows no
   `unpaidCheckouts`.
-- **A new piece.** In Pier, under **Stock**, add the item and an empty bin for it. The
-  agent then counts the piece into that bin twice, because Pier checks every count that
-  changes the stock, and you approve the count. In a bin with other goods, everything
-  there must be counted again. After that, add the piece here.
+- **A new piece.** In Pier, under **Stock**, add the item and an empty bin for it. Count
+  the pieces twice and tell your agent. It records both counts for that bin, because
+  Pier checks every count that changes the stock, and asks you to approve them. In a
+  bin with other goods, everything there must be counted again. After that, add the
+  piece here.
 - **An Etsy order cancelled before it left.** In Pier, under **Sales orders**, open the
-  order that shows `PO Etsy` and the number. Under **Cancel remaining demand**, press
-  **Cancel unshipped demand and release reservations**. Then correct Etsy's quantity.
+  order that shows `PO Etsy` and the number, or the day you told your agent. Under
+  **Cancel remaining demand**, press **Cancel unshipped demand and release
+  reservations**. Then correct Etsy's quantity.
 - **An Etsy parcel that came back.** Its sale must be marked as sent. In Pier, use
   **Floor → Returns** with **Restock to bin**. Then correct Etsy's quantity.
 - Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
@@ -404,8 +407,9 @@ agree only while someone corrects them:
 
 **Back to Etsy alone.** Nothing forces a choice: Etsy keeps your reviews and its
 buyers, and none of them move here. To stop here, take each product off sale as
-above and send or refund the orders this shop still has. Then set every quantity on
-Etsy to what is free in Pier, and activate again what you sold only here.
+above, wait until nobody can still pay, and send or refund the orders this shop still
+has. Then set every quantity on Etsy to what is free in Pier, and activate again what
+you sold only here.
 
 ## Move in from Shopify
 
