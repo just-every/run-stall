@@ -5,7 +5,7 @@ import { guestOrder,guestOrderGuard } from '../customers/guest-orders'
 import { rate } from '../headless/auth'
 import { body } from '../headless/common'
 import { fail,integer,text,type Order } from '../model'
-import { agentRecorded,eligibility,routineNotice,routineLines,type CaseLine,type CaseRow } from './eligibility'
+import { agentRecorded,eligibility,routineNotice,routineLines,shopRecorded,type CaseLine,type CaseRow } from './eligibility'
 import { loadPolicy,policyView,reasons } from './policy'
 import { linkedRefund,parseInspection } from './inspection'
 
@@ -54,8 +54,8 @@ async function request(env:Bindings,request:Request) {
  const result=await openCase(env,who,p)
  return json(result,result.duplicate?200:201)
 }
-type Requester={order:Order;channel:'account'|'guest_link';actor:string;byAgent?:true;write:(statements:D1PreparedStatement[])=>Promise<unknown>}
-/** Records one request with the same rules for the customer and for the shop's agent acting on their message. */
+type Requester={order:Order;channel:'account'|'guest_link';actor:string;by?:'agent'|'shop';write:(statements:D1PreparedStatement[])=>Promise<unknown>}
+/** Records one request with the same rules for the customer, for the shop's agent acting on their message and for the shop itself. */
 export async function openCase(env:Bindings,who:Requester,p:any) {
  keys(p,['orderId','kind','lines','note','attachments'],'the order, request kind, lines, an optional note and uploaded photos')
  const {order}=who,kind=p.kind
@@ -94,14 +94,14 @@ export async function openCase(env:Bindings,who:Requester,p:any) {
  if(attached.length&&(await env.DB.prepare('SELECT count(*) AS n FROM st_return_files WHERE order_id=? AND case_id IS NULL AND id IN (SELECT value FROM json_each(?))').bind(order.id,JSON.stringify(attached)).first<{n:number}>())?.n!==attached.length)fail('NOT_FOUND','An attached photo is missing. Upload it again.',404)
  const routine=kind==='return'&&!note&&!attached.length&&routineLines(lines)&&
   await env.DB.prepare('SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0').first()
- const notice=routine?routineNotice:received[kind as keyof typeof received]
+ const notice=who.by==='shop'?shopRecorded:routine?routineNotice:received[kind as keyof typeof received]
  const fingerprint=await digest(JSON.stringify([order.id,kind,lines.map(l=>[l.sku,l.quantity,l.toSku??null]).sort()])),id=crypto.randomUUID(),at=new Date().toISOString()
  const open=cases.filter(c=>['requested','accepted'].includes(c.state)).length
  await who.write([
   env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN (SELECT COUNT(*) FROM st_return_cases WHERE order_id=? AND state IN (\'requested\',\'accepted\'))=? THEN 1 ELSE 0 END').bind(order.id,open),
   env.DB.prepare('INSERT OR IGNORE INTO st_return_cases(id,order_id,kind,email,channel,fingerprint,revision,state,lines_json,note,policy_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').bind(id,order.id,kind,order.customerEmail.toLowerCase(),who.channel,fingerprint,crypto.randomUUID(),'requested',JSON.stringify(lines),note,JSON.stringify(policy??{}),at),
   env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(crypto.randomUUID(),id,at,notice,id),
-  ...(who.byAgent?[env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(crypto.randomUUID(),id,at,agentRecorded,id)]:[]),
+  ...(who.by==='agent'?[env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(crypto.randomUUID(),id,at,agentRecorded,id)]:[]),
   env.DB.prepare('UPDATE st_return_files SET case_id=? WHERE order_id=? AND case_id IS NULL AND id IN (SELECT value FROM json_each(?)) AND EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(id,order.id,JSON.stringify(attached),id),
   env.DB.prepare('INSERT OR IGNORE INTO st_workflow_requests(id,order_id,kind,created_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(id,order.id,kind==='cancellation'?'cancellation':'return',at,id),
   env.DB.prepare('INSERT INTO st_audit SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM st_return_cases WHERE id=?)').bind(crypto.randomUUID(),order.id,who.actor,kind+'.requested',at,id),

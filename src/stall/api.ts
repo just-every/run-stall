@@ -28,6 +28,7 @@ import { returnsResponse } from './returns'
 import { caseResponse } from './returns/cases'
 import { attachmentResponse } from './returns/attachments'
 import { returnCommand } from './returns/decide'
+import { cancelOrder } from './order-cancel'
 import { promotionRoutes } from './promotions'
 import { headlessResponse,observeStock } from './headless'
 import { riskCommand,riskSnapshot } from './risk'
@@ -300,6 +301,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='pickup.ready'||type==='pickup.collect') result=await pickupCommand(env,actor,type,payload)
    else if(['substitution.propose','substitution.approve'].includes(type)) result=await substitutionCommand(env,actor,type,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
+   else if(type==='order.cancel') result=await cancelOrder(env,actor,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
    else if(['theme.save','theme.publish','theme.rollback'].includes(type)) result=await themeCommand(env.DB,actor,type,payload)
    else if(type==='shop.configure') result=await configureShop(env,actor,payload)

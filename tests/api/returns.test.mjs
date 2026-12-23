@@ -126,6 +126,17 @@ test('RETURN-001: eligible-line requests, policy, human decisions, exchange rese
   assert.equal((await h.command('customer.erase',{email:ana,confirm:'ERASE'},{status:409})).error.code,'PENDING_EFFECT')
   const prepared=await refund({caseId:cancelled.id});assert.equal(prepared.refunds[0].amountCents,canceled.totalCents)
   assert.equal((await h.command('refund.approve',{orderId:unsent,revision:prepared.revision})).refunds[0].status,'succeeded')
+  // The shop cancels an order it cannot send. The customer reads why, a person still approves the money, and nothing doubles.
+  const broken=await order(await paid(['MUG-BLUE'],[1],ana)),stop={orderId:broken.id,revision:broken.revision,explanation:'The mug cracked while we packed it.'}
+  await h.command('order.cancel',stop,{as:'',headers:{authorization:`Bearer ${grant.token}`},status:403})
+  const refundsBefore=edge.refunds.size,dropped=await h.command('order.cancel',stop)
+  assert.deepEqual([dropped.refunds.map(r=>[r.kind,r.status,r.amountCents]),edge.refunds.size],[[['cancellation','draft',broken.totalCents]],refundsBefore])
+  assert.equal((await h.command('order.cancel',{...stop,revision:dropped.revision})).refunds.length,1)
+  assert.deepEqual((await queue()).filter(c=>c.orderId===broken.id).map(c=>[c.kind,c.state,c.channel,c.decision]),[['cancellation','accepted','shop',stop.explanation]])
+  assert.match((await h.api('/api/stall/account',undefined,{as:member})).returnCases.find(c=>c.orderId===broken.id).progress[0].text,/^The shop canceled this order/)
+  assert.equal((await h.command('shipment.prepare',{orderId:broken.id,revision:dropped.revision,reference:'synthetic-stall-1312'},{status:409})).error.code,'CANCELLATION_ACCEPTED')
+  assert.equal((await h.command('refund.approve',{orderId:broken.id,revision:dropped.revision})).refunds[0].status,'succeeded');assert.equal(edge.refunds.size,refundsBefore+1)
+  const gone=await order(shipped);assert.equal((await h.command('order.cancel',{orderId:shipped,revision:gone.revision,explanation:'Too late'},{status:409})).error.code,'NOT_ELIGIBLE')
   await h.command('customer.erase',{email:ana,confirm:'ERASE'})
   assert.equal((await queue()).length,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM st_return_events').first()).n,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM st_return_files').first()).n,0)
  } finally { await destination?.close();await h.close();await pier.close() }

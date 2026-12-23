@@ -160,7 +160,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
      const guard = env.DB.prepare(`INSERT INTO st_guard(value) SELECT count(*) FROM st_orders
       WHERE id=? AND revision=? AND json_extract(value_json,'$.erasedAt') IS NULL`).bind(order.id, order.revision)
      const saved = await openCase(env, {
-      order, channel: 'account', actor: actorLabel(actor), byAgent: true,
+      order, channel: 'account', actor: actorLabel(actor), by: 'agent',
       write: statements => commit(env.DB, actor, [guard, ...statements]),
      }, {
       orderId: order.id, kind: args.kind, ...(args.items === undefined ? {} : { lines: args.items }),

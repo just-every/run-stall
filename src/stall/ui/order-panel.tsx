@@ -11,7 +11,8 @@ import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { parcelQuantity, RecoverForm, remainingQuantity, ShipForm } from './order-forms'
 import { caseRefundDraft, type ShipmentLine } from '../model'
-import { RefundForm, refundDescription } from './refund-form'
+import { CancelOrder, cancelable } from './cancel-order'
+import { RefundForm, refundable, refundDescription } from './refund-form'
 import { Icon } from './icons'
 import { OrderAssignment } from './order-assignment'
 import { OrderNotes } from './order-notes'
@@ -210,7 +211,8 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
     {canApprove && <OrderHistory orderId={order.id} revision={order.revision} busy={busy} />}
     {footer}
     <details className="st-more"><summary>More actions</summary>
-      {!!order.payment && can('refund.prepare') && !caseRefundDraft(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
+      {canApprove && can('order.cancel') && cancelable(order) && !caseRefundDraft(order) && <details><summary>Cancel this order and refund it</summary><CancelOrder order={order} busy={busy} run={run} /></details>}
+      {!!order.payment && can('refund.prepare') && !caseRefundDraft(order) && refundable(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
       {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />
     </details>

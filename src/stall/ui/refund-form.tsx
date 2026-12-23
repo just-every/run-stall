@@ -15,9 +15,14 @@ export function refundDescription(refund: Refund, order: Order) {
 function cents(value: string): number {
  return /^\d+(\.\d{1,2})?$/.test(value) ? Number(value.split('.')[0]) * 100 + Number((value.split('.')[1] ?? '').padEnd(2, '0')) : NaN
 }
+const fulfilled = (order: Order) => order.shipment?.status === 'shipped' || order.status === 'picked_up'
+const committedRefunds = (order: Order) => order.refunds.filter(refund => ['pending', 'succeeded'].includes(refund.status))
+const paidToOtherAddress = (order: Order) => !!order.tax && !order.tax.transactionId && !!order.payment && !order.reservation && order.shipment?.status !== 'shipped' && !committedRefunds(order).length
+/** Whether this form has anything to offer. An unsent order is canceled as a whole instead. */
+export const refundable = (order: Order) => fulfilled(order) || paidToOtherAddress(order) || order.lines.some(line => line.digitalFile)
 export function RefundForm({ order, busy, run, initial, onCancel }: { order: Order; busy: boolean; run: Run; initial?: Refund; onCancel?: () => void }) {
  const currencyCode = order.currency.toUpperCase(), money = (cents: number) => inCurrency(cents, order.currency)
- const shipped = order.shipment?.status === 'shipped' || order.status === 'picked_up'
+ const shipped = fulfilled(order)
  const refundableLines = shipped ? order.lines : order.lines.filter(line => line.digitalFile)
  const [kind, setKind] = useState<RefundKind>(initial?.kind ?? 'lines')
  const [selectedSku, setSku] = useState(initial?.lines[0]?.sku ?? refundableLines[0]?.sku)
@@ -26,12 +31,12 @@ export function RefundForm({ order, busy, run, initial, onCancel }: { order: Ord
  const [amount, setAmount] = useState(initial && initial.kind !== 'lines' ? (initial.amountCents / 100).toFixed(2) : '')
  const [reason, setReason] = useState(initial?.reason ?? '')
  const [taxUnchanged, setTaxUnchanged] = useState(initial?.taxTreatment === 'goodwill_tax_unchanged')
- const committed = order.refunds.filter(refund => ['pending', 'succeeded'].includes(refund.status))
+ const committed = committedRefunds(order)
  const remaining = order.totalCents - committed.reduce((sum, refund) => sum + refund.amountCents, 0)
  const shippingRemaining = (order.shippingCents ?? 0) - committed.filter(refund => refund.kind === 'shipping').reduce((sum, refund) => sum + (refund.taxAllocation?.shippingCents??refund.amountCents), 0)
  const line = refundableLines.find(item => item.sku === sku)
  const quantityLeft = (line?.quantity ?? 0) - committed.reduce((sum, refund) => sum + (refund.lines.find(item => item.sku === sku)?.quantity ?? 0), 0)
- const addressRemedy = !!order.tax && !order.tax.transactionId && !!order.payment && !order.reservation && order.shipment?.status !== 'shipped' && !committed.length
+ const addressRemedy = paidToOtherAddress(order)
  const baseTotal = kind === 'lines' ? Number(quantity) * (line?.unitCents ?? 0) : kind === 'address_change' ? order.totalCents : cents(amount)
  let taxCents=0,taxProblem=''
  const taxed=!!order.tax||!!order.movedFrom?.taxCents&&kind==='lines'

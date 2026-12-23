@@ -4,7 +4,7 @@ import { actorLabel,fail,text,type Actor } from '../model'
 import { reserveExchange } from '../pier'
 import { readOrder } from '../store'
 import { refreshShipments } from '../shipment-sync'
-import { agentRecorded,eligibility,fulfillmentStarted,routineLines,routineNotice,type CaseLine,type CaseRow } from './eligibility'
+import { agentRecorded,eligibility,fulfillmentStarted,routineLines,routineNotice,shopRecorded,type CaseLine,type CaseRow } from './eligibility'
 import { loadPolicy,policyCommand,requireDecider } from './policy'
 import { inspectReturn,linkedRefund,parseInspection } from './inspection'
 
@@ -26,7 +26,7 @@ export async function staffReturns(env:Bindings,actor:Actor) {
   env.DB.prepare('SELECT case_id,at,text FROM st_return_events ORDER BY at,rowid').all<{case_id:string;at:string;text:string}>(),
   env.DB.prepare('SELECT id,case_id,name,size FROM st_return_files WHERE case_id IS NOT NULL ORDER BY created_at,id').all<{id:string;case_id:string;name:string;size:number}>(),
  ])
- return {policy:policy?{revision:policy.revision,...policy.value}:null,cases:cases.results.map(row=>({id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,revision:row.revision,channel:events.results.some(e=>e.case_id===row.id&&e.text===agentRecorded)?'agent':row.channel,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,
+ return {policy:policy?{revision:policy.revision,...policy.value}:null,cases:cases.results.map(row=>({id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,revision:row.revision,channel:events.results.some(e=>e.case_id===row.id&&e.text===agentRecorded)?'agent':events.results.some(e=>e.case_id===row.id&&e.text===shopRecorded)?'shop':row.channel,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,
   orderRevision:row.order_revision,goodsReceivedAt:row.goods_received_at,receivedLines:JSON.parse(row.received_lines_json??'[]'),inspection:parseInspection(row.inspection_json),linkedRefund:linkedRefund(row.refunds_json,row.id,row.currency),
   decidedAt:row.decided_at,decidedBy:row.decided_by,decision:row.decision_note,replacementReserved:!!row.reservation_json,attachments:files.results.filter(f=>f.case_id===row.id).map(({id,name,size})=>({id,name,size})),policyAtRequest:JSON.parse(row.policy_json),progress:events.results.filter(e=>e.case_id===row.id).map(({at,text})=>({at,text}))}))}
 }

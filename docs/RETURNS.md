@@ -22,6 +22,8 @@ With `returns:request`, a signed Business agent can record a cancellation or ret
 
 ## Refund a cancellation
 
+When the shop cannot send a paid order, for example because the last piece broke, an owner or administrator opens the order and chooses **More actions → Cancel this order and refund it**. The explanation appears on the customer's order page; Stall sends no email about it. This records the cancellation as the shop's own, accepts it and prepares the whole refund in one step. A person still reviews and approves the money.
+
 On an accepted cancellation in `/app#requests`, prepare the refund, then review and approve it on the order. It returns the whole payment, including shipping and tax. Stall checks Pier again at both steps and refuses the refund if goods have left; use a return or refund the items instead. Stall cannot release the stock Pier still holds for the order, so release it in Pier before you approve. A payment that is already partly refunded cannot use this refund and needs its remainder settled by a person.
 
 ## Inspection and refund
