@@ -656,7 +656,9 @@ owner every sale with a null \`buyer\` or \`ownPurchase\`, and everything in \`l
    Both forms need a shipped or collected order. When nothing has been sent, record the
    customer's cancellation instead (see Answer a customer's order question).
    All refunds on one order together never exceed what was paid.
-   Neither form moves stock. Goodwill leaves tax unchanged. For a taxed order, add
+   Neither form moves stock. Goodwill leaves sales tax added at checkout
+   unchanged. Tax inside the prices, such as GST, falls with every refund, and
+   the sales export counts it so. For an order with sales tax added, add
    \`"taxUnchanged":true\` only with explicit confirmation from the reviewer.
    When goods come back, use the separate inspected return flow above. Leave
    shipping and address corrections to staff. On a lost response retry identical arguments with the same key.
