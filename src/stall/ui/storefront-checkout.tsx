@@ -244,7 +244,8 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
         {reminder.pending && <button type="button" className="st-secondary" disabled={busy} onClick={() => void cancelReminder()}>Cancel pending basket reminder</button>}
       </div>}
       {!!creditCents && !hasDownloads && <button type="button" className="st-secondary" disabled={busy} onClick={() => void useStoreCredit()}>Use store credit · {money(creditCents)} available</button>}
-      <button disabled={busy || !questions.definition || !!questions.problem || ((served || digitalOnly) && (!paymentReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
+      {!!delivery.quote?.services.length && !delivery.chosen && <p className="st-small" role="status">Choose a delivery option to review your order.</p>}
+      <button disabled={busy || !questions.definition|| !!questions.problem || ((served || digitalOnly) && (!paymentReady || !shipping || delivery.loading || promotion.blocked || tax.blocked))}>{working ? 'Checking order…' : 'Review order'}</button>
     </form>}
     {review && <>
       <ReviewedOrder data={review.review} heading={reviewHeading} />
