@@ -81,6 +81,10 @@ test('twelve live orders in four states charge, record, return and report the ta
   assert.equal(report.months.reduce((n,row)=>n+row.taxCents,0),report.totals.taxCents)
   const csv=await (await h.request('/api/stall/tax/liability.csv?from=2000-01-01&to=2100-01-01&level=month')).text()
   assert.match(csv,/"month","state","channel"/)
+  // An order from the shop's time in Stripe's test mode is owed to nobody: the filing leaves it out and says so.
+  const tried=table.find(row=>!row.back&&row.tax);await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.tax.live',json('false')) WHERE id=?").bind(tried.id).run()
+  const filed=await h.api('/api/stall/tax/liability?from=2000-01-01&to=2100-01-01')
+  assert.deepEqual([filed.testTransactions,report.totals.taxCollectedCents-filed.totals.taxCollectedCents],[1,tried.tax])
   // Tax belongs to the states. 13 mugs and 4 towels less $2 off and $46.59 of goods given back are income, and so is the postage kept.
   const {totals}=await h.api('/api/stall/analytics/report?from=2026-01-01&to=2030-12-31')
   assert.deepEqual([totals.grossSalesCents,totals.netSalesCents,totals.shippingCollectedCents,totals.taxCents,totals.netCollectedCents],[15000,10141,4130,817,15088])
