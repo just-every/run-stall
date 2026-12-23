@@ -18,6 +18,7 @@ const ORDER: { file: string; section: string }[] = [
   { file: 'SHOPFRONT', section: 'Run your shop' },
   { file: 'ORDERS', section: 'Run your shop' },
   { file: 'RETURNS', section: 'Run your shop' },
+  { file: 'SALES-TAX', section: 'Run your shop' },
   { file: 'STAFF-PERMISSIONS', section: 'Keep it safe' },
   { file: 'RISK-REVIEW', section: 'Keep it safe' },
   { file: 'WORKFLOWS', section: 'Run your shop' },

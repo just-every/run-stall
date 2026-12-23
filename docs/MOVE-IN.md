@@ -78,6 +78,10 @@ One order of work and one set of rules hold for every shop service. What differs
 is below, under [Shopify](#from-shopify), [WooCommerce](#from-woocommerce),
 [Squarespace](#from-squarespace) and [Etsy](#from-etsy).
 
+**The old shop may stay open.** You can close it on the day you change over, keep
+it for a while, or run both for good. The steps hold for all three, and say
+where one differs. While both sell, [this stays by hand](#keep-both-shops-open).
+
 **First decide about sales tax.** Stall adds no US sales tax until the owner
 turns it on. A shop that must collect it pays it from its own pocket on every
 sale until then. Turning it on needs Stripe Tax, a registration with each state,
@@ -108,7 +112,9 @@ the old shop took no tax.
    none, or that shares one.
 3. **Prepare** the files. The totals must add up: paid money in the old orders
    equals history, open orders, orders that finish in the old shop and orders
-   without an email address.
+   without an email address. If the old shop goes on selling, name each paid order
+   that is not sent yet as one that finishes there. Its units then stay out of the
+   opening stock below.
 4. **Stock.** Import the `pier-*.csv` files through Pier's reviewed import.
    Opening stock is what the old shop could still sell, plus the units in the
    paid orders that move. Those orders reserve their own share, so what can be
@@ -133,21 +139,25 @@ the old shop took no tax.
    may be a box left empty to `unknown` before you import the file. A yes needs
    its date and place: the owner reads them on that page and confirms them.
    Nobody is subscribed without.
-9. **Cut over.** Close the old checkout, export once more, and prepare again from
-   those files. In **Bring in paid orders still to be sent**, check the order
-   numbers and the total, and move them. From then on send those orders only from
-   Stall. Do not mark them sent in the old shop: that sends the customer a second
-   message.
-10. **Look for late orders.** Someone who had the payment page open can still pay
-    after your last export. Note its newest order number, and look in the old
+9. **Change over.** If the old shop stops selling, close its checkout. Export once
+   more, and prepare again from those files. If it goes on selling, move no paid
+   order. Each shop sends and refunds what was paid there: see
+   [Keep both shops open](#keep-both-shops-open). Otherwise open **Bring in paid
+   orders still to be sent**, check the order numbers and the total, and move
+   them. From then on send those orders only from Stall. Do not mark them sent in
+   the old shop: that sends the customer a second message.
+10. **Look for late orders**, once the old checkout is closed. Someone who had the
+    payment page open can still pay after your last export. Note its newest order number, and look in the old
     shop again the same day and the next mornings. Export a higher number once
     more, prepare a file with only that order and record it the same way: the
     ones already here are not doubled. Until then the new shop can sell the same
     last piece. If it does, decide whose order to
     [cancel](ORDERS.md#cancel-an-order-you-cannot-send).
-11. **Move the address last.** Stall takes orders at its own address only. Let the
-    old one, such as `www`, *forward* there and keep the rest of the address, so
-    old product and collection links lead on to the same product. When the shop
+11. **Move the address last.** Stall takes orders at its own address only. If the
+    old shop stays open, leave its address alone and give this shop another one,
+    such as `shop.` in front of your domain. Otherwise let the old one, such as
+    `www`, *forward* there and keep the rest of the address, so old product and
+    collection links lead on to the same product. When the shop
     itself moves from a trial address to its own, connect it in Pier again under
     the new address and save the new key in Stall. Register Stripe's webhook at
     the final address, and pair the business's agent only then: a pairing made at
@@ -171,8 +181,31 @@ orders in another currency, unpaid orders even when already sent, partly sent or
 partly refunded orders, cancelled orders whose money is not back with the
 customer, orders with an item without its own SKU, and any order with a return on
 its way. Name those last ones when you prepare; a name that is not in the export
-stops the script. Import each as history when it has settled. Keep the old shop
-open until then.
+stops the script. Import each as history when it has settled. Keep your access
+to the old shop at least until then.
+
+### Keep both shops open
+
+Stall has no connection to another shop service. The shelf is one, and the two
+counts agree only while someone corrects them:
+
+- After every sale in the other shop, take the piece off the shelf in Pier at
+  once, as a sales order. A person enters it in Pier. An agent follows
+  [the steps written for Etsy](#record-an-etsy-sale-as-an-agent), with the other
+  shop's name and order number in place of Etsy's. The shop here shows the lower
+  count as soon as Pier has reserved the piece. Do not enter the sale in Stall: it
+  would count as this shop's own.
+- After every sale here, lower the quantity in the other shop.
+- A piece there is only one of can be sold twice in the time between, also while a
+  buyer here is [at the payment](ORDERS.md#while-a-customer-pays). If that buyer
+  pays, Stall drafts the refund and you approve it. To avoid it, offer the piece in
+  one place.
+- Each shop sends, refunds and taxes its own orders. The other shop's fees, payouts
+  and tax are not in Stall's figures. When you work out what you owe a state, add
+  both.
+- A stop to marketing mail said in one shop counts for both. Carry it over the same
+  day, and before any letter goes out.
+- A discount code or a gift card of one shop is not known to the other.
 
 ### What does not come across
 
@@ -205,7 +238,7 @@ the import, then copy the rest.
 
 Each kind of shop was tried with one invented shop. Its files follow what is
 published about the service's exports. They are not a real export, so check the
-totals of your own before you cut over.
+totals of your own before you change over.
 
 ### Gift cards that still hold money
 
@@ -234,9 +267,9 @@ Keep the old shop, or your last export, for as long as cards are open.
 
 ### Going back after a move
 
-**To the old shop.** Take the products here off sale, reopen the old checkout and
-point the old address back. Sales made here stay here: send and refund them from
-this desk. For each moved order, let one shop send it. If it left from here, mark
+**To the old shop.** Take the products here off sale. If you closed the old
+checkout or moved its address, reopen the one and point the other back. Sales made
+here stay here: send and refund them from this desk. For each moved order, let one shop send it. If it left from here, mark
 it as sent in the old shop without telling the customer again. If it did not,
 send it there, and release its stock in Pier. Correct the old shop's counts from
 Pier. [Take your records along](BUSINESS-EXPORTS.md#leave-for-another-service):
@@ -244,8 +277,8 @@ customers, orders and reviews leave as ordinary CSV files. Product imports can
 also be undone from their journal. Moved orders and imported history have no bulk
 undo, and importing them again adds nothing twice.
 
-**To an earlier version of Stall.** v0.1.17 runs on the same store and changes no
-data. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
+**To an earlier version of Stall.** v0.1.18 runs on the same store and changes no
+data by itself. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
 says what to do first and what it shows of each new record.
 
 ### From Shopify
@@ -259,7 +292,7 @@ invented shop with 140 products and a script that writes the files named above.
 - **Stock** starts from what Shopify calls **Available**.
 - Shopify's customer export has no date for a yes to marketing, so ask for dated
   proof from the mail service that kept it.
-- After the cut-over, archive the moved orders in Shopify without fulfilling them.
+- Once orders have moved, archive those in Shopify without fulfilling them.
 
 ### From WooCommerce
 
@@ -315,7 +348,7 @@ the three exports and holds the script.
 ### From Etsy
 
 Etsy has no shop to copy, only downloads. Most sellers keep Etsy open and sell in
-both places, so read [what stays by hand](#selling-in-both-places) first.
+both places, so read [what stays by hand](#keep-both-shops-open) first.
 
 1. **Download.** On Etsy: **Shop Manager → Settings → Options → Download Data**
    for the listings, and once per year for the sold orders. Put the files in one
@@ -353,22 +386,10 @@ These do not come across from Etsy:
 
 #### Selling in both places
 
-Stall and Pier have no connection to Etsy. The shelf is one, and the two counts
-agree only while someone corrects them:
-
-- After every Etsy sale, take the piece off the shelf in Pier at once, as a sales
-  order. A person enters it in Pier, an agent
-  [follows these steps](#record-an-etsy-sale-as-an-agent). The shop here shows the
-  lower count as soon as Pier has reserved the piece. Do not enter the sale in
-  Stall: it would count as the shop's own.
-- After every sale here, lower the quantity on Etsy. `report.json` lists where
-  Etsy's count and the shelf differ on the first day.
-- A piece there is only one of can be sold twice in the time between, also while a
-  buyer here is [at the payment](ORDERS.md#while-a-customer-pays). If that buyer
-  pays, Stall drafts the refund and you approve it. To avoid it, offer the piece in
-  one place.
-- Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
-  the fees of each.
+[Keep both shops open](#keep-both-shops-open) holds for Etsy too: enter each Etsy
+sale in Pier at once, and lower the quantity on Etsy after each sale here. Compare
+what the two shops earn after the fees of each. `report.json` lists where Etsy's
+count and the shelf differ on the first day.
 
 ##### Record an Etsy sale as an agent
 

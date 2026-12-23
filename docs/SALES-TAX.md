@@ -4,7 +4,7 @@
 
 With taxed sales on, Stripe Tax works out the tax for the buyer's address. The buyer pays it, Stripe Tax records it, and a refund takes it back.
 
-**Nobody has tried this with real money yet.** It was built from Stripe's documentation and tested against a simulated Stripe. Only an earlier version was tried once in Stripe's test mode. [Try one small order](#try-one-small-order) before you rely on it.
+**Nobody has tried this with a real Stripe account or real money yet.** It was built from Stripe's documentation and tested against a simulated Stripe. Only an earlier version was tried once in Stripe's test mode. Make your first real order the small one of [Try one small order](#try-one-small-order), before customers buy.
 
 ## What you need first
 
@@ -19,7 +19,7 @@ Open **Settings → Taxed sales**. It lists what is still missing. An agent can 
 
 Then select **Review connected account**, read what you agree to, and select **Enable taxed sales**. Your yes covers one Stripe account and one kind of key, test or live.
 
-A payment page that a buyer opened before you turned taxed sales on stays payable for up to a day, without tax.
+A payment page that a buyer opened before you turned taxed sales on stays payable without tax: for up to 35 minutes, or a day when the order is downloads only. A page opened on Stall 0.1.18 or older stays open for up to a day.
 
 ## What Stripe charges
 
@@ -40,8 +40,8 @@ Stall does not register you, file returns, pay a state or give tax advice. You s
 ## How a sale runs
 
 1. **Quote.** The buyer enters their address, agrees that it goes to your Stripe account, and selects **Calculate sales tax**. Stall shows the tax and the total before payment. A changed basket, discount, postage, address or tax setting needs a new quote.
-2. **Payment.** Stripe's payment page charges the total the buyer reviewed, with sales tax as its own line. It asks for the address once more and tells the buyer to enter the same one.
-3. **Record.** After the payment, Stripe Tax records the tax. Only then does Stall reserve the stock, or release a download. The order names the Stripe tax transaction.
+2. **Payment.** Stripe's payment page charges the total the buyer reviewed, with sales tax as its own line. When Stall already has the whole address, Stripe's page does not ask for it again. Otherwise it asks, and tells the buyer to enter the same one. [The goods are held](ORDERS.md#while-a-customer-pays) while the buyer pays.
+3. **Record.** After the payment, Stripe Tax records the tax. Only then does Stall reserve the stock in Pier, or release a download. The order names the Stripe tax transaction.
 
 ### States where you are not registered
 
@@ -79,7 +79,9 @@ The order says why Stripe does not hold its tax yet, and **Settings → Taxed sa
 
 **The address at Stripe is written differently.** Stall asks Stripe Tax again for the address the buyer entered there. The order continues if the state and the five-digit ZIP code are the same and the tax is the same to the cent. Otherwise Stall reserves nothing, records no tax and asks you to refund the whole payment.
 
-**A registration starts or ends.** Stall reads your registrations at Stripe with each new quote. A quote opens a payment page for one hour, and that page stays payable for up to a day. For that long, a buyer can still pay the tax they reviewed before the change.
+**The goods are gone.** A piece can sell elsewhere while the buyer pays. Stripe then holds the tax of an order you cannot send. Stall drafts the refund of the whole payment, tax included, and tells you. Once you approve it, Stripe takes back exactly the tax it recorded.
+
+**A registration starts or ends.** Stall reads your registrations at Stripe with each new quote. A quote can open a payment page for one hour. That page stays payable for up to 35 minutes, or a day when the order is downloads only. Until then, a buyer can still pay the tax they reviewed before the change.
 
 **The calculation has expired.** If the calculation runs out before Stripe records it, Stall asks for a new one for the day of the payment. The order continues only if the tax is the same to the cent.
 
