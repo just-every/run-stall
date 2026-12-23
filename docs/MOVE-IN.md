@@ -487,7 +487,7 @@ the same slug. When it differs, add a row such as
 `/shop/p/old-mug,/shop/stoneware-mug`.
 
 Use local URL paths without query strings or fragments. The import supports
-published products, published collections and the whole shop as destinations.
+published products, published collections and the whole shop (`/collections/all`) as destinations.
 External URLs, redirect chains, and redirects to content pages are reported in
 preview. Stall stores the normalized old path and the destination product ID. A later change to the
 product handle updates where the old path leads. The owner can download the
