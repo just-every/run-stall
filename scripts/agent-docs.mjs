@@ -488,6 +488,32 @@ history moved no money here. A refund that is still pending appears here until i
 read its period again later. A record whose parts do not add up to its amount
 is for a person to check. Drafted, failed and canceled refunds are not listed.
 
+## Carry a card payout to a bookkeeping tool
+
+Request \`payouts:read\`. Stripe sends the bank one amount for many orders, less its fees.
+Stall reads what is inside it with the Stripe key the owner saved, so nobody has to
+download a file. First list the payouts, then read each one whose \`status\` is \`paid\`.
+
+\`\`\`json
+{"name":"stall.payout.list","arguments":{"from":"2026-12-01","to":"2026-12-31"}}
+{"name":"stall.payout.read","arguments":{"payoutId":"po_1ABC"}}
+\`\`\`
+
+Give the whole answer of \`stall.payout.read\`, unchanged, to the bookkeeping tool. In
+Pantry it is the \`stripe\` argument of \`pantry.payout.record\`. Record the sales first with
+\`stall.sales.export\`, because Pantry finds each sale by its payment ID.
+
+- Amounts are Stripe's own whole numbers in the smallest unit of \`currency\`. \`net\` of all
+  lines adds up to \`amount\` of the payout. If it does not, the read is refused with
+  \`payout_does_not_add_up\`.
+- The account may take money outside this shop. Those lines are listed too, without a
+  \`stall_order_id\`.
+- \`manual_payout\` means the owner paid the money out by hand, and Stripe does not say what
+  is in it. \`payouts_not_read\` can mean that a restricted key lacks read access to Balance
+  and Payouts. A payout of more than 500 lines needs Stripe's own report.
+
+The answer has no shopper, card or receipt details.
+
 ## Carry partner sales to a partner programme
 
 Request \`sales:codes\`. Stall keeps only a fingerprint of a checkout code, so name the

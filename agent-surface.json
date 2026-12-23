@@ -99,6 +99,24 @@
       "clauses": ["AGENT-001"]
     },
     {
+      "name": "stall.payout.list",
+      "title": "List what the card processor paid out",
+      "description": "List the payouts Stripe sent to the bank between two arrival dates, from and to (YYYY-MM-DD, both included). Then call stall.payout.read for each one that is paid. Amounts are in the smallest unit of the currency.",
+      "scope": "payouts:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["ANALYTICS-001"]
+    },
+    {
+      "name": "stall.payout.read",
+      "title": "Read one payout line by line",
+      "description": "Read one Stripe payout with every sale, refund, dispute and fee inside it, as Stripe's own objects. Give the whole answer unchanged to a bookkeeping tool, such as the stripe argument of pantry.payout.record. The lines always add up to the payout. No shopper or card details.",
+      "scope": "payouts:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["ANALYTICS-001"]
+    },
+    {
       "name": "stall.refund.prepare",
       "title": "Prepare a refund for review",
       "description": "Draft a refund against the exact order revision: purchased items by SKU and quantity (Stall computes the amount), or a goodwill amount in cents of the shop's currency. The order must have been sent. A person must approve in Stall. Recheck the refund ID with stall.order.read.",
