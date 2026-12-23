@@ -1,5 +1,35 @@
 # Changes
 
+## 0.1.16 — 2026-12-23
+
+You can see what you kept. Reports and the sales tool now show the fees Stripe took and the tax held in your prices, after refunds. A fee Stripe took in another currency, or has not booked yet, is counted as unknown, never as zero.
+
+A shop whose prices already hold GST can name it once, as market.includedTax in src/branding.json. Each new order then records the GST inside its total, goods and postage together, and the receipt becomes a tax invoice. An order sent abroad records none. Older orders keep what they recorded.
+
+You can get out of a paid order you cannot send. More actions → Cancel this order stops shipping, shows the customer your reason and drafts the whole refund. Money moves only when a person approves it. If a parcel has left, or Pier does not answer, nothing changes. If Stripe refuses the refund, the order says why, and canceling again drafts a replacement. Before, such a refund stayed pending for good.
+
+Stall notices a refund you made in Stripe itself. The order says that its money does not match, with the amount, and Stall ships and refunds nothing more on it until an owner or administrator records that refund. If nothing was sent and the whole payment went back, recording it closes the order.
+
+A refund can be marked as a lost parcel. A shop with mail switched off now says that a mail was not sent. Orders paid with a Stripe test key are marked as tests in the work list.
+
+What an agent can now do: when you create a personal agent credential you can tick one box that lets it read the sales report and today's work list. It only reads. No existing credential or Business grant gains anything, so create a new one if you want this. stall.sales.reconcile now gives fees and tax, stall.work.list names orders with an unrecorded Stripe refund as settle_refund for a person, and stall.sales.export splits out the tax inside prices. Agents still cannot cancel an order, approve a refund or record one from Stripe. Agent clients should list the tools again.
+
+What you still do by hand: release the stock of a canceled order in Pier, write to the customer, and enter the postage you paid.
+
+Known money faults:
+
+- Stall reads Stripe's refunds once a minute. If you refund part of a payment in Stripe and approve another refund in Stall within that minute, both are paid. Refund in one place only. Stripe never returns more than was paid.
+- Until you record a refund made in Stripe, Reports and the sales tools count that money as kept. Record it first.
+- If a refund you recorded from Stripe fails there later, Stall does not learn of it. Check failed refunds in Stripe.
+- Recording a refund made in Stripe does not reverse sales tax that Stripe Tax recorded, and does not close such an order. Reverse that tax in Stripe.
+- In a US dollar shop, a moved or imported order that leaves out taxCents still counts its tax as 0. Send taxCents: null when the tax is not known.
+- A promotion's budget counts cents whatever the currency. If you change the market, end the old promotions and create new ones.
+- The totals of stall.sales.reconcile include moved orders and store credit, which never reach this shop's payouts. Use the sales export to match payouts.
+
+Back up both stores and keys. No migration or binding change. The one new setting, market.includedTax, is optional. After the update the first minutes can mark older orders as refunded in Stripe: these are refunds you made there before.
+
+Undo is signed v0.1.15 on the same store. There is nothing to undo in the database. First record every order that says Refunded in Stripe, because v0.1.15 ignores that mark and would ship such an order or refund it again. v0.1.15 keeps all the money records, shows a lost parcel as goodwill and a tax invoice as a plain receipt, approves a cancellation refund drafted before, and limits the new personal credential to the two catalog reads. Orders placed there record no GST, also after going forward again. Follow docs/agents.md.
+
 ## 0.1.15 — 2026-12-22
 
 When an agent asks for a yes, you now have 30 days to answer, or as long as your company policy says. Before, the request died with the agent's key, after about five minutes, and a longer company wait was cut short too. A shorter wait that you chose still applies. No, Stop, Pause, unpairing and removing an agent, its access or its key still end a waiting request at once.

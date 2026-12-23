@@ -400,6 +400,15 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.16 to v0.1.15 changes no data. First have an owner or
+administrator record every refund made in Stripe: each order that says **Refunded in
+Stripe**. The older version ignores that mark, so it would ship such an order or
+refund it again. It cannot cancel an order from the shop, but it approves a refund
+that v0.1.16 drafted for one. A personal credential made with the sales report and work list
+keeps only its two catalog reads there. Orders placed there record no included tax and
+no Stripe fee. After coming forward again Stall reads the fees, but those orders stay
+without a tax record. The \`market.includedTax\` setting can stay in place.
+
 Going back from v0.1.15 to v0.1.14 changes no data. A request that v0.1.15 is
 still holding stays listed. Do not answer it on the older version: a yes given
 after the asking key ended closes it as \`approval_authority_lost\`, nothing runs,
@@ -492,8 +501,8 @@ recorded twice can be recognized.
   later period than its sale. \`saleId\` and \`saleNumber\` name the sale.
 - \`payment.reference\` is the Stripe payment (\`pi_\`) or refund (\`re_\`). It is null for
   payments staff recorded, because their notes can name a person.
-- \`reason\` is the kind of refund, never the text staff wrote. A \`goodwill\` or
-  \`lost parcel\` refund is one \`other\` line. Its \`tax\` is the part inside it when the
+- \`reason\` is the kind of refund, never the text staff wrote. A \`goodwill\`
+  refund is one \`other\` line, described as \`Lost parcel\` when that was the cause. Its \`tax\` is the part inside it when the
   shop's prices include tax. Sales tax added at checkout stays as recorded, so there
   its \`tax\` is 0.
 

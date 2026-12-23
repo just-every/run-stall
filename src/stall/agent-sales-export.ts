@@ -122,7 +122,7 @@ function orderEntries(order: ReportOrder, dayOf: (at: string) => string): Entry[
    : refund.startedAt ? undefined : 'The day of this refund was not recorded.')
   return [entry('refund', refund.id, refund.startedAt ? dayOf(refund.startedAt) : date, lines, {
    number: 'R-' + saleNumber(refund.id), saleId: id, saleNumber: number,
-   payment: { provider, reference: refund.stripeId ?? null }, reason: refund.cause ? 'lost parcel' : reasons[kind], total: refund.amountCents,
+   payment: { provider, reference: refund.stripeId ?? null }, reason: reasons[kind], total: refund.amountCents,
   }, problem)]
  })]
 }

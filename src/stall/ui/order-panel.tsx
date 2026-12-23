@@ -177,7 +177,9 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
   const shipmentDraft = order.shipment?.status === 'draft'
   const activeParcel = shipmentDraft || order.shipment?.status === 'pending'
   const outside = unrecordedCents(order)
-  const canPrepare = can('shipment.prepare') && !outside, sums = orderSums(order)
+  // Stall refuses to ship either of these, so the desk does not offer it.
+  const stopped = outside ? 'Shipping waits until the refund made in Stripe is recorded.' : !shipmentStarted(order.shipment) && order.refunds.some(refund => refund.kind === 'cancellation') ? 'Shipping is stopped because this order was canceled.' : ''
+  const canPrepare = can('shipment.prepare') && !stopped, sums = orderSums(order)
   return <>
     <div className="st-panel-customer"><div><h3>{details?.name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{details?.name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
@@ -211,7 +213,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
       {shipmentDraft && editing === 'shipment' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} initial={order.shipment} onCancel={() => setEditing(null)} />
         : activeParcel && order.shipment ? <><h4>{shipmentDraft ? 'Parcel for approval' : order.shipment.approval?.by.startsWith('agent:') ? 'Delegated parcel' : 'Approved parcel'}</h4><p className="st-reference">{order.shipment.reference}</p><ParcelContents order={order} lines={order.shipment.lines} /><p className="st-small">Prepared by {person(order.shipment.preparedBy)}</p><ApprovalRecord approval={order.shipment.approval} /></>
         : order.status === 'reserved' && canPrepare ? <ShipForm key={order.revision} order={order} busy={busy} run={run} />
-        : !order.shipment && <p className="st-small">{order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.'}</p>}
+        : !order.shipment && <p className="st-small">{stopped || (order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.')}</p>}
       {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
     </section>)}
     {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refund.label===stripeRefundLabel&&<>{stripeRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p>{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??'Original Tax reversal awaiting reconciliation'}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
