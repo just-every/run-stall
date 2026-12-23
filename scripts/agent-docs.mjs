@@ -99,7 +99,11 @@ morning, and again after each batch, with this call.
   that drafts the whole refund, then \`finish_refund\` waits for a person to approve it.
 - \`settle_refund\` is a refund Stall cannot draft for you, for example on a payment
   that is already partly refunded or when goods left after a cancellation was
-  accepted. Pass it to the owner. Do not try another refund tool.
+  accepted. It is also a refund the owner made in Stripe itself: the order's money no
+  longer matches Stripe's until a person opens the order and records it. Until then
+  \`stall.sales.reconcile\` counts that money as kept, and Stall refuses to ship or
+  refund the order with \`STRIPE_REFUND\`. Pass the step to the owner with its \`why\`.
+  Do not try another refund tool.
 - \`owedToCustomers\` counts paid goods not sent, refunds not completed and open parcel
   claims, after completed refunds. An accepted cancellation is owed once, in
   \`refundsNotPaid\`, whether or not its refund is drafted. A claim is shown at the most
@@ -488,8 +492,10 @@ recorded twice can be recognized.
   later period than its sale. \`saleId\` and \`saleNumber\` name the sale.
 - \`payment.reference\` is the Stripe payment (\`pi_\`) or refund (\`re_\`). It is null for
   payments staff recorded, because their notes can name a person.
-- \`reason\` is the kind of refund, never the text staff wrote. A \`goodwill\` refund is one
-  \`other\` line. It leaves recorded tax as it was, so its \`tax\` is 0.
+- \`reason\` is the kind of refund, never the text staff wrote. A \`goodwill\` or
+  \`lost parcel\` refund is one \`other\` line. Its \`tax\` is the part inside it when the
+  shop's prices include tax. Sales tax added at checkout stays as recorded, so there
+  its \`tax\` is 0.
 
 \`leftOut\` gives the ID and reason of each record in the period that is not in the
 figures. Test payments, store credit, orders paid in another shop and paid imported

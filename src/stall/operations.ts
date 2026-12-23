@@ -37,7 +37,7 @@ const digitalTax=`(${digital}) AND json_extract(o.value_json,'$.status')='paid'
  AND NOT EXISTS (SELECT 1 FROM json_each(o.value_json,'$.refunds') r
   WHERE json_extract(r.value,'$.kind')='address_change' AND json_extract(r.value,'$.status')='succeeded')`
 const shipment="json_extract(o.value_json,'$.shipment.status') IN ('draft','pending','partial')"
-const refund="EXISTS(SELECT 1 FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status') IN ('draft','pending','failed'))"
+const refund="(json_type(o.value_json,'$.stripeRefunds') IS NOT NULL OR EXISTS(SELECT 1 FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status') IN ('draft','pending','failed')))"
 const needs=`(${checkout} OR ${overdue} OR (${reservation}) OR (${digitalTax}) OR ${shipment} OR ${refund})`
 type OutstandingRow={id:string;revision:string;status:string;createdAt:string;checkoutSessionId:string|null;paymentIntentId:string|null;reservationId:string|null;reservationReference:string|null;shipmentId:string|null;shipmentReference:string|null;shipmentStatus:string|null;refunds:string}
 const safeCode=(value:unknown)=>typeof value==='string'&&/^[A-Z][A-Z0-9_]{0,79}$/.test(value)?value:undefined

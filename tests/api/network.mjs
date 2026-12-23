@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 // Only Stripe is simulated. Pier requests are forwarded to the real fixture Worker.
 export function stripeEdge({forward,livemode=false,currency='usd',countries=['US']}={}) {
  const sessions=new Map(),refunds=new Map(),writes=new Map();
- let nextTest=false,loseCheckoutResponse=false,loseRefundResponse=false,losePierType=null,refuseCheckout=false,failRefund=false;
+ let nextTest=false,loseCheckoutResponse=false,loseRefundResponse=false,losePierType=null,refuseCheckout=false,failRefund=false,refuseRefund=null;
  const pierCalls=[];
  const calls=[];
  async function handle(request) {
@@ -65,6 +65,7 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
    value={id,created:Math.floor(Date.now()/1000),object:'checkout.session',livemode:sessionLive,mode:'payment',billing_address_collection:form.get('billing_address_collection'),shipping_address_collection:form.has('shipping_address_collection[allowed_countries][0]')?{allowed_countries:[form.get('shipping_address_collection[allowed_countries][0]')]}:null,client_reference_id:form.get('client_reference_id'),metadata:{stall_order_id:form.get('metadata[stall_order_id]')},amount_total:total,total_details:{amount_shipping:Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]')??0)},currency,status:'open',payment_status:'unpaid',payment_intent:null,url:'https://checkout.stripe.com/c/pay/'+id};
    sessions.set(id,value);
   } else if(url.pathname==='/v1/refunds') {
+   if(refuseRefund) {const code=refuseRefund;refuseRefund=null;return Response.json({error:{type:'invalid_request_error',code}},{status:400});}
    const intent=form.get('payment_intent'),amount=Number(form.get('amount'));
    const paid=[...sessions.values()].find(s=>s.payment_intent===intent);
    assert.ok(paid);
@@ -89,7 +90,13 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
   const s=sessions.get(id);assert.ok(s);
   return Object.assign(s,{status:'expired',url:null});
  }
- return {handle,sessions,refunds,calls,pierCalls,pay,expire,testNextCheckout(){nextTest=true},loseNextPierResponse(type){losePierType=type;},loseNextCheckoutResponse(){loseCheckoutResponse=true;},refuseNextCheckout(){refuseCheckout=true;},loseNextRefundResponse(){loseRefundResponse=true;},failNextRefund(){failRefund=true;}};
+ /** The owner opens the payment in Stripe and refunds it there, so Stripe holds no word of this shop. */
+ function refundInStripe({payment_intent,currency},amount) {
+  const id='re_'+randomUUID().replaceAll('-','');
+  refunds.set(id,{id,created:Math.floor(Date.now()/1000),object:'refund',payment_intent,amount,currency,metadata:{},status:'succeeded'});
+  return id;
+ }
+ return {refundInStripe,refuseNextRefund(code){refuseRefund=code;},handle,sessions,refunds,calls,pierCalls,pay,expire,testNextCheckout(){nextTest=true},loseNextPierResponse(type){losePierType=type;},loseNextCheckoutResponse(){loseCheckoutResponse=true;},refuseNextCheckout(){refuseCheckout=true;},loseNextRefundResponse(){loseRefundResponse=true;},failNextRefund(){failRefund=true;}};
 }
 export async function deliverWebhook(h,secret,session,{id='evt_'+randomUUID().replaceAll('-',''),timestamp=Math.floor(Date.now()/1000),type='checkout.session.completed',signatureBody,bodySuffix=''}={}) {
  const event={id,object:'event',type,data:{object:session}},body=JSON.stringify(event)+bodySuffix;

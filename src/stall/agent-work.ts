@@ -5,11 +5,12 @@ import { defineTool, type JsonSchema } from '../modules/agent-door/index.ts'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
-import { physicalLines, Problem, type Order } from './model'
+import { physicalLines, Problem, unrecordedCents, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
 import { explainRefusal, sendableNotices } from './order-notices'
+import { stripeRefundLabel } from './payment-labels'
 import { netLineCents } from './promotions/paid-values'
 import { refundValue } from './refund-values'
 import { routineGuards } from './returns/decide'
@@ -39,6 +40,7 @@ const work = {
  dispatch: 'This order is paid and fully reserved, and nothing holds it. Send the oldest first.',
  tell_customer: 'The customer has not had the tracking mail for a parcel that an agent sent. A person sends it from the order in the desk.',
 } as const
+const unrecordedRefund = 'Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
 type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string; test?: true }
@@ -152,7 +154,14 @@ async function readWork(env: Bindings) {
  for (const order of paid.values()) {
   const cancellation = cancellations.get(order.id), started = fulfillmentStarted(order)
   const canceled = cancellation?.state === 'accepted' && !started
-  const left = order.totalCents - order.refunds.reduce((sum, entry) => sum + (entry.status === 'succeeded' ? entry.amountCents : 0), 0)
+  const outside = unrecordedCents(order)
+  const left = order.totalCents - outside - order.refunds.reduce((sum, entry) => sum + (entry.status === 'succeeded' ? entry.amountCents : 0), 0)
+  if (outside) {
+   // Until a person records it, no draft can be approved and nothing may be sent, so no other step on this order would work.
+   add('settle_refund', order, order.stripeRefunds![0].at, { amountCents: outside, why: unrecordedRefund })
+   owe('goodsNotSent', order, canceled ? 0 : unsentCents(order, Math.max(0, left)))
+   continue
+  }
   // A failed attempt is owed only while the payment still covers it.
   const refund = left > 0 ? unresolvedRefund({ ...order, refunds: order.refunds.filter(entry => !lapsed(order, entry)) }) : undefined
   const refundCents = refund ? Math.min(refund.amountCents, left) : 0
@@ -196,12 +205,16 @@ async function readWork(env: Bindings) {
  for (const row of cases.results) {
   const order = paid.get(row.order_id), more = { caseId: row.id, caseRevision: row.revision }, since = row.receivedAt ?? row.created_at
   if (!order) continue
+  // A refund made in Stripe comes first, and may be this one.
+  if (unrecordedCents(order) && row.state !== 'requested') continue
   if (row.state === 'requested') {
    // The same check that acceptance makes, so a refund or a policy change since the request sends it to a person.
    const acceptable = !!row.routine && await routineGuards(env, row, order, order.revision).then(() => true, error => { if (error instanceof Problem) return false; throw error })
    add(acceptable ? 'accept_return' : 'decide_request', order, since, more)
    continue
   }
+  // A person recorded a refund made in Stripe since this return was asked for. They have settled it.
+  if (order.refunds.some(entry => entry.label === stripeRefundLabel && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
   const inspection = parseInspection(row.inspection), lines = inspection ? approvedQuantities(inspection) : []
   const open = order.refunds.filter(entry => !lapsed(order, entry))
   if (row.kind !== 'return' || open.some(entry => entry.returnCaseId === row.id || entry === unresolvedRefund({ ...order, refunds: open }))) continue

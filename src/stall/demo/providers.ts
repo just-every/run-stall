@@ -100,6 +100,10 @@ function shopper(email: string, country: string = shopCountry, postalCode = door
 export async function demoStripe(db: D1Database, path: string, form?: URLSearchParams): Promise<unknown> {
  const state = await read<StripeState>(db, demoStripeKey)
  const [, kind, id] = path.split('/')
+ if (kind.startsWith('refunds?')) {
+  const intent = new URLSearchParams(kind.slice(8)).get('payment_intent')
+  return { object: 'list', data: Object.values(state.refunds).filter(refund => !intent || refund.intent === intent).map(refundObject), has_more: false }
+ }
  if (kind === 'checkout' && form) {
   const orderId = form.get('metadata[stall_order_id]') ?? '', email = form.get('customer_email') ?? ''
   let amount = 0

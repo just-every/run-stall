@@ -6,7 +6,7 @@ import { allocateShipment,approvedShipmentLines,assertOriginalPier,decimal,dispa
 import { observePierWork } from './pier-work'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
-import { approval,actorLabel,fail,integer,physicalLines,requirePerson,text,type Actor,type Approval,type Order } from './model'
+import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,type Actor,type Approval,type Order } from './model'
 export function approvalAuthority(a:Approval,right='fulfillment') {
  return {
   sql:`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))`,
@@ -53,6 +53,7 @@ export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:strin
   (order.shipping&&order.shipping.service.kind!=='ship')||
   order.refunds.some(r=>['pending','draft','succeeded'].includes(r.status)))
   fail('SHIPMENT','Use a paid, reserved shipping order without an open or completed refund.')
+ if(!order.shipment) refuseUnrecorded(order)
  const existing=order.shipment
  if(existing&&(existing.status!=='pending'||existing.approval?.by!==actorLabel(actor)||existing.dispatches?.length||
   !await db.prepare(`SELECT 1 FROM agent_door_audit WHERE id=? AND agent=? AND json_extract(row,'$.consent')=?
@@ -110,6 +111,7 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  if(type==='shipment.prepare') {
   if(order.shipment?.status==='shipped') fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}).`)
   exactRevision(order,p)
+  refuseUnrecorded(order)
   if(order.status!=='reserved'||!order.payment||!order.reservation) fail('SHIPMENT','Only paid orders with fully reserved stock can be shipped.')
   if(order.shipment?.status==='pending') fail('SHIPMENT','Reconcile the approved parcel before preparing the next one.')
   const reference=text(p.reference,'Shipment reference')
@@ -128,6 +130,7 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  if(!order.shipment||order.shipment.status==='partial') fail('SHIPMENT','Prepare and review the next parcel first.')
  if(order.shipment.status==='draft') {
   exactRevision(order,p)
+  refuseUnrecorded(order)
   assertParcelAvailable(order)
   order=await saveOrder(env,{...order,shipment:{...order.shipment,status:'pending',approval:approval(actor,order.revision)}},'shipment.approved',actor)
  } else {
@@ -205,7 +208,7 @@ export async function pickupCommand(env:Bindings,actor:Actor,type:'pickup.ready'
   fail('PICKUP','This order has no saved local pickup location.')
  if(order.status==='picked_up'||(type==='pickup.ready'&&order.pickup)) return order
  if(type==='pickup.collect'&&!order.pickup) fail('PICKUP','Mark the order ready for pickup first.')
- if(!order.pickup?.collection) await assertRiskClear(env,order.id)
+ if(!order.pickup?.collection) {refuseUnrecorded(order);await assertRiskClear(env,order.id)}
  if(!order.pickup) order=await observeShipment(env,actor,order)
  if(!order.payment||!order.reservation||order.status!=='reserved'||(order.shipment&&order.shipment.status!=='draft'))
   fail('PICKUP','Only paid pickup orders with fully reserved stock and no dispatch can be collected here.')

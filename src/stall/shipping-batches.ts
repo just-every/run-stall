@@ -2,7 +2,7 @@ import { adjectives,delivers,shipsTo,validPlace } from './market'
 import type { Bindings } from '../auth.server'
 import { audit, commit } from './access'
 import { exactRevision, finishShipment } from './fulfilment'
-import { actorLabel, approval, fail, Problem, text, type Actor, type Approval, type Order, type Shipment } from './model'
+import { actorLabel, approval, fail, Problem, refuseUnrecorded, text, type Actor, type Approval, type Order, type Shipment } from './model'
 import { decimal, fullyReserved, pierState } from './pier'
 import { assertRiskClear, riskBlock } from './risk'
 import { shippingBatchLimit, type BatchDetails, type BatchHistory, type BatchSelection, type BatchOrder, type BatchOutcome, type BatchReview, type ShippingBatch } from './shipping-batch-model'
@@ -68,6 +68,7 @@ function checkOrder(order:Order) {
  const refunded=order.refunds.filter(refund=>refund.status==='succeeded').reduce((sum,refund)=>sum+refund.amountCents,0)
  if(refunded>0&&refunded>=order.totalCents)
   fail('REFUNDED','Payment was fully refunded.')
+ refuseUnrecorded(order)
  if(order.status!=='reserved'||!order.reservation) fail('STOCK_NOT_RESERVED','Stock is not fully reserved.')
  const to=order.shippingDetails, address=to?.address
  if(!to?.name.trim()||!address?.line1.trim()||!address.city.trim()||!delivers(address.country)||!validPlace(address))

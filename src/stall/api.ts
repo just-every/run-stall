@@ -64,6 +64,7 @@ import { recordSearch,searchReport } from './search-report'
 import { menuLinks } from './menu-links'
 import { checkAwaitingPayments,confirmReturn,webhook } from './payments'
 import { recordPaymentFees } from './payment-fees'
+import { noteStripeRefunds,recordStripeRefunds } from './stripe-refunds'
 import { newGrantId,personalTools,readsReports } from './personal-grants'
 import { localShop,rawBody } from './stripe'
 import { operationsSnapshot,probeProviders } from './operations'
@@ -303,6 +304,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='pickup.ready'||type==='pickup.collect') result=await pickupCommand(env,actor,type,payload)
    else if(['substitution.propose','substitution.approve'].includes(type)) result=await substitutionCommand(env,actor,type,payload)
    else if(type==='order.cancel') result=await cancelOrder(env,actor,payload)
+   else if(type==='refund.record') result=await recordStripeRefunds(env,actor,payload)
    else if(['refund.prepare','refund.approve'].includes(type)) result=await refundCommand(env,actor,type,payload)
    else if(type==='order.reconcile') result=await reconcileOrder(env,actor,payload)
    else if(['theme.save','theme.publish','theme.rollback'].includes(type)) result=await themeCommand(env.DB,actor,type,payload)
@@ -340,6 +342,7 @@ export async function stallScheduled(original:Bindings,now=Date.now()) {
  await expireCustomerRegistrations(env)
  await checkAwaitingPayments(env)
  await recordPaymentFees(env)
+ await noteStripeRefunds(env)
  await releaseExpiredHolds(env)
  await sendCartReminders(env,now)
  await runWorkflows(env)

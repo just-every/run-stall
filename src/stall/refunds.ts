@@ -2,13 +2,13 @@ import { paidTaxAddress,requireTaxDestination,taxTestMode } from './tax/commerce
 import { ensureRefundTax } from './tax/transactions'
 import { refundAuthority } from './permissions'
 import type { Bindings } from '../auth.server'
-import { actorLabel,approval,caseRefundDraft,fail,requirePerson,text,type Actor,type Order,type Refund } from './model'
-import { createRefund,retrieveRefund } from './stripe'
+import { actorLabel,approval,caseRefundDraft,fail,refuseUnrecorded,requirePerson,shipmentStarted,text,type Actor,type Order,type Refund } from './model'
+import { createRefund,retrieveRefund,StripeRefusal } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { refundValue } from './refund-values'
 import { exactRevision,liveApproval } from './fulfilment'
 import { staffRefundLabel,storeCreditRefundLabel } from './payment-labels'
-import { observedStripeWork } from './integration-work'
+import { observedStripeWork,refusedStripeWork } from './integration-work'
 import { live } from './access'
 import { canRetryReturnRefund,returnRefundQuantities } from './returns/inspection'
 import { fulfillmentStarted } from './returns/eligibility'
@@ -53,7 +53,10 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
  }
  if(existingRefund(order)) return order
  exactRevision(order,p)
+ refuseUnrecorded(order)
  if(cancellation) order=await unsent(env,actor,order)
+ // A parcel nobody approved will never leave now. Without it the desk offers the refund instead of the shipment.
+ if(cancellation&&!shipmentStarted(order.shipment)) order={...order,shipment:undefined}
  if(caseRefundDraft(order)||order.refunds.some(r=>r.status==='pending'))
   fail('REFUND_PENDING','Complete review or reconciliation of the open refund before preparing another.')
  const draft:Refund={id:crypto.randomUUID(),...refundValue(order,cancellation?{kind:'cancellation'}:{kind:'lines',lines}),returnCaseId:caseId,reason,status:'draft',preparedBy:actorLabel(actor)}
@@ -86,6 +89,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
   if(p.caseId!==undefined) return prepareReturnRefund(env,actor,order,p)
   if(p.retryRefundId!==undefined) fail('INPUT','Supply the return case to retry its refund.',400)
   exactRevision(order,p)
+  refuseUnrecorded(order)
   if(actor.businessConsent && order.refunds.some(r=>r.status==='draft')) fail('REFUND_PENDING','Review the existing refund first.')
   if(order.refunds.some(r=>r.status==='pending')) fail('REFUND_PENDING','Reconcile the pending refund before preparing another.')
   if(caseRefundDraft(order)) fail('REFUND_PENDING','Review the return case’s prepared refund before preparing another.')
@@ -93,7 +97,8 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
   const components=refundValue(order,p)
   if(!remedy&&!fulfilled&&!digitalRefund(order,components))requiresShipment()
   if(components.kind==='address_change'&&await paidAtReviewedAddress(env,order))fail('REFUND_KIND','The address paid in Stripe matches the reviewed tax address. Fulfil the order instead.',409)
-  const draft:Refund={id:crypto.randomUUID(),...components,reason:text(p.reason,'Refund reason',500),status:'draft',preparedBy:actorLabel(actor)}
+  if(p.cause!==undefined&&(p.cause!=='lost_parcel'||components.kind!=='goodwill'||!order.shipment?.dispatches?.length)) fail('INPUT','Lost parcel is the cause of a goodwill refund on an order that was sent.',400)
+  const draft:Refund={id:crypto.randomUUID(),...components,...(p.cause?{cause:'lost_parcel' as const}:{}),reason:text(p.reason,'Refund reason',500),status:'draft',preparedBy:actorLabel(actor)}
   return saveOrder(env,{...order,refunds:[...order.refunds.filter(r=>r.status!=='draft'),draft]},'refund.prepared',actor)
  }
  requirePerson(actor)
@@ -105,6 +110,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  const allowCreate=refund.status==='draft'
  if(refund.status==='draft') {
   exactRevision(order,p)
+  refuseUnrecorded(order)
   if(refund.kind==='cancellation') order=await unsent(env,actor,order)
   refund={...refund,status:'pending',approval:approval(actor,order.revision),startedAt:new Date().toISOString()}
   order=await saveOrder(env,{...order,refunds:order.refunds.map(r=>r.id===refund!.id?refund!:r)},'refund.approved',actor)
@@ -132,7 +138,13 @@ export async function finishRefund(env:Bindings,actor:Actor,order:Order,r:Refund
   const next:Refund={...r,source:'staff',label:staffRefundLabel,status:'succeeded'}
   return saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},'refund.staff-recorded',actor)
  }
- const result=r.stripeId||recoveredStripeId?await retrieveRefund(env,r.stripeId??recoveredStripeId!):await createRefund(env,order,r,allowCreate)
+ let result:any
+ try {result=r.stripeId||recoveredStripeId?await retrieveRefund(env,r.stripeId??recoveredStripeId!):await createRefund(env,order,r,allowCreate)}
+ catch(error) {
+  if(!(error instanceof StripeRefusal)) throw error
+  const {refusal}=error
+  return saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?{...r,status:'failed',refusal}:x)},'refund.refused',actor,'stripe',{before:[],after:()=>[refusedStripeWork(env.DB,`stall-refund-${r.id}`)]})
+ }
  const next=refundResult(order,r,result)
  await observedStripeWork(env.DB,`stall-refund-${r.id}`,next.stripeId!)
  order=await saveOrder(env,{...order,refunds:order.refunds.map(x=>x.id===r.id?next:x)},`refund.${next.status}`,actor)

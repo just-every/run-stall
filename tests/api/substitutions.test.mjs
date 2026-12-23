@@ -130,13 +130,23 @@ test('AI-001: a verified shopper accepts one exact stock substitution after staf
   const step=listed.result.structuredContent.steps.find(entry=>entry.orderId===short.id);assert.deepEqual([step.do,step.by,step.test],['resolve_shortfall','person',true])
   await cancel({},{...agent,status:403});await cancel({reason:''},{status:400})
   assert.equal((await cancel({revision:paid.revision},{status:409})).error.code,'CHANGED')
+  // The warehouse may already have sent it. Without its answer the customer is told nothing.
+  const lateCase=async()=>(await h.api('/api/stall/returns')).cases.find(entry=>entry.orderId===short.id)
+  stockUnavailable=true;assert.equal((await cancel({},{status:503})).error.code,'PIER_REFUSED');stockUnavailable=false
+  assert.equal(await lateCase(),undefined)
   const canceled=await cancel()
   assert.deepEqual(canceled.refunds.map(refund=>[refund.kind,refund.status,refund.amountCents]),[['cancellation','draft',short.totalCents]])
   await cancel({revision:canceled.revision},{status:409})
-  const settled=await h.command('refund.approve',{orderId:short.id,revision:canceled.revision})
-  assert.deepEqual([settled.refunds[0].status,edge.refunds.size],['succeeded',1])
+  // Stripe answers that it will not refund. No money moved, so canceling again drafts a replacement.
+  edge.refuseNextRefund('charge_disputed')
+  const refused=await h.command('refund.approve',{orderId:short.id,revision:canceled.revision})
+  assert.deepEqual([refused.refunds[0].status,refused.refunds[0].refusal,edge.refunds.size],['failed','charge_disputed',0])
+  assert.equal((await h.db.prepare("SELECT count(*) AS n FROM st_stripe_work WHERE kind='refund'").first()).n,0)
+  const redrafted=await cancel({revision:refused.revision,reason:'Sold out, sorry.'})
+  const settled=await h.command('refund.approve',{orderId:short.id,revision:redrafted.revision})
+  assert.deepEqual([settled.refunds.map(refund=>refund.status),edge.refunds.size],[['failed','succeeded'],1])
   const mine=(await h.api('/api/stall/account',undefined,{as:shopper})).returnCases.find(entry=>entry.orderId===short.id)
   assert.equal(mine.decision,'The last pink mug sold a moment before yours.')
-  assert.equal((await h.api('/api/stall/returns')).cases.find(entry=>entry.orderId===short.id).channel,'shop')
+  assert.equal((await lateCase()).channel,'shop')
  } finally { await h.close() }
 })

@@ -57,7 +57,7 @@ const saleParts = (order: Order) => [...order.lines.map((_, index) => goods(orde
 
 function refundParts(order: Order, index: number): Part[] {
  const refund = order.refunds[index], { taxAllocation, amountCents } = refund
- if (refund.kind === 'goodwill') return [{ kind: 'other', description: 'Goodwill', quantity: 1, cents: amountCents, tax: order.tax ? 0 : null, taxRate: null }]
+ if (refund.kind === 'goodwill' || refund.kind === 'cancellation') return [{ kind: 'other', description: refund.kind === 'cancellation' ? 'Rest of a canceled order' : refund.cause ? 'Lost parcel' : 'Goodwill', quantity: 1, cents: amountCents, tax: order.tax ? 0 : null, taxRate: null }]
  if (refund.kind === 'shipping') return [{ ...shippingPart(order), cents: taxAllocation?.shippingCents ?? amountCents, tax: taxAllocation?.shippingTaxCents ?? null }]
  // Rounding depends on the units refunded before this one.
  const earlier = { ...order, refunds: order.refunds.slice(0, index) }
@@ -115,14 +115,14 @@ function orderEntries(order: ReportOrder, dayOf: (at: string) => string): Entry[
   { number, payment: { provider, reference: payment.intentId ?? null }, total: order.totalCents }, barred)
  return [sale, ...order.refunds.flatMap((refund, index) => {
   if (refund.status !== 'pending' && refund.status !== 'succeeded') return []
-  const kind = refund.kind ?? 'lines', whole = kind === 'address_change' || kind === 'cancellation'
+  const kind = refund.kind ?? 'lines', whole = kind === 'address_change' || kind === 'cancellation' && refund.amountCents === order.totalCents
   const lines = taxedLines(order, whole ? saleParts(order) : refundParts(order, index), refund.amountCents,
    () => includedTaxRefunded(order, order.includedTax!, index), whole ? order.tax?.taxCents : refund.taxAllocation?.taxCents)
   const problem = barred ?? (refund.status === 'pending' ? 'This refund is still pending. Read this period again when it is complete.'
    : refund.startedAt ? undefined : 'The day of this refund was not recorded.')
   return [entry('refund', refund.id, refund.startedAt ? dayOf(refund.startedAt) : date, lines, {
    number: 'R-' + saleNumber(refund.id), saleId: id, saleNumber: number,
-   payment: { provider, reference: refund.stripeId ?? null }, reason: reasons[kind], total: refund.amountCents,
+   payment: { provider, reference: refund.stripeId ?? null }, reason: refund.cause ? 'lost parcel' : reasons[kind], total: refund.amountCents,
   }, problem)]
  })]
 }

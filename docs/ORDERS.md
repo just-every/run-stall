@@ -52,11 +52,22 @@ When two buyers pay for the last piece at once, one order becomes a **shortfall*
 2. Read the refund. It covers the whole payment, postage included. Select **Approve … refund · revision …**.
 3. In Pier, open the order under **Sales orders** and select **Cancel unshipped demand and release reservations**. Until then a backorder there can claim the next stock you receive.
 
-This works for any paid order that has not been sent. Stall checks Pier first and refuses if a parcel has left. The reason shows on the customer's order page. Stall sends no mail about it, so write to the customer yourself.
+This works for any paid order that has not been sent and has no refund yet. An unapproved parcel is dropped. Stall checks Pier first: if a parcel has left, or Pier does not answer, nothing changes. If part of the payment was already refunded, refund the rest in Stripe and then [record it](#settle-a-refund-made-in-stripe), which closes the order. The reason shows on the customer's order page. Stall sends no mail about it, so write to the customer yourself.
+
+If Stripe refuses the refund, no money moved and the order says so. Settle the cause in Stripe, then cancel again: that drafts a replacement for approval. For a payment Stall did not take, such as cash, give the money back yourself. The approval only records it.
+
+## Settle a refund made in Stripe
+
+If you refund a payment in Stripe's own dashboard, Stall notices within a few minutes. The order says **Refunded in Stripe**, with the amount, and Stall refuses to ship it or refund more until you settle it.
+
+1. Open the order, enter the **Reason for the refund** and select **Record the refund from Stripe**. Only an owner or administrator can. No money moves.
+2. Stall reads the payment's refunds from Stripe and records those the order does not have. If nothing was sent and the whole payment went back, the order closes as **canceled**. Release its stock in Pier, as in step 3 above.
+
+Stall checks the newest 100 refunds of your Stripe account each minute. For an older one, open **More actions → Record a refund made in Stripe**. Until a refund is recorded, Reports and the sales tools still count that money as kept. If a recorded refund fails later in Stripe, Stall does not learn of it.
 
 ## Refund one line
 
-These refunds require a paid order with confirmed shipping. Choose **Purchased items** for one line and quantity, **Shipping only** for postage, or **Goodwill** for any other amount. Together they cannot exceed what the customer paid. For a parcel that never came, one **Goodwill** refund of the order total returns the items and the postage. If Stripe Tax recorded sales tax on the order, refund the items and then the postage instead, because goodwill leaves that tax unchanged.
+These refunds require a paid order with confirmed shipping. Choose **Purchased items** for one line and quantity, **Shipping only** for postage, **Lost parcel** for a parcel that never came, or **Goodwill** for any other amount. Together they cannot exceed what the customer paid. **Lost parcel** starts with everything not yet refunded, items and postage. If Stripe Tax recorded sales tax on the order, **Lost parcel** is not offered: refund the items and then the postage, because an amount alone leaves that tax unchanged.
 
 1. Open **More actions → Prepare a refund** on the shipped order.
 2. Choose the **Refund type** and **Order line**, enter **Refund quantity** and a **Reason**, and inspect **Refund · …**. Stall checks the remaining unrefunded quantity and paid amount.

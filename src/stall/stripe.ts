@@ -4,7 +4,7 @@ import { taxCommerceState } from './tax/commerce'
 import { readTaxConfiguration } from './tax/configuration'
 import type { Bindings } from '../auth.server'
 import { flatShippingName } from './market'
-import { fail,type Order,type Refund } from './model'
+import { fail,Problem,type Order,type Refund } from './model'
 import { demoEffect } from '../modules/demo/index.mjs'
 import { demoStripe } from './demo/providers'
 import { stripeWrite } from './integration-work'
@@ -19,10 +19,18 @@ export async function stripe(env:Bindings,path:string,form?:URLSearchParams,key?
  // A demo shop works against its own simulated Stripe account (demo/providers.ts).
  return demoEffect(()=>request(env,path,form,key),()=>demoStripe(env.DB,path,form))
 }
+/** Stripe answered that it will not make this refund, so no money moved. Every other failed answer leaves the result unknown. */
+export class StripeRefusal extends Problem {
+ constructor(public refusal='refused') { super('STRIPE_REFUSED','Stripe refused this refund. No money moved.') }
+}
 async function request(env:Bindings,path:string,form?:URLSearchParams,key?:string):Promise<any> {
  let response:Response
  try { response=await fetch('https://api.stripe.com/v1'+path,{method:form?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(15000),headers:{authorization:`Bearer ${env.STRIPE_SECRET_KEY}`,'Stripe-Version':'2025-06-30.basil',...(form?{'content-type':'application/x-www-form-urlencoded'}:{}),...(key?{'Idempotency-Key':key}:{})},...(form?{body:form.toString()}:{})}) }
  catch { return fail('STRIPE_UNAVAILABLE','Stripe did not answer. The operation is saved; retry or reconcile the same order.',503) }
+ if(form&&path==='/refunds'&&[400,402,404].includes(response.status)) {
+  const error=(await response.json().catch(()=>null) as {error?:{type?:unknown;code?:unknown}}|null)?.error
+  if(error?.type==='invalid_request_error') throw new StripeRefusal(typeof error.code==='string'&&/^[a-z_]{1,60}$/.test(error.code)?error.code:undefined)
+ }
  if(!response.ok) fail('STRIPE_UNAVAILABLE','Stripe did not confirm this operation. Its result may be unknown. Check the original payment dashboard, then reconcile the same order.',503)
  return response.json()
 }

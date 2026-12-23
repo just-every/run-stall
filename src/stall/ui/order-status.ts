@@ -2,12 +2,16 @@
 // recorded state (src/stall/model.ts); nothing here changes an order.
 import type { Order } from './types'
 import { humanLabel } from './presentation'
-import { canceledOrder } from '../model'
+import { canceledOrder, unrecordedCents } from '../model'
+import { money } from '../market'
+import { stripeRefundLabel } from '../payment-labels'
 import { pickupLabels, pickupSummary } from '../pickup'
 
 export function unresolvedRefund(order: Order) {
+  // A refund made in Stripe and recorded since settles the attempts before it.
+  const settled = order.refunds.findLastIndex(refund => refund.label === stripeRefundLabel)
   return order.refunds.find(refund => refund.status === 'draft' || refund.status === 'pending')
-    ?? order.refunds.find(refund => refund.returnCaseId
+    ?? order.refunds.slice(settled + 1).find(refund => refund.returnCaseId
       ? (refund.status === 'failed' || refund.status === 'canceled') && refund === order.refunds.findLast(attempt => attempt.returnCaseId === refund.returnCaseId)
       : refund.status === 'failed' && !order.refunds.slice(order.refunds.indexOf(refund) + 1).some(later => !later.returnCaseId && later.status === 'succeeded'
         && later.kind === refund.kind && later.amountCents === refund.amountCents && JSON.stringify(later.lines) === JSON.stringify(refund.lines)))
@@ -19,6 +23,7 @@ const digitalTaxPending = (order: Order) => digitalOnly(order) && order.status =
 
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
+  if (unrecordedCents(order)) return 'Refunded in Stripe'
   if (canceledOrder(order)) return null
   if (order.bankTransfer && !order.payment) return order.bankTransferArchived ? null : 'Awaiting bank transfer'
   if (order.shipment?.status === 'partial') return 'Partly shipped'
@@ -91,6 +96,7 @@ export function matches(order: Order, query: string) {
 }
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
+  if (unrecordedCents(order)) return `Stripe shows ${money(unrecordedCents(order), order.currency)} refunded on this payment that this order does not have, so its money does not match Stripe. An owner or administrator records it here. Until then nothing can be sent or refunded from this order.`
   if (digitalTaxPending(order)) return 'Payment received. Resolve the sales tax transaction before the buyer can download files.'
   return canceledOrder(order) ? (order.reservation ? 'Canceled and refunded. Release the stock Pier still holds for this order.' : 'Canceled and refunded.')
     : order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'

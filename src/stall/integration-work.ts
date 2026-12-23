@@ -49,6 +49,9 @@ export async function observedStripeWork(db: D1Database, id: string, providerId:
  await db.prepare("UPDATE st_stripe_work SET status='response_observed',provider_id=?,observed_at=?,error_code=NULL WHERE id=? AND (provider_id IS NULL OR provider_id=?)").bind(providerId, new Date().toISOString(), id, providerId).run()
 }
 
+/** Stripe never made this refund, so its request is no longer an open question. The order keeps the failed attempt. */
+export const refusedStripeWork = (db: D1Database, id: string) => db.prepare('DELETE FROM st_stripe_work WHERE id=? AND provider_id IS NULL').bind(id)
+
 /** Public commercial fields only; intent fingerprints remain internal. */
 export function workRecord(work: StripeWork) {
  const { intentHash, ...record } = work

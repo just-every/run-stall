@@ -7,8 +7,8 @@ import type { Order, Run } from './types'
 import { money as inCurrency } from './api'
 
 export function refundDescription(refund: Refund, order: Order) {
- return refund.kind === 'shipping' ? 'Shipping only · no items returned' : refund.kind === 'goodwill' ? 'Goodwill · no items returned'
-  : refund.kind === 'cancellation' ? 'Whole payment · canceled before anything was sent'
+ return refund.kind === 'shipping' ? 'Shipping only · no items returned' : refund.kind === 'goodwill' ? `${refund.cause === 'lost_parcel' ? 'Lost parcel' : 'Goodwill'} · no items returned`
+  : refund.kind === 'cancellation' ? `${refund.amountCents === order.totalCents ? 'Whole payment' : 'Rest of the payment'} · canceled before anything was sent`
   : refund.kind === 'address_change' ? 'Whole payment · paid to a different address, never fulfilled'
   : refund.lines.map(line => `${order.lines.find(item => item.sku === line.sku)?.name ?? line.sku} × ${line.quantity}`).join(', ')
 }
@@ -20,6 +20,7 @@ export function RefundForm({ order, busy, run, initial, onCancel }: { order: Ord
  const shipped = order.shipment?.status === 'shipped' || order.status === 'picked_up'
  const refundableLines = shipped ? order.lines : order.lines.filter(line => line.digitalFile)
  const [kind, setKind] = useState<RefundKind>(initial?.kind ?? 'lines')
+ const [lost, setLost] = useState(initial?.cause === 'lost_parcel')
  const [selectedSku, setSku] = useState(initial?.lines[0]?.sku ?? refundableLines[0]?.sku)
  const sku = selectedSku ?? refundableLines[0]?.sku ?? ''
  const [quantity, setQuantity] = useState(String(initial?.lines[0]?.quantity ?? 1))
@@ -40,14 +41,21 @@ export function RefundForm({ order, busy, run, initial, onCancel }: { order: Ord
  const valid = !taxProblem && (kind !== 'goodwill' || !order.tax || taxUnchanged) && (kind !== 'address_change' || addressRemedy) && Number.isSafeInteger(refundTotal) && refundTotal > 0 && refundTotal <= remaining && !committed.some(refund => refund.status === 'pending')
   && (kind !== 'lines' || (Number.isSafeInteger(Number(quantity)) && Number(quantity) > 0 && Number(quantity) <= quantityLeft))
   && (kind !== 'shipping' || baseTotal <= shippingRemaining)
+ function choose(value: string) {
+  // A lost parcel usually costs the whole order, so that amount is offered first.
+  const parcel = value === 'lost_parcel'
+  setKind(parcel ? 'goodwill' : value as RefundKind)
+  if (parcel !== lost) setAmount(parcel ? (remaining / 100).toFixed(2) : '')
+  setLost(parcel)
+ }
  async function prepare(event: FormEvent) {
   event.preventDefault()
   if (valid && await run('refund.prepare', { orderId: order.id, revision: order.revision, kind, reason,
-   ...(kind === 'lines' ? { lines: [{ sku, quantity: Number(quantity) }] } : kind === 'address_change' ? {} : { amountCents: baseTotal, ...(kind === 'goodwill' && order.tax ? { taxUnchanged: true } : {}) }) })) onCancel?.()
+   ...(kind === 'lines' ? { lines: [{ sku, quantity: Number(quantity) }] } : kind === 'address_change' ? {} : { amountCents: baseTotal, ...(lost ? { cause: 'lost_parcel' } : {}), ...(kind === 'goodwill' && order.tax ? { taxUnchanged: true } : {}) }) })) onCancel?.()
  }
  return <form className="st-stack" onSubmit={event => void prepare(event)}>
   <p className="st-small">{order.movedFrom?`The customer paid in ${order.movedFrom.system}. Refund ${order.movedFrom.recordId} there: Stall records the refund and moves no money.`:order.payment?.source==='staff'?'A person approves the saved amount and reason. Refund recorded by staff; Stall moved no money.':order.payment?.source==='store_credit'?'A person approves returning the saved amount to the original store credit balance.':'A person approves the saved amount and reason before Stripe is called.'} A refund does not record returned stock or restock items.</p>
-  <label>Refund type<select value={kind} disabled={busy} onChange={event => setKind(event.target.value as RefundKind)}><option value="lines">Purchased items</option>{shipped&&<><option value="shipping">Shipping only</option><option value="goodwill">Goodwill</option></>}{(addressRemedy || kind === 'address_change') && <option value="address_change">Paid to a different address</option>}</select></label>
+  <label>Refund type<select value={lost ? 'lost_parcel' : kind} disabled={busy} onChange={event => choose(event.target.value)}><option value="lines">Purchased items</option>{shipped&&<><option value="shipping">Shipping only</option><option value="goodwill">Goodwill</option></>}{(lost || order.shipment?.status === 'shipped' && !order.tax) && <option value="lost_parcel">Lost parcel</option>}{(addressRemedy || kind === 'address_change') && <option value="address_change">Paid to a different address</option>}</select></label>
   {kind === 'address_change' ? <p>The customer paid for a different full address than the one whose tax was reviewed, so no sales tax was recorded and the order was never fulfilled. This refunds the whole payment, tax included, and cannot be undone; the customer can start a new checkout.</p> : kind === 'lines' ? <div className="st-refund-grid"><label>Order line<select value={sku} disabled={busy} onChange={event => setSku(event.target.value)}>{refundableLines.map(item => <option value={item.sku} key={item.sku}>{item.name} ({item.sku})</option>)}</select></label><label>Refund quantity<input required type="number" min="1" max={quantityLeft} step="1" value={quantity} disabled={busy} onChange={event => setQuantity(event.target.value)} /></label></div>
    : <label>Refund amount · {currencyCode}<input required type="text" inputMode="decimal" value={amount} disabled={busy} placeholder="5.00" onChange={event => setAmount(event.target.value)} /></label>}
   {kind === 'lines' && line?.digitalFile && <p className="st-small">A successful refund revokes all downloads for this order line.</p>}

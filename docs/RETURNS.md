@@ -22,11 +22,11 @@ With `returns:request`, a signed Business agent can record a cancellation or ret
 
 ## Cancel from the shop
 
-An owner or administrator can cancel a paid, unsent order from its panel under **More actions → Cancel this order**. It records an accepted cancellation with the shop's reason and drafts the whole refund in one step. The case says the shop opened it. If the customer already asked to cancel, their request is accepted instead.
+An owner or administrator can cancel a paid, unsent order from its panel under **More actions → Cancel this order**. It records an accepted cancellation with the shop's reason and drafts the whole refund in one step. The case says the shop opened it. If the customer already asked to cancel, their request is accepted instead. If Stripe refuses or fails that refund, cancel again to draft a replacement. See [Cancel an order you cannot send](ORDERS.md#cancel-an-order-you-cannot-send).
 
 ## Refund a cancellation
 
-On an accepted cancellation in `/app#requests`, prepare the refund, then review and approve it on the order. It returns the whole payment, including shipping and tax. Stall checks Pier again at both steps and refuses the refund if goods have left; use a return or refund the items instead. Stall cannot release the stock Pier still holds for the order, so release it in Pier before you approve. A payment that is already partly refunded cannot use this refund and needs its remainder settled by a person.
+On an accepted cancellation in `/app#requests`, prepare the refund, then review and approve it on the order. It returns the whole payment, including shipping and tax. Stall checks Pier again at both steps and refuses the refund if goods have left; use a return or refund the items instead. Stall cannot release the stock Pier still holds for the order, so release it in Pier before you approve. A payment that is already partly refunded cannot use this refund and needs its remainder settled by a person. If you already refunded the customer in Stripe itself, [record that refund](ORDERS.md#settle-a-refund-made-in-stripe) instead.
 
 ## Inspection and refund
 

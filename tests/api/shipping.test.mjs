@@ -646,6 +646,30 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   value=await h.command('refund.prepare',{orderId:value.id,revision:value.revision,kind:'goodwill',amountCents:500,reason:'One skein arrived late'});
   value=await h.command('refund.approve',{orderId:value.id,refundId:value.refunds[0].id,revision:value.revision});
   assert.equal(value.refunds[0].status,'succeeded');
+
+  // The owner refunds two payments in Stripe itself: part of a sent order, and all of one that was never sent.
+  const minute=async()=>assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok');
+  const sessionOf=id=>[...edge.sessions.values()].find(entry=>entry.client_reference_id===id);
+  edge.refundInStripe(sessionOf(paid[0].id),1000);edge.refundInStripe(reduced,6755);await minute();
+  let [sent,unsent]=await Promise.all([paid[0].id,reducedId].map(order));
+  assert.deepEqual([sent,unsent].map(entry=>entry.stripeRefunds.map(refund=>refund.amountCents)),[[1000],[6755]]);
+  await minute();assert.equal((await order(sent.id)).revision,sent.revision,'one refund is noted once');
+  assert.equal((await h.command('refund.prepare',{orderId:sent.id,revision:sent.revision,kind:'goodwill',amountCents:100,reason:'Again'},{status:409})).error.code,'STRIPE_REFUND');
+  assert.deepEqual((await h.command('shipment.batch.review',{orders:[{orderId:unsent.id,reference:'AUPOST-9'}]})).skipped.map(entry=>entry.code),['STRIPE_REFUND']);
+  const reports=await h.api('/api/stall/agent-token',{reports:true});
+  const tool=async name=>(await h.api('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:{}}},{as:'',headers:{accept:'application/json, text/event-stream',authorization:`Bearer ${reports.token}`}})).result.structuredContent;
+  const steps=async()=>(await tool('stall.work.list')).steps.filter(step=>[sent.id,unsent.id].includes(step.orderId)).map(step=>[step.do,step.by,step.amountCents]).sort((a,b)=>a[2]-b[2]);
+  assert.deepEqual(await steps(),[['settle_refund','person',1000],['settle_refund','person',6755]]);
+  [sent,unsent]=await Promise.all([sent,unsent].map(({id,revision})=>h.command('refund.record',{orderId:id,revision,reason:'Refunded from my phone'})));
+  assert.deepEqual([sent,unsent].map(entry=>[entry.stripeRefunds,...entry.refunds.map(refund=>[refund.kind,refund.status,refund.amountCents])]),[[undefined,['goodwill','succeeded',1000]],[undefined,['cancellation','succeeded',6755]]]);
+  assert.deepEqual(await steps(),[],'the unsent order is closed and nothing is left to do');
+  assert.equal((await h.command('refund.record',{orderId:sent.id,revision:sent.revision,reason:'Twice'},{status:409})).error.code,'STRIPE_REFUND');
+  // The carrier lost it: the rest goes back under that name. The only GST left is A$6.72 in the A$73.95 the staff recorded.
+  sent=await h.command('refund.prepare',{orderId:sent.id,revision:sent.revision,kind:'goodwill',cause:'lost_parcel',amountCents:6395,reason:'Never arrived'});
+  sent=await h.command('refund.approve',{orderId:sent.id,revision:sent.revision});
+  assert.deepEqual([sent.refunds.at(-1).status,sent.refunds.at(-1).cause],['succeeded','lost_parcel']);
+  const kept=(await tool('stall.sales.reconcile')).currencies.find(entry=>entry.currency==='AUD');
+  assert.deepEqual([kept.successfulRefundsCents,kept.taxCents],[500+1000+6755+6395,672]);
   await h.api('/api/stall/customer-balances',{commandId:randomUUID(),type:'issue',email:'buyer@example.test',kind:'credit',amountCents:500,currency:'usd',revision:'initial',reason:'Test',confirmed:true},{status:409});
  }finally{await h.close()}
 });
