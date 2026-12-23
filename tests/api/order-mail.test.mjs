@@ -39,6 +39,9 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   held = await send(held)
   assert.equal(held.confirmation.status, 'sent')
 
+  // A guest has only this mail: it names the order and says where to write.
+  assert.ok(h.messages.at(-1).text.endsWith(`Order: ${held.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${h.origin}/shop/contact`))
+
   // The owner hears of each paid order once, however often Stripe repeats itself.
   const told = () => h.messages.filter(entry => entry.to === 'owner@example.test' && entry.subject.startsWith('New order')), before = told().length
   const bought = await purchase(h, edge, { email: 'owner-hears@example.test', skus: ['MUG-BLUE'], quantities: [2] }), paid = edge.pay(bought.session.id)
