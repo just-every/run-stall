@@ -4,6 +4,7 @@ import type { MigrationReplay } from '@runeditrun/rer/modules/portability'
 import { portabilityPolicy } from './portability-policy.mjs'
 import { authorize } from './permissions'
 import { audit, commit, current, live } from './access'
+import { withConnections } from './connections'
 import { businessExport } from './exports'
 import { Problem, fail, requirePerson, requireSupplier } from './model'
 import { authorizeProductImport } from './imports/context'
@@ -16,7 +17,9 @@ export async function toolsResponse(request: Request, original: Bindings, migrat
  const path = new URL(request.url).pathname
  if (!path.startsWith('/api/stall/imports') && !path.startsWith('/api/stall/portability/') && !path.startsWith('/api/stall/exports/')) return null
  try {
-  const env = runtimeBindings(original), actor = await current(request, env)
+  const base = runtimeBindings(original)
+  // Publishing a catalog asks Pier for its items, and the owner may have connected Pier on the Settings page.
+  const env = base.RER_DEMO === '1' ? base : await withConnections(base), actor = await current(request, env)
   requireSupplier(actor)
   if (!['GET', 'HEAD'].includes(request.method) && !actor.agent && request.headers.get('origin') !== env.AUTH_ORIGIN) fail('ORIGIN', 'Use this installation’s own page.', 403)
   if (path.startsWith('/api/stall/exports/')) {

@@ -59,13 +59,15 @@ export async function squarespaceMove(t) {
  const pier = await pierInstallation({ stock: [] })
  t.after(() => pier.close())
  const image = solidPng(8, 8, [90, 120, 80]), edge = stripeEdge({ forward: pier.forward, livemode: true })
- const shop = await installation({ built: true, bindings: () => ({ ...pier.bindings, STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: randomUUID() }), outboundService: request => {
+ const shop = await installation({ built: true, bindings: () => ({ STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: randomUUID() }), outboundService: request => {
   const url = new URL(request.url)
   if (url.hostname === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: url.searchParams.get('type') === 'A' ? [{ type: 1, data: '151.101.0.238' }] : [] })
   if (url.hostname === 'images.squarespace-cdn.com') return new Response(image, { headers: { 'content-type': 'image/png' } })
   return edge.handle(request)
  } })
  t.after(() => shop.close())
+ // Pier is connected on the Settings page, as an owner does it, not through server settings.
+ await shop.command('connection.pier', { origin: pier.origin, key: pier.bindings.PIER_SESSION.replace('pier_channel=', '') })
 
  let batch = await pier.command('import.stage', { namespace: 'squarespace', sourceVersion: '1', exportedAt: '2026-11-21T14:00:00Z', filters: 'all', cutoffTimezone: 'America/New_York', mappingRevision: '1',
   files: Object.entries(ready.pier).map(([kind, text]) => ({ name: kind + '.csv', kind, csv: text })) })
