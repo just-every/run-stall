@@ -161,7 +161,7 @@ export async function checkAwaitingPayments(env:Bindings) {
  }
  try {
   const since=new Date(Date.now()-25*3600000).toISOString()
-  const rows=(await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.status')='awaiting_payment' AND json_extract(value_json,'$.bankTransfer') IS NULL AND json_extract(value_json,'$.createdAt')>? ORDER BY json_extract(value_json,'$.createdAt') LIMIT 20").bind(since).all<{id:string}>()).results
+  const rows=(await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.status')='awaiting_payment' AND json_extract(value_json,'$.bankTransfer') IS NULL AND json_extract(value_json,'$.createdAt')>? ORDER BY random() LIMIT 20").bind(since).all<{id:string}>()).results
   for(const row of rows) {
    result.checked++
    try { if((await confirmFromStripe(env,await readOrder(env.DB,row.id))).payment) result.confirmed++ }
