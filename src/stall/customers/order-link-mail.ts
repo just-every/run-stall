@@ -7,7 +7,7 @@ import { deliver, escapeHtml } from '../order-mail'
 import { shopName } from '../storefront-brand'
 import { newOrderLink } from './guest-orders'
 
-const lifetime = 7 * 86_400, pause = 10 * 60_000, newest = 5
+const lifetime = 7 * 86_400, pause = 10 * 60_000, newest = 5, mailsPerDay = 3
 const accepted = { status: 'accepted', message: 'If this address paid for an order here, private links to its newest orders are on their way. They can take a few minutes.' }
 
 /** A shopper without an account asks for their orders by mail. The links go only to the mailbox on
@@ -19,14 +19,17 @@ export async function mailOrderLinks(env: Bindings, request: Request, p: Record<
  await rate(env, 'order-link-mail:' + await clientKey(env, request), 10)
  if (!operatorMail(env) || !env.MAIL_FROM) fail('MAIL_OFF', 'This shop cannot send email. Use the contact page.', 503)
  // A link sent in the last minutes is still on its way: asking again does not mail it twice.
+ // Anyone can type an address here, so an order has a few of these mails a day. The last link keeps working.
  const { results } = await env.DB.prepare(`SELECT o.value_json,o.revision FROM st_orders o LEFT JOIN st_guest_order_links l ON l.order_id=o.id
   WHERE lower(json_extract(o.value_json,'$.customerEmail'))=? AND json_extract(o.value_json,'$.erasedAt') IS NULL AND json_extract(o.value_json,'$.payment') IS NOT NULL
-   AND (l.expires_at IS NULL OR l.expires_at<=?) ORDER BY json_extract(o.value_json,'$.createdAt') DESC LIMIT ?`)
-  .bind(email, Date.now() + lifetime * 1000 - pause, newest).all<{ value_json: string; revision: string }>()
+   AND (l.expires_at IS NULL OR l.expires_at<=?)
+   AND (SELECT COUNT(*) FROM st_audit WHERE subject=o.id AND action='customer.order-link-mailed' AND at>?)<?
+  ORDER BY json_extract(o.value_json,'$.createdAt') DESC LIMIT ?`)
+  .bind(email, Date.now() + lifetime * 1000 - pause, new Date(Date.now() - 86_400_000).toISOString(), mailsPerDay, newest).all<{ value_json: string; revision: string }>()
  if (!results.length) return accepted
  const orders = results.map(row => ({ ...JSON.parse(row.value_json), revision: row.revision }) as Order)
  const links = await Promise.all(orders.map(async order => ({ order, ...await newOrderLink(env, order.id, email, lifetime) })))
- await env.DB.batch(links.flatMap(({ order, issue }) => [issue, systemAudit(env.DB, order.id, 'customer.order-link-mailed', 'shopper')]))
+ await env.DB.batch(links.map(({ issue }) => issue))
  const lines = links.map(({ order, token }) => ({
   label: `Order ${order.movedFrom?.recordId ?? order.id.slice(0, 8)}, ${order.lines.map(line => `${line.quantity} × ${line.name}`).join(', ')}`,
   url: `${env.AUTH_ORIGIN}/order#orderLink=${token}`,
@@ -39,6 +42,8 @@ export async function mailOrderLinks(env: Bindings, request: Request, p: Record<
   html: `<p>${escapeHtml(heading)}</p><ul>${lines.map(({ label, url }) => `<li><a href="${escapeHtml(url)}">${escapeHtml(label)}</a></li>`).join('')}</ul><p>${escapeHtml(closing)}</p>`,
  })
  // Nothing went out, so the next request may try again at once.
- if (sent.status === 'rejected') await env.DB.batch(links.map(({ order }) => env.DB.prepare('DELETE FROM st_guest_order_links WHERE order_id=? AND email=?').bind(order.id, email)))
+ await env.DB.batch(links.map(({ order }) => sent.status === 'rejected'
+  ? env.DB.prepare('DELETE FROM st_guest_order_links WHERE order_id=? AND email=?').bind(order.id, email)
+  : systemAudit(env.DB, order.id, 'customer.order-link-mailed', 'shopper')))
  return accepted
 }
