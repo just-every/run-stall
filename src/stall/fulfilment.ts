@@ -42,6 +42,23 @@ function assertParcelAvailable(order:Order) {
   order.shipment?.dispatches?.some(dispatch=>dispatch.reference===order.shipment?.reference))
   fail('SHIPMENT_CHANGED','Pier already dispatched stock or used the reference for this parcel. Review the dispatch history before continuing.')
 }
+/** What keeps an agent from sending this order, whoever says yes. */
+function refuseUnready(order:Order) {
+ const refunded=order.refunds.some(r=>['pending','draft','succeeded'].includes(r.status))
+ if(order.tax&&!order.tax.transactionId&&!refunded) fail('TAX_OPEN',`Stripe does not hold the sales tax of this order yet, so nothing can be sent.${order.taxOpen?` ${order.taxOpen.message}`:''}`)
+ if(order.status!=='reserved'||!order.reservation||order.pickup||order.substitution||
+  (order.shipping&&order.shipping.service.kind!=='ship')||refunded)
+  fail('SHIPMENT','Use a paid, reserved shipping order without an open or completed refund.')
+ if(!order.shipment) {refuseUnrecorded(order);refuseUndecided(order)}
+}
+/** Checked before the owner is asked: their yes could not send this parcel. One that was begun is judged when the call runs. */
+export async function checkDispatch(db:D1Database,p:{orderId:string;revision:string}) {
+ const order=await readOrder(db,p.orderId)
+ if(order.shipment) return
+ if(order.erasedAt||!order.payment) fail('NOT_FOUND','Paid order not found.',404)
+ exactRevision(order,p)
+ refuseUnready(order)
+}
 // A delegation covers the entire original reservation. Never consume a desk
 // draft, substitute goods, collect a pickup or authorize a different parcel.
 export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:string;revision:string},operationId:string) {
@@ -50,12 +67,8 @@ export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:strin
  let order=await readOrder(db,p.orderId)
  if(order.erasedAt||!order.payment) fail('NOT_FOUND','Paid order not found.',404)
  exactRevision(order,p)
- const original=order.reservation
- if(order.status!=='reserved'||!original||order.pickup||order.substitution||
-  (order.shipping&&order.shipping.service.kind!=='ship')||
-  order.refunds.some(r=>['pending','draft','succeeded'].includes(r.status)))
-  fail('SHIPMENT','Use a paid, reserved shipping order without an open or completed refund.')
- if(!order.shipment) {refuseUnrecorded(order);refuseUndecided(order)}
+ refuseUnready(order)
+ const original=order.reservation!
  const existing=order.shipment
  if(existing&&(existing.status!=='pending'||existing.approval?.by!==actorLabel(actor)||existing.dispatches?.length||
   !await db.prepare(`SELECT 1 FROM agent_door_audit WHERE id=? AND agent=? AND json_extract(row,'$.consent')=?

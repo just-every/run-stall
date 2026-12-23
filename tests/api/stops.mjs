@@ -225,7 +225,7 @@ export async function stopsJourney() {
   const carrier = await agentOf(copy, { stops: true }), { stops: kept, address_unknown } = await carrier.read(one.mark)
   assert.deepEqual([kept, address_unknown], [two.stops, 1])
 
-  // A call that waits for the owner's approval keeps its addresses. An erasure takes that call away, and the agent gives the stops again.
+  // A call that waits for the owner's approval keeps its addresses. An erasure closes that call, and the agent is told to send the other people's stops as new work.
   const { document } = await copy.api('/agents/api/policy'), gone = 'gone@example.test', held = { name: 'stall.stops.take', arguments: { stops: [{ email: gone, at: said, said_to: buoy }], idempotency_key: randomUUID() } }
   await copy.api('/agents/api/policy', { document: { ...document, rules: [{ id: 'hold', class: 'standard', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }, ...document.rules] } }, { method: 'PUT' })
   assert.match(JSON.stringify(await carrier.rpc('tools/call', held)), /\/agents\/approvals\//)
@@ -233,7 +233,7 @@ export async function stopsJourney() {
   assert.equal(await waiting(), true)
   await copy.command('customer.erase', { email: gone, confirm: 'ERASE' })
   assert.equal(await waiting(), false)
-  assert.match(JSON.stringify(await carrier.rpc('tools/call', held)), /approval_expired/)
+  assert.match(JSON.stringify(await carrier.rpc('tools/call', held)), /send it without this person as new work.*subject_erased/)
 
   // A shop from before this version: an imported stop looked like an unknown, and a relay refusal had left only a mark.
   const past = '2025-11-02T08:00:00.000Z', [listed, refused, nobody] = ['listed@example.test', 'refused@example.test', 'nobody@example.test']

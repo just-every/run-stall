@@ -65,6 +65,22 @@ export async function checkOwnerRequest({ shop, edge, secret, sku, context, prod
  const charge = await ask('shipping.set', { revision: 'unsaved', shippingCents: 750 })
  assert.deepEqual((await charge.read()).ask.lines, ['New orders pay this shipping charge at once.', 'Each order: USD 0.00 now, USD 7.50 after'])
 
+ // The tools for stops and sales tax ask in the same way, and the owner reads what the agent would learn or change.
+ const nothing = 'Nothing changes in Stall.', asked = async (name, args) => (await (await ask(name, args)).read()).ask
+ assert.deepEqual(await asked('stops.read', {}), { title: 'Read who said stop', lines: ['The agent reads the email address of every person who said stop, with the day and where they said it.', nothing] })
+ assert.deepEqual(await asked('tax.inspect', {}), { title: 'See what live sales tax still needs', lines: [
+  'The agent reads what live sales tax still needs: your Stripe Tax setup, ship-from address and tax codes, and the paid orders whose tax is open.', 'Nothing changes in Stall or Stripe.'] })
+ assert.deepEqual(await asked('tax.report', { from: '2026-10-01', to: '2026-10-31' }), { title: 'Report sales tax by state and month', lines: [
+  'The agent reads the sales, shipping and sales tax of each month and state. It sees no customer and no order.', 'From 2026-10-01 to 2026-10-31', 'Nothing changes, and nothing is filed or paid.'] })
+ assert.deepEqual(await asked('tax.prepare', { revision: 'unsaved', taxCodes: [{ sku, taxCode: 'txcd_99999999' }] }), { title: 'Prepare the sales tax settings', lines: [
+  'Save tax settings. Taxed sales stay off until the owner turns them on in Settings.', `${sku} (Blue cup): Stripe tax code txcd_99999999`] })
+ const stops = await ask('stops.take', { stops: [{ email: '"Maya" <Maya@Example.test>', at: '2026-02-01', said_to: 'A phone call' }, { email: 'nobody', at: '2026-02-01', said_to: 'A phone call' }], since: '' })
+ assert.deepEqual((await stops.read()).ask, { title: 'Take stops said elsewhere', lines: ['From now on Stall sends no marketing mail to this person. Mail about their own orders still goes.',
+  'maya@example.test said stop on 2026-02-01: A phone call', 'Left out, because the address, the day or the place is missing: 1', 'In the same answer, the agent reads who else said stop since its last call.'] })
+ // No yes could send this order again, so the owner is not asked.
+ const refused = (await call('shipment.dispatch', write({ orderId: bought.orderId, revision: randomUUID() })))._meta['com.runeditrun/error']
+ assert.notEqual(refused.code, 'approval_required')
+
  // A customer who is erased leaves the requests that name them too, and none of those can run any more.
  const waiting = await ask('refund.prepare', { ...refund, revision: (await order()).revision })
  await shop.command('customer.erase', { email: 'maya@example.test', confirm: 'ERASE' })

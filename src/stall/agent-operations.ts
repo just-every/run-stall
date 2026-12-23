@@ -4,7 +4,7 @@ import { defineTool, type JsonSchema, type ToolDefinition } from '../modules/age
 import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
 import { acceptSummary, caseRefundSummary, dispatchSummary } from './agent-order-summary'
 import { withConnections } from './connections'
-import { dispatchReserved } from './fulfilment'
+import { checkDispatch, dispatchReserved } from './fulfilment'
 import { Problem } from './model'
 import { authorize, authorizeCommand } from './permissions'
 import { refundCommand } from './refunds'
@@ -23,6 +23,12 @@ const external: ToolDefinition['classify'] = () => [{ class: 'external', facts: 
 const dispatch = surface.tools.find(t => t.name === 'stall.shipment.dispatch')!
 const prepareRefund = surface.tools.find(t => t.name === 'stall.return.prepare_refund')!
 const accept = surface.tools.find(t => t.name === 'stall.return.accept')!
+/** What to do about an order that no yes could send. */
+const notSent = (error: unknown) => 'No parcel was sent. ' + ({
+ ADDRESS_DECISION: 'Tell the owner what differs. The choice is made on the order in the desk; stall.work.list shows when it is.',
+ TAX_OPEN: 'The owner was not asked. Find the order in stall.work.list: record_tax says who does what. Send it once the list shows dispatch for it, with the revision it has then.',
+ CHANGED: 'Read the order again with stall.order.list. If it is still reserved, call with its current revision and a new idempotency key.',
+}[error instanceof Problem ? error.code : ''] ?? 'Find the order in stall.work.list. It says what has to happen first and who does it.')
 const explanation = 'Your request meets the published return rules. The shop will inspect the goods on receipt.'
 
 export function operationTools(env: Bindings, door: BusinessDoor) {
@@ -45,7 +51,11 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
    },
   }),
   defineTool({
-   ...dispatch, classes: ['external'], classify: external,
+   ...dispatch, classes: ['external'],
+   async classify(args, ctx, completed) {
+    if (!completed && !ctx.approvers.length) await checkDispatch(ctx.db, { orderId: String(args.orderId), revision: String(args.revision) }).catch(error => commerceRefusal(error, { next: notSent(error) }))
+    return external(args, ctx, completed)
+   },
    target: args => ({ kind: 'order', id: String(args.orderId) }),
    inputSchema: fields({ orderId: uuid, revision: uuid }),
    outputSchema: fields({ orderId: uuid, revision: uuid, status: { const: 'shipped' }, parcelId: uuid }),
@@ -59,7 +69,7 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
      return { result: { orderId: order.id, revision: order.revision, status: order.status, parcelId: order.shipment!.id } }
     } catch (error) {
      commerceRefusal(error, {
-      next: error instanceof Problem && error.code === 'ADDRESS_DECISION' ? 'No parcel was sent. Tell the owner what differs. The choice is made on the order in the desk; stall.work.list shows when it is.'
+      next: error instanceof Problem && ['ADDRESS_DECISION', 'TAX_OPEN'].includes(error.code) ? notSent(error)
        : 'Do not resubmit. A parcel may be pending or already dispatched. Check stall.order.list and ask the owner to refresh the shop and match the original parcel in Pier.',
      })
     }

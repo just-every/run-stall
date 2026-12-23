@@ -60,6 +60,7 @@ const decideAt = (env: Bindings) => new URL('/app#taxed-sales', env.AUTH_ORIGIN)
 function inspectTool(env: Bindings) {
  return defineTool({
   ...named('stall.tax.inspect'), classes: ['standard'], target, classify: standard, untrusted: true,
+  summary: () => ({ target: { id: 'shop' }, items: ['The agent reads what live sales tax still needs: your Stripe Tax setup, ship-from address and tax codes, and the paid orders whose tax is open.', 'Nothing changes in Stall or Stripe.'] }),
   inputSchema: fields({}),
   outputSchema: fields({
    checkedAt: { type: 'string', format: 'date-time' }, currency: string, supported: { type: 'boolean' },
@@ -133,6 +134,8 @@ export function taxPrepareTool(env: Bindings, door: BusinessDoor) {
 function reportTool(env: Bindings) {
  return defineTool({
   ...named('stall.tax.report'), classes: ['standard'],
+  summary: ({ from, to }) => ({ items: ['The agent reads the sales, shipping and sales tax of each month and state. It sees no customer and no order.',
+   from === undefined ? 'For the last 30 days' : `From ${from} to ${to}`, 'Nothing changes, and nothing is filed or paid.'] }),
   inputSchema: {
    ...fields({ from: day, to: { ...day, description: 'The last day, included.' } }, []),
    oneOf: [{ maxProperties: 0 }, { required: ['from', 'to'] }],

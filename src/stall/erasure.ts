@@ -50,7 +50,7 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   for (const line of order.lines) for (const answer of line.personalization ?? []) if (answer.fileId) { answer.value = 'Erased with customer files'; delete answer.fileId; delete answer.fileName }
   return [env.DB.prepare('UPDATE st_orders SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(order), crypto.randomUUID(), row.id, row.revision), changed(env.DB)]
  })
- // An agent's waiting request can name this customer, their orders or their returns.
+ // An agent's waiting request, and the answer kept for a repeated call, can name this customer, their orders or their returns.
  const owned = "SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=?1"
  const named = (await env.DB.prepare(`${owned} UNION SELECT id FROM st_return_cases WHERE order_id IN (${owned})`).bind(address).all<{ id: string }>()).results.map(row => row.id)
  await commit(env.DB, actor, [
@@ -69,10 +69,6 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   env.DB.prepare("DELETE FROM st_parcel_claims WHERE order_id IN (SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=?)").bind(address),
   ...workflowErasureStatements(env.DB,address),
   ...headlessErasureStatements(env.DB,address),
-  // The door keeps an answer for a repeated call. Taking stops twice is safe, so an answer that names this person can go.
-  env.DB.prepare("DELETE FROM agent_door_calls WHERE instr(lower(outcome),?)>0 AND decision_id IN (SELECT id FROM agent_door_audit WHERE json_extract(row,'$.tool')='stall.stops.take')").bind(address),
-  // The same for a call that waited for a person's approval. The agent is told that it expired and gives those stops again.
-  env.DB.prepare("DELETE FROM agent_door_approvals WHERE state<>'executing' AND json_extract(saved,'$.tool')='stall.stops.take' AND (instr(lower(saved),?1)>0 OR instr(lower(COALESCE(result,'')),?1)>0)").bind(address),
   env.DB.prepare("UPDATE st_promotion_allocations SET customer_key='erased:'||order_id WHERE order_id IN (SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=?)").bind(address),
   env.DB.prepare("DELETE FROM st_uploads WHERE order_id IN (SELECT id FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=?)").bind(address),
   ...await portability.invalidateTransfersStatements(),

@@ -24,6 +24,7 @@ export function stopTools(env: Bindings, door: BusinessDoor) {
  return [
   defineTool({
    ...read, classes: ['standard'], classify, untrusted: true, inputSchema: STOP_CALLS.read.input as ToolDefinition['inputSchema'], outputSchema: STOP_CALLS.read.output,
+   summary: ({ since }) => ({ items: [`The agent reads the email address of ${since ? 'each person who said stop since it last read this list' : 'every person who said stop'}, with the day and where they said it.`, 'Nothing changes in Stall.'] }),
    async run({ since }, ctx) {
     const actor = await carrier(env, door, ctx, read)
     try {
@@ -34,7 +35,14 @@ export function stopTools(env: Bindings, door: BusinessDoor) {
   }),
   defineTool({
    ...take, classes: ['standard'], classify, untrusted: true, inputSchema: STOP_CALLS.take.input as ToolDefinition['inputSchema'], outputSchema: STOP_CALLS.take.output,
-   summary: ({ stops }) => ({ items: [`Send no marketing mail to ${(stops as unknown[]).length} people who said stop`] }),
+   summary: ({ stops: rows, since }) => {
+    // Without today's date the words stay the same for as long as the request waits.
+    const { stops, unreadable } = readStops(rows as unknown[], Infinity), shown = stops.slice(0, 40), rest = stops.length - shown.length
+    return { items: [stops.length ? `From now on Stall sends no marketing mail to ${stops.length === 1 ? 'this person' : `these ${stops.length} people`}. Mail about their own orders still goes.` : 'The agent brings no new stop.',
+     ...shown.map(({ email, at, said_to }) => `${email} said stop on ${at.slice(0, 10)}: ${said_to.slice(0, 80)}`),
+     ...(rest ? [`And ${rest} more`] : []), ...(unreadable.length ? [`Left out, because the address, the day or the place is missing: ${unreadable.length}`] : []),
+     ...(since === undefined ? [] : ['In the same answer, the agent reads who else said stop since its last call.'])] }
+   },
    async run({ stops: rows, since }, ctx) {
     const actor = await carrier(env, door, ctx, take)
     const { stops, unreadable } = readStops(rows as unknown[], Date.now())

@@ -154,6 +154,12 @@ export async function checkTaxAgent(t) {
  assert.deepEqual([steps.map(step => [step.do, step.by, step.amountCents, step.call]), owed], [[['record_tax', 'person', undefined, undefined]], [totalCents, 0]])
  assert.match(steps[0].why, /^Stall asks Stripe again by itself.*nothing can be sent, downloaded or refunded.*Reason: Stripe Tax returned an unreadable answer/)
  assert.deepEqual((await run('tax.inspect')).openOrders.map(row => [row.orderId, row.code]), [[id, 'TAX_RESPONSE']])
+ // The policy asks the owner about each parcel. No yes could send this one, so they are not asked, and the agent reads what to do instead.
+ const send = async (id, more) => call('shipment.dispatch', write({ orderId: id, revision: (await order(id)).revision, ...more }))
+ const answer = await send(id), early = refusal(answer)
+ assert.deepEqual([early.code, early.business_request], ['tax_open', undefined])
+ assert.match(answer.content[0].text, /Stripe does not hold the sales tax of this order yet, so nothing can be sent\./)
+ assert.match(early.next, /^No parcel was sent\. The owner was not asked\..*stall\.work\.list: record_tax/)
  // The answer stayed lost for more than a day, so only the owner can say which transaction it is.
  const past = new Date(Date.now() - 30 * 3600000).toISOString()
  await shop.db.prepare("UPDATE st_tax_transactions SET attempted_at=?,result_json=json_set(result_json,'$.keyAt',?) WHERE order_id=?").bind(past, past, id).run()
@@ -163,7 +169,11 @@ export async function checkTaxAgent(t) {
  assert.match(steps[0].why, new RegExp('^The owner looks for the transaction in Stripe.*enters its ID on the order.*stall-tax-sale-' + id))
  await shop.api('/api/stall/tax/recover', { orderId: id, transactionId: [...tax.transactions.keys()].at(-1) })
  assert.deepEqual((await look(id)).steps.map(step => [step.do, step.by]), [['dispatch', 'agent']])
- await ship(id)
+ assert.equal(code(await send(id, { revision: randomUUID() })), 'changed')
+ const parcel = await send(id)
+ assert.equal(refusal(parcel).business_request.tool, 'native_approval.reference')
+ assert.equal((await approve(parcel)).state.state, 'executed')
+ assert.equal((await order(id)).status, 'shipped')
 
  // The buyer paid for another address with another tax. The whole payment is owed, once, until it is back.
  const moved = await buy({ address: { ...home, line1: '2 synthetic-stall-street' } }), whole = moved.totalCents;
