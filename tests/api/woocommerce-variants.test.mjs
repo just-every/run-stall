@@ -30,13 +30,15 @@ test('A WooCommerce shop with sizes and colours moves in, and what cannot is nam
  const pier = await pierInstallation({ stock: ['BAG-RED', 'BAG-MOSS', 'CLIP'].map(sku => [sku, sku, '40', 5]) })
  t.after(() => pier.close())
  const photo = solidPng(8, 8, [90, 120, 80])
- const shop = await installation({ bindings: pier.bindings, outboundService: async request => {
+ const shop = await installation({ outboundService: async request => {
   const url = new URL(request.url)
   if (url.hostname === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: url.searchParams.get('type') === 'A' ? [{ type: 1, data: '23.227.38.33' }] : [] })
   if (url.hostname === 'old-shop.example.com') return new Response(photo, { headers: { 'content-type': 'image/png' } })
   return pier.forward(request)
  } })
  t.after(() => shop.close())
+ // Pier is connected the way an owner does it, in Settings.
+ await shop.command('connection.pier', { origin: pier.origin, key: pier.bindings.PIER_SESSION.replace('pier_channel=', '') })
  const first = await shop.api(`${base}/preview`, { csv: file })
  assert.deepEqual(first.missingPhotos, [`${photos}bag.png`, `${photos}red.png`])
  for (const url of first.missingPhotos) await shop.api('/api/stall/media/copy', { url })
