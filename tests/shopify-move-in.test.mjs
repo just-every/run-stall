@@ -149,6 +149,7 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  assert.equal(products.length, 138)
  const wanted = product => product.untracked || product.status === 'draft' || !product.published ? 'draft' : product.status === 'archived' ? 'archived' : 'published'
  const plain = sku => sku.replace(/^'/, '')
+ assert.ok(products.every(({ value }) => !/&\w+;/.test(value.description)) && products.some(({ value }) => value.description.includes('Felt feet, ¼ inch')), 'shoppers read signs, not their codes')
  for (const product of kept) {
   const found = products.find(({ value }) => value.name === product.title), { value } = found, simple = !Object.keys(product.variants[0].options).length
   assert.equal(value.archived ? 'archived' : value.active ? 'published' : 'draft', wanted(product), product.handle)

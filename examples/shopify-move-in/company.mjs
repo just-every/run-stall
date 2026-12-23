@@ -76,7 +76,7 @@ export function company(day = '2026-12-21', { fixed = false, country = 'US' } = 
   product.images = images
   for (let i = 0; i < Math.max(product.variants.length, images.length); i++) {
    const variant = product.variants[i], row = { Handle: product.handle }
-   if (!i) Object.assign(row, { Title: product.title, 'Body (HTML)': `<p>${product.title}, made in ${home.madeIn}.</p>\n<ul><li>Care &amp; use: wipe clean</li><li>Finish: “natural”, 100%</li></ul>`, Vendor: n % 5 ? 'Fern & Finch' : 'Atelier Zoë', 'Product Category': 'Home & Garden', Type: product.type, Tags: product.tags.join(', '), Published: String(product.published), 'Gift Card': String(!!product.gift), 'SEO Title': n % 4 ? '' : `${product.title} | Fern & Finch`, 'Care (product.metafields.custom.care)': n % 6 ? '' : 'Hand wash', Status: product.status })
+   if (!i) Object.assign(row, { Title: product.title, 'Body (HTML)': `<p>${product.title}, made in ${home.madeIn}.</p>\n<ul><li>Care &amp; use: wipe clean</li><li>Finish: “natural”, 100%</li><li>Felt feet, &frac14; inch</li></ul>`, Vendor: n % 5 ? 'Fern & Finch' : 'Atelier Zoë', 'Product Category': 'Home & Garden', Type: product.type, Tags: product.tags.join(', '), Published: String(product.published), 'Gift Card': String(!!product.gift), 'SEO Title': n % 4 ? '' : `${product.title} | Fern & Finch`, 'Care (product.metafields.custom.care)': n % 6 ? '' : 'Hand wash', Status: product.status })
    if (variant) {
     if (!i) Object.assign(row, simple ? { 'Option1 Name': 'Title' } : Object.fromEntries(names.map((name, o) => [`Option${o + 1} Name`, name])))
     Object.assign(row, simple ? { 'Option1 Value': 'Default Title' } : Object.fromEntries(names.map((name, o) => [`Option${o + 1} Value`, variant.options[name]])),
