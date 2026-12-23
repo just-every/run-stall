@@ -15,7 +15,7 @@ import { catalogMapping, catalogContext } from './native-catalog';
 import { stored } from '../../modules/import-kit/src/d1/jobs';
 import { bigCommerceFile, bigCommerceMapping, bigCommerceSource } from './bigcommerce';
 import { isSquarespaceProductCSV, squarespaceMapping, squarespaceProductSource } from './squarespace';
-import { wooCommerceCoverageCode, wooCommerceMapping, wooCommerceProductFile, wooCommerceProductSource } from './woocommerce';
+import { defaultNamespace, wooCommerceCoverageCode, wooCommerceMapping, wooCommerceProductFile, wooCommerceProductSource } from './woocommerce';
 
 export type ProductImportInput = { csv: string; namespace?: string; fingerprint?: string; excludedRows?: number[] };
 
@@ -53,6 +53,11 @@ function sourceOperation(mapping: string, namespace: string) {
   if (mapping === wooCommerceMapping) return `stall-woocommerce-import:${namespace}`;
   if (mapping === squarespaceMapping) return `stall-product-import:${namespace}`;
   if (mapping === bigCommerceMapping) return `stall-product-import:bigcommerce:${sha256(namespace)}`;
+}
+
+/** A file staged before its variable products could move keeps its own job, so that job can still be resumed. */
+export async function stagedWooCommerceFile(db: D1Database, { csv, namespace = defaultNamespace }: ProductImportInput) {
+  return wooCommerceProductFile(csv) && !!await findImport(db, sourceOperation(wooCommerceMapping, `${wooCommerceMapping}:${namespace}:${sha256(csv)}`)!);
 }
 
 function rejectedRows(plan: ImportPlan) {

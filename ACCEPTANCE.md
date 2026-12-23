@@ -594,7 +594,7 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Current evidence:** `tests/api/imports.test.mjs` — WooCommerce Products CSV move-in; `tests/ui/review-import-journey.mjs` — MIGRATE-004 emitted Worker journey
 
-  **Remaining gap:** The built-in product export stages simple products with matching Pier SKUs and retains source IDs. Documented-format fixture evidence covers field coverage, original bytes, reviewed apply, replay, undo and installation isolation. Variations, media, categories, customers, order history, redirects and extension data remain target work.
+  **Remaining gap:** The built-in product export stages simple products with matching Pier SKUs and retains source IDs. Documented-format fixture evidence covers field coverage, original bytes, reviewed apply, replay, undo and installation isolation. `tests/api/woocommerce-variants.test.mjs` covers variable products: variants, photos, categories, tags, publication against Pier, old product and category addresses, and the products that are refused. Customers, order history and extension data remain target work.
 
 - **MIGRATE-005 — Open-engine and creator-store move-in.** Medusa, Saleor and Fourthwall merchants can map their authorized export and API data into the same reviewed migration process for available products and variants, customers, orders, fulfillment and refunds, content and redirects. The preview inventories provider-owned production, memberships and subscription records, lists inaccessible data and supports reviewed supplements and partner handoff. No adapter invents source consent, passwords, processor authority or missing fulfillment evidence.
 
