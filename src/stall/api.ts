@@ -10,13 +10,17 @@ import { contactInbox,expireContactMessages,submitContact } from './contact'
 import { balanceResponse } from './customers/balances'
 import { proposalBundle, previewProposal, proposalCommand } from './proposals'
 import { downloadGoogleShopping, googleShoppingFeed } from './proposals/google-shopping'
-import { recoverTaxTransaction } from './tax/transactions'
+import { recoverTaxTransaction } from './tax/recover'
 import { taxCommerceState,ownerTaxCommerceState,publicTaxCommerce,ownerTaxCommerce } from './tax/commerce'
 import { quoteTax } from './tax/commerce-quote'
 import { marketplaceState,recordMarketplaceSales } from './tax/marketplace'
 import { readTaxConfiguration,saveTaxConfiguration,readTaxExemptions,saveTaxExemption } from './tax/configuration'
 import { taxLiability,taxReportCsv,taxNexus } from './tax/reports'
-import { taxOwner,taxBoundaryFor,taxReadiness,taxHistory,previewTax } from './tax'
+import { taxOwner,taxBoundaryFor,taxHistory,previewTax } from './tax'
+import { taxReadiness } from './tax/readiness'
+import { settleOpenTax } from './tax/settle'
+import { taxSetup } from './tax/setup'
+import { rate } from './headless/auth'
 import { sendCartReminders } from './customers/recovery'
 import { tellStops } from './customers/stops'
 import { cartResponse } from './customers/cart'
@@ -181,6 +185,8 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/tax/mode'&&request.method==='GET')return json(await publicTaxCommerce(env))
   if(path==='/api/stall/tax/quote'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s checkout to review tax.',403)
+   // Stripe may charge the shop for each calculation, and anybody can ask for one.
+   await rate(env,'tax-quote:'+await clientKey(env,request),20)
    return json(await quoteTax(env,await body(request),await verifiedTaxCustomer(request,env)))
   }
   if(path==='/api/stall/checkout'&&request.method==='POST') {
@@ -203,6 +209,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path.startsWith('/api/stall/tax/')) {
    taxOwner(actor);await live(env,actor)
    const search=new URL(request.url).searchParams
+   if(path==='/api/stall/tax/setup'&&request.method==='GET')return json(await taxSetup(env))
    if(path==='/api/stall/tax/recover'&&request.method==='POST')return json(await recoverTaxTransaction(env,actor,await body(request)))
    if(path==='/api/stall/tax/commerce'&&request.method==='GET')return json(await (search.get('review')==='1'?ownerTaxCommerceState(env):taxCommerceState(env)))
    if(path==='/api/stall/tax/commerce'&&request.method==='POST')return json(await ownerTaxCommerce(env,actor,await body(request)))
@@ -352,6 +359,7 @@ export async function stallScheduled(original:Bindings,now=Date.now()) {
  await expireCustomerRegistrations(env)
  await checkAwaitingPayments(env)
  await recordPaymentFees(env)
+ await settleOpenTax(env,now)
  await noteStripeRefunds(env)
  await refreshWaitingShipments(env)
  await sendWaitingNotices(env)

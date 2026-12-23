@@ -1,7 +1,5 @@
 import { netLineCents } from './promotions/paid-values'
-import { taxTestMode,commerceCall } from './tax/commerce-provider'
-import { taxCommerceState } from './tax/commerce'
-import { readTaxConfiguration } from './tax/configuration'
+import { requirePayableTax } from './tax/commerce-quote'
 import type { Bindings } from '../auth.server'
 import { flatShippingName } from './market'
 import { fail,Problem,type Order,type Refund } from './model'
@@ -40,6 +38,8 @@ export async function createCheckout(env:Bindings,o:Order,allowCreate=false,befo
  const form=new URLSearchParams({mode:'payment',customer_email:o.customerEmail!,client_reference_id:o.id,'metadata[stall_order_id]':o.id,'payment_intent_data[metadata][stall_order_id]':o.id,success_url:env.AUTH_ORIGIN+'/order?checkout=success&orderId='+encodeURIComponent(o.id),cancel_url:env.AUTH_ORIGIN+'/order?checkout=cancelled&orderId='+encodeURIComponent(o.id),...(o.shipping?.service.kind==='digital'?(o.tax?{billing_address_collection:'required'}:{}):o.shipping?.service.kind==='pickup'?{}:{'shipping_address_collection[allowed_countries][0]':o.shipping?.country??'US'})})
  o.lines.forEach((l,i)=>{form.set(`line_items[${i}][quantity]`,String(o.promotion?.lineDiscounts?.length?1:l.quantity));form.set(`line_items[${i}][price_data][currency]`,o.currency);form.set(`line_items[${i}][price_data][unit_amount]`,String(o.promotion?.lineDiscounts?.length?netLineCents(o,l):l.unitCents));form.set(`line_items[${i}][price_data][product_data][name]`,o.promotion?.lineDiscounts?.length?`${l.name} · ${l.quantity} item(s)`:l.name);if(l.personalization?.length)form.set(`line_items[${i}][price_data][product_data][description]`,l.personalization.map(a=>`${a.label}: ${a.value}`).join('; ').slice(0,500))})
  if(o.tax?.taxCents) {const i=o.lines.length;form.set(`line_items[${i}][quantity]`,'1');form.set(`line_items[${i}][price_data][currency]`,o.currency);form.set(`line_items[${i}][price_data][unit_amount]`,String(o.tax.taxCents));form.set(`line_items[${i}][price_data][product_data][name]`,'Sales tax');form.set('metadata[stall_tax_calculation]',o.tax.calculationId);form.set('payment_intent_data[metadata][stall_tax_calculation]',o.tax.calculationId)}
+ // Stripe asks for the address once more. Another one there may owe another tax, and then the order cannot be sent.
+ if(o.tax)form.set(o.shipping?.service.kind==='digital'?'custom_text[submit][message]':'custom_text[shipping_address][message]',`Sales tax was worked out for the address you entered in the shop (${o.tax.destination.state} ${o.tax.destination.postal_code}). Enter the same address here. For another address, go back and check out again.`)
  const shippingCents=o.shippingCents??0
  if(shippingCents>0) {
   form.set('shipping_options[0][shipping_rate_data][type]','fixed_amount')
@@ -47,11 +47,7 @@ export async function createCheckout(env:Bindings,o:Order,allowCreate=false,befo
   form.set('shipping_options[0][shipping_rate_data][fixed_amount][currency]',o.currency)
   form.set('shipping_options[0][shipping_rate_data][display_name]',o.shipping?.service.name??flatShippingName)
  }
- return stripeWrite(env,{id:`stall-checkout-${o.id}`,orderId:o.id,kind:'checkout',value:{lines:o.lines,totalCents:o.totalCents,shippingCents:o.shippingCents??0,currency:o.currency,...(o.tax?{taxCalculationId:o.tax.calculationId,taxCents:o.tax.taxCents}:{})}},()=>stripe(env,'/checkout/sessions',form,`stall-checkout-${o.id}`),id=>originalCheckout(env,o,id),allowCreate,async()=>{await beforeEffect?.(); if(o.tax) {
-  taxTestMode(env)
-  const [account,mode,config]=await Promise.all([commerceCall(env,'/account'),taxCommerceState(env),readTaxConfiguration(env)])
-  if(account.id!==o.tax.accountId||!mode.enabled||mode.revision!==o.tax.commerceRevision||config.revision!==o.tax.configRevision||o.tax.expiresAt<=Date.now()/1000)fail('TAX_CHANGED','Tax account, sale authority, configuration or quote expiry changed. Review a fresh quote before payment.')
- }
+ return stripeWrite(env,{id:`stall-checkout-${o.id}`,orderId:o.id,kind:'checkout',value:{lines:o.lines,totalCents:o.totalCents,shippingCents:o.shippingCents??0,currency:o.currency,...(o.tax?{taxCalculationId:o.tax.calculationId,taxCents:o.tax.taxCents}:{})}},()=>stripe(env,'/checkout/sessions',form,`stall-checkout-${o.id}`),id=>originalCheckout(env,o,id),allowCreate,async()=>{await beforeEffect?.();if(o.tax)await requirePayableTax(env,o.tax)
 writeWindow(o.createdAt);if(!env.STRIPE_SECRET_KEY)fail('STRIPE_UNAVAILABLE','Connect Stripe before sending this saved operation.',503)})
 }
 export const checkoutSession=(env:Bindings,id:string)=>stripe(env,'/checkout/sessions/'+encodeURIComponent(id))
@@ -63,7 +59,7 @@ export const retrieveRefund=(env:Bindings,id:string)=>stripe(env,'/refunds/'+enc
 export function validateSession(o:Order,s:any,paid=false) {
  if(o.bankTransfer||typeof s?.id!=='string'||!/^cs_[A-Za-z0-9_]+$/.test(s.id)||s.object!=='checkout.session'||s.mode!=='payment'||s.client_reference_id!==o.id||s.metadata?.stall_order_id!==o.id||s.currency!==o.currency||s.amount_total!==o.totalCents||(o.checkout&&o.checkout.id!==s.id)||(o.payment&&o.payment.sessionId!==s.id)) fail('PAYMENT_MISMATCH','Stripe session does not match this order.',400)
  if((o.shippingCents??0)>0&&s.total_details?.amount_shipping!==o.shippingCents) fail('PAYMENT_MISMATCH','Stripe shipping does not match the reviewed shipping charge.',400)
- if(o.tax&&s.livemode!==false)fail('TAX_MODE','Taxed payments must remain in Stripe test mode.',400)
+ if(o.tax&&s.livemode!==!!o.tax.live)fail('TAX_MODE',`This order’s sales tax was calculated in Stripe’s ${o.tax.live?'live':'test'} mode, and this payment is in the other mode.`,400)
  if(paid&&(s.payment_status!=='paid'||s.status!=='complete'||typeof s.payment_intent!=='string'||!/^pi_[A-Za-z0-9_]+$/.test(s.payment_intent)||(o.payment&&o.payment.intentId!==s.payment_intent))) fail('PAYMENT_MISMATCH','Stripe has not confirmed the expected completed payment.',400)
 }
 export async function signedEvent(request:Request,env:Bindings) {

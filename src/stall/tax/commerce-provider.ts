@@ -1,20 +1,40 @@
 import { currencyCode,shopCurrency } from '../market'
 import type { Order } from '../model'
 import type { Bindings } from '../../auth.server'
-import { fail,integer,text } from '../model'
+import { fail,integer,Problem,text } from '../model'
 import { taxStates,type TaxAddress } from './configuration'
 
-export function taxTestMode(env:Bindings) {
+/** Stripe keeps live and test records apart. Only a live key charges real buyers. */
+export const taxLive=(env:Bindings)=>/^(?:sk|rk)_live_/.test(env.STRIPE_SECRET_KEY??'')
+export function requireTaxAccount(env:Bindings) {
  if(shopCurrency!=='usd')fail('TAX_CURRENCY',`Stripe Tax calculates US sales tax in US dollars. This shop sells in ${currencyCode}; keep taxed sales off.`,409)
- if(!env.STRIPE_SECRET_KEY||/^(?:sk|rk)_live_/.test(env.STRIPE_SECRET_KEY))fail('TAX_MODE','Tax commerce requires a connected Stripe test-mode account.',503)
+ if(!env.STRIPE_SECRET_KEY)fail('TAX_CONFIGURATION','Connect Stripe in Settings → Provider connections before using Stripe Tax.',503)
+}
+/** An order's tax stays on the side of Stripe where it was calculated. */
+export function requireTaxMode(env:Bindings,tax:Pick<TaxSnapshot,'live'>) {
+ requireTaxAccount(env)
+ if(!!tax.live!==taxLive(env))fail('TAX_MODE',`Stripe holds this order’s sales tax in ${tax.live?'live':'test'} mode, and the connected key is for ${tax.live?'test':'live'} mode. Reconnect the original key first.`,503)
+}
+/** Stripe answered and did not do this. `answered` is its HTTP status: with a refusal this request recorded nothing. Without any answer the result is unknown. */
+export class TaxFailure extends Problem {
+ constructor(code:string,message:string,public answered:number,public refusal?:string,status=503) { super(code,message,status) }
+ get refused() { return this.answered>=400&&this.answered<500&&this.answered!==409 }
+}
+async function refused(response:Response):Promise<never> {
+ const error=(await response.json().catch(()=>null) as {error?:{code?:unknown}}|null)?.error,refusal=typeof error?.code==='string'?error.code:undefined
+ const failure=(code:string,message:string,status?:number)=>new TaxFailure(code,message,response.status,refusal,status)
+ if(refusal==='customer_tax_location_invalid')throw failure('TAX_ADDRESS','Stripe Tax cannot place this delivery address. Check the street, city, state and ZIP code.',400)
+ if([400,404].includes(response.status))throw failure('TAX_CONFIGURATION','Stripe Tax refused this request. Check the ship-from address, tax codes, head office and registrations at Stripe. No tax rate is assumed.')
+ if([401,403].includes(response.status))throw failure('TAX_CREDENTIAL','Stripe refused Tax access. Check the connected account and that its key may read and write Tax.')
+ throw failure('TAX_UNAVAILABLE','Stripe Tax could not confirm this request. No tax rate is assumed. Try again in a moment.')
 }
 export async function commerceCall(env:Bindings,path:string,form?:URLSearchParams,key?:string):Promise<any> {
- taxTestMode(env)
+ requireTaxAccount(env)
  let response:Response
  try {response=await fetch('https://api.stripe.com/v1'+path,{method:form?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(15000),headers:{authorization:`Bearer ${env.STRIPE_SECRET_KEY}`,'Stripe-Version':'2025-06-30.basil',...(form?{'content-type':'application/x-www-form-urlencoded'}:{}),...(key?{'Idempotency-Key':key}:{})},...(form?{body:form.toString()}:{})})}
- catch {return fail('TAX_UNAVAILABLE','Stripe Tax did not answer. No zero tax is assumed. An uncertain write can only recover its original provider reference.',503)}
- if(!response.ok)fail(response.status===400?'TAX_CONFIGURATION':'TAX_UNAVAILABLE','Stripe Tax refused or could not confirm this operation. Check complete addresses, tax codes, account head office and registrations. No zero tax is assumed.',503)
- try {return await response.json()}catch {return fail('TAX_RESPONSE','Stripe Tax returned unreadable evidence. Recover the original provider reference.',502)}
+ catch {return fail('TAX_UNAVAILABLE','Stripe Tax did not answer. No tax rate is assumed. Try again in a moment.',503)}
+ if(!response.ok)return refused(response)
+ try {return await response.json()}catch {return fail('TAX_RESPONSE','Stripe Tax returned an unreadable answer. No tax rate is assumed.',502)}
 }
 export function taxAddress(input:any):TaxAddress {
  if(input?.country!=='US')fail('TAX_ADDRESS','Tax checkout requires a complete US address.',400)
@@ -23,8 +43,9 @@ export function taxAddress(input:any):TaxAddress {
  return value
 }
 export type TaxJurisdiction={level:'state'|'county'|'city'|'district';name:string;country:'US';state:string;ratePercent:string;amountCents:number;taxableCents:number}
-export type TaxItem={reference:string;amount:number;taxCents:number;quantity:number;taxCode:string;taxableCents:number;exemptCents:number;providerLineId?:string;jurisdictions:TaxJurisdiction[]}
-export type TaxSnapshot={quoteId:string;calculationId:string;configRevision:string;commerceRevision:string;accountId:string;destination:Pick<TaxAddress,'state'|'postal_code'|'country'>;destinationHash:string;taxCents:number;shippingTaxCents:number;totalCents:number;expiresAt:number;lines:TaxItem[];shippingJurisdictions:TaxJurisdiction[];exemption?:{id:string;revision:string};transactionId?:string}
+export type TaxItem={reference:string;sku?:string;amount:number;taxCents:number;quantity:number;taxCode:string;taxableCents:number;exemptCents:number;providerLineId?:string;jurisdictions:TaxJurisdiction[]}
+/** `live` is absent on an order whose tax was calculated in test mode. `notCollecting`: Stripe holds no active sales tax registration of this shop in the state. */
+export type TaxSnapshot={quoteId:string;calculationId:string;live?:true;notCollecting?:true;configRevision:string;commerceRevision:string;accountId:string;destination:Pick<TaxAddress,'state'|'postal_code'|'country'>;destinationHash:string;taxCents:number;shippingTaxCents:number;totalCents:number;expiresAt:number;lines:TaxItem[];shippingJurisdictions:TaxJurisdiction[];exemption?:{id:string;revision:string};transactionId?:string}
 export function jurisdictions(entries:any[],sign=1):TaxJurisdiction[] {
  return entries.flatMap(entry=>{
   const j=entry.jurisdiction,rate=entry.tax_rate_details?.percentage_decimal
@@ -37,14 +58,6 @@ export const nontaxableCode='txcd_00000000'
 export function unpricedObligation(entry:any,nontaxableLine:boolean) {
  return ['not_collecting','not_supported'].includes(entry?.taxability_reason)&&!(entry.taxability_reason==='not_collecting'&&nontaxableLine&&entry.amount===0&&entry.taxable_amount===0)
 }
-export function calculationItem(item:any,expected:{reference:string;amount:number;quantity:number;taxCode:string},exempt:boolean):TaxItem {
- if(item.reference!==expected.reference||item.amount!==expected.amount||item.quantity!==expected.quantity||item.tax_code!==expected.taxCode||item.tax_behavior!=='exclusive'||!Array.isArray(item.tax_breakdown)||!item.tax_breakdown.length)fail('TAX_MISMATCH','Stripe line evidence differs from the reviewed purchase.',502)
- if(item.tax_breakdown.some((b:any)=>unpricedObligation(b,expected.taxCode===nontaxableCode)))fail('TAX_CONFIGURATION','Stripe cannot collect this obligation with the current registration and coverage.',503)
- const taxCents=integer(item.amount_tax,'Line tax cents',0,99999999)
- if(item.tax_breakdown.reduce((n:number,b:any)=>n+integer(b.amount,'Jurisdiction tax cents',0,99999999),0)!==taxCents)fail('TAX_RESPONSE','Stripe line tax breakdown does not reconcile.',502)
- const taxableCents=exempt?0:Math.max(0,...item.tax_breakdown.map((b:any)=>integer(b.taxable_amount,'Taxable line cents',0,expected.amount)))
- return {...expected,taxCents,taxableCents,exemptCents:exempt?expected.amount:0,jurisdictions:jurisdictions(item.tax_breakdown)}
-}
 
 export async function protectedTaxHash(env:Bindings,value:unknown) {
  if(!env.SESSION_SECRET)fail('CONFIG','A session secret is required to protect tax intent.',503)
@@ -53,6 +66,5 @@ export async function protectedTaxHash(env:Bindings,value:unknown) {
 }
 export function taxDestinationHash(env:Bindings,address:any) {return protectedTaxHash(env,['line1','line2','city','state','postal_code','country'].map(key=>String(address?.[key]??'').trim().toLowerCase()))}
 export const paidTaxAddress=(order:Order)=>order.shipping?.service.kind==='digital'?order.taxBillingAddress:order.shippingDetails?.address
-export async function requireTaxDestination(env:Bindings,tax:TaxSnapshot,address:any) {
- if(tax.destinationHash!==await taxDestinationHash(env,address))fail('TAX_DESTINATION_CHANGED','The address paid in Stripe differs from the reviewed full tax address. Refund the original payment in Stripe and obtain a fresh quote before fulfillment.',409)
-}
+export const sameTaxDestination=async(env:Bindings,tax:TaxSnapshot,address:any)=>tax.destinationHash===await taxDestinationHash(env,address)
+export function destinationChanged():never {return fail('TAX_DESTINATION_CHANGED','The address paid in Stripe differs from the one whose sales tax the buyer reviewed, and its tax is not known to be the same. Do not send this order. Refund the whole payment; the buyer checks out again for the new address.',409)}

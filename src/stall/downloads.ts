@@ -6,7 +6,6 @@ import { decode, fileHeaders, safeName } from './files'
 import { fail, Problem, type Line, type Order } from './model'
 import { downloadRefunded } from './refunds'
 import { readOrder } from './store'
-import { paidTaxAddress, requireTaxDestination } from './tax/commerce-provider'
 
 const downloadLimit = 3
 const lifetimeMs = 7 * 24 * 60 * 60 * 1000
@@ -59,7 +58,7 @@ export async function downloadResponse(request: Request, env: Bindings, path: st
  const { order, guard } = await downloadAccess(request, env, id)
  if (order.erasedAt || !order.customerEmail || !order.payment || order.payment.source === 'staff') return unavailable()
  if (order.tax && !order.tax.transactionId) {
-  await requireTaxDestination(env, order.tax, paidTaxAddress(order))
+  if (order.taxOpen?.code === 'TAX_DESTINATION_CHANGED') fail('TAX_DESTINATION_CHANGED', 'The billing address you paid with differs from the one whose sales tax you reviewed, and its tax is not the same. The shop refunds this payment. Check out again for the new address.')
   fail('TAX_RECOVERY', 'The shop is still confirming sales tax for this order. Contact the shop if your downloads remain unavailable.')
  }
  const expiresAt = Date.parse(order.payment.paidAt) + lifetimeMs

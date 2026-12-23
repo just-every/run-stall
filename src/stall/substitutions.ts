@@ -6,12 +6,13 @@ import { decimal,originalReservationAttempted,substitutionStock } from './pier'
 import { originalReservationWork } from './pier-work'
 import { assertRiskClear,riskBlock } from './risk'
 import { readOrder,saveOrder } from './store'
+import { taxFits } from './tax/same-code'
 
 type Stock = Awaited<ReturnType<typeof substitutionStock>>
 const units=(quantity:number)=>BigInt(quantity)*1000000n
 const lineFacts=({sku,itemId,name,quantity,unitCents}:SubstitutionLine)=>({sku,itemId,name,quantity,unitCents})
 
-function propose(order:Order,stock:Stock) {
+function propose(order:Order,stock:Stock,fits:(sku:string,replacement:string)=>boolean) {
  const originals=new Set(physicalLines(order.lines).map(line=>line.itemId))
  const remaining=new Map(stock.items.map(item=>[item.itemId,decimal(item.available)]))
  const changes:SubstitutionChange[]=[]
@@ -24,8 +25,8 @@ function propose(order:Order,stock:Stock) {
    continue
   }
   const replacement=stock.items.find(item=>!originals.has(item.itemId)&&!item.personalization?.length
-   &&item.unitCents===line.unitCents&&(remaining.get(item.itemId)??0n)>=wanted)
-  if(!replacement||line.personalization?.length) fail('SUBSTITUTION_STOCK',`No available same-price replacement fits ${line.sku} × ${line.quantity}.`)
+   &&item.unitCents===line.unitCents&&(remaining.get(item.itemId)??0n)>=wanted&&fits(line.sku,item.sku))
+  if(!replacement||line.personalization?.length) fail('SUBSTITUTION_STOCK',`No available same-price replacement${order.tax?' with the same Stripe tax code':''} fits ${line.sku} × ${line.quantity}.`)
   remaining.set(replacement.itemId,remaining.get(replacement.itemId)!-wanted)
   changes.push({original:lineFacts(line),replacement:lineFacts({...replacement,quantity:line.quantity})})
  }
@@ -59,7 +60,7 @@ export async function substitutionCommand(env:Bindings,actor:Actor,type:string,i
  await assertRiskClear(env,order.id)
  if(type==='substitution.propose') {
   const stock=await substitutionStock(env,order)
-  const substitution={id:crypto.randomUUID(),status:'proposed' as const,proposedBy:actorLabel(actor),observedAt:stock.observedAt,changes:propose(order,stock)}
+  const substitution={id:crypto.randomUUID(),status:'proposed' as const,proposedBy:actorLabel(actor),observedAt:stock.observedAt,changes:propose(order,stock,await taxFits(env,order))}
   return saveOrder(env,{...order,substitution},'substitution.proposed',actor)
  }
  requirePerson(actor)

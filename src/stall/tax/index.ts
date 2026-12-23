@@ -1,7 +1,8 @@
 import type { Bindings } from '../../auth.server'
 import { audit,commit,live } from '../access'
 import { fail,integer,requirePerson,text,type Actor } from '../model'
-import { nontaxableCode,unpricedObligation } from './commerce-provider'
+import { commerceCall,nontaxableCode,taxLive,unpricedObligation } from './commerce-provider'
+import { stripeAccount,taxReadiness } from './readiness'
 
 const boundary='Send these US addresses, line amounts, product tax codes and shipping amount to my connected Stripe account for a tax preview only.'
 export const taxBoundary={provider:'Stripe Tax',purpose:'Preview only; no payment, tax transaction, registration or filing',sends:['Destination and ship-from street, city, state, ZIP and country','Opaque line references, amounts and quantities','Product tax codes','Already-discounted shipping amount','Opaque preview and intent references for original calculation custody'],retains:['Opaque preview ID','Keyed intent fingerprint','Attempt and outcome','Calculation reference','USD totals and jurisdiction breakdown'],providerRetention:'Stripe handles the outbound address data under its own retention policy. Stall preview records retain no street addresses or raw address-bearing payloads. Separate commerce order and shipping records have their own custody.',consent:boundary}
@@ -16,43 +17,23 @@ function address(input:any) {
  if(!/^[A-Z]{2}$/.test(value.state)||!/^\d{5}(?:-\d{4})?$/.test(value.postal_code))fail('TAX_ADDRESS','Use a two-letter state and a full US ZIP code.',400)
  return value
 }
-async function call(env:Bindings,path:string,form?:URLSearchParams,key?:string) {
- if(/^(?:sk|rk)_live_/.test(env.STRIPE_SECRET_KEY??''))fail('TAX_MODE','Tax previews currently require a Stripe test-mode connection.',503)
- if(!env.STRIPE_SECRET_KEY)fail('TAX_CONFIGURATION','Connect Stripe in Settings → Provider connections before previewing tax.',503)
- let response:Response
- try {response=await fetch('https://api.stripe.com/v1'+path,{method:form?'POST':'GET',redirect:'manual',signal:AbortSignal.timeout(15000),headers:{authorization:`Bearer ${env.STRIPE_SECRET_KEY}`,'Stripe-Version':'2025-06-30.basil',...(form?{'content-type':'application/x-www-form-urlencoded'}:{}),...(key?{'Idempotency-Key':key}:{})},...(form?{body:form.toString()}:{})})}
- catch {return fail('TAX_UNAVAILABLE','Stripe Tax did not answer. No tax rate is assumed. Inspect the saved preview before recovering its original calculation.',503)}
- if(!response.ok) {
-  if(response.status===401||response.status===403)fail('TAX_CREDENTIAL','Stripe refused Tax access. Check the connected account and its Tax read and calculation permissions.',503)
-  if(response.status===400)fail('TAX_CONFIGURATION','Stripe Tax refused this address or tax configuration. Correct the addresses, tax codes and account settings; no zero rate is assumed.',503)
-  fail('TAX_UNAVAILABLE','Stripe Tax is unavailable. No tax rate is assumed; recover the original preview if its outcome is uncertain.',503)
- }
- try {return await response.json() as any}catch {return fail('TAX_RESPONSE','Stripe Tax returned an unreadable result. No tax rate is assumed.',502)}
-}
 export async function taxBoundaryFor(env:Bindings) {
- const account=await call(env,'/account')
- if(typeof account?.id!=='string'||!/^acct_[A-Za-z0-9]+$/.test(account.id))fail('TAX_RESPONSE','Stripe did not identify the connected account.',502)
- return {...taxBoundary,accountId:account.id,consent:boundary+' Connected account: '+account.id+'.'}
-}
-export async function taxReadiness(env:Bindings) {
- const settings=await call(env,'/tax/settings'),registrations=await call(env,'/tax/registrations?status=active&limit=100')
- if(settings?.status!=='active'||!settings.head_office?.address?.line1||!settings.defaults?.tax_code)fail('TAX_CONFIGURATION','Finish Stripe Tax head office and default tax code settings in the connected Stripe account.',503)
- if(!Array.isArray(registrations?.data)||registrations.has_more!==false)fail('TAX_CONFIGURATION','Stripe Tax registrations could not be completely inspected.',503)
- const states=registrations.data.filter((r:any)=>r.status==='active'&&r.country==='US'&&/^[A-Z]{2}$/.test(r.country_options?.us?.state)).map((r:any)=>r.country_options.us.state as string)
- if(!states.length)fail('TAX_CONFIGURATION','Configure an active US tax registration in Stripe Tax before previewing a registered sale.',503)
- return {observedAt:new Date().toISOString(),states:[...new Set<string>(states)].sort(),boundary:await taxBoundaryFor(env)}
+ const accountId=await stripeAccount(env)
+ // Stripe charges for calculations made with a live key.
+ return {...taxBoundary,accountId,live:taxLive(env),consent:boundary+(taxLive(env)?' Stripe may charge for this live calculation.':'')+' Connected account: '+accountId+'.'}
 }
 async function fingerprint(env:Bindings,value:string) {
  if(!env.SESSION_SECRET)fail('CONFIG','A session secret is required to protect preview intent.',503)
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign'])
  return [...new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode('stall-tax-preview-v1\n'+value)))].map(x=>x.toString(16).padStart(2,'0')).join('')
 }
-function projection(value:any,subtotal:number,nontaxableLine:boolean) {
- if(typeof value?.id!=='string'||!/^taxcalc_[A-Za-z0-9]+$/.test(value.id)||value.object!=='tax.calculation'||value.currency!=='usd'||value.livemode!==false)fail('TAX_RESPONSE','Stripe Tax did not return a matching USD calculation.',502)
+function projection(value:any,subtotal:number,nontaxableLine:boolean,live:boolean) {
+ if(typeof value?.id!=='string'||!/^taxcalc_[A-Za-z0-9]+$/.test(value.id)||value.object!=='tax.calculation'||value.currency!=='usd'||value.livemode!==live)fail('TAX_RESPONSE','Stripe Tax did not return a matching USD calculation.',502)
  const taxCents=integer(value.tax_amount_exclusive,'Provider exclusive tax cents',0,99999999)
  if(value.tax_amount_inclusive!==0||value.amount_total!==subtotal+taxCents||!Array.isArray(value.tax_breakdown))fail('TAX_RESPONSE','Stripe Tax totals do not reconcile to the reviewed exclusive amounts.',502)
  const breakdown=value.tax_breakdown.map((entry:any)=>{
-  const details=entry.tax_rate_details
+  // Stripe names no rate where it imposes no tax, such as goods a state exempts.
+  const details=entry.tax_rate_details??(entry.amount===0?{percentage_decimal:'0.0'}:null)
   if(!details||entry.inclusive!==false||typeof details.percentage_decimal!=='string'||!/^\d+(?:\.\d+)?$/.test(details.percentage_decimal))fail('TAX_RESPONSE','Stripe Tax omitted its jurisdiction breakdown.',502)
   if(unpricedObligation(entry,nontaxableLine))fail('TAX_CONFIGURATION','Stripe Tax cannot price this obligation with the current registrations and supported tax coverage.',503)
   if(entry.taxability_reason==='not_collecting')return null
@@ -107,14 +88,14 @@ export async function previewTax(env:Bindings,actor:Actor,p:any) {
   await live(env,actor)
   const claim=await env.DB.prepare("UPDATE st_tax_previews SET status='uncertain',attempts=1,attempted_at=? WHERE id=? AND status='prepared' AND attempts=0 AND restored=0").bind(at,id).run()
   let value:any
-  if(claim.meta.changes===1)value=await call(env,'/tax/calculations',form,'stall-tax-preview-'+id)
+  if(claim.meta.changes===1)value=await commerceCall(env,'/tax/calculations',form,'stall-tax-preview-'+id)
   else {
    const original=row.provider_id??p.calculationId
    if(!original||!/^taxcalc_[A-Za-z0-9]+$/.test(original))fail('TAX_RECOVERY','Recover the original Stripe calculation ID; no replacement calculation was sent.')
-   value=await call(env,'/tax/calculations/'+encodeURIComponent(original))
+   value=await commerceCall(env,'/tax/calculations/'+encodeURIComponent(original))
   }
   if(typeof value?.id!=='string'||!/^taxcalc_[A-Za-z0-9]+$/.test(value.id))fail('TAX_RESPONSE','Stripe did not return a calculation reference.',502)
-  const returned=await call(env,'/tax/calculations/'+encodeURIComponent(value.id)+'/line_items?limit=100')
+  const returned=await commerceCall(env,'/tax/calculations/'+encodeURIComponent(value.id)+'/line_items?limit=100')
   if(returned?.has_more!==false||!Array.isArray(returned.data)||returned.data.length!==lines.length||!lines.every((line:any)=>{
    const matches=returned.data.filter((item:any)=>item.reference===line.reference),item=matches[0]
    return matches.length===1&&item.amount===line.amount&&item.quantity===line.quantity&&item.tax_code===line.taxCode&&item.tax_behavior==='exclusive'&&item.metadata?.stall_tax_preview_id===id&&item.metadata?.stall_tax_intent===intentHash
@@ -122,7 +103,7 @@ export async function previewTax(env:Bindings,actor:Actor,p:any) {
   const sameAddress=(actual:any,expected:Record<string,string>)=>['line1','line2','city','state','postal_code','country'].every(key=>(actual?.[key]??'')===(expected[key]??''))
   if(!sameAddress(value.customer_details?.address,destination)||!sameAddress(value.ship_from_details?.address,shipFrom)||value.customer_details?.address_source!=='shipping'||value.shipping_cost?.amount!==shippingCents||value.shipping_cost?.tax_behavior!=='exclusive')fail('TAX_MISMATCH','Stripe calculated a different address or shipping amount.',409)
   await env.DB.prepare('UPDATE st_tax_previews SET provider_id=? WHERE id=? AND (provider_id IS NULL OR provider_id=?)').bind(value.id,id,value.id).run()
-  const result={...projection(value,subtotal,lines.some((line:{taxCode:string})=>line.taxCode===nontaxableCode)),historicalObservation:!!row.restored||value.expires_at<=Math.floor(Date.now()/1000)}
+  const result={...projection(value,subtotal,lines.some((line:{taxCode:string})=>line.taxCode===nontaxableCode),taxLive(env)),historicalObservation:!!row.restored||value.expires_at<=Math.floor(Date.now()/1000)}
   await env.DB.prepare("UPDATE st_tax_previews SET status='observed',observed_at=?,provider_id=?,result_json=?,error_code=NULL WHERE id=? AND (provider_id IS NULL OR provider_id=?)").bind(new Date().toISOString(),result.calculationId,JSON.stringify(result),id,result.calculationId).run()
   return result
  } catch(error:any) {

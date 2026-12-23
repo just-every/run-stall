@@ -3,7 +3,6 @@ import { includedTaxLine } from './included-tax'
 import { orderSums } from './order-sums'
 import { transferInstructions } from './bank-transfer'
 import { analyticsTestSession } from './analytics/test-mode'
-import { paidTaxAddress,requireTaxDestination } from './tax/commerce-provider'
 import { ensureSaleTax } from './tax/transactions'
 import { riskEnabled,inspectRisk } from './risk'
 import type { Bindings } from '../auth.server'
@@ -45,7 +44,6 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
 }
 export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise<Order> {
  if(order.refunds.some(r=>(r.kind==='address_change'||r.kind==='cancellation')&&['pending','succeeded'].includes(r.status)))return order
- if(order.tax)await requireTaxDestination(env,order.tax,paidTaxAddress(order))
  order=await ensureSaleTax(env,order)
  if(!order.payment) fail('PAYMENT','The order has no verified payment.')
  const physical=physicalLines(order.lines)

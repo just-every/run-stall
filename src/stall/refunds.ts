@@ -1,4 +1,4 @@
-import { paidTaxAddress,requireTaxDestination,taxTestMode } from './tax/commerce-provider'
+import { paidTaxAddress,requireTaxMode,sameTaxDestination } from './tax/commerce-provider'
 import { ensureRefundTax } from './tax/transactions'
 import { refundAuthority } from './permissions'
 import type { Bindings } from '../auth.server'
@@ -19,9 +19,9 @@ function refundResult(order:Order,r:Refund,result:any):Refund {
  if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==r.amountCents||result.currency!==order.currency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
  return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status}
 }
-async function paidAtReviewedAddress(env:Bindings,order:Order) {
- try {await requireTaxDestination(env,order.tax!,paidTaxAddress(order));return true}
- catch(error:any) {if(error?.code==='TAX_DESTINATION_CHANGED')return false;throw error}
+/** The whole payment goes back when this order's tax can never be recorded as the buyer reviewed it. */
+export async function taxNeverRecordable(env:Bindings,order:Order) {
+ return !!order.tax&&!order.tax.transactionId&&(order.taxOpen?['TAX_DESTINATION_CHANGED','TAX_NOT_RECORDED'].includes(order.taxOpen.code):!await sameTaxDestination(env,order.tax,paidTaxAddress(order)))
 }
 /** A cancellation is refunded only while the warehouse still holds the goods. */
 async function unsent(env:Bindings,actor:Actor,order:Order) {
@@ -97,7 +97,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
   if(p.kind==='cancellation') fail('REFUND_KIND','Prepare this refund from the accepted cancellation request.')
   const components=refundValue(order,p)
   if(!remedy&&!fulfilled&&!digitalRefund(order,components))requiresShipment()
-  if(components.kind==='address_change'&&await paidAtReviewedAddress(env,order))fail('REFUND_KIND','The address paid in Stripe matches the reviewed tax address. Fulfil the order instead.',409)
+  if(components.kind==='address_change'&&!await taxNeverRecordable(env,order))fail('REFUND_KIND','The buyer paid the tax of the address on this order, so it can be fulfilled. Once Stripe has recorded the tax, refund it like any other order.',409)
   if(p.cause!==undefined&&(p.cause!=='lost_parcel'||components.kind!=='goodwill'||!order.shipment?.dispatches?.length)) fail('INPUT','Lost parcel is the cause of a goodwill refund on an order that was sent.',400)
   const draft:Refund={id:crypto.randomUUID(),...components,...(p.cause?{cause:'lost_parcel' as const}:{}),reason:text(p.reason,'Refund reason',500),status:'draft',preparedBy:actorLabel(actor)}
   return saveOrder(env,{...order,refunds:[...order.refunds.filter(r=>r.status!=='draft'),draft]},'refund.prepared',actor)
@@ -125,7 +125,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  return finishRefund(env,actor,order,refund,undefined,allowCreate)
 }
 export async function finishRefund(env:Bindings,actor:Actor,order:Order,r:Refund,recoveredStripeId?:string,allowCreate=false) {
- if(order.tax)taxTestMode(env)
+ if(order.tax)requireTaxMode(env,order.tax)
  refundAuthority(actor,r.amountCents,r.preparedBy)
  await liveApproval(env,actor,r.approval,'finance')
  if(order.payment?.source==='store_credit') {
