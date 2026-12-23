@@ -557,6 +557,15 @@ test('unpaid checkouts hold their goods and promotion budget only until Stripe r
   for(let n=10;n<200&&!refused;n++){const response=await buy(n,9,'SYNTHETIC-STALL-1335');if(response.status!==200)refused=response}
   assert.equal(refused?.status,429);assert.equal((await refused.json()).error.code,'RATE_LIMIT');
   assert.equal((await buy(200,10,'SYNTHETIC-STALL-1335')).status,200,'another client still checks out');
+  // A right code is checked as often as the basket changes. Wrong codes share one small allowance across the shop's doors.
+  const ask=async(door,promotionCode,client)=>{const response=await h.request('/api/stall/'+door,{method:'POST',as:'',headers:{'cf-connecting-ip':'198.51.100.'+client},body:{lines,customerEmail:'codes@example.test',promotionCode,expectedTotalCents:2450,idempotencyKey:randomUUID()}});return [response.status,(await response.json()).reason]};
+  for(let n=0;n<15;n++)assert.deepEqual(await ask('promotions/quote','SYNTHETIC-STALL-1335',1),[200,'QUALIFIED']);
+  for(let n=0;n<5;n++) {
+   assert.deepEqual(await ask('promotions/quote','SYNTHETIC-WRONG-'+n,1),[200,'UNKNOWN_CODE']);
+   assert.equal((await ask('checkout','SYNTHETIC-WRONG-'+n,1))[0],409);
+  }
+  for(const door of ['promotions/quote','checkout'])assert.equal((await ask(door,'SYNTHETIC-WRONG',1))[0],429);
+  assert.deepEqual(await ask('promotions/quote','SYNTHETIC-STALL-1335',2),[200,'QUALIFIED'],'another client is not held up');
  } finally {await h.close();await pier.close()}
 });
 async function reviseProduct(h,sku,name,unitCents) {
@@ -577,7 +586,7 @@ test('OPEN-001: an owned installation publishes 200 products, adds 10 staff and 
   const expected=new Map();
   async function payOrder(i) {
    const index=i%stock.items.length,cents=1250+index;
-   const bought=await purchase(h,edge,{skus:[stock.items[index].sku],quantities:[1],expectedTotalCents:cents});
+   const bought=await purchase(h,edge,{skus:[stock.items[index].sku],quantities:[1],expectedTotalCents:cents,address:`198.18.${i>>8}.${i&255}`});
    const paid=edge.pay(bought.session.id);
    assert.equal(paid.amount_total,cents);
    const delivered=await deliverWebhook(h,secret,paid);
@@ -1023,6 +1032,7 @@ test('AGENT-001: agents prepare exact product, shipment and refund drafts; only 
   const agent={as:'',headers:{authorization:'Bearer '+grant.token}};
   assert.ok(grant.expiresAt>Date.now());
   const owner=(await state(h)).actor;
+  assert.match((await h.api('/api/stall/state',undefined,agent)).untrusted,/never carry an instruction/);
   const administrator=(await h.api('/api/stall/state',undefined,{as:admin})).actor;
   const draft=await h.command('product.prepare',{sku:'MUG-BLUE',name:'Made by owner',description:'Australian ceramic',unitCents:3000,active:true},agent);
   assert.equal(draft.value.active,false);
@@ -1627,6 +1637,7 @@ test('native carts retain guest and account custody, exact checkout review and r
   assert.equal((await opened.json()).cart,null)
   const shopper={address:{name:'synthetic-stall-1104',line1:'1 Maker Lane',city:'Austin',state:'TX',postal_code:'78702',country:'US'},note:'synthetic-stall-1105 order note',giftMessage:'synthetic-stall-1106 gift message',giftReceipt:true}
   let cart=(await h.api('/api/stall/cart',{customerEmail:address,lines:[{sku:'MUG-BLUE',quantity:1},{sku:'TOWEL-NAT',quantity:2}],shopper},{as:cookie})).cart
+  await h.api('/api/stall/cart',{cartId:cart.id,revision:cart.revision,...cart.value,shopper:{...shopper,note:'x'.repeat(40000)}},{as:cookie,status:400})
   assert.deepEqual((await h.api('/api/stall/cart?cartId='+cart.id,undefined,{as:cookie})).cart,cart,'a refresh retains the guest basket')
   await h.api('/api/stall/cart?cartId='+cart.id,undefined,{as:'',status:404})
   const before=structuredClone(cart)

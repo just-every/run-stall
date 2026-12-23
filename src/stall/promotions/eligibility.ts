@@ -7,12 +7,13 @@ import { catalogue } from '../pier'
 import { collectionMembers } from '../discover'
 import { collections } from '../collections'
 import { orders } from '../store'
+import { rate } from '../headless/auth'
 import { historyBusinessRecords } from '../customers/order-history'
 import { promotionCode,type Promotion,type PromotionSnapshot,type PromotionComponent } from './model'
 import { storedRule,discountClass,type Rule,type Targets } from './rules'
 import { calculate } from './calculation'
 
-type Context={lines:Line[];shipping:OrderShipping;country?:string;verifiedEmail?:string}
+type Context={lines:Line[];shipping:OrderShipping;country?:string;verifiedEmail?:string;client?:string}
 type Usage={uses:number;discount:number;customerUses:number;otherCurrency:number}
 export async function customerKey(env:Bindings,address:string) {
  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign'])
@@ -33,14 +34,20 @@ async function customerEligible(env:Bindings,rule:Rule,address:string,verifiedEm
  for(const id of rule.segmentIds){const row=await env.DB.prepare('SELECT value_json FROM st_customer_segments WHERE id=?').bind(id).first<{value_json:string}>();if(!row)continue;const s=JSON.parse(row.value_json);if((!s.tag||tags.includes(s.tag))&&spent>=s.minimumSpentCents&&allPaid.length>=s.minimumOrders&&(!s.state||states.some(state=>stateKey(state)===s.state)))return true}
  return false
 }
+const wrongCodesPerMinute=10
+/** Every door that tells whether a code exists shares one allowance for each client. */
 export async function qualification(env:Bindings,code:unknown,address:string,subtotalCents:number,shippingCents:number,shippingKind:string,context?:Context) {
  const customer=await customerKey(env,address),codes=code===undefined?[]:promotionCode(code).split(','),hashes=await Promise.all(codes.map(digest))
+ const tries=codes.length&&context?.client?'promotion-code:'+context.client:undefined
+ if(tries)await rate(env,tries,wrongCodesPerMinute)
  const all=(await env.DB.prepare('SELECT * FROM st_promotions ORDER BY created_at,id').all<Promotion>()).results
  const batchCodes=(await env.DB.prepare('SELECT code_hash,promotion_id FROM st_promotion_codes').all<{code_hash:string;promotion_id:string}>()).results
  const explicit=hashes.map(hash=>all.find(row=>row.code_hash===hash||batchCodes.some(c=>c.code_hash===hash&&c.promotion_id===row.id)))
  if(new Set(explicit.filter(Boolean).map(p=>p!.id)).size!==explicit.filter(Boolean).length)return {applicable:false as const,reason:'COMBINATION',message:'Use only one code from each promotion.',discountCents:0}
  const refuse=(reason:string,message:string)=>({applicable:false as const,reason,message,discountCents:0})
  if(explicit.some(row=>!row||storedRule(row).method!=='code'))return refuse('UNKNOWN_CODE','This promotion code is not available.')
+ // Only wrong codes count, so a shopper with a code can change the basket as often as they like.
+ if(tries)await env.DB.prepare('UPDATE st_headless_limits SET count=count-1 WHERE bucket=? AND count>0').bind(tries).run()
  const selected=[...explicit as Promotion[],...all.filter(row=>storedRule(row).method==='automatic'&&!explicit.some(p=>p?.id===row.id))]
  // Product discounts precede order discounts, then shipping. Explicit codes win ties.
  selected.sort((a,b)=>['product','order','shipping'].indexOf(discountClass(storedRule(a)))-['product','order','shipping'].indexOf(discountClass(storedRule(b))))
@@ -90,13 +97,13 @@ export async function qualification(env:Bindings,code:unknown,address:string,sub
  return {applicable:true as const,reason:'QUALIFIED',message:snapshot.kind==='free_shipping'?'Free shipping applies. Availability is reserved when you create checkout.':'Promotions applied. Review the exact line discounts and total before paying.',discountCents,snapshot,customerKey:customer,explanations}
 }
 export function requireQualified(result:Awaited<ReturnType<typeof qualification>>) {if(!result.applicable)fail('PROMOTION_UNAVAILABLE',result.message,409);return result}
-export async function purchasePromotion(env:Bindings,p:any,priced:Awaited<ReturnType<typeof priceSelection>>,verifiedEmail?:string) {
- const result=await qualification(env,p.promotionCode,email(p.customerEmail),priced.totalCents-priced.shippingCents,priced.shippingCents,priced.shipping.service.kind,{lines:priced.lines,shipping:priced.shipping,country:p.destination?.country??p.shopper?.address?.country,verifiedEmail})
+export async function purchasePromotion(env:Bindings,p:any,priced:Awaited<ReturnType<typeof priceSelection>>,verifiedEmail?:string,client?:string) {
+ const result=await qualification(env,p.promotionCode,email(p.customerEmail),priced.totalCents-priced.shippingCents,priced.shippingCents,priced.shipping.service.kind,{lines:priced.lines,shipping:priced.shipping,country:p.destination?.country??p.shopper?.address?.country,verifiedEmail,client})
  if(p.promotionCode!==undefined)return requireQualified(result)
  return result.applicable?result:undefined
 }
-export async function promotionQuote(env:Bindings,p:any,verifiedEmail?:string) {
- const priced=await priceSelection(env,selectLines(p.lines),undefined,p.shipping),qualified=await qualification(env,p.promotionCode,email(p.customerEmail),priced.totalCents-priced.shippingCents,priced.shippingCents,priced.shipping.service.kind,{lines:priced.lines,shipping:priced.shipping,country:p.destination?.country,verifiedEmail})
+export async function promotionQuote(env:Bindings,p:any,client:string,verifiedEmail?:string) {
+ const priced=await priceSelection(env,selectLines(p.lines),undefined,p.shipping),qualified=await qualification(env,p.promotionCode,email(p.customerEmail),priced.totalCents-priced.shippingCents,priced.shippingCents,priced.shipping.service.kind,{lines:priced.lines,shipping:priced.shipping,country:p.destination?.country,verifiedEmail,client})
  const {applicable,reason,message,discountCents}=qualified
  return {applicable,reason,message,discountCents,originalShippingCents:priced.shippingCents,shippingCents:priced.shippingCents-(qualified.applicable?qualified.snapshot.shippingDiscountCents??discountCents:0),totalCents:priced.totalCents-discountCents,currency:shopCurrency,shipping:priced.shipping,...('explanations' in qualified?{explanations:qualified.explanations}:{}),...(qualified.applicable?{promotion:qualified.snapshot,lineDiscounts:qualified.snapshot.lineDiscounts}:{})}
 }

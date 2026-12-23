@@ -162,11 +162,11 @@ test('SHIP-007: staff ready and collect paid pickups with one notice and one sto
   const place={name:'Studio',address:'1 Main St, New York NY',hours:'Sat 10–4',instructions:'Ring the bell'};
   const saved=await h.command('shipping.place',{kind:'pickup',value:place});
   const email='pickup@example.test';
-  const buy=async(service)=>h.api('/api/stall/checkout',{customerEmail:service==='pickup'?email:'shipping@example.test',lines:[{sku:'MUG',quantity:2}],...(service==='pickup'?{shopper:{address:{name:'Pat Collins',line1:'9 Elm St',city:'New York',state:'NY',postal_code:'10001',country:'US'}}}:{}),shipping:{service,postalCode:'10001'},idempotencyKey:randomUUID()},{as:''});
+  const receipts={},buy=async(service)=>{const response=await h.request('/api/stall/checkout',{method:'POST',as:'',body:{customerEmail:service==='pickup'?email:'shipping@example.test',lines:[{sku:'MUG',quantity:2}],...(service==='pickup'?{shopper:{address:{name:'Pat Collins',line1:'9 Elm St',city:'New York',state:'NY',postal_code:'10001',country:'US'}}}:{}),shipping:{service,postalCode:'10001'},idempotencyKey:randomUUID()}}),bought=await response.json();assert.equal(response.status,200,JSON.stringify(bought));receipts[bought.orderId]=response.headers.getSetCookie()[0].split(';')[0];return bought;};
   const orderId=(await buy('pickup')).orderId,shipId=(await buy('standard')).orderId;
   const order=async id=>(await state(h)).orders.find(entry=>entry.id===id);
   const current=async()=>({orderId,revision:(await order(orderId)).revision});
-  const shopper=async()=>(await h.api('/api/stall/checkout/confirm',{orderId},{as:''})).summary.pickup;
+  const confirm=(as,id=orderId)=>h.api('/api/stall/checkout/confirm',{orderId:id},{as}),shopper=async()=>(await confirm(receipts[orderId])).summary.pickup;
   const notices=()=>h.messages.filter(message=>message.subject==='Your order is ready for pickup');
   const dispatchCalls=()=>edge.pierCalls.filter(call=>call.type==='dispatch.create');
   await h.command('pickup.ready',await current(),{status:409});
@@ -180,6 +180,8 @@ test('SHIP-007: staff ready and collect paid pickups with one notice and one sto
   const stockLine=stock.orders.get(reserved.id).lines[0];
   const buyer=await h.signIn(email), other=await h.signIn('other@example.test');
   assert.equal((await h.api('/api/stall/account',undefined,{as:other})).orders.length,0);
+  for(const as of ['',other,receipts[shipId]])assert.deepEqual(await confirm(as),{status:'paid'},'an order number alone does not show the order');
+  assert.deepEqual((await confirm(buyer)).summary.pickup,{status:'preparing',...place});
   await h.command('return.policy.save',{revision:null,windowDays:30,condition:'Unused',feeCents:0,returnShipping:'Contact the shop',finalSaleSkus:[],exchanges:false});
 
   // Editing the pickup place does not rewrite the order or its notice.

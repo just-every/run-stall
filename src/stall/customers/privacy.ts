@@ -1,5 +1,6 @@
 import type { Bindings } from '../../auth.server'
-import { audit,commit,current,digest,live,systemAudit } from '../access'
+import { audit,clientKey,commit,current,digest,live,systemAudit } from '../access'
+import { rate } from '../headless/auth'
 import { analyticsErasureStatements,analyticsRevocationStatements } from '../analytics/capture'
 import { clearAnalyticsCookies } from '../analytics/model'
 import { homeCountry } from '../market'
@@ -41,6 +42,8 @@ async function visitor(request:Request,env:Bindings,change?:any) {
  const gpc=request.headers.get('sec-gpc')==='1'
  if(change&&(Object.keys(change).some(k=>!['analytics','advertising','doNotSellOrShare','policyVersion','region'].includes(k))||typeof change.analytics!=='boolean'||typeof change.advertising!=='boolean'||typeof change.doNotSellOrShare!=='boolean'||change.policyVersion!==cfg.policyVersion))fail('REVIEW_CHANGED','Review the current privacy policy and choose every category explicitly.',400)
  const value={analytics:change?.analytics??prior?.analytics??false,advertising:gpc?false:change?.advertising??prior?.advertising??false,doNotSellOrShare:gpc||change?.doNotSellOrShare===true||(!change&&prior?.doNotSellOrShare===true),region:change?.region?text(change.region,'Region',10).toUpperCase():prior?.region??homeCountry,regionSelected:change&&Object.hasOwn(change,'region')?!!change.region:prior?.regionSelected===true}
+ // Only a new visitor counts here. Whoever chose before can always change or withdraw that choice.
+ if((change||gpc)&&!stored)await rate(env,'new-visitor:'+await clientKey(env,request),60)
  const mode=cfg.optInRegions.includes(value.region)?'opt_in':cfg.mode
  const invalidate=!value.analytics||!!stored&&stored.policy_version!==cfg.policyVersion,statements:D1PreparedStatement[]=invalidate?analyticsRevocationStatements(env.DB,idHash):[]
  if(change||gpc)statements.push(env.DB.prepare('INSERT INTO st_customer_visitor_preferences VALUES(?,?,?,?) ON CONFLICT(id_hash) DO UPDATE SET policy_version=excluded.policy_version,value_json=excluded.value_json,updated_at=excluded.updated_at').bind(idHash,cfg.policyVersion,JSON.stringify(value),new Date().toISOString()))

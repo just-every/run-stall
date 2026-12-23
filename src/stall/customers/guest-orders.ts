@@ -21,10 +21,10 @@ export async function guestOrder(env:Bindings,token:unknown,orderId?:string):Pro
  const order:Order={...JSON.parse(row.value_json),revision:row.revision}
  return {order,digest:hash,expiresAt:row.expires_at}
 }
-/** A fresh link for one order. Issuing it ends the order's earlier link. */
-export async function newOrderLink(env:Bindings,orderId:string,email:string,seconds:number) {
+/** A fresh link for one order. Issuing it ends the order's earlier link, unless that one runs beyond `keptAfter`. */
+export async function newOrderLink(env:Bindings,orderId:string,email:string,seconds:number,keptAfter=Number.MAX_SAFE_INTEGER) {
  const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join(''),expiresAt=Date.now()+seconds*1000
- return {token,expiresAt,issue:env.DB.prepare('INSERT INTO st_guest_order_links VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET digest=excluded.digest,email=excluded.email,expires_at=excluded.expires_at').bind(orderId,await tokenDigest(env,token),email.toLowerCase(),expiresAt)}
+ return {token,expiresAt,issue:env.DB.prepare('INSERT INTO st_guest_order_links VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET digest=excluded.digest,email=excluded.email,expires_at=excluded.expires_at WHERE st_guest_order_links.expires_at<=?').bind(orderId,await tokenDigest(env,token),email.toLowerCase(),expiresAt,keptAfter)}
 }
 /** Rechecked in the cart write transaction so revocation cannot race a copy. */
 export function guestOrderGuard(env:Bindings,access:GuestOrderAccess) {

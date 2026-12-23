@@ -25,7 +25,7 @@ function buyerProblem(error:unknown):never {
   :'This shop can’t work out sales tax for this order at the moment, so it can’t be paid yet. Nothing was charged. Contact the shop.',error.status)
 }
 /** Shared priced purchase boundary. Extended line cents and net shipping are fixed here. */
-export async function quoteTax(env:Bindings,p:any,verifiedCustomerEmail?:string) {
+export async function quoteTax(env:Bindings,p:any,client:string,verifiedCustomerEmail?:string) {
  const mode=await taxCommerceState(env)
  if(mode.requiresReview)fail('TAX_CONFIGURATION','The shop is reviewing its sales tax settings, so it can’t take payments at the moment. Nothing was charged. Contact the shop.',503)
  if(!mode.enabled)fail('TAX_DISABLED','Taxed sales have not been separately enabled by the shop owner.',409)
@@ -37,7 +37,7 @@ export async function quoteTax(env:Bindings,p:any,verifiedCustomerEmail?:string)
  const code=p.promotionCode===undefined?undefined:promotionCode(p.promotionCode),priced=await priceSelection(env,selectLines(p.lines),undefined,p.shipping)
  if(priced.shipping.service.kind==='pickup')fail('TAX_DESTINATION','Taxed pickup checkout is not supported. Choose delivery.',409)
  if(priced.shipping.postalCode&&priced.shipping.postalCode!==destination.postal_code.slice(0,5))fail('TAX_ADDRESS','The tax destination must match the reviewed shipping ZIP code.',409)
- const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail)
+ const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail,client)
  const shippingCents=priced.shippingCents-(qualified?.snapshot.shippingDiscountCents??0)
  try {
   if(!config.shipFrom||!config.revision)fail('TAX_CONFIGURATION','The owner must configure a complete ship-from address.',503)

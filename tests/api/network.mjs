@@ -126,8 +126,8 @@ export async function publish(h,sku,name,unitCents) {
  let value=await h.command('product.prepare',{sku,name,description:'Made in Australia',unitCents,active:true});
  return h.command('product.approve',{sku,revision:value.revision});
 }
-export async function purchase(h,edge,{skus=['MUG-BLUE','TOWEL-NAT'],email='customer@example.test',quantities=[1,1],key=randomUUID(),expectedTotalCents}={}) {
- const value=await h.api('/api/stall/checkout',{customerEmail:email,lines:skus.map((sku,i)=>({sku,quantity:quantities[i]})),idempotencyKey:key,...(expectedTotalCents!==undefined?{expectedTotalCents}:{})},{as:''});
+export async function purchase(h,edge,{skus=['MUG-BLUE','TOWEL-NAT'],email='customer@example.test',quantities=[1,1],key=randomUUID(),expectedTotalCents,address}={}) {
+ const value=await h.api('/api/stall/checkout',{customerEmail:email,lines:skus.map((sku,i)=>({sku,quantity:quantities[i]})),idempotencyKey:key,...(expectedTotalCents!==undefined?{expectedTotalCents}:{})},{as:'',...(address?{headers:{'cf-connecting-ip':address}}:{})});
  const session=[...edge.sessions.values()].find(s=>s.client_reference_id===value.orderId);
  assert.ok(session);
  return {...value,session,key};

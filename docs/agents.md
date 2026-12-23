@@ -489,7 +489,7 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
-Going back from v0.1.19 to v0.1.18 changes no data by itself. Keep migration 0068: the
+Going back from v0.1.20 to v0.1.19 changes no data by itself. Keep migration 0068: the
 older version works with it. The older version takes sales tax in Stripe's test mode
 only, so while taxed sales are on for live payments it refuses every checkout. Before
 you go back:
@@ -511,13 +511,21 @@ you go back:
 - Answer the requests that agents have waiting. On the older version a No works, and a
   yes answers `approval_evidence_changed` and runs nothing, also after coming
   forward. The agent then calls again as new work. The same holds for a request that
-  waits while you update to v0.1.19.
+  waits while you update to v0.1.20.
 
 The older version sends an order with live tax as usual and keeps its recorded tax. For
 a refund of one while you are back, refund it in Stripe and record it after coming
 forward. It holds no goods for a buyer who is paying, so two people can pay for the last
 piece. It has no `stall.tax.report`, `stall.tax.inspect` or `stall.tax.prepare`.
 After coming forward the owner turns taxed sales on again.
+
+Going back from v0.1.19 to v0.1.18 changes no data. Before you do, have a person
+record each refund made in Stripe, and check the parcels that are approved and have
+not left. None of the mends of v0.1.19 holds on the older version, so come forward
+again soon. Files of digital orders that were refunded in full are open there again
+until seven days after the payment. Every order, basket and mailed order link keeps
+working in both directions. After coming forward, a buyer who ordered meanwhile signs
+in or asks for a link to see what was bought.
 
 Going back from v0.1.18 to v0.1.17 changes no data. Before you do:
 

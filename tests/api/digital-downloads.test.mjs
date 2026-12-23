@@ -214,6 +214,11 @@ test('EXTEND-001: a native digital-only cart needs no Pier or delivery address a
   await pay(h,edge,fresh);
   const [active]=await links(h,fresh);
   assert.equal(active.state,'available');
+  // The owner gives the whole payment back in Stripe itself.
+  edge.refundInStripe(fresh.session,1250);
+  await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'});
+  assert.equal((await links(h,fresh))[0].state,'refunded');
+  assert.equal((await h.request(active.url,{as:fresh.cookie})).status,410);
   await erase();
   assert.equal((await h.request(active.url,{as:fresh.cookie})).status,404);
   assert.equal((await findOrder(h,fresh.id)).customerEmail,null);
