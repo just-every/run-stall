@@ -92,6 +92,68 @@ test('twelve live orders in four states charge, record, return and report the ta
  }finally{await kit.close()}
 })
 
+/** Where the tax of an order and the goods held for its buyer meet. */
+async function meetsStock({kit,destination,lines,pay,unpaid,later,orderNow}) {
+ const {h,tax,stripe,pier,secret}=kit,network=stripe.handle,name='Taylor Maker'
+ const free=async sku=>(await h.api('/api/stall/catalogue',undefined,{as:''})).items.find(item=>item.sku===sku).available
+ const told=order=>h.messages.filter(message=>message.subject.startsWith('New order')&&message.text.includes(`Total: $${(order.totalCents/100).toFixed(2)}`)).map(message=>message.subject)
+ const sales=order=>[...tax.transactions.values()].filter(t=>t.reference==='stall-tax-sale-'+order.id)
+
+ // The shop knows the address: Stripe does not ask for it again. One that differs from the taxed address is refused before anyone pays.
+ const pages=stripe.sessions.size,shopper={address:{name,...destination}}
+ await assert.rejects(kit.buy(await kit.quote({destination,lines}),{pay:false,shopper:{address:{name,...destination,line1:'2 synthetic-stall-street'}}}),/TAX_DESTINATION_CHANGED/)
+ assert.equal(stripe.sessions.size,pages)
+ const known=await kit.buy(await kit.quote({destination,lines}),{shopper})
+ assert.deepEqual([known.session.shipping_address_collection,known.session.amount_total,known.order.status,known.order.tax.taxCents,sales(known.order).length],[null,1624,'reserved',124,1])
+
+ // Pier is silent while a taxed order is paid. The tax is recorded, the minute's job asks Pier again and records nothing twice.
+ const silent=await unpaid()
+ stripe.handle=request=>new URL(request.url).hostname==='api.stripe.com'?network(request):Response.json({},{status:503})
+ assert.match(await pay(silent),/^PIER_/)
+ let order=await orderNow(silent);assert.deepEqual([order.status,!!order.tax.transactionId],['paid',true])
+ assert.match(h.messages.findLast(message=>message.subject.startsWith('New order')).text,/asks Pier again every minute/)
+ stripe.handle=network;await kit.minute()
+ order=await orderNow(silent);assert.deepEqual([order.status,sales(order).length],['reserved',1])
+
+ // The payment message and the minute's job confirm one payment in the same moment. Neither fails, and it counts once.
+ const both=await unpaid(),reserved=async()=>(await pier.api('/api/pier/state')).orders.length,inPier=await reserved();let asked=0,open
+ const together=new Promise(resolve=>{open=resolve})
+ stripe.handle=async request=>{if(request.method==='GET'&&request.url.endsWith('/checkout/sessions/'+both.session.id)){if(++asked===2)open();await together}return network(request)}
+ stripe.pay(both.session.id,destination)
+ const [message]=await Promise.all([deliverWebhook(h,secret,both.session),kit.minute()]);stripe.handle=network
+ assert.ok(asked>=2);assert.equal(message.response.status,200,JSON.stringify(message.value))
+ await later(both);await kit.minute(120000);order=await orderNow(both)
+ assert.deepEqual([order.status,sales(order).length,await reserved()],['reserved',1,inPier+1])
+ assert.equal(h.messages.filter(message=>message.subject==='Your order is confirmed'&&message.text.includes(order.id.slice(0,8))).length,1)
+
+ // The tax settings change while Stripe is silent, so this quote can never be paid. Its goods are for sale again at once.
+ const before=await free(towel),stuck=await kit.quote({destination,lines:[{sku:towel,quantity:1}]})
+ const payload={idempotencyKey:crypto.randomUUID(),customerEmail:stuck.input.customerEmail,lines:stuck.input.lines,shipping:stuck.input.shipping,expectedTotalCents:stuck.result.totalCents,taxQuoteId:stuck.result.quoteId}
+ tax.fault='offline';await h.api('/api/stall/checkout',payload,{as:'',status:503});tax.fault=null
+ assert.equal(Number(await free(towel)),Number(before)-1)
+ const config=await h.api('/api/stall/tax/configuration'),{revision,...value}=config
+ await h.api('/api/stall/tax/configuration',{revision,value:value.value??value})
+ assert.equal((await h.api('/api/stall/checkout',payload,{as:'',status:409})).error.code,'TAX_CHANGED')
+ assert.equal(await free(towel),before)
+
+ // The towels sell elsewhere while a buyer pays, and Stripe's answer about the tax is lost. The minute's job records the tax once,
+ // finds the shortage and tells the owner. The yes gives back what was paid, and Stripe takes back exactly the tax it holds.
+ const sold=await kit.buy(await kit.quote({destination,lines:[{sku:towel,quantity:3}]}),{pay:false}),item=pier.items.find(entry=>entry.sku===towel)
+ await pier.command('order.create',{customerId:pier.customer.id,warehouse:'Brisbane',lines:[{itemId:item.id,quantity:'20'}]})
+ tax.fault='cut-sale';assert.ok(await pay(sold));assert.deepEqual((await orderNow(sold)).refunds,[])
+ await later(sold);await kit.minute(120000);order=await orderNow(sold)
+ // Three towels are $15 and take 90+4+15+15 cents of tax, postage $5 takes 41.
+ const [draft]=order.refunds
+ assert.deepEqual([order.status,draft?.status,draft?.amountCents,draft?.taxAllocation.taxCents,order.totalCents,order.tax.taxCents],['shortfall','draft',2165,165,2165,165])
+ assert.deepEqual(told(order),['New order: $21.65','New order, not enough stock: $21.65'])
+ assert.match(h.messages.find(message=>message.subject==='New order: $21.65').text,/Do not send it yet\. Stripe does not hold its sales tax\. The shop asks Stripe again by itself/)
+ const paidBack=()=>[...stripe.refunds.values()].filter(refund=>refund.payment_intent===order.payment.intentId).reduce((n,refund)=>n+refund.amount,0)
+ assert.equal(paidBack(),0,'no money moves by itself')
+ order=await h.command('refund.approve',{orderId:order.id,revision:order.revision,refundId:draft.id});await kit.minute(240000)
+ const back=[...tax.transactions.values()].filter(t=>t.reversal?.original_transaction===order.tax.transactionId),taxOf=t=>[t.shipping_cost,...t.line_items.data].reduce((n,part)=>n+part.amount_tax,0)
+ assert.deepEqual([paidBack(),sales(order).map(taxOf),back.map(taxOf),order.taxOpen],[2165,[165],[-165],undefined])
+}
+
 test('a live sale never passes without tax or records it twice when Stripe Tax fails, an answer is lost, a calculation expires or the address changes',async()=>{
  const kit=await liveShop(),{h,tax,stripe,secret}=kit,destination=address('CA'),lines=[{sku:mug,quantity:1}]
  const setup=()=>h.api('/api/stall/tax/setup'),orderNow=sale=>kit.order(sale.started.orderId),held=()=>tax.transactions.size
@@ -159,6 +221,7 @@ test('a live sale never passes without tax or records it twice when Stripe Tax f
    assert.deepEqual([order.refunds.at(-1).kind,order.refunds.reduce((n,r)=>n+r.amountCents,0),held()],['address_change',order.totalCents,5])
   }
   assert.equal((await setup()).open.length,0)
+  await meetsStock({kit,destination,lines,pay,unpaid,later,orderNow})
 
   // The owner's yes was for live payments. After a change to the other kind of key nothing is sold without tax.
   await h.db.prepare("UPDATE st_tax_commerce SET consent='Enable test-mode taxed sales.'").run()

@@ -67,6 +67,7 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
    assert.ok(![...form.keys()].some(k=>/card|payment_method_data/.test(k)));
    const known=form.get('payment_intent_data[shipping][address][line1]');
    assert.ok(!known||form.get('payment_intent_data[shipping][name]')&&!form.has('shipping_address_collection[allowed_countries][0]'),'an address the shop already has is not asked for again');
+   assert.ok(!form.has('custom_text[shipping_address][message]')||form.has('shipping_address_collection[allowed_countries][0]'),'words beside the address go only on a page that asks for one');
    const now=clock()/1000,expires=Number(form.get('expires_at')??now+86400);
    assert.ok(expires>=now+1800&&expires<=now+86401,'Stripe keeps a payment page open between 30 minutes and 24 hours');
    let total=0;

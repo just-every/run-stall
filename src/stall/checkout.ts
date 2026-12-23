@@ -79,6 +79,8 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   }
   const tax=await checkoutTax(env,p,lines,shippingCents,customerEmail,shipping,qualified?.snapshot,verifiedCustomerEmail),totalCents=tax?.totalCents??netTotalCents
   if(bankTransfer&&tax) fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for taxed checkout.')
+  // Stripe does not ask for this address again, so the tax must have been worked out for it.
+  if(tax&&shopper?.address&&['ship','delivery'].includes(shipping.service.kind)&&!await sameTaxDestination(env,tax,shopper.address))fail('TAX_DESTINATION_CHANGED','The delivery address changed after its sales tax was reviewed. Review the tax again before paying.')
   if(!tax&&p.expectedTotalCents!==undefined&&integer(p.expectedTotalCents,'Reviewed total cents',credit?1:50,99999999)!==totalCents) fail('PRICE_CHANGED','The promotion or total changed. Review the current quote before paying.')
   const id=crypto.randomUUID(),revision=crypto.randomUUID(),at=new Date().toISOString(),includedTax=includedTaxTo(shipping.country)
   const pending:Order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...includedTax,...(shopper?{shopper}:{}),...(bankTransfer?{bankTransfer:true as const,...(includedTax.includedTax?{}:{taxTreatment:'no_tax_recorded' as const})}:{}),...(shippingDetails?{shippingDetails}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:bankTransfer?'awaiting_payment':'checkout_pending',createdAt:at,requestDigest,checkoutKey,...(physicalLines(lines).length?{pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,...(bankTransfer?{}:{hold:newHold()})}:{}),refunds:[]}
@@ -87,7 +89,6 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
    if(!shopper?.address&&shipping.service.kind!=='pickup')fail('ADDRESS_REQUIRED','Choose a delivery address before paying with store credit.',400)
    if(totalCents<=0||credit.creditCents<totalCents)fail('CREDIT_INSUFFICIENT','Store credit must cover the full reviewed total.')
    const shippingDetails=shopper?.address&&(({name,...address})=>({name,address}))(shopper.address)
-   if(tax&&shippingDetails&&!await sameTaxDestination(env,tax,shippingDetails.address))fail('TAX_DESTINATION_CHANGED','The delivery address changed after its sales tax was reviewed. Review the tax again before paying.')
    order={...order,status:'paid',...(shippingDetails?{shippingDetails}:{}),payment:{source:'store_credit',paidAt:at,remainingCreditCents:credit.creditCents-totalCents}}
   }
   // Unique checkout key prevents two orders even if concurrent requests observed no row.
@@ -146,7 +147,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   if(order.erasedAt||!order.customerEmail) fail('ERASED','This customer record was erased.')
   const session=await createCheckout(env,order,allowCreate,authority?.check).catch(async error=>{
    // Nothing was sent to Stripe, so nobody can pay this order any more.
-   if(error instanceof Problem&&error.code==='CHECKOUT_EXPIRED')await closeCheckout(env,order)
+   if(error instanceof Problem&&['CHECKOUT_EXPIRED','TAX_CHANGED'].includes(error.code))await closeCheckout(env,order)
    throw error
   })
   validateSession(order,session)

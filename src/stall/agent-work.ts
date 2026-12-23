@@ -6,7 +6,7 @@ import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
 import { addressChoice, addressLine, addressUndecided } from './address-change'
-import { canceledOrder, physicalLines, Problem, shortageDraft, unrecordedCents, type OpenTax, type Order } from './model'
+import { asksPierAgain, canceledOrder, physicalLines, Problem, shortageDraft, unrecordedCents, type OpenTax, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
@@ -250,7 +250,7 @@ async function readWork(env: Bindings) {
    : order.shipment || order.pickup || order.substitution || (order.shipping && order.shipping.service.kind !== 'ship') || refund
      || order.refunds.some(entry => entry.status === 'succeeded') ? 'finish_shipment' : 'dispatch'
   add(kind, order, order.payment!.paidAt, kind === 'resolve_shortfall' && shortage ? { why: soldOut, amountCents: refundCents }
-   : kind === 'reserve_stock' && order.hold && !order.tax ? { why: askingPier }
+   : kind === 'reserve_stock' && asksPierAgain(order) ? { why: askingPier }
    : kind === 'decide_address' ? addressStep(order) : {})
  }
  for (const row of cases.results) {

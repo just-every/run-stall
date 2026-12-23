@@ -24,8 +24,8 @@ export async function taxCommerceInstallation({tax=taxEdge(),key='synthetic-stal
    const input={id:randomUUID(),destination,customerEmail,lines,shipping:{service:service.code,postalCode:destination.postal_code,quote:service.quote},consent,...extra}
    return {input,result:await h.api('/api/stall/tax/quote',input,{as,status})}
   }
-  async function buy(quoted,{as='',pay=true}={}) {
-   const {input,result}=quoted,payload={idempotencyKey:randomUUID(),customerEmail:input.customerEmail,lines:input.lines,shipping:input.shipping,expectedTotalCents:result.totalCents,taxQuoteId:result.quoteId,...(input.promotionCode?{promotionCode:input.promotionCode}:{})},started=await h.api('/api/stall/checkout',payload,{as})
+  async function buy(quoted,{as='',pay=true,shopper}={}) {
+   const {input,result}=quoted,payload={idempotencyKey:randomUUID(),customerEmail:input.customerEmail,lines:input.lines,shipping:input.shipping,expectedTotalCents:result.totalCents,taxQuoteId:result.quoteId,...(shopper?{shopper}:{}),...(input.promotionCode?{promotionCode:input.promotionCode}:{})},started=await h.api('/api/stall/checkout',payload,{as})
    const session=[...stripe.sessions.values()].find(s=>s.client_reference_id===started.orderId);assert.ok(session)
    if(pay){stripe.pay(session.id,input.destination);const observed=await deliverWebhook(h,secret,session);assert.equal(observed.response.status,200,JSON.stringify(observed.value))}
    return {started,session,payload,order:await order(started.orderId)}

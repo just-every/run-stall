@@ -14,7 +14,7 @@ type QuoteRow={id:string;intent_hash:string;status:string;attempted_at:string|nu
 type Quoted=TaxSnapshot&{purchaseHash:string}
 export const taxPurchaseHash=(env:Bindings,lines:Line[],shippingCents:number,customerEmail:string,shipping:unknown,promotion:unknown)=>protectedTaxHash(env,{lines,shippingCents,customerEmail,shipping,promotion:promotion??null})
 /** A quote opens a payment page for an hour: a registration or rate that changes at Stripe does not change anything in Stall.
- * That page stays payable for a day, and the calculation must still hold when its payment is recorded. */
+ * That page stays payable for up to 35 minutes, or a day when it sells files only, and the calculation must still hold when its payment is recorded. */
 const payableUntil=(tax:Pick<TaxSnapshot,'expiresAt'|'quotedAt'>)=>Math.min(tax.expiresAt-25*3600,(tax.quotedAt??0)+3600)
 const readQuote=(env:Bindings,id:string)=>env.DB.prepare('SELECT * FROM st_tax_quotes WHERE id=?').bind(id).first<QuoteRow>()
 /** What the buyer reads when Stripe Tax gives no usable answer. The code stays, and the owner reads the reason in Settings. */

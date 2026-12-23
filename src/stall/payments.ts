@@ -39,12 +39,25 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
   const details=digitalOnly?undefined:session.collected_information?.shipping_details,known=deliveryAddress(order)
   const taxBillingAddress=digitalOnly&&order.tax?session.customer_details?.address:undefined
   const shippingDetails=known?{name:known.name,address:addressFields(known)}:details?.name&&details?.address?{name:String(details.name),address:addressFields(details.address)}:undefined
-  order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),...(shippingDetails?{shippingDetails}:{}),...(taxBillingAddress?{taxBillingAddress:addressFields(taxBillingAddress)}:{}),payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:new Date().toISOString()},status:'paid'},'payment.confirmed',actor,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]})
+  try {
+   order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),...(shippingDetails?{shippingDetails}:{}),...(taxBillingAddress?{taxBillingAddress:addressFields(taxBillingAddress)}:{}),payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:new Date().toISOString()},status:'paid'},'payment.confirmed',actor,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]})
+  } catch(error) {
+   // Stripe's message and the minute's run can confirm one payment in the same moment. The first to save it does the rest.
+   const latest=await readOrder(env.DB,order.id)
+   if(latest.revision===order.revision||latest.payment?.sessionId!==session.id) throw error
+   return latest
+  }
  }
  try {
   await refreshRisk(env,order)
   order=await sendConfirmation(env,order)
   return await reservePaid(env,order,actor)
+ } catch(error) {
+  // The other one may also have set the goods aside first.
+  if(error instanceof Problem) throw error
+  const latest=await readOrder(env.DB,order.id)
+  if(latest.revision===order.revision||!latest.reservation) throw error
+  return latest
  } finally { if(first) await tellOwner(env,order.id) }
 }
 export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise<Order> {

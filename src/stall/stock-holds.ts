@@ -64,8 +64,9 @@ export function claimStock(db: D1Database, order: Order, read: StockRead) {
  )<=? THEN 1 ELSE 0 END`).bind(line.itemId, horizon(), JSON.stringify(read.inPier), JSON.stringify(read.held), read.at, read.free.get(line.itemId!) ?? 0))
 }
 
-/** Paid orders that Pier has not answered for yet. The minute's run asks again. */
+/** Paid orders that Pier has not answered for yet. The minute's run asks again. One whose sales tax is still open gets
+ * its stock together with that tax. */
 export async function paidWithoutStock(db: D1Database) {
- const { results } = await db.prepare(`SELECT o.id FROM st_orders o WHERE ${holding} AND ${field('payment')} IS NOT NULL AND ${field('tax')} IS NULL ORDER BY random() LIMIT 20`).bind(horizon()).all<{ id: string }>()
+ const { results } = await db.prepare(`SELECT o.id FROM st_orders o WHERE ${holding} AND ${field('payment')} IS NOT NULL AND (${field('tax')} IS NULL OR ${field('tax.transactionId')} IS NOT NULL) ORDER BY random() LIMIT 20`).bind(horizon()).all<{ id: string }>()
  return results.map(row => row.id)
 }

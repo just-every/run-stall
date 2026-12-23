@@ -1,5 +1,6 @@
 import type { Bindings } from '../../auth.server'
 import { Problem } from '../model'
+import { tellOwner } from '../order-mail'
 import { reservePaid } from '../payments'
 import { readOrder } from '../store'
 import { requireTaxMode } from './commerce-provider'
@@ -26,7 +27,8 @@ export async function settleOpenTax(env:Bindings,now=Date.now()) {
    let order=read
    requireTaxMode(env,order.tax!)
    for(const refund of order.refunds)order=await ensureRefundTax(env,order,refund)
-   if(!order.tax!.transactionId)await reservePaid(env,order)
+   // The owner's first mail could not know yet that the goods are short.
+   if(!order.tax!.transactionId&&(await reservePaid(env,order)).status==='shortfall')await tellOwner(env,id,'stall-short-order')
   }
   // The order names what is still open, or another write came first. The next run asks again.
   catch(error) {if(!(error instanceof Problem)&&(await readOrder(env.DB,id)).revision===read.revision)throw error}

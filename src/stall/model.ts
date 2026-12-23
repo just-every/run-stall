@@ -48,6 +48,8 @@ export const canceledOrder=(order:Pick<Order,'refunds'|'shipment'>)=>!shipmentSt
 export const caseRefundDraft=(order:Pick<Order,'refunds'|'shipment'>)=>order.refunds.some(r=>r.returnCaseId&&r.status==='draft'&&!(r.kind==='cancellation'&&shipmentStarted(order.shipment)))
 /** The whole refund Stall drafts when a paid order finds too little stock. It is a proposal: any other way out replaces it. */
 export const shortageDraft=(refund:Pick<Refund,'status'|'preparedBy'>)=>refund.status==='draft'&&refund.preparedBy==='stall'
+/** A paid order whose goods Pier has not set aside. The minute's run asks Pier again, once Stripe holds its sales tax. */
+export const asksPierAgain=(order:Pick<Order,'hold'|'tax'>)=>!!order.hold&&(!order.tax||!!order.tax.transactionId)
 export { shopCurrency,homeCountry as shopCountry } from './market'
 export type DeliveryEstimate={earliest:string;latest:string}
 export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'|'digital'};country?:Country;postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];estimate?:DeliveryEstimate;place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}

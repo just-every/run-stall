@@ -9,7 +9,8 @@ import { orderSums } from './order-sums'
 import { learnRefusal } from './customers/stops'
 import { canTell, didNotAsk, isStale, isStop, type MailRefusal } from './order-notices'
 import { addressChoice, addressLine, addressUndecided } from './address-change'
-import { physicalLines, shortageDraft, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
+import { openTaxForPerson } from './tax/open-tax'
+import { asksPierAgain, physicalLines, shortageDraft, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 export const plainHtml = (text: string) => `<pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`
@@ -99,7 +100,7 @@ export async function tellOwner(env: Bindings, orderId: string, mail: 'stall-new
    '', `Total: ${total}`,
    ...(short ? ['', 'There is not enough stock for this order. It is paid, so decide what to do before you promise a delivery.',
     ...(refund ? [`A refund of ${money(refund.amountCents, order.currency)} is ready on the order. No money goes back until you approve it.`] : [])] : []),
-   ...(open ? ['', order.hold && !order.tax ? 'Its stock is not set aside in Pier yet. The shop does not sell these pieces to anyone else, and it asks Pier again every minute.' : 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
+   ...(order.taxOpen ? ['', `Do not send it yet. Stripe does not hold its sales tax. ${openTaxForPerson.includes(order.taxOpen.code) ? order.taxOpen.message : 'The shop asks Stripe again by itself and sets the stock aside after that.'}`] : open ? ['', asksPierAgain(order) ? 'Its stock is not set aside in Pier yet. The shop does not sell these pieces to anyone else, and it asks Pier again every minute.' : 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
    ...(address ? ['', `Do not send it yet. ${addressLine(order)} ${addressChoice}`] : []),
    '', `Open your shop desk: ${env.AUTH_ORIGIN}/app`,
   ].join('\n')
