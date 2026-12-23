@@ -78,10 +78,12 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  const parcels=new Map(previous?.dispatches?.filter(d=>d.parcel).map(d=>[d.id,d.parcel]))
  let confirmedId:string|undefined
  if(previous?.approval) {
-  const parcel={id:previous.id,preparedBy:previous.preparedBy,approval:previous.approval,...(previous.batchId?{batchId:previous.batchId}:{}),...(previous.tracking?{tracking:previous.tracking}:{})}
   // After a lost reply the exact reference and lines can recover an attempt.
   // Once Pier supplies an ID, it must match on every delegated refresh too.
   const receiptId=commandId?work?.providerId:previous.pierShipmentId
+  // An agent's parcel is matched again on every refresh. Its typed number is kept only with the parcel by then.
+  const tracking=previous.tracking??(receiptId?parcels.get(receiptId)?.tracking:undefined)
+  const parcel={id:previous.id,preparedBy:previous.preparedBy,approval:previous.approval,...(previous.batchId?{batchId:previous.batchId}:{}),...(tracking?{tracking}:{})}
   const canMatch=commandId
    ?work||(!delegated&&!previous.lines&&complete&&dispatched.length===1)
    :receiptId&&(delegated||!parcels.has(receiptId))

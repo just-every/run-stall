@@ -689,7 +689,8 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  await invoke('order.list', { orderId }, cases, 403)
  const first = await orderView()
  assert.deepEqual(first, { orderId, revision: order.revision, status: 'reserved', shipment: 'none', service: 'ship' })
- const dispatch = write({ orderId, revision: first.revision })
+ const trackingNumber = '9400 1000 0000 0000 0000 01'
+ const dispatch = write({ orderId, revision: first.revision, trackingNumber })
  await invoke('shipment.dispatch', dispatch, reader, 403)
  assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, revision: randomUUID() }))), 'changed')
  assert.equal(refusal(await invoke('shipment.dispatch', write({ ...dispatch, lines: [] }))), 'undeclared_arguments')
@@ -698,7 +699,10 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  // Order search reads the saved receipt without refreshing it from Pier.
  const saved = (await shop.api('/api/stall/orders')).orders.find(o => o.id === orderId)
  const [receipt] = saved.shipment.dispatches
- assert.deepEqual(receipt.tracking, [])
+ assert.deepEqual(receipt.tracking, [{ trackingCode: trackingNumber }])
+ const other = await sale()
+ assert.equal(refusal(await invoke('shipment.dispatch', write({ orderId: other.id, revision: other.revision, trackingNumber: 'USPS 9400100000000000000001' }))), 'tracking_used')
+ await shop.command('order.cancel', { orderId: other.id, revision: other.revision, reason: 'Not needed' })
  assert.equal(receipt.trackingNotice.status, 'suppressed')
  assert.equal(receipt.parcel.id, shipped.parcelId)
  assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)

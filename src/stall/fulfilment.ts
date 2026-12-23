@@ -5,10 +5,10 @@ import { sendPickupReady } from './order-mail'
 import { allocateShipment,approvedShipmentLines,assertOriginalPier,decimal,dispatchOrder,fullyReserved,matchesShipment,pierState,remainingShipmentLines,reservedShipmentLines,SCALE } from './pier'
 import { observePierWork } from './pier-work'
 import { refuseUndecided } from './address-change'
-import { parcelTracking } from './parcel-tracking'
+import { ordersWithTracking,parcelTracking } from './parcel-tracking'
 import { observeShipment } from './shipment-sync'
-import { readOrder,saveOrder,type OrderWriteContext } from './store'
-import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,type Actor,type Approval,type Order } from './model'
+import { orders,readOrder,saveOrder,type OrderWriteContext } from './store'
+import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,type Actor,type Approval,type Order,type ParcelTracking } from './model'
 export function approvalAuthority(a:Approval,right='fulfillment') {
  return {
   sql:`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))`,
@@ -52,17 +52,25 @@ function refuseUnready(order:Order) {
  if(!order.shipment) {refuseUnrecorded(order);refuseUndecided(order)}
 }
 /** Checked before the owner is asked: their yes could not send this parcel. One that was begun is judged when the call runs. */
-export async function checkDispatch(db:D1Database,p:{orderId:string;revision:string}) {
+type Dispatch={orderId:string;revision:string;tracking?:ParcelTracking}
+/** The number an agent gives for a parcel. One that another customer already got is a mix-up, and no person looks at it here. */
+async function agentTracking(db:D1Database,p:Dispatch) {
+ const tracking=parcelTracking(p.tracking)
+ if(tracking&&ordersWithTracking(await orders(db),p.orderId,'',tracking).length) fail('TRACKING_USED','Another order already has this tracking number.')
+ return tracking
+}
+export async function checkDispatch(db:D1Database,p:Dispatch) {
  const order=await readOrder(db,p.orderId)
  if(order.shipment?.status==='pending') return
  if(order.erasedAt||!order.payment) fail('NOT_FOUND','Paid order not found.',404)
  exactRevision(order,p)
  refuseUnready(order)
  if(order.shipment) fail('SHIPMENT','Leave the existing shipment to its original workflow.')
+ await agentTracking(db,p)
 }
 // A delegation covers the entire original reservation. Never consume a desk
 // draft, substitute goods, collect a pickup or authorize a different parcel.
-export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:string;revision:string},operationId:string) {
+export async function dispatchReserved(env:Bindings,actor:Actor,p:Dispatch,operationId:string) {
  if(actor.businessTool!=='stall.shipment.dispatch'||!actor.businessConsent||!actor.businessGuards) fail('FORBIDDEN','Use signed dispatch authority.',403)
  const db=env.DB
  let order=await readOrder(db,p.orderId)
@@ -104,9 +112,9 @@ export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:strin
    SELECT 1 FROM st_return_cases c WHERE c.order_id=st_orders.id AND c.kind='cancellation' AND c.state IN ('requested','accepted'))`)
   .bind(order.id,revision)
  if(!existing) {
-  const by=actorLabel(actor)
+  const by=actorLabel(actor),tracking=await agentTracking(db,p)
   order=await saveOrder(env,{...order,shipment:{id:operationId,reference:'parcel-'+operationId,status:'pending',
-   preparedBy:by,approval:{...approval(actor,order.revision),by},lines:reservedShipmentLines(order)}},
+   preparedBy:by,approval:{...approval(actor,order.revision),by},lines:reservedShipmentLines(order),...(tracking?{tracking}:{})}},
    'shipment.delegated',actor,'pier',{before:[guard(order.revision)]})
  }
  assertParcelAvailable(order)

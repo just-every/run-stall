@@ -397,7 +397,7 @@ owner for a first message of its kind. Each mail below follows from something el
 | Mail | What sends it |
 | --- | --- |
 | Order confirmation | The customer paid, or a person recorded the payment. |
-| Tracking for a parcel you sent with \`stall.shipment.dispatch\` | A person, from the order. Or Stall, if the owner chose once that it sends the mail about agents' work. |
+| Tracking for a parcel you sent with \`stall.shipment.dispatch\`. Give its \`trackingNumber\` there | A person, from the order. Or Stall, if the owner chose once that it sends the mail about agents' work. |
 | Return you accepted with \`stall.return.accept\` | The same as tracking. |
 | Refund, or cancellation paid back | A person approved the refund. |
 | Ready for pickup | A person marked the order ready. |
@@ -459,7 +459,7 @@ show operational status without customer contact details, notes or files.
 
 \`\`\`json
 {"name":"stall.order.list","arguments":{}}
-{"name":"stall.shipment.dispatch","arguments":{"orderId":"<paid UUID>","revision":"<order revision>","idempotency_key":"<fresh UUID>"}}
+{"name":"stall.shipment.dispatch","arguments":{"orderId":"<paid UUID>","revision":"<order revision>","trackingNumber":"<carrier's number, if you have it>","idempotency_key":"<fresh UUID>"}}
 {"name":"stall.return.list","arguments":{}}
 {"name":"stall.return.accept","arguments":{"caseId":"<case UUID>","revision":"<case revision>","orderRevision":"<order revision>","idempotency_key":"<fresh UUID>"}}
 {"name":"stall.return.prepare_refund","arguments":{"caseId":"<inspected case UUID>","orderId":"<order UUID>","revision":"<order revision>","idempotency_key":"<fresh UUID>"}}

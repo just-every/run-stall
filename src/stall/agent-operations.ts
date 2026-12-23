@@ -25,10 +25,12 @@ const external: ToolDefinition['classify'] = () => [{ class: 'external', facts: 
 const dispatch = surface.tools.find(t => t.name === 'stall.shipment.dispatch')!
 const prepareRefund = surface.tools.find(t => t.name === 'stall.return.prepare_refund')!
 const accept = surface.tools.find(t => t.name === 'stall.return.accept')!
+const parcel = (args: Record<string, unknown>) => ({ orderId: String(args.orderId), revision: String(args.revision), ...(args.trackingNumber === undefined ? {} : { tracking: { trackingCode: String(args.trackingNumber) } }) })
 /** What to do about an order that no yes could send. */
 const notSent = (error: unknown) => 'No parcel was sent. ' + ({
  ADDRESS_DECISION: 'Tell the owner what differs. The choice is made on the order in the desk; stall.work.list shows when it is.',
  TAX_OPEN: 'The owner was not asked. Find the order in stall.work.list: record_tax says who does what. Send it once the list shows dispatch for it, with the revision it has then.',
+ TRACKING_USED: 'Check the number on the label. If it is right, a person sends this order from the desk.',
  CHANGED: 'Read the order again with stall.order.list. If it is still reserved, call with its current revision and a new idempotency key.',
 }[error instanceof Problem ? error.code : ''] ?? 'Find the order in stall.work.list. It says what has to happen first and who does it.')
 const explanation = 'Your request meets the published return rules. The shop will inspect the goods on receipt.'
@@ -55,11 +57,11 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
   defineTool({
    ...dispatch, classes: ['external'],
    async classify(args, ctx, completed) {
-    if (!completed && !ctx.approvers.length) await checkDispatch(ctx.db, { orderId: String(args.orderId), revision: String(args.revision) }).catch(error => commerceRefusal(error, { next: notSent(error) }))
+    if (!completed && !ctx.approvers.length) await checkDispatch(ctx.db, parcel(args)).catch(error => commerceRefusal(error, { next: notSent(error) }))
     return external(args, ctx, completed)
    },
    target: args => ({ kind: 'order', id: String(args.orderId) }),
-   inputSchema: fields({ orderId: uuid, revision: uuid }),
+   inputSchema: fields({ orderId: uuid, revision: uuid, trackingNumber: { type: 'string', minLength: 1, maxLength: 100 } }, ['orderId', 'revision']),
    outputSchema: fields({ orderId: uuid, revision: uuid, status: { const: 'shipped' }, parcelId: uuid }),
    summary: (args, { db }) => dispatchSummary(db, args),
    async run(args, ctx) {
@@ -67,11 +69,11 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
     authorizeCommand(actor, 'shipment.approve')
     try {
      const connected = env.RER_DEMO === '1' ? env : await withConnections(env)
-     const order = await dispatchReserved(connected, actor, { orderId: String(args.orderId), revision: String(args.revision) }, ctx.operationId)
+     const order = await dispatchReserved(connected, actor, parcel(args), ctx.operationId)
      return { result: { orderId: order.id, revision: order.revision, status: order.status, parcelId: order.shipment!.id } }
     } catch (error) {
      commerceRefusal(error, {
-      next: error instanceof Problem && ['ADDRESS_DECISION', 'TAX_OPEN'].includes(error.code) ? notSent(error)
+      next: error instanceof Problem && ['ADDRESS_DECISION', 'TAX_OPEN', 'TRACKING_USED'].includes(error.code) ? notSent(error)
        : 'Do not resubmit. A parcel may be pending or already dispatched. Check stall.order.list and ask the owner to refresh the shop and match the original parcel in Pier.',
      })
     }

@@ -129,7 +129,9 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   const canceled = await cancel('canceled@example.test'), day = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'America/Chicago' }).format(new Date())
   assert.deepEqual(written('canceled@example.test').map(({ subject, text }) => [subject, text.split('\n\nOrder: ')[0]]), [['Your order is canceled',
    `Your order is canceled and will not be sent. $${(canceled.totalCents / 100).toFixed(2)} was refunded on ${day}.\nIt goes back to the way you paid. Your bank may take 5 to 10 days to show it.\n\nThe shop says: The last mug broke.`]])
-  assert.equal((await h.api('/api/stall/checkout/confirm', { orderId: canceled.id }, { as: '' })).canceled, true, 'the page the customer kept open no longer promises a parcel')
+  const seen = as => h.api('/api/stall/checkout/confirm', { orderId: canceled.id }, { as })
+  assert.equal((await seen(await h.signIn('canceled@example.test'))).canceled, true, 'the page the customer opens again no longer promises a parcel')
+  assert.deepEqual(await seen(''), { status: 'paid' }, 'an order number alone shows nobody what became of the order')
   const off = await cancel('canceled-off@example.test', { code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off' }), [notice] = off.customerNotices
   assert.deepEqual([notice.status, notice.kind], ['failed', 'cancellation'])
   refusal = undefined

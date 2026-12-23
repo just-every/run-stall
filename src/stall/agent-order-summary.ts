@@ -62,7 +62,7 @@ export const dispatchSummary = (db: D1Database, args: Args) => aboutOrder(db, St
  const to = order.shippingDetails?.address
  const place = to && [to.city, to.state, ...(namesCountry ? [countryName(to.country)] : [])].filter(Boolean).join(', ')
  return { items: [exactly('The warehouse sends the whole order.', args.revision), ...physicalLines(order.lines).map(line => 'Send ' + item(order, line)),
-  ...(place ? [`Goes to: ${place}`] : []), ...paid(order), mailRule] }
+  ...(place ? [`Goes to: ${place}`] : []), ...(args.trackingNumber ? [`Tracking number for the customer: ${args.trackingNumber}`] : []), ...paid(order), mailRule] }
 })
 
 export const requestSummary = (db: D1Database, args: Args) => aboutOrder(db, String(args.orderId), [args.revision], order => ({

@@ -200,7 +200,7 @@
     {
       "name": "stall.shipment.dispatch",
       "title": "Send an order",
-      "description": "Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. The tracking mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery.",
+      "description": "Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Give trackingNumber when you have the carrier's number: the tracking mail brings it to the customer. That mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery.",
       "scope": "fulfillment:dispatch",
       "readOnly": false,
       "classes": ["external"],
