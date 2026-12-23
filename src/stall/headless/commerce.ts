@@ -93,7 +93,7 @@ export async function ownOrders(env:Bindings,a:App,c:Customer,url:URL) {
 export async function cartQuote(env:Bindings,a:App,c:Customer,id:string,p:any) {
  const found=await cart(env,a,c,id),lines=JSON.parse(found.value_json),to=quoteDestination(p),quote=await quoteShipping(env.DB,await priceLines(env,lines),to)
  const promotion=p.shipping!==undefined||quote.services.length===1
-  ? await promotionQuote(env,{lines,customerEmail:c.actor.email,promotionCode:p.promotionCode,shipping:p.shipping??to},c.actor.email.toLowerCase())
+  ? await promotionQuote(env,{lines,customerEmail:c.actor.email,promotionCode:p.promotionCode,shipping:p.shipping??to},c.id,c.actor.email.toLowerCase())
   : undefined
  await fenced(env,a,c);return {...quote,...(promotion?{promotion}:{})}
 }

@@ -533,6 +533,15 @@ test('unpaid checkouts hold promotion budget only until Stripe reports they can 
   for(let n=10;n<200&&!refused;n++){const response=await buy(n,9,'SYNTHETIC-STALL-1335');if(response.status!==200)refused=response}
   assert.equal(refused?.status,429);assert.equal((await refused.json()).error.code,'RATE_LIMIT');
   assert.equal((await buy(200,10,'SYNTHETIC-STALL-1335')).status,200,'another client still checks out');
+  // A right code is checked as often as the basket changes. Wrong codes share one small allowance across the shop's doors.
+  const ask=async(door,promotionCode,client)=>{const response=await h.request('/api/stall/'+door,{method:'POST',as:'',headers:{'cf-connecting-ip':'198.51.100.'+client},body:{lines,customerEmail:'codes@example.test',promotionCode,expectedTotalCents:2450,idempotencyKey:randomUUID()}});return [response.status,(await response.json()).reason]};
+  for(let n=0;n<15;n++)assert.deepEqual(await ask('promotions/quote','SYNTHETIC-STALL-1335',1),[200,'QUALIFIED']);
+  for(let n=0;n<5;n++) {
+   assert.deepEqual(await ask('promotions/quote','SYNTHETIC-WRONG-'+n,1),[200,'UNKNOWN_CODE']);
+   assert.equal((await ask('checkout','SYNTHETIC-WRONG-'+n,1))[0],409);
+  }
+  for(const door of ['promotions/quote','checkout'])assert.equal((await ask(door,'SYNTHETIC-WRONG',1))[0],429);
+  assert.deepEqual(await ask('promotions/quote','SYNTHETIC-STALL-1335',2),[200,'QUALIFIED'],'another client is not held up');
  } finally {await h.close();await pier.close()}
 });
 async function reviseProduct(h,sku,name,unitCents) {

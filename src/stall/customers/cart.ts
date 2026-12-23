@@ -111,7 +111,7 @@ export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
  }
  if(value.paymentMethod&&value.paymentMethod!=='stripe'&&priced.lines.some(line=>line.digitalFile))
   fail('DIGITAL_CHECKOUT','Digital files are delivered through verified Stripe checkout.',400)
- const promotion=await purchasePromotion(env,{...value,customerEmail},priced,verified)
+ const promotion=await purchasePromotion(env,{...value,customerEmail},priced,verified,ctx.client)
  const tax=await checkoutTax(env,{taxQuoteId:value.taxQuoteId,expectedTotalCents:value.taxTotalCents},priced.lines,priced.shippingCents-(promotion?.snapshot.shippingDiscountCents??0),customerEmail,priced.shipping,promotion?.snapshot,verified)
  if(tax&&priced.shipping.service.kind!=='digital'&&details?.address&&tax.destinationHash!==await taxDestinationHash(env,details.address))fail('TAX_ADDRESS','Calculate tax for this exact delivery address before reviewing checkout.')
  const totalCents=tax?.totalCents??(priced.totalCents-(promotion?.discountCents??0))

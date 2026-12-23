@@ -11,7 +11,7 @@ import { taxReadiness } from './index'
 type QuoteRow={id:string;intent_hash:string;status:string;provider_id:string|null;result_json:string|null;order_id:string|null;restored:number}
 export const taxPurchaseHash=(env:Bindings,lines:Line[],shippingCents:number,customerEmail:string,shipping:unknown,promotion:unknown)=>protectedTaxHash(env,{lines,shippingCents,customerEmail,shipping,promotion:promotion??null})
 /** Shared priced purchase boundary. Extended line cents and net shipping are fixed here. */
-export async function quoteTax(env:Bindings,p:any,verifiedCustomerEmail?:string) {
+export async function quoteTax(env:Bindings,p:any,client:string,verifiedCustomerEmail?:string) {
  const mode=await taxCommerceState(env)
  if(mode.requiresReview)fail('TAX_CONFIGURATION','The owner must review restored tax sale authority before checkout can accept payments.',503)
  if(!mode.enabled)fail('TAX_DISABLED','Taxed sales have not been separately enabled by the shop owner.',409)
@@ -24,7 +24,7 @@ export async function quoteTax(env:Bindings,p:any,verifiedCustomerEmail?:string)
  const code=p.promotionCode===undefined?undefined:promotionCode(p.promotionCode),priced=await priceSelection(env,selectLines(p.lines),undefined,p.shipping)
  if(priced.shipping.service.kind==='pickup')fail('TAX_DESTINATION','Taxed pickup checkout is not supported. Choose delivery.',409)
  if(priced.shipping.postalCode&&priced.shipping.postalCode!==destination.postal_code.slice(0,5))fail('TAX_ADDRESS','The tax destination must match the reviewed shipping ZIP code.',409)
- const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail)
+ const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail,client)
  const shippingCents=priced.shippingCents-(qualified?.snapshot.shippingDiscountCents??0),subtotal=priced.totalCents-(qualified?.discountCents??0)
  const expected=priced.lines.map((line,i)=>{const taxCode=config.categories.find(c=>c.sku===line.sku)?.taxCode;if(!taxCode)fail('TAX_CONFIGURATION','An explicit Stripe Tax code is missing for a selected SKU.',503);return {reference:'line-'+i,quantity:line.quantity,amount:integer(line.quantity*line.unitCents-(qualified?.snapshot.lineDiscounts?.find(l=>l.sku===line.sku)?.discountCents??0),'Extended line cents',0,99999999),taxCode,sku:line.sku}})
  const evidence=verifiedCustomerEmail===customerEmail?await env.DB.prepare('SELECT id,revision FROM st_tax_exemptions WHERE customer_email=? AND state=? AND revoked=0 AND restored=0 AND expires_on>=? ORDER BY reviewed_at DESC,id LIMIT 1').bind(customerEmail,destination.state,new Date().toISOString().slice(0,10)).first<{id:string;revision:string}>():null

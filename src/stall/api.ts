@@ -181,7 +181,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
   if(path==='/api/stall/tax/mode'&&request.method==='GET')return json(await publicTaxCommerce(env))
   if(path==='/api/stall/tax/quote'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s checkout to review tax.',403)
-   return json(await quoteTax(env,await body(request),await verifiedTaxCustomer(request,env)))
+   return json(await quoteTax(env,await body(request),await clientKey(env,request),await verifiedTaxCustomer(request,env)))
   }
   if(path==='/api/stall/checkout'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own checkout page.',403)

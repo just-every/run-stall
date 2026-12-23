@@ -53,7 +53,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   } else if(!credit&&!paymentsReady(env)) fail('STRIPE_UNAVAILABLE','Connect Stripe on Settings before accepting payments.',503)
   const priced=await priceSelection(env,selection,undefined,p.shipping)
   if(priced.shipping.service.kind!=='digital'&&shopper?.address&&shopper.address.country!==(priced.shipping.country??'US'))fail('DESTINATION_UNAVAILABLE',delivers(shopper.address.country)?'Review shipping for the delivery address country.':`This checkout currently serves ${adjectives(shipsTo,'and')} delivery only.`,400)
-  const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail)
+  const qualified=await purchasePromotion(env,{...p,customerEmail,promotionCode:code},priced,verifiedCustomerEmail,client)
   // Automatic offers reserve the same shared budget as explicit codes.
   if(qualified&&client!==undefined)await rate(env,'promotion-checkout:'+client,5)
   if(qualified&&p.expectedTotalCents===undefined)fail('REVIEW_REQUIRED','Review the promotion and exact total before creating checkout.',400)
