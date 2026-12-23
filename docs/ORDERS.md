@@ -6,7 +6,7 @@ Order, payment, approval and shipment times show their time-zone abbreviation. T
 
 ## Follow payment and stock
 
-Customers select products at `/shop`, enter their email, select **Review order**, then **Pay … with Stripe**. Stripe hosts payment and collects delivery details. Card details never enter Stall. Returning to `/order` does not mark an order paid.
+Customers select products at `/shop`, enter their email, select **Review order**, then **Pay … with Stripe**. Stripe hosts payment and collects delivery details. Card details never enter Stall. Returning to `/order` does not mark an order paid. Stall emails the owner's address once for each order paid in the shop, with the items, the total and a warning when the stock does not cover it.
 
 | State | What to do |
 | --- | --- |

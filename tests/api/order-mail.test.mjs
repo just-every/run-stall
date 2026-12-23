@@ -38,6 +38,15 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   refusal = undefined
   held = await send(held)
   assert.equal(held.confirmation.status, 'sent')
+
+  // The owner hears of each paid order once, however often Stripe repeats itself.
+  const told = () => h.messages.filter(entry => entry.to === 'owner@example.test' && entry.subject.startsWith('New order')), before = told().length
+  const bought = await purchase(h, edge, { email: 'owner-hears@example.test', skus: ['MUG-BLUE'], quantities: [2] }), paid = edge.pay(bought.session.id)
+  await deliverWebhook(h, secret, paid)
+  await deliverWebhook(h, secret, paid)
+  assert.equal(told().length, before + 1)
+  assert.match(told().at(-1).subject, /^New order: \$/)
+  assert.match(told().at(-1).text, /^This is a test payment\. No money moved\.\n\n2 × Blue ceramic mug\n\nTotal: \$[\d.]+\n\nOpen your shop desk: https:\/\/\S+\/app$/)
   assert.equal((await send(held, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
 
   // A reply address the owner can fix behaves the same way.
@@ -47,10 +56,10 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
 
   // Stop means stop, on this order and on the next.
   for (const code of ['business_mail_recipient_opted_out', 'business_mail_recipient_did_not_ask']) {
-   const email = `${code}@example.test`, first = await buy(email, { error: code }), count = h.messages.length
+   const email = `${code}@example.test`, first = await buy(email, { error: code }), written = () => h.messages.filter(message => message.to === email).length, count = written()
    assert.equal((await send(first, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
    assert.deepEqual((await buy(email)).confirmation.refusal, { code })
-   assert.equal(h.messages.length, count, 'nobody writes to them again')
+   assert.equal(written(), count, 'nobody writes to them again')
   }
 
   // A basket reminder waits for the owner, and a stop ends all marketing mail to that person.
