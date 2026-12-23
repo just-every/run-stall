@@ -274,7 +274,7 @@ test('EXTEND-001: taxed digital checkout uses the reviewed billing address witho
   const firstQuote=await quote();
   assert.ok(firstQuote.taxCents>0);
   assert.equal([...tax.calculations.values()][0].calculation.customer_details.address_source,'billing');
-  const wrong=await buy(firstQuote,{...destination,line1:'2 Maker Lane'});
+  const wrong=await buy(firstQuote,{...destination,line1:'2 synthetic-stall-street'});
   const rejected=await deliverWebhook(h,signing,wrong.session);
   assert.equal(rejected.value.error.code,'TAX_DESTINATION_CHANGED');
   await h.api(downloadPath(wrong.id),undefined,{as:wrong.cookie,status:409});

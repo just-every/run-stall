@@ -4,13 +4,13 @@ import type { TaxItem,TaxJurisdiction } from './commerce-provider'
 import type { TaxRefundAllocation } from './transactions'
 
 /** Cumulative rounding assigns the last cent to the final returned quantity. */
-function share(value:number,before:number,amount:number,total:number) {
+export function share(value:number,before:number,amount:number,total:number) {
  const rounded=(quantity:number)=>Number((2n*BigInt(value)*BigInt(quantity)+BigInt(total))/(2n*BigInt(total)))
  return rounded(before+amount)-rounded(before)
 }
 const same=(a:TaxJurisdiction,b:TaxJurisdiction)=>a.level===b.level&&a.name===b.name&&a.state===b.state&&a.ratePercent===b.ratePercent
 /** Stripe's reversal names no jurisdiction, so the refund tax is split over the original sale's provider breakdown by what remains unreversed; the largest remainders take the odd cents and the last return clears every jurisdiction exactly. */
-function attribute(taxCents:number,original:TaxJurisdiction[],reversed:TaxJurisdiction[][],taxableCents:(j:TaxJurisdiction)=>number):TaxJurisdiction[] {
+export function attribute(taxCents:number,original:TaxJurisdiction[],reversed:TaxJurisdiction[][],taxableCents:(j:TaxJurisdiction)=>number):TaxJurisdiction[] {
  const remaining=original.map(j=>j.amountCents-reversed.reduce((n,list)=>n+(list.find(r=>same(r,j))?.amountCents??0),0)),pool=remaining.reduce((n,v)=>n+v,0)
  if(!original.length||taxCents<=0||pool<taxCents)return []
  const floors=remaining.map(v=>Math.floor((taxCents*v)/pool)),order=remaining.map((v,i)=>({i,rest:taxCents*v%pool})).sort((a,b)=>b.rest-a.rest||a.i-b.i)
@@ -31,6 +31,9 @@ export function refundTaxAllocation(order:{movedFrom?:Order['movedFrom'];promoti
  if(!order.tax.transactionId)fail('TAX_RECOVERY','Record the paid order’s original Stripe Tax transaction before preparing a refund.')
  if(refund.kind==='goodwill')return undefined
  const committed=order.refunds.filter(r=>['pending','succeeded'].includes(r.status))
+ // A share that Stripe took out of an earlier refund has no goods with it, so quantities alone do not show what is left to give back.
+ const shares=committed.filter(r=>r.taxTreatment==='proportional_tax_reversed')
+ if(shares.some(r=>!r.taxAllocation))fail('TAX_RECOVERY','Stripe has not yet confirmed the sales tax of an earlier refund on this order. Stall keeps asking. Prepare this refund after that.')
  let shippingCents=0,shippingTaxCents=0,shippingJurisdictions:TaxJurisdiction[]=[],lines:TaxItem[]=[]
  if(refund.kind==='shipping'||(refund.kind==='cancellation'&&order.shippingCents)) {
   shippingCents=refund.kind==='shipping'?refund.amountCents:order.shippingCents!
@@ -46,5 +49,13 @@ export function refundTaxAllocation(order:{movedFrom?:Order['movedFrom'];promoti
   const taxCents=share(tax.taxCents,before,line.quantity,source.quantity)
   return {...tax,amount:refundedLineCents(order,line.sku,line.quantity),quantity:line.quantity,taxCents,taxableCents:share(tax.taxableCents,before,line.quantity,source.quantity),exemptCents:share(tax.exemptCents,before,line.quantity,source.quantity),jurisdictions:attribute(taxCents,tax.jurisdictions,committed.map(r=>r.taxAllocation?.lines.find(l=>l.reference===tax.reference)?.jurisdictions??[]),j=>share(j.taxableCents,before,line.quantity,source.quantity))}
  })
+ if(shares.length) {
+  const spent=committed.flatMap(r=>r.taxAllocation?[r.taxAllocation]:[]),sum=(values:number[])=>values.reduce((n,v)=>n+v,0)
+  const over=lines.some(line=>{
+   const paid=order.tax!.lines.find(l=>l.reference===line.reference)!,before=spent.flatMap(a=>a.lines.filter(l=>l.reference===line.reference))
+   return sum(before.map(l=>l.amount))+line.amount>paid.amount||sum(before.map(l=>l.taxCents))+line.taxCents>paid.taxCents
+  })||sum(spent.map(a=>a.shippingCents))+shippingCents>(order.shippingCents??0)||sum(spent.map(a=>a.shippingTaxCents))+shippingTaxCents>order.tax.shippingTaxCents
+  if(over)fail('REFUND_LIMIT','Part of this value and its sales tax already went back in an earlier refund. Refund what is left as goodwill that takes back its share of the tax.')
+ }
  return {lines,shippingCents,shippingTaxCents,taxCents:lines.reduce((n,l)=>n+l.taxCents,shippingTaxCents),shippingJurisdictions}
 }

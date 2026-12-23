@@ -58,7 +58,11 @@ const saleParts = (order: Order) => [...order.lines.map((_, index) => goods(orde
 
 function refundParts(order: Order, index: number): Part[] {
  const refund = order.refunds[index], { taxAllocation, amountCents } = refund
- if (refund.kind === 'goodwill' || refund.kind === 'cancellation') return [{ kind: 'other', description: refund.kind === 'cancellation' ? 'Rest of a canceled order' : refund.cause ? 'Lost parcel' : 'Goodwill', quantity: 1, cents: amountCents, tax: order.tax ? 0 : null, taxRate: null }]
+ if (refund.kind === 'goodwill' || refund.kind === 'cancellation') {
+  // Stripe names the tax inside such a refund once it has taken it back. Until then it is unknown, not zero.
+  const tax = taxAllocation ? taxAllocation.taxCents : order.tax && refund.taxTreatment !== 'proportional_tax_reversed' ? 0 : null
+  return [{ kind: 'other', description: refund.kind === 'cancellation' ? 'Rest of a canceled order' : refund.cause ? 'Lost parcel' : 'Goodwill', quantity: 1, cents: amountCents - (tax ?? 0), tax, taxRate: null }]
+ }
  if (refund.kind === 'shipping') return [{ ...shippingPart(order), cents: taxAllocation?.shippingCents ?? amountCents, tax: taxAllocation?.shippingTaxCents ?? null }]
  // Rounding depends on the units refunded before this one.
  const earlier = { ...order, refunds: order.refunds.slice(0, index) }

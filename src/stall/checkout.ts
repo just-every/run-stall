@@ -13,7 +13,7 @@ import { createCheckout,paymentsReady,validateSession } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { paidCheckoutResult,paidSession,reservePaid } from './payments'
 import { sendConfirmation,tellOwner } from './order-mail'
-import { requireTaxDestination } from './tax/commerce-provider'
+import { sameTaxDestination } from './tax/commerce-provider'
 import { includedTaxTo } from './included-tax'
 import { adjectives,anAddress,delivers,postalName,shipsTo } from './market'
 import { email,fail,integer,physicalLines,Problem,shopCurrency,text,type Order } from './model'
@@ -27,7 +27,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
  await authority?.check()
  if(p.paymentMethod==='store_credit')fail('INPUT','Select store credit in the native cart review.',400)
  const taxMode=await publicTaxCommerce(env)
- if(taxMode.requiresReview)fail('TAX_CONFIGURATION','The owner must explicitly review restored tax sale authority before accepting payments.',503)
+ if(taxMode.requiresReview)fail('TAX_CONFIGURATION','The shop is reviewing its sales tax settings, so it can’t take payments at the moment. Nothing was charged. Contact the shop.',503)
  const key=text(p.idempotencyKey,'Checkout idempotency key',100)
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(key)) fail('INPUT','Use a fresh random UUID for each checkout and retain it when retrying.',400)
  const bankTransfer=p.paymentMethod==='bank_transfer'
@@ -77,7 +77,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
    if(!shopper?.address&&shipping.service.kind!=='pickup')fail('ADDRESS_REQUIRED','Choose a delivery address before paying with store credit.',400)
    if(totalCents<=0||credit.creditCents<totalCents)fail('CREDIT_INSUFFICIENT','Store credit must cover the full reviewed total.')
    const shippingDetails=shopper?.address&&(({name,...address})=>({name,address}))(shopper.address)
-   if(tax&&shippingDetails)await requireTaxDestination(env,tax,shippingDetails.address)
+   if(tax&&shippingDetails&&!await sameTaxDestination(env,tax,shippingDetails.address))fail('TAX_DESTINATION_CHANGED','The delivery address changed after its sales tax was reviewed. Review the tax again before paying.')
    order={...order,status:'paid',...(shippingDetails?{shippingDetails}:{}),payment:{source:'store_credit',paidAt:at,remainingCreditCents:credit.creditCents-totalCents}}
   }
   // Unique checkout key prevents two orders even if concurrent requests observed no row.

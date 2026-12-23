@@ -5,6 +5,7 @@ import { refusedStripeWork } from './integration-work'
 import { actorLabel, approval, fail, Problem, text, type Actor, type Order, type Refund, type StripeRefund } from './model'
 import { stripeRefundLabel } from './payment-labels'
 import { refundValue } from './refund-values'
+import { taxNeverRecordable } from './refunds'
 import { approvedQuantities, canRetryReturnRefund, parseInspection } from './returns/inspection'
 import { fulfillmentStarted } from './returns/eligibility'
 import { requireDecider } from './returns/policy'
@@ -92,8 +93,9 @@ export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record
  if (before + sum(found) > order.totalCents) fail('REFUND_LIMIT', 'The refunds on this order and in Stripe add up to more than was paid. Compare them in Stripe.')
 
  if (found.length) order = await observeShipment(env, actor, order)
- // Sales tax that Stripe Tax recorded is reversed only by a refund made here, so a taxed order never closes this way.
- const closes = found.length > 0 && before + sum(found) === order.totalCents && !fulfillmentStarted(order) && !order.tax && !!order.customerEmail
+ // The whole payment of an order whose sales tax was never recorded went back, so there is no tax to take back.
+ const untaxed = found.length === 1 && !known.some(refund => refund.status === 'succeeded') && found[0].amountCents === order.totalCents && !order.reservation && !fulfillmentStarted(order) && await taxNeverRecordable(env, order)
+ const closes = found.length > 0 && before + sum(found) === order.totalCents && !fulfillmentStarted(order) && !untaxed && !!order.customerEmail
  const caseId = closes ? await acceptCancellation(env, actor, order, reason) : undefined
  if (closes) order = await readOrder(env.DB, order.id)
  let next: Order = { ...noted(order, []), refunds: known, ...(closes ? { shipment: undefined } : {}) }
@@ -101,10 +103,12 @@ export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record
  for (const [index, { stripeId, amountCents, at }] of found.entries()) {
   const closing = closes && index === found.length - 1
   const left = order.lines.map(({ sku, quantity }) => ({ sku, quantity: quantity - next.refunds.filter(refund => refund.status === 'succeeded').reduce((n, refund) => n + (refund.lines.find(line => line.sku === sku)?.quantity ?? 0), 0) }))
-  const value: Pick<Refund, 'kind' | 'lines' | 'taxTreatment' | 'accountingCategory' | 'returnCaseId'> =
-   closing ? { kind: 'cancellation', lines: left.filter(line => line.quantity > 0), taxTreatment: 'no_tax_recorded', accountingCategory: 'cancellation', returnCaseId: caseId }
-   : (!order.tax && await returnOf(env, next, amountCents))
-    || { kind: 'goodwill', lines: [], taxTreatment: order.tax ? 'goodwill_tax_unchanged' : 'no_tax_recorded', accountingCategory: 'goodwill' }
+  // Stripe refunds money without touching the tax it recorded. The refund names no goods, so its share of the tax goes back.
+  const taxTreatment = order.tax ? 'proportional_tax_reversed' : 'no_tax_recorded'
+  const value: Pick<Refund, 'kind' | 'lines' | 'taxTreatment' | 'taxAllocation' | 'accountingCategory' | 'returnCaseId'> =
+   untaxed ? { kind: 'address_change', lines: [], taxTreatment: 'sale_never_recorded', accountingCategory: 'address_change' }
+   : closing ? { kind: 'cancellation', lines: left.filter(line => line.quantity > 0), taxTreatment, accountingCategory: 'cancellation', returnCaseId: caseId }
+   : await returnOf(env, next, amountCents) ?? { kind: 'goodwill', lines: [], taxTreatment, accountingCategory: 'goodwill' }
   const paid = withRefund(env, next, { id: crypto.randomUUID(), ...value, amountCents, reason, status: 'succeeded', preparedBy: actorLabel(actor), approval: approval(actor, order.revision), startedAt: at, stripeId, label: stripeRefundLabel })
   next = paid.order
   events.push(paid.after)

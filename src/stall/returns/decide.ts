@@ -7,6 +7,7 @@ import { refundValue } from '../refund-values'
 import { reserveExchange } from '../pier'
 import { readOrder } from '../store'
 import { refreshShipments } from '../shipment-sync'
+import { taxFits } from '../tax/same-code'
 import { agentRecorded,eligibility,fulfillmentStarted,routineLines,routineNotice,shopRecorded,type CaseLine,type CaseRow } from './eligibility'
 import { loadPolicy,policyCommand,requireDecider } from './policy'
 import { inspectReturn,linkedRefund,parseInspection } from './inspection'
@@ -86,7 +87,9 @@ export async function decideReturn(env:Bindings,actor:Actor,p:any,delegatedOrder
   if(row.kind==='cancellation') order=(await refreshShipments(env,actor,[order])).orders[0]
   if(row.kind==='cancellation'&&fulfillmentStarted(order)) fail('FULFILLMENT_STARTED','Fulfillment has started, so this cancellation cannot be accepted. Refuse it and explain the return path.')
   if(row.kind==='exchange') {
-   const lines=(JSON.parse(row.lines_json) as CaseLine[]).map(line=>({sku:line.toSku!,quantity:line.quantity,unitCents:order.lines.find(l=>l.sku===line.sku)!.unitCents}))
+   const wanted=JSON.parse(row.lines_json) as CaseLine[],fits=await taxFits(env,order)
+   if(!wanted.every(line=>fits(line.sku,line.toSku!)))fail('TAX_EXCHANGE','The replacement does not have the Stripe tax code the customer paid tax for, so the recorded sales tax would not fit it. Refuse this exchange, let the customer return and be refunded, and let them order the replacement.')
+   const lines=wanted.map(line=>({sku:line.toSku!,quantity:line.quantity,unitCents:order.lines.find(l=>l.sku===line.sku)!.unitCents}))
    reservation=await reserveExchange(env,order,row.id,lines)
   }
  }

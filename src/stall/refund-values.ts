@@ -39,11 +39,13 @@ export function refundValue(order: Order, input: any): Pick<Refund, 'kind'|'line
    if (used + amountCents > (order.shippingCents ?? 0)) fail('REFUND_LIMIT', 'The shipping refund exceeds the unrefunded shipping paid.')
   }
  }
- if (kind === 'goodwill' && order.tax && input.taxUnchanged !== true) fail('TAX_GOODWILL', 'Confirm that goodwill leaves the recorded sales tax unchanged, or refund purchased items or shipping to reverse tax.', 400)
+ // A lost parcel undoes the sale, so its sales tax always goes back with it.
+ const takesShare = kind === 'goodwill' && !!order.tax && (input.taxShare === true || input.cause === 'lost_parcel')
+ if (kind === 'goodwill' && order.tax && (input.taxUnchanged === true) === takesShare) fail('TAX_GOODWILL', 'Choose what happens to the recorded sales tax. taxShare: the amount includes its share of the tax and Stripe takes that share back, as for a lower price. taxUnchanged: the amount is a gift and the recorded tax stays. A lost parcel always takes its share back.', 400)
  const taxAllocation=refundTaxAllocation(order,{kind,lines,amountCents})
  amountCents+=taxAllocation?.taxCents??0
  if(amountCents===0)fail('NO_PAID_VALUE','These reward items have no refundable paid value. Record their return separately; no payment refund is needed.',409)
  if (committed.reduce((sum, refund) => sum + refund.amountCents, 0) + amountCents > order.totalCents) fail('REFUND_LIMIT', 'Refunds cannot exceed the paid amount.')
- const taxTreatment = taxAllocation ? 'original_tax_allocated' : kind === 'address_change' ? 'sale_never_recorded' : kind === 'goodwill' && order.tax ? 'goodwill_tax_unchanged' : 'no_tax_recorded'
+ const taxTreatment = taxAllocation ? 'original_tax_allocated' : kind === 'address_change' ? 'sale_never_recorded' : takesShare ? 'proportional_tax_reversed' : kind === 'goodwill' && order.tax ? 'goodwill_tax_unchanged' : 'no_tax_recorded'
  return { kind, lines, amountCents, taxTreatment,...(taxAllocation?{taxAllocation}:{}), accountingCategory: kind === 'lines' ? 'merchandise' : kind }
 }

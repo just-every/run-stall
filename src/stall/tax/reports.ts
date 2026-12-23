@@ -1,8 +1,9 @@
 import type { Bindings } from '../../auth.server'
 import { fail } from '../model'
 import { businessTimeZone } from '../preferences'
-import { date, localInstant } from '../workflows/time'
+import { date, localInstant, localParts } from '../workflows/time'
 import { readTaxConfiguration } from './configuration'
+import { stillOpenTax } from './open-tax'
 
 export type TaxJurisdiction={level:'state'|'county'|'city'|'district';name:string;country:'US';state:string;ratePercent:string;amountCents:number;taxableCents:number}
 type PostingRow={id:string;order_id:string;kind:'sale'|'refund'|'adjustment';occurred_at:string;destination_state:string;channel:'online'|'marketplace';gross_cents:number;taxable_cents:number;nontaxable_cents:number;exempt_cents:number;shipping_cents:number;tax_cents:number;amount_cents:number;calculation_id:string;original_transaction_id:string|null;jurisdictions_json:string}
@@ -10,6 +11,7 @@ export type TaxTransaction={id:string;orderId:string;kind:PostingRow['kind'];occ
 const emptyAmounts=()=>({grossSalesCents:0,taxableSalesCents:0,nonTaxableSalesCents:0,exemptSalesCents:0,shippingSalesCents:0,taxCollectedCents:0,refundGrossCents:0,refundTaxCents:0,adjustmentTaxCents:0,grossCents:0,taxableCents:0,nonTaxableCents:0,exemptCents:0,shippingCents:0,taxCents:0,amountCents:0,unallocatedTaxCents:0})
 export type TaxAmounts=ReturnType<typeof emptyAmounts>
 export type TaxState=TaxAmounts&{state:string;channel:PostingRow['channel']}
+export type TaxMonth=TaxState&{month:string}
 export type TaxJurisdictionSummary={key:string;state:string;channel:PostingRow['channel'];level:TaxJurisdiction['level'];name:string;country:'US';ratePercent:string;taxableCents:number;taxCents:number;taxCollectedCents:number;refundTaxCents:number;adjustmentTaxCents:number;transactionIds:string[]}
 export const jurisdictionKey=(j:TaxJurisdiction,channel:string)=>JSON.stringify([j.state,channel,j.level,j.name,j.ratePercent])
 
@@ -38,10 +40,12 @@ function add(amounts:TaxAmounts,t:TaxTransaction) {
 }
 /** Authorization is enforced by the private API dispatcher before calling reports. */
 export async function taxLiability(env:Bindings,search:URLSearchParams) {
- const p=await period(env,search),transactions=await postings(env,p),states=new Map<string,TaxState>(),jurisdictions=new Map<string,TaxJurisdictionSummary>(),totals=emptyAmounts(),marketplaceTotals=emptyAmounts()
+ const p=await period(env,search),[transactions,open]=await Promise.all([postings(env,p),env.DB.prepare(`SELECT count(*) AS orders FROM st_orders WHERE ${stillOpenTax()}`).first<{orders:number}>()]),states=new Map<string,TaxState>(),months=new Map<string,TaxMonth>(),jurisdictions=new Map<string,TaxJurisdictionSummary>(),totals=emptyAmounts(),marketplaceTotals=emptyAmounts()
  for(const t of transactions) {
   const key=JSON.stringify([t.state,t.channel]),state=states.get(key)??{state:t.state,channel:t.channel,...emptyAmounts()}
   add(state,t);add(t.channel==='online'?totals:marketplaceTotals,t);states.set(key,state)
+  const month=localParts(Date.parse(t.occurredAt),p.timeZone).date.slice(0,7),monthKey=month+key,entry=months.get(monthKey)??{month,state:t.state,channel:t.channel,...emptyAmounts()}
+  add(entry,t);months.set(monthKey,entry)
   for(const j of t.jurisdictions) {
    const key=jurisdictionKey(j,t.channel),entry=jurisdictions.get(key)??{key,state:j.state,channel:t.channel,level:j.level,name:j.name,country:j.country,ratePercent:j.ratePercent,taxableCents:0,taxCents:0,taxCollectedCents:0,refundTaxCents:0,adjustmentTaxCents:0,transactionIds:[]}
    entry.taxableCents+=j.taxableCents;entry.taxCents+=j.amountCents
@@ -52,7 +56,7 @@ export async function taxLiability(env:Bindings,search:URLSearchParams) {
    jurisdictions.set(key,entry)
   }
  }
- return {period:p,currency:'USD' as const,totals,marketplaceTotals,states:[...states.values()].sort((a,b)=>a.state.localeCompare(b.state)||a.channel.localeCompare(b.channel)),jurisdictions:[...jurisdictions.values()].sort((a,b)=>a.key.localeCompare(b.key)),transactions,
+ return {period:p,currency:'USD' as const,totals,marketplaceTotals,states:[...states.values()].sort((a,b)=>a.state.localeCompare(b.state)||a.channel.localeCompare(b.channel)),months:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.state.localeCompare(b.state)||a.channel.localeCompare(b.channel)),openOrders:open?.orders??0,jurisdictions:[...jurisdictions.values()].sort((a,b)=>a.key.localeCompare(b.key)),transactions,
   policy:'Refunds and adjustments belong to their provider-observed posting date. Amounts are signed; net tax equals collected tax plus refund tax plus adjustments. Totals cover sales Stall recorded through its own checkout; marketplace-facilitated sales, whose tax the marketplace collected and remitted, appear as separate state rows and in their own totals and are never added to those. Sale jurisdiction totals use the named provider breakdown. Stripe names no jurisdiction on a reversal, so refund tax is split pro rata over the provider breakdown of the original sale by what remains unreversed; any tax without a named jurisdiction is shown separately. Taxable bases at different jurisdiction levels overlap and must not be added together.'}
 }
 export type TaxLiabilityReport=Awaited<ReturnType<typeof taxLiability>>
@@ -77,10 +81,10 @@ function csvCell(value:unknown) {
 }
 export async function taxReportCsv(env:Bindings,search:URLSearchParams):Promise<Response> {
  const level=search.get('level')
- if(!['state','jurisdiction','transaction'].includes(level??''))fail('INPUT','Choose a state, jurisdiction or transaction export.',400)
+ if(!['state','month','jurisdiction','transaction'].includes(level??''))fail('INPUT','Choose a state, month, jurisdiction or transaction export.',400)
  const report=await taxLiability(env,search)
- const rows:Record<string,unknown>[]=level==='state'?report.states:level==='jurisdiction'?report.jurisdictions.map(({transactionIds,...j})=>({...j,transactionIds:transactionIds.join(' ')})):report.transactions.map(({jurisdictions,...t})=>({...t,jurisdictions:JSON.stringify(jurisdictions)}))
- const headers=level==='state'?['state','channel',...Object.keys(emptyAmounts())]:level==='jurisdiction'?['state','channel','level','name','country','ratePercent','taxableCents','taxCents','taxCollectedCents','refundTaxCents','adjustmentTaxCents','transactionIds']:['id','orderId','kind','occurredAt','state','channel','grossCents','taxableCents','nonTaxableCents','exemptCents','shippingCents','taxCents','amountCents','calculationId','originalTransactionId','unallocatedTaxCents','jurisdictions']
+ const rows:Record<string,unknown>[]=level==='state'?report.states:level==='month'?report.months:level==='jurisdiction'?report.jurisdictions.map(({transactionIds,...j})=>({...j,transactionIds:transactionIds.join(' ')})):report.transactions.map(({jurisdictions,...t})=>({...t,jurisdictions:JSON.stringify(jurisdictions)}))
+ const headers=level==='state'||level==='month'?[...(level==='month'?['month']:[]),'state','channel',...Object.keys(emptyAmounts())]:level==='jurisdiction'?['state','channel','level','name','country','ratePercent','taxableCents','taxCents','taxCollectedCents','refundTaxCents','adjustmentTaxCents','transactionIds']:['id','orderId','kind','occurredAt','state','channel','grossCents','taxableCents','nonTaxableCents','exemptCents','shippingCents','taxCents','amountCents','calculationId','originalTransactionId','unallocatedTaxCents','jurisdictions']
  const periodColumns=['periodFrom','periodToExclusive','timeZone'],body=[periodColumns.concat(headers).map(csvCell).join(','),...rows.map(row=>[report.period.from,report.period.to,report.period.timeZone,...headers.map(key=>row[key])].map(csvCell).join(','))].join('\r\n')+'\r\n'
  return new Response(body,{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':`attachment; filename="stall-tax-${level}-${report.period.from}-${report.period.to}.csv"`,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
 }

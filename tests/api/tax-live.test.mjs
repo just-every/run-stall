@@ -1,0 +1,152 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { deliverWebhook } from './network.mjs'
+import { taxCommerceInstallation } from './tax-commerce.mjs'
+import { taxEdge } from './tax-edge.mjs'
+import { clothing } from './tax-edge-rules.mjs'
+
+const key='sk_live_'+'syntheticstall806'
+const places={CA:['Los Angeles','90013'],PA:['Philadelphia','19103'],MA:['Boston','02108'],TX:['Austin','78702']}
+const address=state=>({line1:'1 synthetic-stall-street',city:places[state][0],state,postal_code:places[state][1],country:'US'})
+/** A live shop registered in three states. It is not registered in Texas. Its towel counts as clothing, which PA does not tax. */
+const liveShop=async()=>{
+ const tax=taxEdge({key,states:['CA','PA','MA']});tax.transactionTime=undefined
+ const kit=await taxCommerceInstallation({key,tax,towelCode:clothing,shippingCents:500})
+ return {...kit,minute:async(ahead=0)=>assert.equal((await (await kit.h.mf.getWorker()).scheduled({scheduledTime:new Date(Date.now()+ahead),cron:'* * * * *'})).outcome,'ok')}
+}
+const mug='MUG-BLUE',towel='TOWEL-NAT'
+
+// Worked out by hand. A mug is $10, a towel $5, postage $5.
+// CA adds four rates of 6, 0.25, 1 and 1 percent, each rounded: two mugs 120+5+20+20, one mug 60+3+10+10, a towel 30+1+5+5, postage 30+1+5+5.
+// PA is 6 percent on mugs and postage. MA is 6.25 percent on goods. Texas is not collected.
+const table=[
+ {name:'two mugs to California',state:'CA',goods:{[mug]:2},tax:206,total:2706},
+ {name:'a towel to California comes back',state:'CA',goods:{[towel]:1},tax:82,total:1082,refund:{kind:'lines',lines:[{sku:towel,quantity:1}]},back:541,taxBack:41},
+ {name:'mug and towel to Pennsylvania, part refunded in Stripe itself',state:'PA',goods:{[mug]:1,[towel]:1},tax:90,total:2090,inStripe:500,back:500,taxBack:21},
+ {name:'a towel to Pennsylvania, canceled',state:'PA',goods:{[towel]:1},tax:30,total:1030,cancel:true,back:1030,taxBack:30},
+ {name:'two mugs to Massachusetts, one comes back',state:'MA',goods:{[mug]:2},tax:125,total:2625,refund:{kind:'lines',lines:[{sku:mug,quantity:1}]},back:1063,taxBack:63},
+ {name:'mug and towel to Massachusetts, lost in the post',state:'MA',goods:{[mug]:1,[towel]:1},tax:94,total:2094,refund:{kind:'goodwill',cause:'lost_parcel',amountCents:2094},back:2094,taxBack:94},
+ {name:'a mug to Texas, where the shop is not registered',state:'TX',goods:{[mug]:1},tax:0,total:1500},
+ {name:'ten percent off two mugs to California',state:'CA',goods:{[mug]:2},code:'TEN',tax:190,total:2490},
+ {name:'a mug to a tax-free buyer in California',state:'CA',goods:{[mug]:1},exempt:true,tax:0,total:1500},
+ {name:'a mug to Massachusetts, postage given back',state:'MA',goods:{[mug]:1},tax:63,total:1563,refund:{kind:'shipping',amountCents:500},back:500,taxBack:0},
+ {name:'a mug to California, a gift for being late',state:'CA',goods:{[mug]:1},tax:124,total:1624,refund:{kind:'goodwill',amountCents:300,taxUnchanged:true},back:300,taxBack:0},
+ {name:'a mug to California, half the price back',state:'CA',goods:{[mug]:1},tax:124,total:1624,refund:{kind:'goodwill',amountCents:812,taxShare:true},back:812,taxBack:62},
+]
+const byState={CA:[726,103],PA:[120,51],MA:[282,157],TX:[0,0]}
+
+test('twelve live orders in four states charge, record, return and report the tax worked out by hand',async()=>{
+ const kit=await liveShop(),{h,tax,stripe}=kit
+ try {
+  const buyer='synthetic-stall-exempt@example.test',native=await h.signIn(buyer)
+  await h.api('/api/stall/tax/exemptions',{customerEmail:buyer,state:'CA',evidenceReference:'Certificate reviewed 2026-18',expiresOn:'2035-12-31'})
+  await h.api('/api/stall/promotions',{code:'TEN',startsAt:'2000-01-01T00:00:00Z',endsAt:'2100-01-01T00:00:00Z',minimumBasketCents:1,maxUsesPerCustomer:10,maxTotalUses:20,maxShippingDiscountCents:99999,rule:{type:'product',targets:{variants:[mug]},valueType:'percentage',value:1000,method:'code'}})
+  for(const row of table) {
+   const lines=Object.entries(row.goods).map(([sku,quantity])=>({sku,quantity})),as=row.exempt?native:''
+   const quoted=await kit.quote({destination:address(row.state),lines,as,...(row.exempt?{customerEmail:buyer}:{}),...(row.code?{promotionCode:row.code}:{})})
+   assert.deepEqual([quoted.result.taxCents,quoted.result.totalCents,quoted.result.notCollecting??false],[row.tax,row.total,row.state==='TX'],row.name)
+   const {order,session}=await kit.buy(quoted,{as})
+   assert.equal(session.amount_total,row.total,row.name+': Stripe charges what was shown')
+   row.id=order.id
+   assert.deepEqual([order.totalCents,order.tax.taxCents,order.status,!!order.tax.transactionId,order.taxOpen],[row.total,row.tax,'reserved',true,undefined],row.name)
+   if(row.refund)await kit.ship(order.id)
+   if(row.inStripe){stripe.refundInStripe(session,row.inStripe);await kit.minute()}
+  }
+  assert.equal((await h.command('refund.prepare',{orderId:table[0].id,revision:(await kit.order(table[0].id)).revision,kind:'goodwill',amountCents:300,reason:'Late'},{status:400})).error.code,'TAX_GOODWILL')
+  for(const row of table.filter(row=>row.back!==undefined)) {
+   let order=await kit.order(row.id),caseId
+   const change=async(type,more)=>{order=await h.command(type,{orderId:row.id,revision:order.revision,...more})}
+   if(row.cancel) {
+    await h.api('/api/stall/returns/requests',{orderId:row.id,kind:'cancellation'},{as:await h.signIn(order.customerEmail),status:201})
+    const {id,revision}=(await h.api('/api/stall/returns')).cases[0];caseId=id
+    await h.command('return.decide',{caseId,revision,decision:'accept',explanation:'Not packed yet'})
+   }
+   if(row.inStripe)await change('refund.record',{reason:'Refunded in Stripe'})
+   else {await change('refund.prepare',{...(caseId?{caseId}:row.refund),reason:row.name});await change('refund.approve')}
+   const refund=order.refunds.at(-1),gift=row.refund?.taxUnchanged
+   assert.deepEqual([refund.status,refund.amountCents,refund.taxAllocation?.taxCents??0,!!refund.taxReversalId],['succeeded',row.back,row.taxBack,!gift],row.name)
+  }
+  await kit.minute()
+  // What the simulated Stripe holds for each order: one sale, and what was taken back.
+  const held=[...tax.transactions.values()],cents=t=>[t.shipping_cost,...t.line_items.data].reduce((n,part)=>n+part.amount_tax,0)
+  for(const row of table) {
+   const sales=held.filter(t=>t.reference==='stall-tax-sale-'+row.id),reversals=held.filter(t=>t.reversal?.original_transaction===sales[0].id)
+   assert.deepEqual([sales.length,cents(sales[0]),reversals.reduce((n,t)=>n-cents(t),0)],[1,row.tax,row.taxBack??0],row.name)
+  }
+  const report=await h.api('/api/stall/tax/liability?from=2000-01-01&to=2100-01-01'),gift=table.find(row=>row.refund?.taxUnchanged)
+  assert.deepEqual(report.transactions.filter(t=>t.kind==='adjustment').map(t=>[t.orderId,t.amountCents,t.taxCents]),[[gift.id,-gift.back,0]],'a gift changes no tax and is posted once')
+  assert.equal(report.totals.amountCents,table.reduce((sum,row)=>sum+row.total-(row.back??0),0))
+  assert.deepEqual(Object.fromEntries(report.states.map(row=>[row.state,[row.taxCollectedCents,0-row.refundTaxCents]])),byState)
+  assert.deepEqual(new Set(report.months.map(row=>row.state)),new Set(Object.keys(byState)));assert.equal(report.openOrders,0)
+  assert.equal(report.months.reduce((n,row)=>n+row.taxCents,0),report.totals.taxCents)
+  const csv=await (await h.request('/api/stall/tax/liability.csv?from=2000-01-01&to=2100-01-01&level=month')).text()
+  assert.match(csv,/"month","state","channel"/)
+  // Tax belongs to the states. 13 mugs and 4 towels less $2 off and $46.59 of goods given back are income, and so is the postage kept.
+  const {totals}=await h.api('/api/stall/analytics/report?from=2026-01-01&to=2030-12-31')
+  assert.deepEqual([totals.grossSalesCents,totals.netSalesCents,totals.shippingCollectedCents,totals.taxCents,totals.netCollectedCents],[15000,10141,4130,817,15088])
+  const receipt=h.messages.find(message=>message.subject==='Your order is confirmed'&&message.text.includes('27.06'));assert.match(receipt.text,/[Tt]ax.*2\.06/)
+ }finally{await kit.close()}
+})
+
+test('a live sale never passes without tax or records it twice when Stripe Tax fails, an answer is lost, a calculation expires or the address changes',async()=>{
+ const kit=await liveShop(),{h,tax,stripe,secret}=kit,destination=address('CA'),lines=[{sku:mug,quantity:1}]
+ const setup=()=>h.api('/api/stall/tax/setup'),orderNow=sale=>kit.order(sale.started.orderId),held=()=>tax.transactions.size
+ const pay=async(sale,to=destination)=>{stripe.pay(sale.session.id,to);return (await deliverWebhook(h,secret,sale.session)).value.error?.code}
+ const unpaid=async()=>kit.buy(await kit.quote({destination,lines}),{pay:false})
+ /** An hour, or a day and more, has passed since the last request to record this order's tax. */
+ const later=async(sale,hours=1)=>{const at=new Date(Date.now()-hours*3600000).toISOString();await h.db.prepare("UPDATE st_tax_transactions SET attempted_at=?,result_json=json_set(result_json,'$.keyAt',?) WHERE order_id=? AND provider_id IS NULL").bind(at,at,sale.started.orderId).run()}
+ try {
+  // No answer, or an address Stripe cannot place: no quote, no payment page, and the owner reads why.
+  tax.fault='offline'
+  const quoting=(to,status)=>kit.quote({destination:to,lines},status).then(({result})=>result)
+  assert.equal((await quoting(destination,503)).error.code,'TAX_UNAVAILABLE')
+  assert.deepEqual([(await setup()).quoteFailures.code,stripe.sessions.size],['TAX_UNAVAILABLE',0])
+  tax.fault=null
+  assert.equal((await quoting({...destination,line1:'synthetic-stall-nowhere'},400)).error.code,'TAX_ADDRESS')
+  const first=await unpaid();assert.equal((await setup()).quoteFailures,null)
+
+  // The answer about the recorded tax breaks off. The minute's job finishes it, and a message that comes twice adds nothing.
+  tax.fault='cut-sale';assert.ok(await pay(first))
+  assert.deepEqual([(await orderNow(first)).status,!!(await orderNow(first)).taxOpen,held(),(await setup()).open.length],['paid',true,1,1])
+  await later(first);await kit.minute(120000)
+  let order=await orderNow(first)
+  assert.deepEqual([order.status,order.taxOpen,order.tax.transactionId,held()],['reserved',undefined,'tax_1',1])
+  assert.equal((await deliverWebhook(h,secret,first.session)).response.status,200);assert.equal(held(),1)
+
+  // Lost for more than a day, Stripe refuses the reference it already has. The owner enters the original ID; a wrong one changes nothing.
+  const lost=await unpaid();tax.fault='cut-sale';await pay(lost);await later(lost,30);await kit.minute(1800000)
+  order=await orderNow(lost);assert.deepEqual([order.taxOpen.code,held()],['TAX_RECOVERY',2]);assert.match(order.taxOpen.message,new RegExp('stall-tax-sale-'+order.id))
+  assert.equal((await h.api('/api/stall/tax/recover',{orderId:order.id,transactionId:'tax_1'},{status:502})).error.code,'TAX_MISMATCH')
+  assert.equal((await h.api('/api/stall/tax/recover',{orderId:order.id,transactionId:'tax_2'})).tax.transactionId,'tax_2')
+
+  // A refund's share is taken back once, also when that answer is lost.
+  await kit.ship(order.id);tax.fault='cut-reversal'
+  await kit.refund(order.id,lines).catch(()=>{});order=await kit.order(order.id)
+  assert.deepEqual([order.refunds[0].status,order.refunds[0].taxReversalId,order.taxOpen.refundId],['succeeded',undefined,order.refunds[0].id])
+  await later(lost);await kit.minute(120000);order=await kit.order(order.id)
+  assert.deepEqual([order.refunds[0].taxReversalId,order.taxOpen,held()],['tax_3',undefined,3])
+
+  // The calculation expires before the payment: the same tax is worked out again and recorded.
+  const slow=await unpaid(),past=Math.floor(Date.now()/1000)-60;order=await orderNow(slow)
+  tax.calculations.get(order.tax.calculationId).calculation.expires_at=past
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.tax.expiresAt',?) WHERE id=?").bind(past,order.id).run()
+  assert.equal(await pay(slow),undefined);assert.notEqual((await orderNow(slow)).tax.calculationId,order.tax.calculationId);assert.equal(held(),4)
+
+  // At Stripe the buyer writes the street differently: same tax, same order. Another tax: nothing is sent and all of it goes back.
+  const retyped=await unpaid();assert.equal(await pay(retyped,{...destination,line1:'1 Synthetic Stall St'}),undefined);assert.equal(held(),5)
+  for(const inStripe of [false,true]) {
+   const moved=await unpaid();assert.equal(await pay(moved,{...destination,line1:'2 synthetic-stall-street'}),'TAX_DESTINATION_CHANGED')
+   order=await orderNow(moved);assert.deepEqual([order.status,order.reservation,order.taxOpen.code],['paid',undefined,'TAX_DESTINATION_CHANGED'])
+   const change=async(type,more)=>{order=await h.command(type,{orderId:order.id,revision:order.revision,reason:'Another address',...more})}
+   if(inStripe){stripe.refundInStripe(moved.session,order.totalCents);await kit.minute();order=await orderNow(moved);await change('refund.record')}
+   else {await change('refund.prepare',{kind:'address_change'});await change('refund.approve')}
+   assert.deepEqual([order.refunds.at(-1).kind,order.refunds.at(-1).amountCents,held()],['address_change',order.totalCents,5])
+  }
+  assert.equal((await setup()).open.length,0)
+
+  // The owner's yes was for live payments. After a change to the other kind of key nothing is sold without tax.
+  await h.db.prepare("UPDATE st_tax_commerce SET consent='Enable test-mode taxed sales.'").run()
+  assert.deepEqual([(await setup()).taxedSales.state,(await quoting(destination,503)).error.code],['review','TAX_CONFIGURATION'])
+  await h.api('/api/stall/checkout',{...first.payload,idempotencyKey:crypto.randomUUID(),taxQuoteId:undefined},{as:'',status:503})
+ }finally{await kit.close()}
+})
