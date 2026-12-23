@@ -235,7 +235,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
         <TaxCheckout state={tax} disabled={busy || !shipping || !email || (!digitalOnly && (!zip || !address.line1 || !address.city || !address.state)) || promotion.blocked} useDeliveryAddress={!digitalOnly} />
       </> : <Notice>This shop accepts payments for {adjectives(shipsTo, 'and')} addresses only. You can save your Canadian address and basket.</Notice>}
       {offerBankTransfer && (checkoutReady
-        ? <label>Payment method<select value={paymentMethod} disabled={busy} onChange={event => { setPaymentMethod(event.target.value); changed() }}><option value="stripe">Stripe</option><option value="bank_transfer">Bank transfer</option></select></label>
+        ? <label>Payment method<select value={paymentMethod} disabled={busy} onChange={event => { setPaymentMethod(event.target.value); changed() }}><option value="stripe">Card</option><option value="bank_transfer">Bank transfer</option></select></label>
         : <p>Payment method · Bank transfer</p>)}
       <CheckoutAnswers state={questions} disabled={busy} changed={changed} />
       {canSignInForReminder && <p className="st-small">Sign in to request a basket reminder.</p>}
