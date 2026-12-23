@@ -30,7 +30,8 @@ const money = {
 
 type Line = { kind: 'goods' | 'shipping' | 'other'; description: string; quantity: number; tax: number | null; taxRate: string | null }
 type Part = Line & { cents: number }
-type Entry = { key: string; sale?: object; refund?: object; leftOut?: { kind: 'sale' | 'refund'; id: string; reason: string } }
+type Money = { id: string; date: string; currency: string; lines: NonNullable<ReturnType<typeof exactLines>> }
+type Entry = { key: string; at: string; sale?: Money; refund?: Money & { saleId: string; reason: string }; leftOut?: { kind: 'sale' | 'refund'; id: string; reason: string } }
 
 /** State, county and city rates add up to one rate only when each taxed the whole line. */
 function taxOf(cents: number, tax?: number, levels: TaxJurisdiction[] = []): Pick<Line, 'tax' | 'taxRate'> {
@@ -101,17 +102,17 @@ const reasons: Record<RefundKind, string> = {
  lines: 'items', shipping: 'shipping', goodwill: 'goodwill', address_change: 'address change', cancellation: 'cancellation',
 }
 
-function orderEntries(order: ReportOrder, dayOf: (at: string) => string): Entry[] {
+export function orderEntries(order: ReportOrder, dayOf: (at: string) => string): Entry[] {
  const { payment, id } = order
  if (!payment) return []
  const barred = noMoneyHere(order), currency = order.currency.toUpperCase(), number = saleNumber(id)
  const provider = payment.source === 'staff' ? 'other' : 'stripe'
  // A staff payment has its own received day. It can be recorded later.
  const date = order.manualPayment?.receivedOn ?? dayOf(payment.paidAt)
- const entry = (kind: 'sale' | 'refund', id: string, date: string, lines: ReturnType<typeof exactLines>, record: object, reason = lines ? undefined : notExact): Entry => ({
-  key: `${date}_${id}`, ...(reason ? { leftOut: { kind, id, reason } } : { [kind]: { id, date, currency, lines, ...record } }),
+ const entry = (kind: 'sale' | 'refund', id: string, date: string, at: string, lines: ReturnType<typeof exactLines>, record: object, reason = lines ? undefined : notExact): Entry => ({
+  key: `${date}_${id}`, at, ...(reason ? { leftOut: { kind, id, reason } } : { [kind]: { id, date, currency, lines, ...record } }),
  })
- const sale = entry('sale', id, date, taxedLines(order, saleParts(order), order.totalCents, () => taxInside(order.totalCents, order.includedTax!), order.tax?.taxCents),
+ const sale = entry('sale', id, date, payment.paidAt, taxedLines(order, saleParts(order), order.totalCents, () => taxInside(order.totalCents, order.includedTax!), order.tax?.taxCents),
   { number, payment: { provider, reference: payment.intentId ?? null }, total: order.totalCents }, barred)
  return [sale, ...order.refunds.flatMap((refund, index) => {
   if (refund.status !== 'pending' && refund.status !== 'succeeded') return []
@@ -120,7 +121,7 @@ function orderEntries(order: ReportOrder, dayOf: (at: string) => string): Entry[
    () => includedTaxRefunded(order, order.includedTax!, index), whole ? order.tax?.taxCents : refund.taxAllocation?.taxCents)
   const problem = barred ?? (refund.status === 'pending' ? 'This refund is still pending. Read this period again when it is complete.'
    : refund.startedAt ? undefined : 'The day of this refund was not recorded.')
-  return [entry('refund', refund.id, refund.startedAt ? dayOf(refund.startedAt) : date, lines, {
+  return [entry('refund', refund.id, refund.startedAt ? dayOf(refund.startedAt) : date, refund.startedAt ?? payment.paidAt, lines, {
    number: 'R-' + saleNumber(refund.id), saleId: id, saleNumber: number,
    payment: { provider, reference: refund.stripeId ?? null }, reason: reasons[kind], total: refund.amountCents,
   }, problem)]
@@ -131,7 +132,15 @@ async function historyEntries(db: D1Database, dayOf: (at: string) => string): Pr
  // An order that was never paid is not money anywhere.
  const { results } = await db.prepare(`SELECT id,json_extract(value_json,'$.createdAt') AS at FROM st_customer_order_history WHERE json_extract(value_json,'$.paid')
   UNION ALL SELECT id,json_extract(value_json,'$.createdAt') FROM st_analytics_history`).all<{ id: string; at: string }>()
- return results.map(({ id, at }) => ({ key: `${dayOf(at)}_${id}`, leftOut: { kind: 'sale', id, reason: importedHistory } }))
+ return results.map(({ id, at }) => ({ key: `${dayOf(at)}_${id}`, at, leftOut: { kind: 'sale', id, reason: importedHistory } }))
+}
+
+/** One page of the records inside the shop's days, oldest first. The key of the last one starts the next page. */
+export function entryPage<T extends { key: string }>(all: T[], period: { from: string; to: string }, cursor: string) {
+ const entries = all.filter(({ key }) => key.slice(0, 10) >= period.from && key.slice(0, 10) <= period.to && key > cursor)
+  .sort((a, b) => a.key < b.key ? -1 : 1)
+ const page = entries.slice(0, pageSize)
+ return { page, next: entries.length > page.length ? page.at(-1)!.key : null }
 }
 
 export const salesExportTool = defineTool({
@@ -158,14 +167,11 @@ export const salesExportTool = defineTool({
   const query = new URLSearchParams(from === undefined ? {} : { from: String(from), to: String(to) })
   const { period } = await reportWindow(db, query)
   const dayOf = (at: string) => localParts(Date.parse(at), period.timeZone).date
-  const entries = [...(await orders(db)).flatMap(order => orderEntries(order, dayOf)), ...await historyEntries(db, dayOf)]
-   .filter(({ key }) => key.slice(0, 10) >= period.from && key.slice(0, 10) <= period.to && key > String(cursor))
-   .sort((a, b) => a.key < b.key ? -1 : 1)
-  const page = entries.slice(0, pageSize)
+  const { page, next } = entryPage([...(await orders(db)).flatMap(order => orderEntries(order, dayOf)), ...await historyEntries(db, dayOf)], period, String(cursor))
   return { result: {
    format: 'rer-sales/1', unit: 'minor', seller: 'stall', period: { from: period.from, to: period.to, timeZone: period.timeZone },
    sales: page.flatMap(({ sale }) => sale ?? []), refunds: page.flatMap(({ refund }) => refund ?? []), leftOut: page.flatMap(({ leftOut }) => leftOut ?? []),
-   next: entries.length > page.length ? page.at(-1)!.key : null,
+   next,
   } }
  },
 })

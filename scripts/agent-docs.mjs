@@ -517,6 +517,36 @@ history moved no money here. A refund that is still pending appears here until i
 read its period again later. A record whose parts do not add up to its amount
 is for a person to check. Drafted, failed and canceled refunds are not listed.
 
+## Carry partner sales to a partner programme
+
+Request \`sales:codes\`. Stall keeps only a fingerprint of a checkout code, so name the
+codes you want. \`stall.sales.by_code\` lists the paid orders that used them and the
+refunds of those orders. Dates, \`cursor\` and \`next\` work as in \`stall.sales.export\`.
+
+\`\`\`json
+{"name":"stall.sales.by_code","arguments":{"from":"2026-12-01","to":"2026-12-31",
+ "codes":[{"code":"HARBOUR5","partnerEmails":["partner@example.com"]}]}}
+\`\`\`
+
+- \`id\` is the order or refund ID, the same one \`stall.sales.export\` gives to the books.
+- \`cents\` is what was paid, or paid back, for goods. Discounts, postage and recorded tax
+  are already out of it. \`tax\` is the tax left out, or null when the shop recorded none.
+- A refund has its own \`id\` and names its sale in \`saleId\`. A refund of postage alone is
+  not listed. \`reason\` is \`goodwill\` for money given back without goods. The terms
+  between the company and its partner say whether that lowers a commission.
+- \`buyer\` is the same key each time one mailbox buys. It is null for an erased customer.
+  It changes if the owner replaces \`SESSION_SECRET\`.
+- \`ownPurchase\` is true when the buyer is one of the \`partnerEmails\` you gave for a code
+  on the order. It is null when you gave none, because Stall cannot know.
+- \`unknownCodes\` are codes this shop has never had. Check their spelling. A code from
+  before the shop recorded codes on orders is not found.
+
+In Rattan, record each sale with \`rattan.source.reconcile\`. Use \`id\` for both \`id\` and
+\`saleId\`, \`buyer\` for \`customer\`, and \`occurredAt\`, \`mode\` and \`cents\` as they are. Then
+record the checkout and its code with \`rattan.tracking.observe\`. Record each refund with
+the \`customer\` of its sale. Give the owner every sale with a null \`buyer\` or
+\`ownPurchase\`, and everything in \`leftOut\`.
+
 ## Refund from a verified support case
 
 1. Verify the shopper and order through the company's trusted support

@@ -6,6 +6,7 @@ import { createAgentDoor, operatorAuthPeople, type AgentDoorOptions, type Person
 import { createBusinessSettings, type BusinessManifest } from '../modules/business-settings/index.ts'
 import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
+import { codeSalesTool } from './agent-code-sales'
 import { customerTools } from './agent-customer'
 import { storefrontTools } from './agent-storefront'
 import { operationTools } from './agent-operations'
@@ -48,7 +49,7 @@ export async function agentResponse(request: Request, original: Bindings) {
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
  const door = { request, trust }
- const support = [...refundTools(env, door), salesExportTool]
+ const support = [...refundTools(env, door), salesExportTool, codeSalesTool(env)]
  const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), workTool(env)]
  const tools = [...catalogTools(), salesTool, ...support, ...delegated]
  return createAgentDoor({

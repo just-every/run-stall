@@ -144,6 +144,15 @@
       "clauses": ["RETURN-001", "AGENT-001"]
     },
     {
+      "name": "stall.sales.by_code",
+      "title": "List sales by checkout code",
+      "description": "List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export.",
+      "scope": "sales:codes",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["ANALYTICS-001"]
+    },
+    {
       "name": "stall.sales.export",
       "title": "Export sales and refunds for bookkeeping",
       "description": "List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details.",
@@ -308,6 +317,7 @@
       "target": { "kind": "collection", "id": { "$fixture": "newProduct", "pointer": "/handle" } },
       "expect": [{ "class": "external", "facts": { "counterparty": "public", "measure": 1 } }]
     },
+    { "id": "codes", "tool": "stall.sales.by_code", "args": { "codes": [{ "code": "PARTNER5" }] }, "expect": [{ "class": "standard" }] },
     { "id": "export", "tool": "stall.sales.export", "args": {}, "expect": [{ "class": "standard" }] },
     { "id": "sales", "tool": "stall.sales.reconcile", "args": {}, "expect": [{ "class": "standard" }] },
     { "id": "work", "tool": "stall.work.list", "args": { "limit": 1 }, "expect": [{ "class": "standard" }] }

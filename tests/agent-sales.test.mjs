@@ -5,6 +5,7 @@ import { checkNarrowGrants } from './agent-scopes.mjs'
 import surface from '../agent-surface.json' with { type: 'json' }
 import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { checkApprovalWait } from './agent-approval-wait.mjs'
+import { checkCodeSales } from './agent-code-sales.mjs'
 import { installation } from './api/harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './api/network.mjs'
 import { volumeStock } from './api/volume-stock.mjs'
@@ -1396,6 +1397,10 @@ test('A new shop reaches its first test sale, one refunded item, readable totals
   products: [{ sku, name: 'Blue cup', unitsSold: 2, unitsRefunded: 1, netSalesCents: 2450 }] }])
  assert.equal(stock.shipments.size, 1)
  await reachesBookkeeping(t)
+})
+
+test('A partner programme gets the sales and refunds of its checkout codes, and learns when a partner bought for itself', async t => {
+ await checkCodeSales(await operationsShop(t))
 })
 
 // Sales, refunds and postage reach bookkeeping with exact tax, one page at a time.
