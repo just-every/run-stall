@@ -14,6 +14,19 @@ async function collectionRedirect(db: D1Database, handle: string) {
  return found ? moved(collectionPath(found.id)) : null
 }
 
+/**
+ * The bare address of a shop with something to sell is its shop. Before the first
+ * product is published it stays the Lobby, and a shop on this computer keeps it
+ * for the local owner entry.
+ */
+export async function shopFront(request: Request, env: Bindings): Promise<Response | null> {
+ const url = new URL(request.url)
+ if (url.pathname !== '/' || !['GET', 'HEAD'].includes(request.method) || env.AUTH_LOCAL === 'true' || env.RER_DEMO === '1' || url.origin !== env.AUTH_ORIGIN) return null
+ // When the store cannot be read, the Lobby is the page that says so.
+ if (!(await products(env.DB).catch(() => [])).some(row => listingState(row.value) === 'published')) return null
+ return new Response(null, { status: 302, headers: { location: '/shop' + url.search, 'cache-control': 'no-store' } })
+}
+
 /** Legacy links lead straight to the current, published product or collection. A saved redirect decides first. */
 export async function shopRedirect(request: Request, env: Bindings): Promise<Response | null> {
  if (request.method !== 'GET' && request.method !== 'HEAD') return null
