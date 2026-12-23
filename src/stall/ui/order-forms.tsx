@@ -27,7 +27,7 @@ export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order
   }
   if (!available.length) return null
   return <form className="st-stack st-ship-form" aria-label="Prepare parcel" onSubmit={event => void prepare(event)}>
-    <label>Shipping reference<input autoFocus={!!initial} required maxLength={160} value={reference} disabled={busy} placeholder="Carrier and tracking number" onChange={event => setReference(event.target.value)} /></label>
+    <label>Shipping reference<input autoFocus={!!initial} required maxLength={160} value={reference} disabled={busy} placeholder="Carrier or your own parcel name" onChange={event => setReference(event.target.value)} /></label>
     <label>Tracking number for the customer (optional)<input maxLength={500} value={code} required={!!link.trim()} disabled={busy} onChange={event => setCode(event.target.value)} /></label>
     <label>Tracking link (optional)<input type="url" pattern="https://.*" maxLength={1000} value={link} disabled={busy} placeholder="https://" onChange={event => setLink(event.target.value)} /></label>
     <p className="st-small">With a tracking number, the customer gets one email when you approve the parcel. Without one, Stall sends nothing about it unless a label from Pier brings its own.</p>
