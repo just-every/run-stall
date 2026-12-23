@@ -120,11 +120,14 @@ morning, and again after each batch, with this call.
   paid order, or holds less than its last seven days of sales. If \`read\` is false the
   stock is unknown, not zero.
 - \`stock.notInShop\` names what lies on the shelf in Pier and is not for sale here. Such
-  a piece is held back for another place or was forgotten. Ask the owner which.
+  a piece is held back for another place or was forgotten. Ask the owner once which it is, and
+  remember the answer.
 - \`stock.elsewhere\` appears once a sale from another place is recorded. \`show\` gives the
-  number every other place should offer now, for each piece sold here or there in the
-  last seven days. Pass it to the owner. Before that first sale, take \`available\` in
-  \`products\`. \`notSent\` names parcels for those places that nobody has marked as sent.
+  most every other place may offer now, for each piece sold here or there in the last
+  seven days. Pass it to the owner. If a place shows fewer, never have that number raised:
+  something sold there that you have not recorded. Ask for it. Before that first sale,
+  take \`available\` in \`products\`. \`notSent\` names parcels for those places that nobody
+  has marked as sent.
 
 For the owner's weekly report call \`stall.sales.reconcile\` with \`from\` and \`to\`,
 and \`stall.work.list\` for what is owed and what to restock. \`netRecordedCents\` is
@@ -136,6 +139,8 @@ fees from Stripe within minutes of a payment. If \`cardOrdersWithoutFee\` is abo
 zero, say the fees are incomplete. A person records postage in Reports, so if
 \`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage is incomplete.
 \`taxCents\` is the tax held in those sales after refunds. Item costs are not included.
+To say what was sold before refunds, add \`successfulRefundsCents\` to \`netRecordedCents\`:
+\`shippingCollectedCents\` is already without refunded postage.
 Refunds count against the period of their original order. \`earlierSaleRefunds\` names
 money this shop gave back in the period for sales before it. Take that off too when
 you say what the week kept.
@@ -153,21 +158,26 @@ the shelf at once. Request \`stock:elsewhere\` and make one call for each order 
 
 - \`reference\` is the order number in that place. A market has none: use its date, and
   add a word for a second list of the same day. If the owner cannot look a number up now,
-  use the day of the sale and keep to it for that sale. The goods must come off first.
+  use the day and the piece, such as \`2027-01-12 blue mug\`, and keep to that for this sale
+  even when the number is known. The goods must come off first.
 - Place and number identify the sale. If the owner tells you twice, call again: the answer
   says \`alreadyRecorded\` and nothing changes. Capital letters make no difference.
 - Once a week, ask for that place's list of orders or its statement and look for numbers you
-  have not recorded. Ask the owner what was in each and record it: nobody told you of that sale.
+  have not recorded. Ask the owner what was in each. If you recorded that sale by its day,
+  leave it. Record the others: nobody told you of them.
 - \`left\` is what is free now. Tell the owner to show that number in every other place.
 - Once the parcel has left, make the same call with \`"sent":true\`. Goods sold at a market are
-  sent straight away.
-- \`ELSEWHERE_SOLD_OUT\` means that the goods are not free, perhaps because an order in this
-  shop has them. Nothing is recorded. Tell the owner at once: one buyer has to be told.
+  sent straight away. The tracking number stays in that place.
+- \`ELSEWHERE_SOLD_OUT\` means that the goods are not free. Nothing is recorded. If you have
+  not recorded the same sale by its day, an order in this shop probably has the goods. Tell
+  the owner at once: one buyer has to be told.
   If the owner cancels the order here, make the call again straight away, or this shop
   offers the goods once more. \`short\` in \`status\` means the same after the sale was
   recorded.
 - The sale stays out of this shop's orders and sales figures. A person cancels it or records
   its return in Pier, which puts the goods back. Then the owner corrects the other place.
+- The personal credential of a standalone shop only reads. There a person enters the sale in
+  Pier, as [Selling in both places](MOVE-IN.md#selling-in-both-places) describes.
 
 ## Prepare a product
 

@@ -236,7 +236,7 @@
     {
       "name": "stall.work.list",
       "title": "See what to do first",
-      "description": "List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts, stock to reorder, pieces on the shelf this shop does not offer, and the number other places should show. No buyer details.",
+      "description": "List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts, stock to reorder, pieces on the shelf this shop does not offer, and the most other places may offer. No buyer details.",
       "scope": "work:read",
       "readOnly": true,
       "classes": ["standard"],

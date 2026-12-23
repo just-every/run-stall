@@ -319,30 +319,32 @@ both places, so read [what stays by hand](#selling-in-both-places) first.
    Etsy's file has one price and one count for all sizes of a piece, no listing
    number, and often a missing or shared SKU.
 3. **Fill it in.** Count the shelf and write the price and count of each size.
-   Read every row with a **Check**. Shorten the names. Write `etsy` under **Move**
-   for pieces there is only one of: they are counted in Pier and stay for sale on
-   Etsy alone. Write `no` for reserved listings and downloads, which have no shelf
-   to count. You can sell a download here too: add it under **Products** with a
-   variant that has the file attached as a private download. Write `draft` for a
-   piece that needs a name or an initial from the buyer: Etsy's file does not say
-   which these are, and applying the file publishes every piece that is not a draft.
+   Leave out pieces that are sold and wait for the post. Read every row with a
+   **Check**. Shorten the names. Write `etsy` under **Move** for pieces there is only
+   one of: they are counted in Pier and stay for sale on Etsy alone. Write `no` for
+   reserved listings and downloads, which have no shelf to count. You can sell a
+   download here too: add it under **Products** with a variant that has the file
+   attached as a private download. Write `draft` for a piece that needs a name or an
+   initial from the buyer: Etsy's file does not say which these are, and applying the
+   file publishes every piece that is not a draft.
 4. **Prepare.** Run the same command again. It names what is still missing, or
    writes the files and `report.json`. Where the text of a listing mentions Etsy
    ("message me on Etsy"), the product arrives as a draft. Rewrite those texts in
    your copy of the Etsy file and run it again, or edit the drafts in Products.
 5. **Stock.** In Pier, open **Imports**, then **Import Pier native CSV instead**,
-   and take the three `pier-*.csv` files through its review. For the source write
-   `etsy`, version `1`, filters `all`, mapping revision `1`, the time you downloaded
-   the files and your own time zone, and give each file its record type:
-   `items`, `locations` or `positions`.
-6. **Products.** Upload `products.csv` to **Shop desk → Move in**, copy the
+   take the three `pier-*.csv` files through its review and commit them. For the
+   source write `etsy`, version `1`, filters `all`, mapping revision `1`, the time
+   you downloaded the files and your own time zone, and give each file its record
+   type: `items`, `locations` or `positions`.
+6. **Etsy's numbers.** The next step puts the pieces on sale here, so do this first.
+   Correct every quantity on Etsy that `report.json` lists under `correctOnEtsy`.
+   Where the shelf holds none, deactivate the listing. Deactivate each single piece
+   that you will sell here instead.
+7. **Products.** Upload `products.csv` to **Shop desk → Move in**, copy the
    photos while the Etsy listings still exist, preview again and apply. The
    preview calls the file a Shopify export because it uses the same columns.
-7. **Drafts.** Under **Products**, add the field for the name or initial, rewrite
+8. **Drafts.** Under **Products**, add the field for the name or initial, rewrite
    the texts that name Etsy, and publish each draft.
-8. **Etsy's numbers.** Before you tell anyone about the shop, correct every
-   quantity on Etsy that `report.json` lists under `correctOnEtsy`. Where the
-   shelf holds none, deactivate the listing.
 
 These do not come across from Etsy:
 
@@ -367,12 +369,15 @@ agree only while someone corrects them:
   the same way, with its date as the number.
 - Once a week, send your agent Etsy's monthly statement (**Finances**). It lists every
   order number, so the agent finds the sale you forgot to tell it about.
-- Without an agent, enter a sales order in Pier for one customer such as "Etsy
-  sales", with Etsy's order number. Name the warehouse, or nothing is set aside.
-  Dispatch it when the parcel goes. Do not enter the sale in Stall: it would count
-  as the shop's own.
-- After every sale, here or there, set the quantity on Etsy to what is left. The
-  agent's morning list has that number for each piece that sold.
+- That call needs an agent of a paired Business with `stock:elsewhere`. The personal
+  credential of a standalone shop only reads. Then, or without an agent, enter a sales
+  order in Pier for one customer such as "Etsy sales", with Etsy's order number. Name
+  the warehouse, or nothing is set aside. Dispatch it when the parcel goes. Do not
+  enter the sale in Stall: it would count as the shop's own.
+- After every sale here or at a market, lower the quantity on Etsy to what is left.
+  The agent's morning list has that number for each piece that sold. If Etsy shows
+  fewer already, do not raise it: something sold there that your agent does not know
+  of yet. Tell it that sale first.
 - A piece there is only one of can be sold twice in the time between. Offer it in
   one place, or be ready to [cancel the second order](ORDERS.md#cancel-an-order-you-cannot-send)
   and refund it. The morning list names every piece on the shelf that this shop does
@@ -381,13 +386,17 @@ agree only while someone corrects them:
   **Products** with the SKU it has in Pier, with its photos. The agent can prepare the
   text and price, but not photos.
 - **From this shop to Etsy.** First take it off sale here: **Edit product**, clear
-  **Available for publication**, **Prepare revision**, then approve that revision. Then
-  put it on Etsy.
-- **A new piece.** In Pier, add it with **Stock → Add item**. The agent then counts it
-  into a bin that holds nothing else, and you approve the count. In a bin with other
-  goods, Pier asks for a second count of everything there. After that, add it here.
-- **An Etsy order cancelled before it left.** Open its order in Pier under **Sales
-  orders** and use **Cancel remaining demand**. Then correct Etsy's quantity.
+  **Available for publication**, **Prepare revision**, then approve that revision. That
+  takes it off. A buyer who is at the payment page already can still pay for up to a
+  day. Put it on Etsy a day later, or once the agent's morning list shows no
+  `unpaidCheckouts`.
+- **A new piece.** In Pier, under **Stock**, add the item and an empty bin for it. The
+  agent then counts the piece into that bin twice, because Pier checks every count that
+  changes the stock, and you approve the count. In a bin with other goods, everything
+  there must be counted again. After that, add the piece here.
+- **An Etsy order cancelled before it left.** In Pier, under **Sales orders**, open the
+  order that shows `PO Etsy` and the number. Under **Cancel remaining demand**, press
+  **Cancel unshipped demand and release reservations**. Then correct Etsy's quantity.
 - **An Etsy parcel that came back.** Its sale must be marked as sent. In Pier, use
   **Floor → Returns** with **Restock to bin**. Then correct Etsy's quantity.
 - Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
