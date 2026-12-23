@@ -24,7 +24,7 @@ Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, 
 
 For delivery you arrange yourself, prepare each parcel in Stall.
 
-1. Check the purchased lines and **Delivery address**.
+1. Check the purchased lines and **Delivery address**. When a customer mistyped it, confirm the right one with the email on the order, then use **Correct the address** before anything leaves. Name, street and city can change. The state and postal code stay, because postage was charged for them, and so does the whole address of an order with calculated sales tax: refund those and let the customer order again. An internal note keeps the address the customer paid with.
 2. Under **Shipping**, enter a distinct **Shipping reference** such as the tracking reference. Set the quantities for this parcel and use zero to leave a line for later. Select **Prepare shipping for approval**.
 3. Review the saved reference and quantities under **Parcel for approval**. Select **Approve shipping · revision …**.
 4. Check **Remaining to ship** before preparing the next parcel. If Pier confirmation is pending, use **Reconcile** to recover the original dispatch before preparing another parcel.

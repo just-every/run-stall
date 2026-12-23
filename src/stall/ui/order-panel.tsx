@@ -15,6 +15,7 @@ import { caseRefundDraft, shipmentStarted, unrecordedCents, type ShipmentLine } 
 import { orderSums } from '../order-sums'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
+import { CorrectAddress, correctable } from './order-address'
 import { OrderAssignment } from './order-assignment'
 import { OrderNotes } from './order-notes'
 import { staffPaymentLabel,staffRefundLabel,stripeRefundLabel } from '../payment-labels'
@@ -205,7 +206,8 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
       {!!refunded && <p><span>Refunded</span><span>−{money(refunded)}</span></p>}
       {!!outside && <p><span>Refunded in Stripe, not recorded here</span><span>−{money(outside)}</span></p>}
     </section>
-    {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address></section>}
+    {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address>
+      {canApprove && can('order.address.correct') && correctable(order) && <CorrectAddress key={order.revision} order={order} busy={busy} run={run} />}</section>}
     <DeskSubstitution order={order} busy={busy} run={run} />
     {order.substitution?.status !== 'accepted' && (order.shipping?.service.kind === 'pickup' && (!order.shipment || shipmentDraft) ? <PickupPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : hasPhysical && <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' && canPrepare ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> parcel</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
       {(order.status === 'reserved' || order.shipment) && <><h4>Remaining to ship</h4><ul className="st-small st-parcel-lines">{order.lines.filter(line => !line.digitalFile).map(line => <li key={line.sku}>{line.sku} · {remainingQuantity(order, line)} remaining</li>)}</ul></>}
