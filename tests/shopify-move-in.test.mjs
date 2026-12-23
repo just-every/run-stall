@@ -103,6 +103,8 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  assert.deepEqual(rejected(first).map(entry => entry.source.location.row).length, 6)
  for (const reason of ['has no SKU', 'is on linen-throw and linen-candle', 'priced "0.00"', 'Gift cards do not move']) assert.ok(first.diagnostics.some(entry => entry.message.includes(reason)), reason)
  assert.deepEqual((await shop.api('/api/stall/state')).products, [], 'looking changes nothing')
+ const front = async as => { const answer = await shop.request('/', as); return [answer.status, answer.headers.get('location')] }
+ assert.deepEqual(await front({ as: '' }), [200, null], 'an empty shop has nothing to open yet')
  const second = await look(files['products_export.csv'])
  for (const url of ['http://cdn.shopify.com/a.png', 'https://127.0.0.1/a.png', 'https://[::1]/a.png', 'https://localhost/a.png', 'https://inside.example.test/a.png', 'https://user:pass@cdn.shopify.com/a.png'])
   assert.ok((await shop.request('/api/stall/media/copy', { method: 'POST', body: { url } })).status >= 400, url)
@@ -120,6 +122,7 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  do job = await shop.api('/api/stall/imports/apply', input); while (job.state === 'applying')
  assert.equal(job.state, 'completed')
  await note('products', { job, diagnostics: review.diagnostics })
+ assert.deepEqual([await front({ as: '' }), await front()], [[302, '/shop'], [200, null]], 'the address on the packing slip opens the shop for a customer, and the desk for the owner')
 
  // Every product, price, variant, photo and publication equals the source.
  const { products } = await shop.api('/api/stall/state'), kept = shopify.products.filter(product => !product.gift && product.variants[0].cents)

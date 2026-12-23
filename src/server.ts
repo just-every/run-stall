@@ -17,7 +17,7 @@ import { agentResponse } from './stall/agent-door'
 import { toolsResponse } from './stall/tools'
 import { databaseReadiness } from './stall/operations'
 import { seedDemo } from './demo'
-import { shopRedirect, unknownProductPage } from './stall/shop-pages'
+import { shopFront, shopRedirect, unknownProductPage } from './stall/shop-pages'
 import { portabilityPolicy } from './stall/portability-policy.mjs'
 
 const api = new Hono<{ Bindings: Bindings }>()
@@ -60,6 +60,8 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindin
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state
     const bindings = runtimeBindings(env)
+    const front = await shopFront(request, bindings, () => operatorAuth(bindings).getSession(request))
+    if (front) return front
     const lobby = await lobbyResponse(request, bindings, identity, undefined, req => operatorAuth(bindings).getSession(req))
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => {

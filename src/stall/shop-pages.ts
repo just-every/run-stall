@@ -14,6 +14,16 @@ async function collectionRedirect(db: D1Database, handle: string) {
  return found ? moved(collectionPath(found.id)) : null
 }
 
+/**
+ * An online shop's own address opens the shop for customers once something is on sale. A signed-in person, a shop with
+ * nothing published and a shop on this computer keep the installed page, which leads to sign-in.
+ */
+export async function shopFront(request: Request, env: Bindings, signedIn: () => Promise<unknown>): Promise<Response | null> {
+ if (new URL(request.url).pathname !== '/' || !['GET', 'HEAD'].includes(request.method) || env.AUTH_LOCAL === 'true') return null
+ if (!(await products(env.DB)).some(product => listingState(product.value) === 'published') || await signedIn()) return null
+ return new Response(null, { status: 302, headers: { location: '/shop', 'cache-control': 'no-store' } })
+}
+
 /** Legacy links lead straight to the current, published product or collection. A saved redirect decides first. */
 export async function shopRedirect(request: Request, env: Bindings): Promise<Response | null> {
  if (request.method !== 'GET' && request.method !== 'HEAD') return null
