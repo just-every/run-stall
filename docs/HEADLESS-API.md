@@ -23,7 +23,7 @@ and paid allocations both consume the configured caps; cancellation, time and
 refunds never silently release a possibly payable checkout's budget. A day after
 an unpaid checkout, the scheduled run releases its reservation once Stripe reports
 that checkout expired or never created, and emits `promotion.released.<orderId>`.
-An unverified client may start only a few promotion checkouts a minute. Historical
+An unverified client may start only a few promotion checkouts a minute. A client may try ten unknown codes a minute, counted over quotes and checkouts together. A code that exists does not count. Historical
 allocations transfer without customer identity; restored rules need explicit
 local owner/admin review and save before spending is enabled. Other discount
 types, automatic discounts, combinations and reversal policy remain PROMO-001.
