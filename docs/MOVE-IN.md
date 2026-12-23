@@ -361,8 +361,9 @@ agree only while someone corrects them:
   number. It takes the piece off the shelf with one call,
   [`stall.sale.elsewhere`](agents.md#record-a-sale-made-in-another-place), and the
   shop here shows the lower count straight away. Telling it twice changes nothing.
-  Tell it again when the parcel has left. A market or a shop counter works the same
-  way, with its date as the number.
+  Tell it again when the parcel has left. If you cannot look up the number, say so
+  and tell it anyway: the piece must come off first. A market or a shop counter works
+  the same way, with its date as the number.
 - Without an agent, enter a sales order in Pier for one customer such as "Etsy
   sales", with Etsy's order number. Name the warehouse, or nothing is set aside.
   Dispatch it when the parcel goes. Do not enter the sale in Stall: it would count
@@ -371,15 +372,28 @@ agree only while someone corrects them:
   agent's morning list has that number for each piece that sold.
 - A piece there is only one of can be sold twice in the time between. Offer it in
   one place, or be ready to [cancel the second order](ORDERS.md#cancel-an-order-you-cannot-send)
-  and refund it. To offer it here instead, deactivate it on Etsy first and then
-  add it under **Products** with the SKU it has in Pier. To keep it for Etsy, take it off
-  sale here first. The morning list names every piece on the shelf that this shop
-  does not offer.
-- When an Etsy order is cancelled before it left, cancel its order in Pier; when
-  a parcel comes back, record the return there. Either puts the piece back on the
-  shelf. Then correct Etsy's quantity.
+  and refund it. The morning list names every piece on the shelf that this shop does
+  not offer.
+- **From Etsy to this shop.** Deactivate the piece on Etsy first. Then add it under
+  **Products** with the SKU it has in Pier, with its photos. The agent can prepare the
+  text and price, but not photos.
+- **From this shop to Etsy.** First take it off sale here: **Edit product**, clear
+  **Available for publication**, **Prepare revision**, then approve that revision. Then
+  put it on Etsy.
+- **A new piece.** In Pier, add it with **Stock → Add item**. The agent then counts it
+  into a bin that holds nothing else, and you approve the count. In a bin with other
+  goods, Pier asks for a second count of everything there. After that, add it here.
+- **An Etsy order cancelled before it left.** Open its order in Pier under **Sales
+  orders** and use **Cancel remaining demand**. Then correct Etsy's quantity.
+- **An Etsy parcel that came back.** Its sale must be marked as sent. In Pier, use
+  **Floor → Returns** with **Restock to bin**. Then correct Etsy's quantity.
 - Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
   the fees of each.
+
+**Back to Etsy alone.** Nothing forces a choice: Etsy keeps your reviews and its
+buyers, and none of them move here. To stop here, take each product off sale as
+above and send or refund the orders this shop still has. Then set every quantity on
+Etsy to what is free in Pier, and activate again what you sold only here.
 
 ## Move in from Shopify
 

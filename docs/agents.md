@@ -143,29 +143,8 @@ morning, and again after each batch, with this call.
   a piece is held back for another place or was forgotten. Ask the owner which.
 - `stock.elsewhere` appears once a sale from another place is recorded. `show` gives the
   number every other place should offer now, for each piece sold here or there in the
-  last seven days. Pass it to the owner. `notSent` names parcels for those places that
-  nobody has marked as sent.
-
-### Record a sale made in another place
-
-When the owner says something sold on Etsy, at a market or over a counter, take it off
-the shelf at once. Request `stock:elsewhere` and make one call for each order there.
-
-```json
-{"name":"stall.sale.elsewhere","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","quantity":1}],"idempotency_key":"<fresh UUID>"}}
-```
-
-- `reference` is the order number in that place. A market has none: use its date.
-- Place and number identify the sale. If the owner tells you twice, call again: the answer
-  says `alreadyRecorded` and nothing changes. Without a number, ask for it.
-- `left` is what is free now. Tell the owner to show that number in every other place.
-- Once the parcel has left, make the same call with `"sent":true`. Goods sold at a market are
-  sent straight away.
-- `ELSEWHERE_SOLD_OUT` means that the goods are not free, perhaps because an order in this
-  shop has them. Nothing is recorded. Tell the owner at once: one buyer has to be told.
-  `short` in `status` means the same after the sale was recorded.
-- The sale stays out of this shop's orders and sales figures. A person cancels it or records
-  its return in Pier, which puts the goods back. Then the owner corrects the other place.
+  last seven days. Pass it to the owner. Before that first sale, take `available` in
+  `products`. `notSent` names parcels for those places that nobody has marked as sent.
 
 For the owner's weekly report call `stall.sales.reconcile` with `from` and `to`,
 and `stall.work.list` for what is owed and what to restock. `netRecordedCents` is
@@ -182,6 +161,31 @@ money this shop gave back in the period for sales before it. Take that off too w
 you say what the week kept.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
+
+### Record a sale made in another place
+
+When the owner says something sold on Etsy, at a market or over a counter, take it off
+the shelf at once. Request `stock:elsewhere` and make one call for each order there.
+
+```json
+{"name":"stall.sale.elsewhere","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","quantity":1}],"idempotency_key":"<fresh UUID>"}}
+```
+
+- `reference` is the order number in that place. A market has none: use its date, and
+  add a word for a second list of the same day. If the owner cannot look a number up now,
+  use the day of the sale and keep to it for that sale. The goods must come off first.
+- Place and number identify the sale. If the owner tells you twice, call again: the answer
+  says `alreadyRecorded` and nothing changes. Capital letters make no difference.
+- `left` is what is free now. Tell the owner to show that number in every other place.
+- Once the parcel has left, make the same call with `"sent":true`. Goods sold at a market are
+  sent straight away.
+- `ELSEWHERE_SOLD_OUT` means that the goods are not free, perhaps because an order in this
+  shop has them. Nothing is recorded. Tell the owner at once: one buyer has to be told.
+  If the owner cancels the order here, make the call again straight away, or this shop
+  offers the goods once more. `short` in `status` means the same after the sale was
+  recorded.
+- The sale stays out of this shop's orders and sales figures. A person cancels it or records
+  its return in Pier, which puts the goods back. Then the owner corrects the other place.
 
 ## Prepare a product
 
