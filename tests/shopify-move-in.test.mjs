@@ -206,6 +206,10 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  assert.ok((await tool(parcels[0].call.tool, parcels[0].call.arguments)).refused, 'a parcel does not leave twice')
  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC' }), [sales] = (await tool('stall.sales.reconcile', { from: today.format(Date.now() - 7 * 86_400_000), to: today.format(Date.now()) })).currencies
  assert.deepEqual([sales.paidOrders, sales.netRecordedCents, sales.discountsCents], [7, totals.open.paidCents, sum(ready.open.map(order => order.movedFrom.discountCents))])
+ // The other shop was paid for these, so nobody waits for that money here.
+ assert.deepEqual([sales.paidElsewhereOrders, sales.paidElsewhereNetCents], [7, totals.open.paidCents])
+ const { paidElsewhere } = await shop.api('/api/stall/analytics/report?' + new URLSearchParams({ from: today.format(Date.now() - 7 * 86_400_000), to: today.format(Date.now()) }))
+ assert.deepEqual(paidElsewhere, { orders: 7, netCollectedCents: totals.open.paidCents })
 
  // A return on a taxed order gives its tax back too. The money itself is refunded in Shopify.
  const taxed = (await shop.api('/api/stall/state')).orders.find(order => order.movedFrom?.recordId === '#1905')

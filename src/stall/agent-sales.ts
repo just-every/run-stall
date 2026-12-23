@@ -17,7 +17,7 @@ const period = { from: day, to: day, timeZone: { type: 'string' }, start: instan
 const totals = {
  currency: { type: 'string', pattern: '^[A-Z]{3}$' }, paidOrders: { type: 'integer' },
  grossSalesCents: cents, grossRecordedCents: cents, successfulRefundsCents: cents,
- pendingRefundsCents: cents, netRecordedCents: cents, dispatchedUnits: units, outstandingReservedUnits: units,
+ pendingRefundsCents: cents, netRecordedCents: cents, paidElsewhereOrders: { type: 'integer', minimum: 0 }, paidElsewhereNetCents: cents, dispatchedUnits: units, outstandingReservedUnits: units,
  discountsCents: cents, shippingCollectedCents: cents, shippingCostCents: cents, dispatchedOrdersWithoutShippingCost: { type: 'integer', minimum: 0 },
  products: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['sku', 'name', 'unitsSold', 'unitsRefunded', 'netSalesCents'],
   properties: { sku: { type: 'string' }, name: { type: 'string' }, unitsSold: units, unitsRefunded: units, netSalesCents: cents } } },
@@ -69,7 +69,11 @@ function summarize(currency: string, rows: Order[], costs: Map<string, CostRecor
   currency, paidOrders: rows.length, grossSalesCents: money.grossSalesCents,
   grossRecordedCents: rows.reduce((sum, order) => sum + order.totalCents, 0),
   successfulRefundsCents: money.refundsCents, pendingRefundsCents,
-  netRecordedCents: money.netCollectedCents, ...stockTotals(rows),
+  netRecordedCents: money.netCollectedCents,
+  // Orders that moved here were paid in another shop, so their money is in no payout of this one.
+  paidElsewhereOrders: rows.filter(order => order.movedFrom).length,
+  paidElsewhereNetCents: reports.reduce((sum, report, i) => sum + (rows[i].movedFrom ? report.money.netCollectedCents : 0), 0),
+  ...stockTotals(rows),
   discountsCents: money.discountsCents, shippingCollectedCents: money.shippingCollectedCents,
   // A missing cost is counted, never read as free postage.
   shippingCostCents: reports.reduce((sum, report) => sum + (report.money.shippingCostCents ?? 0), 0),
