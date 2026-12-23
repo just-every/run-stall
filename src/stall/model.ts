@@ -35,6 +35,8 @@ export type ParcelTracking={trackingCode:string;trackingUrl?:string}
 export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];trackingNotice?:TrackingNotice;lines?:ShipmentLine[];parcel?:{id:string;preparedBy:string;approval:Approval;batchId?:string;tracking?:ParcelTracking}}
 export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;batchId?:string;pierShipmentId?:string;dispatches?:PierDispatch[];fulfilledSkus?:string[];lines?:ShipmentLine[];tracking?:ParcelTracking}
 export const shipmentStarted=(shipment?:Shipment)=>!!shipment&&(shipment.status!=='draft'||!!shipment.dispatches?.length)
+/** Who the order is for. A pickup order has no delivery details, only the name given at checkout. */
+export const customerName=(order:{shippingDetails?:{name?:string};shopper?:{address?:{name?:string}}})=>order.shippingDetails?.name??order.shopper?.address?.name
 /** The shop accepted a cancellation and its whole payment went back before anything was sent. */
 export const canceledOrder=(order:Pick<Order,'refunds'|'shipment'>)=>!shipmentStarted(order.shipment)&&order.refunds.some(r=>r.kind==='cancellation'&&r.status==='succeeded')
 /** A case refund awaiting approval. A cancellation draft lapses once goods have left. */

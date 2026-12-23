@@ -11,7 +11,7 @@ import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { CancelForm, parcelQuantity, RecoverForm, remainingQuantity, ShipForm, StripeRefundForm } from './order-forms'
 import { includedTaxLine } from '../included-tax'
-import { caseRefundDraft, shipmentStarted, unrecordedCents, type ShipmentLine } from '../model'
+import { caseRefundDraft, customerName, shipmentStarted, unrecordedCents, type ShipmentLine } from '../model'
 import { orderSums } from '../order-sums'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
@@ -171,7 +171,7 @@ export function OrderPanel({ previous, next, ...details }: OrderDetailsProps & {
 function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: OrderDetailsProps) {
   const can=useCan(), money = moneyOf(order)
   const { shortTime } = useBusinessTime()
-  const person = usePerson(), short = shortBy(order), details = order.shippingDetails, address = details?.address
+  const person = usePerson(), short = shortBy(order), details = order.shippingDetails, name = customerName(order), address = details?.address
   const [editing, setEditing] = useState<Editing>(null)
   const refunded = order.refunds.filter(refund => refund.status === 'succeeded').reduce((sum, refund) => sum + refund.amountCents, 0)
   const hasPhysical = order.lines.some(line => !line.digitalFile)
@@ -182,7 +182,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
   const stopped = outside ? 'Shipping waits until the refund made in Stripe is recorded.' : !shipmentStarted(order.shipment) && order.refunds.some(refund => refund.kind === 'cancellation') ? 'Shipping is stopped because this order was canceled.' : ''
   const canPrepare = can('shipment.prepare') && !stopped, sums = orderSums(order)
   return <>
-    <div className="st-panel-customer"><div><h3>{details?.name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{details?.name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
+    <div className="st-panel-customer"><div><h3>{name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
     <section className="st-panel-block"><h3>Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})</h3>
       <ul className="st-items">{order.lines.map(line => { const gap = line.itemId ? short[line.itemId] : undefined; return <li key={line.sku}><div><span>{line.name}</span><small>{line.sku}{line.digitalFile && ' · Digital download'}</small>{line.description && <small>{line.description}</small>}{line.variant && <small>{Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')}</small>}{line.personalization?.map(answer => <small key={answer.key}>{answer.label}: {answer.fileId ? <a href={`/api/stall/uploads/${answer.fileId}`} target="_blank" rel="noreferrer">{answer.value}</a> : answer.value}{answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}</small>)}</div><span className="st-num">{money(line.unitCents)}</span><span className="st-qty">× {line.quantity}</span><span className="st-num">{money(line.quantity * line.unitCents)}</span>{gap && <p className="st-short">Short in Pier ({gap.reserved} of {gap.quantity} reserved)</p>}</li> })}</ul>

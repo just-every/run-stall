@@ -160,7 +160,7 @@ test('SHIP-007: staff ready and collect paid pickups with one notice and one sto
   const place={name:'Studio',address:'1 Main St, New York NY',hours:'Sat 10–4',instructions:'Ring the bell'};
   const saved=await h.command('shipping.place',{kind:'pickup',value:place});
   const email='pickup@example.test';
-  const buy=async(service)=>h.api('/api/stall/checkout',{customerEmail:service==='pickup'?email:'shipping@example.test',lines:[{sku:'MUG',quantity:2}],shipping:{service,postalCode:'10001'},idempotencyKey:randomUUID()},{as:''});
+  const buy=async(service)=>h.api('/api/stall/checkout',{customerEmail:service==='pickup'?email:'shipping@example.test',lines:[{sku:'MUG',quantity:2}],...(service==='pickup'?{shopper:{address:{name:'Pat Collins',line1:'9 Elm St',city:'New York',state:'NY',postal_code:'10001',country:'US'}}}:{}),shipping:{service,postalCode:'10001'},idempotencyKey:randomUUID()},{as:''});
   const orderId=(await buy('pickup')).orderId,shipId=(await buy('standard')).orderId;
   const order=async id=>(await state(h)).orders.find(entry=>entry.id===id);
   const current=async()=>({orderId,revision:(await order(orderId)).revision});
@@ -173,6 +173,7 @@ test('SHIP-007: staff ready and collect paid pickups with one notice and one sto
   const paid=edge.pay(session.id,null);
   assert.equal((await deliverWebhook(h,secret,paid)).value.status,'reserved');
   assert.deepEqual(await shopper(),{status:'preparing',...place});
+  assert.deepEqual((await h.api('/api/stall/orders?customer=pat+collins')).orders.map(entry=>entry.id),[orderId],'the desk finds a pickup order by the name given at checkout');
   const reserved=(await order(orderId)).reservation;
   const stockLine=stock.orders.get(reserved.id).lines[0];
   const buyer=await h.signIn(email), other=await h.signIn('other@example.test');

@@ -1,4 +1,4 @@
-import { fail,type Order } from './model'
+import { customerName,fail,type Order } from './model'
 import { readOrder,orders } from './store'
 import { businessTimeZone } from './preferences'
 
@@ -26,7 +26,7 @@ export async function searchOrders(db:D1Database,query:URLSearchParams,now=Date.
  const matches=(order:Order)=>{
   const day=shopDay(timeZone,order.createdAt)
   return (!channel||(order.channel??'online')===channel)&&(!status||order.status===status)&&(!sku||order.lines.some(line=>line.sku.toLowerCase()===sku))
-   &&(!customer||[order.customerEmail,order.shippingDetails?.name].some(value=>value?.toLowerCase().includes(customer)))
+   &&(!customer||[order.customerEmail,customerName(order)].some(value=>value?.toLowerCase().includes(customer)))
    &&(!from||day>=from)&&(!to||day<=to)&&(!overdue||overduePartial(order,now))
  }
  const found=(await orders(db)).filter(matches)
