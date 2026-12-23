@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { installation,archive,restore } from './harness.mjs'
+import { readCsv } from './csv-reader.mjs'
 import { pierInstallation } from './pier.mjs'
 import { stripeEdge,deliverWebhook,publish,purchase } from './network.mjs'
 
@@ -97,6 +98,19 @@ test('reviewed historical imports preserve exact facts without live effects and 
   assert.equal(business.customerOrderHistory.find(record=>record.id===imported.id).value.source.recordId,row.recordId)
   assert.equal(business.customerOrderHistory.find(record=>record.id===imported.id).value.totalCents,2800)
   assert.ok(!JSON.stringify(business).includes(erased))
+  // The way out: people who never bought here, their answers and their old orders are in files of their own.
+  await h.api('/api/stall/customers/consent/import',{rows:[{email,channel:'email',status:'subscribed',proof:{at:'2020-05-01T10:00:00Z',source:'Old shop checkout',reference:'synthetic-stall-1616'}},{email:foreign,channel:'email',status:'subscribed',proof:{at:'2020-05-01T10:00:00Z',source:'Old shop checkout',reference:'synthetic-stall-1617'}}]})
+  await h.api('/api/stall/customers/consent/import',{rows:[{email:foreign,channel:'email',status:'unsubscribed'}]})
+  const file=async kind=>readCsv(await (await h.request('/api/stall/exports/'+kind)).text()),[contacts,past]=await Promise.all([file('contacts'),file('past-orders')])
+  const answer=address=>{const {name,emailMarketing,smsMarketing}=contacts.find(row=>row.email===address);return {name,emailMarketing,smsMarketing}}
+  assert.deepEqual(answer(email),{name:'Synthetic historical customer',emailMarketing:'yes',smsMarketing:'unknown'})
+  assert.equal(contacts.find(row=>row.email===email).emailMarketingAt,'2020-05-01T10:00:00.000Z')
+  assert.deepEqual(answer(foreign),{name:'Synthetic historical customer',emailMarketing:'no',smsMarketing:'unknown'})
+  assert.ok(!contacts.some(row=>row.email===erased))
+  const oldOrder=past.find(order=>order.recordId===row.recordId&&order.source==='Synthetic legacy source')
+  assert.deepEqual([oldOrder.email,oldOrder.totalCents,oldOrder.refundedCents,oldOrder.createdAt],[email,'2800','500','2021-02-28T23:30:00.000Z'])
+  assert.equal(JSON.parse(oldOrder.shippingDetails).address.line1,row.address.line1)
+  await h.api('/api/stall/exports/contacts',undefined,{as:alice,status:403})
   const lines=await archive(h),snapshot={calls:edge.calls.length,mail:h.messages.length}
   destination=await installation()
   await restore(destination,lines)
