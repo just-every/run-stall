@@ -14,8 +14,9 @@ Supported kinds:
 | --- | --- |
 | `products` | Every product, including inactive products, with separate `current` and pending `draft` rows and their shared revision. Categories, attributes and custom fields are in the JSON `details` cell. |
 | `customers` | Contact email and order history derived from locally retained, unerased orders; order IDs, first/last order time and recorded paid/refunded totals. |
-| `contacts` | Everyone in the customer directory or with a marketing choice, whether or not they bought here: name, tags and, for email and SMS, `yes`, `no` or `unknown` with the date and place of the answer. For a yes brought in with proof, that is the proof's own date and source. |
-| `past-orders` | Orders that were closed in another shop and imported as history, with their original shop, number, time, total, tax and refunds. They are not in `orders`. |
+| `contacts` | Everyone in the customer directory, with a marketing choice or with a balance, whether or not they bought here: name, tags, goodwill credit, gift balance, saved addresses and, for email and SMS, `yes`, `no` or `unknown` with the date and place of the answer. A refusal always wins. For a yes brought in with proof, that is the proof's own date and source. |
+| `past-orders` | Orders that were closed in another shop and imported as history, with their original shop, number, time, address, lines, total, tax and refunds. They are not in `orders`. |
+| `reviews` | Every review with its product, rating, text, reviewer, date, reply, whether shoppers see it (`shown`), and picture links. |
 | `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. `status` is `canceled` for an order that was canceled and refunded before anything was sent. |
 | `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity and prices. |
 | `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. Store credit uses source `store_credit` and records `remainingCreditCents` on the original receipt. |
@@ -52,11 +53,11 @@ Use an [installation archive](BACKUP-RESTORE.md) for restore.
 
 Stall exports facts, not another service's import file. To take a shop elsewhere:
 
-1. Download `products`, `contacts`, `past-orders`, `orders`, `lines`, `refunds`, `redirects` and the complete JSON (`records`). Take stock counts and stock history from Pier's own export.
+1. Download `products`, `contacts`, `past-orders`, `reviews`, `orders`, `lines`, `refunds`, `redirects` and the complete JSON (`records`). Take stock counts and stock history from Pier's own export.
 2. Save every product photo from the open shop. The exports name photos and their order but do not contain the picture files.
 3. Write down each readable promotion code. The complete JSON has the rules, dates and limits, but only a digest of the code.
 4. Turn these into the file the other service reads. Money is in cents, and nested cells such as a product's options and variants in `details` are JSON.
-5. Check the number of people, the yes and no answers and the order totals against the desk before you close anything.
+5. Check the number of people, the yes and no answers and the order totals against the desk before you close anything. `goodwillCreditCents` and `giftBalanceCents` in `contacts` are money or favors you still owe: honor them in the other shop or pay them out.
 6. Send news only to people marked `yes`, and take `contacts` again on the day you leave, because people can change their answer until then.
 7. Payments and refunds stay in the shop's own Stripe account, so refund an order where it was paid. Customer sign-ins, open baskets and private order links end with Stall. Keep Stall reachable until the other shop has been checked.
 

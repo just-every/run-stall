@@ -15,9 +15,9 @@ import { themeRecords } from './theme.server'
 import { exportedBatches } from './shipping-batches'
 import { orderDraftRecords } from './manual-orders'
 import { parcelClaimRecords } from './parcel-claims'
-import { contactColumns, contactRows, pastOrderColumns, pastOrderRows } from './customers/exports'
+import { contactColumns, contactRows, pastOrderColumns, pastOrderRows, reviewColumns, reviewRows } from './customers/exports'
 
-const kinds = ['products', 'customers', 'contacts', 'past-orders', 'orders', 'lines', 'payments', 'refunds', 'shipments', 'parcel-claims', 'reconciliation', 'stripe-work', 'pier-work', 'redirects', 'records'] as const
+const kinds = ['products', 'customers', 'contacts', 'past-orders', 'reviews', 'orders', 'lines', 'payments', 'refunds', 'shipments', 'parcel-claims', 'reconciliation', 'stripe-work', 'pier-work', 'redirects', 'records'] as const
 type Row = Record<string, unknown>
 // Never spread stored/provider objects: only these commercial fields may leave.
 function fields(value: any, names: string[]): Row {
@@ -120,6 +120,7 @@ const columns: Record<string, string[]> = {
  customers: ['email', 'orderCount', 'firstOrderAt', 'lastOrderAt', 'orderIds', 'currency', 'paidCents', 'refundedCents'],
  contacts: contactColumns,
  'past-orders': pastOrderColumns,
+ reviews: reviewColumns,
  orders: ['analyticsExcluded','analytics','shopper','notes', 'tags', 'channel', 'manualPayment', 'taxTreatment', 'assignments', 'id', 'revision', 'draftId', 'customerEmail', 'status', 'createdAt', 'erasedAt', 'movedFrom', 'totalCents', 'shippingCents', 'shipping', 'currency', 'shippingDetails', 'checkout', 'payment', 'reservation', 'shipment', 'refunds', 'pickup', 'substitution'],
  lines: ['orderId', 'lineNumber', 'sku', 'productSku', 'name', 'variant', 'personalization', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents', 'lineTotalCents', 'currency'],
  payments: ['source', 'method', 'receivedOn', 'reference', 'recordedBy', 'label', 'orderId', 'sessionId', 'intentId', 'paidAt', 'amountCents', 'currency', 'remainingCreditCents'],
@@ -147,7 +148,8 @@ export async function businessExport(db: D1Database, kind: string): Promise<Resp
  if (kind === 'parcel-claims') return new Response(csv(columns[kind], await parcelClaimRecords(db)), { headers })
  if (kind === 'contacts') return new Response(csv(columns[kind], await contactRows(db)), { headers })
  if (kind === 'past-orders') return new Response(csv(columns[kind], await pastOrderRows(db)), { headers })
- const [catalogue, history, work, pier] =await Promise.all([products(db), orders(db), stripeWork(db), pierWork(db)])
+ if (kind === 'reviews') return new Response(csv(columns[kind], await reviewRows(db)), { headers })
+ const [catalogue, history, work, pier] = await Promise.all([products(db), orders(db), stripeWork(db), pierWork(db)])
  const productRecords = catalogue.map(product => ({ id: product.id, revision: product.revision,
   value: { ...productValue(product.value), ...(product.value.draft ? { draft: productValue(product.value.draft) } : {}) } }))
  const orderRecords = history.map(commercialOrder)

@@ -101,6 +101,8 @@ test('PROMO-002: two $12 credit checkouts against $20 pay once and refund once',
   assert.equal(debit.account_id,refund.account_id);
   const [paymentRow]=readCsv(await (await h.request('/api/stall/exports/payments')).text());
   assert.deepEqual([paymentRow.orderId,paymentRow.source,paymentRow.amountCents,paymentRow.remainingCreditCents,paymentRow.intentId],[orderId,'store_credit','1200','800','']);
+  const person=readCsv(await (await h.request('/api/stall/exports/contacts')).text()).find(row=>row.goodwillCreditCents!=='0');
+  assert.deepEqual([person.goodwillCreditCents,person.giftBalanceCents],['2000','0'],'credit a shop still owes leaves with the customer');
   const [refundRow]=readCsv(await (await h.request('/api/stall/exports/refunds')).text());
   assert.deepEqual([refundRow.id,refundRow.source,refundRow.amountCents,refundRow.label],[approval.refundId,'store_credit','1200','Refunded to store credit']);
   const destination=await installation();
