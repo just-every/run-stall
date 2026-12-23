@@ -32,7 +32,9 @@ export function refuseUnrecorded(order:Pick<Order,'stripeRefunds'>) {
 export type TrackingNotice={refusal?:MailRefusal;status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}
 export type ShipmentLine={orderLineId:string;itemId:string;quantity:string}
 export type ParcelTracking={trackingCode:string;trackingUrl?:string}
-export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];trackingNotice?:TrackingNotice;lines?:ShipmentLine[];parcel?:{id:string;preparedBy:string;approval:Approval;batchId?:string;tracking?:ParcelTracking}}
+export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];trackingNotice?:TrackingNotice;lines?:ShipmentLine[];recordedBy?:'agent';parcel?:{id:string;preparedBy:string;approval:Approval;batchId?:string;tracking?:ParcelTracking}}
+/** Stall's own agent sent the parcel, or an agent recorded it in Pier. Agents do not mail customers. */
+export const sentByAgent=(dispatch:Pick<PierDispatch,'recordedBy'|'parcel'>)=>dispatch.recordedBy==='agent'||!!dispatch.parcel?.approval.by.startsWith('agent:')
 export type Shipment={id:string;reference:string;status:'draft'|'pending'|'partial'|'shipped';preparedBy:string;approval?:Approval;batchId?:string;pierShipmentId?:string;dispatches?:PierDispatch[];fulfilledSkus?:string[];lines?:ShipmentLine[];tracking?:ParcelTracking}
 export const shipmentStarted=(shipment?:Shipment)=>!!shipment&&(shipment.status!=='draft'||!!shipment.dispatches?.length)
 /** Who the order is for. A pickup order has no delivery details, only the name given at checkout. */

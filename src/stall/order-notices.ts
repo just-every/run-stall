@@ -1,4 +1,4 @@
-import type { Order, PierDispatch, TrackingNotice } from './model'
+import { sentByAgent, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 /** What the managed mail relay answered when it refused a message. Nothing was sent. */
 export type MailRefusal = { code: string; reason?: string }
@@ -32,7 +32,7 @@ const trackingStatus: Record<TrackingNotice['status'], Notice['status']> = { que
 /** Whether a mail about this parcel has something to say: Pier's tracking, or the reference of a
  * parcel a person sent themselves. A label bought at the counter never gets a tracking code in Pier. */
 export const isTracked = ({ tracking }: Pick<PierDispatch, 'tracking'>) => tracking.some(entry => entry.trackingCode || entry.trackingUrl)
-export const canTell = (dispatch: PierDispatch) => isTracked(dispatch) || (!!dispatch.parcel && !dispatch.parcel.approval.by.startsWith('agent:'))
+export const canTell = (dispatch: PierDispatch) => isTracked(dispatch) || (!!dispatch.parcel && !sentByAgent(dispatch))
 
 /** Every order mail Stall has recorded, sent or not. */
 export function orderNotices(order: MailedOrder): Notice[] {
@@ -49,7 +49,7 @@ export function orderNotices(order: MailedOrder): Notice[] {
    if (!trackingNotice) return parcel && tellable && !tracked ? [{ ...about, at: dispatch.shippedAt ?? parcel.approval.at, status: 'not_sent', byHand: true }] : []
    return [{ ...about, at: trackingNotice.at, status: trackingStatus[trackingNotice.status],
     ...(trackingNotice.refusal ? { refusal: trackingNotice.refusal } : {}),
-    ...(trackingNotice.status === 'suppressed' && parcel?.approval.by.startsWith('agent:') ? { byAgent: true as const } : {}) }]
+    ...(trackingNotice.status === 'suppressed' && sentByAgent(dispatch) ? { byAgent: true as const } : {}) }]
   }),
  ]
 }

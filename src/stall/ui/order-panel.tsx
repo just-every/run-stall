@@ -11,7 +11,7 @@ import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { CancelForm, parcelQuantity, RecoverForm, remainingQuantity, ShipForm, StripeRefundForm } from './order-forms'
 import { includedTaxLine } from '../included-tax'
-import { caseRefundDraft, customerName, shipmentStarted, unrecordedCents, type ShipmentLine } from '../model'
+import { caseRefundDraft, customerName, sentByAgent, shipmentStarted, unrecordedCents, type ShipmentLine } from '../model'
 import { orderSums } from '../order-sums'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
@@ -83,7 +83,7 @@ function Dispatches({ order }: { order: Order }) {
     {shipment.trackingNotice && <p className="st-small">
       {shipment.trackingNotice.status === 'queued' && order.erasedAt ? 'Tracking email skipped after customer erasure'
        : shipment.trackingNotice.status === 'queued' && order.trackingMailRestored ? 'Tracking email was queued at the time of export'
-       : shipment.trackingNotice.status === 'suppressed' && shipment.parcel?.approval.by.startsWith('agent:') ? 'No tracking email: an agent sent this parcel'
+       : shipment.trackingNotice.status === 'suppressed' && sentByAgent(shipment) ? 'No tracking email: an agent sent this parcel'
        : trackingNoticeLabel[shipment.trackingNotice.status]} · <When at={shipment.trackingNotice.at} />
     </p>}
   </div>)}</>
