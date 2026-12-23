@@ -369,7 +369,8 @@ show operational status without customer contact details, notes or files.
   or at once after an accepted return, \`stall.work.list\` shows \`tell_customer\`
   and a person sends that mail once from the order. There, or in Settings, an owner
   or administrator can say yes once: then Stall sends the later ones by itself, and
-  they are not on the list. No grant gives you that yes. Read \`mail\` in
+  they are not on the list. No grant gives you that yes. Pier does not tell Stall yet
+  that an agent recorded a parcel there, so that mail goes out by itself. Read \`mail\` in
   \`stall.order.read\` before you say that a customer was told.
 - Accept only a \`requested\` return with \`routine: true\` under the unchanged rules
   checked at the time of request. A buyer note or photo, dispute, cancellation,
