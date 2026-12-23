@@ -13,14 +13,14 @@ export type StaffCase=ReturnCase&{
  inspection:Inspection|null;linkedRefund:Pick<Refund,'id'|'amountCents'|'status'>&{currency?:string}|null;policyAtRequest:{feeCents?:number}
 }
 const orderLink=(id:string)=>`#orders/${encodeURIComponent(id)}`
-type Group=Omit<InspectionGroup,'condition'|'disposition'>&{condition:InspectionGroup['condition']|'';disposition:InspectionGroup['disposition']|''}
-const emptyGroup=(sku:string,quantity=0):Group=>({sku,quantity,condition:'',disposition:'',approved:false})
+type Group=Omit<InspectionGroup,'condition'|'disposition'|'approved'>&{condition:InspectionGroup['condition']|'';disposition:InspectionGroup['disposition']|'';approved:boolean|null}
+const emptyGroup=(sku:string,quantity=0):Group=>({sku,quantity,condition:'',disposition:'',approved:null})
 
 function InspectionForm({item,reload}:{item:StaffCase;reload:()=>Promise<void>}) {
  const [groups,setGroups]=useState(()=>item.lines.map(line=>emptyGroup(line.sku,item.receivedLines.find(received=>received.sku===line.sku)?.quantity)))
  const [busy,setBusy]=useState(false),[error,setError]=useState('')
  const picked=groups.filter(group=>group.quantity>0)
- const canSave=picked.length>0&&picked.every(group=>group.condition&&group.disposition)
+ const canSave=picked.length>0&&picked.every(group=>group.condition&&group.disposition&&group.approved!==null)
   &&item.lines.every(line=>{
    const count=picked.filter(group=>group.sku===line.sku).reduce((sum,group)=>sum+group.quantity,0)
    return item.goodsReceivedAt?count===(item.receivedLines.find(received=>received.sku===line.sku)?.quantity??0):count<=line.quantity
@@ -49,7 +49,9 @@ function InspectionForm({item,reload}:{item:StaffCase;reload:()=>Promise<void>})
     <label>Disposition<select required={group.quantity>0} value={group.disposition} onChange={e=>edit(index,{disposition:e.target.value as Group['disposition']})}>
      <option value="">Choose disposition</option><option value="restock" disabled={group.condition==='damaged'}>Restock</option><option value="quarantine">Quarantine</option><option value="dispose">Dispose</option>
     </select></label>
-    <label className="st-check"><input type="checkbox" checked={group.approved} onChange={e=>edit(index,{approved:e.target.checked})} />Approve this quantity for refund</label>
+    <label>Refund decision<select required={group.quantity>0} value={group.approved===null?'':String(group.approved)} onChange={e=>edit(index,{approved:e.target.value===''?null:e.target.value==='true'})}>
+     <option value="">Choose whether to refund</option><option value="true">Approve for refund</option><option value="false">Decline refund</option>
+    </select></label>
    </div>)}
    {groups.filter(group=>group.sku===line.sku).length<Math.min(line.quantity,10)&&
     <button type="button" className="st-secondary" onClick={()=>setGroups([...groups,emptyGroup(line.sku)])}>Add a group</button>}
