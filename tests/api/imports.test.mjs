@@ -76,7 +76,7 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   const rejectedRows = rejected.map(item => item.location.row);
   assert.deepEqual(rejectedRows, [15, 16, 17, 18, 19, 20, 21, 22, 23]);
   const reasons = [/duplicate.*ID/i, /duplicate.*ID/i, /duplicate.*SKU/i, /duplicate.*SKU/i, /SKU is required/i,
-    /variable/, /variation/, /downloadable/, /regular price/i];
+    /grouped/, /external/, /downloadable/, /regular price/i];
   for (const [index, item] of rejected.entries()) {
     assert.match(item.message, reasons[index]);
   }
@@ -107,7 +107,7 @@ test('WooCommerce Products CSV move-in reviews, stages, replays and undoes withi
   assert.equal(job.state, 'completed');
   assert.deepEqual((await product(h, mug.sku)).value, mug);
   assert.deepEqual((await product(h, 'WC-TOWEL-OAT')).value, {
-    sku: 'WC-TOWEL-OAT', name: 'Oat linen towel', description: 'Woven linen, sand & oat.', unitCents: 1800, active: false,
+    sku: 'WC-TOWEL-OAT', name: 'Oat linen towel', description: 'Woven linen, sand & oat.\nDries fast – every day.', unitCents: 1800, active: false,
   });
   assert.equal((await product(h, 'WC-BOWL-INK')).value.description, '');
   assert.equal((await product(h, 'WC-CANDLE-FIG')).value.name, '@Juniper fig & cedar candle');
