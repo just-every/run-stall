@@ -5,7 +5,7 @@ Stall archives contain business records and customer information. Store them pri
 ## Download a backup from the desk
 
 1. Sign in as the owner and open **Shop desk → Settings → Your installation, your data**.
-2. Select **Prepare export download**. If shown, select **Continue preparing export** until the transfer is complete.
+2. Select **Prepare export download**. The page counts the parts until the archive is complete; a shop with a few thousand past orders takes about half a minute. **Continue preparing export** appears only if it was interrupted.
 3. Select **Download archive** and keep the downloaded `stall.rer` in private storage. Use dated filenames when keeping multiple backups.
 
 Take another backup after changes you need to preserve. An archive does not back up the separate data held by Stripe or Pier.

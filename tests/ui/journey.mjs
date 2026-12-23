@@ -423,12 +423,7 @@ try {
  await capture('settings','#portability')
  await capture('data','#portability')
  await page.getByRole('button',{name:'Prepare export download',exact:true}).click()
- await page.locator('#portability [role=status]').waitFor()
- for(let part=0;part<100;part++) {
-  if(await page.getByRole('button',{name:'Download archive',exact:true}).count())break
-  await page.getByRole('button',{name:'Continue preparing export',exact:true}).click()
-  await page.waitForFunction(()=>!document.querySelector('#portability button:disabled'))
- }
+ await page.getByRole('button',{name:'Download archive',exact:true}).waitFor()
  const downloading=page.waitForEvent('download')
  await page.getByRole('button',{name:'Download archive',exact:true}).click()
  const downloaded=await downloading,bytes=await readFile(await downloaded.path())
