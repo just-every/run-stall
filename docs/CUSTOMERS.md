@@ -45,7 +45,7 @@ Future STORE-003, MARKET-001, RECOVERY-001, MAIL-001 and CHANNEL-003 doors must 
 
 ## Native persistent cart HTTP slice
 
-CART-001 remains PARTIAL. These doors do not replace the storefront's older tab basket or hosted address form, and there is no native cart UI yet. Gift-card/store-credit redemption and provider tax remain unavailable; a zero applied amount is not a balance or tax-service claim.
+CART-001 remains PARTIAL. These doors do not replace the storefront's older tab basket or hosted address form, and there is no native cart UI yet. A gift balance cannot be spent at checkout. Store credit can: a customer signed in with a verified mailbox can pay for a whole basket of physical goods with it when the credit covers the total, but not for part of one. A zero applied amount is not a balance or tax-service claim.
 
 GET `/api/stall/cart` returns the verified account's latest cart, or an anonymous visitor's cart bound to an opaque HttpOnly `stall_cart` cookie. Supply `?cartId=<id>` to read an earlier own cart. Nobody can select another account or guest's cart by guessing its ID. POST creates a cart with `{lines,customerEmail?,shopper?,shipping?,promotionCode?}`; an update also needs `cartId` and its exact `revision`. Each line is `{sku,quantity,personalization?}`. Empty lines clear a basket. An account's contact comes from its verified session; another caller-supplied email is refused.
 
