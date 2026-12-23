@@ -122,7 +122,20 @@ recorded. In a US dollar shop an omitted one is 0.
    more, and prepare again from those files. In **Open orders**, check the
    order numbers and the total, and move them. From then on send those orders
    only from Stall. Archive them in Shopify without fulfilling them there, so
-   Shopify sends no second shipping message. Point the domain last.
+   Shopify sends no second shipping message.
+9. **Look for late orders.** Someone who had the payment page open can still pay
+   after your last export. Note its newest order number, and look in Shopify's
+   orders again the same day and the next mornings. Export a higher number once
+   more, prepare a file with only that order and record it the same way: the
+   ones already here are not doubled. Until then the new shop can sell the same
+   last piece, and then you decide whose order to cancel and refund.
+10. **Point the domain last.** Stall takes orders at its own address only. Let the
+    old one, such as `www`, *forward* there and keep the rest of the address, so
+    old product and collection links lead on to the same product. Old `/pages/` and
+    `/blogs/` addresses end at a page that is not there.
+
+A moved order whose parcel number you type yourself sends no message by itself.
+Open the order and press **Email …** to tell the customer.
 
 An open order keeps its Shopify number, date, prices, discount, shipping, tax
 and note. No confirmation is sent. Moving the same order again returns the
