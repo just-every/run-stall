@@ -4764,7 +4764,7 @@
       "executable": false
     },
     "src/stall/tax/commerce-quote.ts": {
-      "sha256": "3fda2376466d218e92aa30a78b1bf25af58ec9b60ab2c8dbdf380a50f356da15",
+      "sha256": "ed19d463e11e9c5a2a743952c00222b8c2f7b8332de04989771eac5f99ca78c7",
       "executable": false
     },
     "src/stall/tax/commerce.ts": {
@@ -5536,7 +5536,7 @@
       "executable": false
     },
     "tests/api/operations.test.mjs": {
-      "sha256": "52a05d42cb95e2b1e5800f38635511b39db50c989874af4c95082b52e29fcf3f",
+      "sha256": "2f6378c69e7709d124900dd2bc2f1766e5835888bbda5fcbb1a91afb5878ad0e",
       "executable": false
     },
     "tests/api/order-address.mjs": {

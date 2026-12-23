@@ -97,9 +97,10 @@ export async function checkoutTax(env:Bindings,p:any,lines:Line[],shippingCents:
  const {purchaseHash,...snapshot}=result
  return snapshot
 }
-/** Checked again right before Stripe opens the payment page: the owner may have changed the account or settings since the quote. */
+/** Checked again right before Stripe opens the payment page: the owner may have changed the account or settings, or ended the exemption, since the quote. */
 export async function requirePayableTax(env:Bindings,tax:TaxSnapshot) {
  requireTaxMode(env,tax)
+ if(tax.exemption&&!await env.DB.prepare('SELECT 1 FROM st_tax_exemptions WHERE id=? AND revision=? AND restored=0 AND revoked=0 AND expires_on>=?').bind(tax.exemption.id,tax.exemption.revision,new Date().toISOString().slice(0,10)).first())fail('TAX_CHANGED','Exemption evidence changed. Review a fresh tax quote.')
  const [accountId,mode,config]=await Promise.all([stripeAccount(env),taxCommerceState(env),readTaxConfiguration(env)])
  if(accountId!==tax.accountId||!mode.enabled||mode.revision!==tax.commerceRevision||config.revision!==tax.configRevision||payableUntil(tax)<=Date.now()/1000)fail('TAX_CHANGED','The shop’s tax settings or the quote changed. Review a fresh quote before payment.')
 }

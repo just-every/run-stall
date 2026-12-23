@@ -783,7 +783,13 @@ test('tax exemptions require current evidence and an independently proven custom
   assert.equal((await h.api('/api/stall/checkout',payload,{as:'',status:403})).error.code,'TAX_IDENTITY')
   const paid=await kit.buy(verified,{as:native})
   assert.equal(paid.order.tax.exemption.id,record.id);assert.equal(paid.order.tax.taxCents,0);assert.ok(paid.order.tax.transactionId)
+  // A checkout that never reached Stripe is tried again after the owner ended the exemption.
+  const early=await kit.quote({customerEmail,as:native}),answer=kit.tax.handle,opened=kit.stripe.sessions.size
+  const again={...payload,idempotencyKey:crypto.randomUUID(),expectedTotalCents:early.result.totalCents,taxQuoteId:early.result.quoteId,shipping:early.input.shipping}
+  kit.tax.handle=request=>request.url.endsWith('/v1/account')?new Response(null,{status:503}):answer(request)
+  await h.api('/api/stall/checkout',again,{as:native,status:503});kit.tax.handle=answer
   const revokedRecord=await h.api('/api/stall/tax/exemptions',{...record,revoked:true})
+  assert.equal((await h.api('/api/stall/checkout',again,{as:native,status:409})).error.code,'TAX_CHANGED');assert.equal(kit.stripe.sessions.size,opened)
   const revoked=await kit.quote({customerEmail,as:native});assert.ok(revoked.result.taxCents>0);assert.equal(revoked.result.exempt,false)
   await h.api('/api/stall/tax/exemptions',{...revokedRecord,revoked:false,expiresOn:'2000-01-01'})
   const expired=await kit.quote({customerEmail,as:native});assert.ok(expired.result.taxCents>0);assert.equal(expired.result.exempt,false)
