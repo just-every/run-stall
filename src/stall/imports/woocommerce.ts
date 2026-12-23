@@ -5,13 +5,19 @@ import { plainDescription } from './description';
 import { importError, stableId, validateProductValue } from './validation';
 
 export const wooCommerceMapping = 'stall-woocommerce-products-v1';
-const defaultNamespace = 'woocommerce-products';
+export const defaultNamespace = 'woocommerce-products';
 const requiredHeaders = ['ID', 'Type', 'SKU', 'Name', 'Regular price'] as const;
 const mappedColumns = new Set<string>([...requiredHeaders, 'Description', 'Short description']);
 export const wooCommerceCoverageCode = 'IMPORT_WOOCOMMERCE_FIELD';
 
-export function wooCommerceProductFile(csv: unknown): boolean {
-  if (typeof csv !== 'string' || csv.length > 256 * 1024) return false;
+/**
+ * One cell as WooCommerce meant it. Its export puts an apostrophe before
+ * spreadsheet-sensitive text and writes a line break as a backslash and an n.
+ */
+export const sourceText = (cell: string) => cell.replace(/^'(?=[=+@-])/, '').replace(/(\\\\|\\)n/g, (_, slashes) => slashes.length === 2 ? '\\n' : '\n').trim();
+
+export function wooCommerceProductFile(csv: unknown, limit = 256 * 1024): boolean {
+  if (typeof csv !== 'string' || csv.length > limit) return false;
   const firstLine = csv.split(/[\r\n]/, 1)[0];
   const headers = parseCSV(firstLine)[0]?.cells;
   return !!headers?.includes('Type') && (headers.includes('ID') || headers.includes('Regular price'));
@@ -28,9 +34,7 @@ export function wooCommerceProductSource(csv: string, namespace = defaultNamespa
   if (missing.length) importError('CSV_HEADERS', `WooCommerce Products export is missing columns: ${missing.join(', ')}.`);
   if (!rows.length) importError('CSV_EMPTY', 'Supply at least one WooCommerce product.');
 
-  // WooCommerce prefixes spreadsheet-sensitive text with an apostrophe.
-  // Reverse the same four prefixes as its built-in CSV importer.
-  const valueAt = (cells: string[], header: string) => (cells[columns.get(header) ?? -1] ?? '').replace(/^'(?=[=+@-])/, '').trim();
+  const valueAt = (cells: string[], header: string) => sourceText(cells[columns.get(header) ?? -1] ?? '');
   const ids = new Map<string, number>(), skus = new Map<string, number>();
   const products = rows.map(({ cells, row }) => {
     const id = valueAt(cells, 'ID'), sku = valueAt(cells, 'SKU');
