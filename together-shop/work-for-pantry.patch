@@ -1,0 +1,160 @@
+diff --git a/src/pantry/agent-door/tools.ts b/src/pantry/agent-door/tools.ts
+index 074f0c1..357fa9b 100644
+--- a/src/pantry/agent-door/tools.ts
++++ b/src/pantry/agent-door/tools.ts
+@@ -90,6 +90,7 @@ const nextSteps: NextStep[] = [
+   [/^The fee is as large/, 'fee is only the part the bank kept, in the book currency.'],
+   [/payments or vendor credits allocated/, 'Reverse the bill’s payments first, then the bill on or after those dates.'],
+   [/^That record already exists/, 'A record with this name, code or reference already exists. Use that record. Do not add another.'],
++  [/^Vendor is inactive or unknown/, 'No active supplier has this name or ID. Add the processor with pantry.contact.record as kind vendor, then call again with its ID or exact name. If it exists but is inactive, ask the owner to reactivate it.'],
+   [/^This contact is inactive|(Customer|Vendor) is inactive/, 'Ask the owner to reactivate this contact.'],
+ ]
+ 
+diff --git a/src/pantry/delivery.ts b/src/pantry/delivery.ts
+index 0757473..3b2d365 100644
+--- a/src/pantry/delivery.ts
++++ b/src/pantry/delivery.ts
+@@ -44,8 +44,9 @@ export async function invoiceDocument(db: D1Database, inv: Data) {
+ 
+ const invoiceSubject = (inv: Data, business: string) => `Invoice ${inv.number} from ${business}: ${moneyText(inv.open_cents)} due ${longDay(inv.due_date)}`
+ 
+-function reminderSubject(number: string, step: number, business: string) {
+-  const when = step < 0 ? `is due in ${-step} day${step === -1 ? '' : 's'}` : step === 0 ? 'is due today' : `is ${step} day${step === 1 ? '' : 's'} overdue`
++/** `late` is the day it is sent less the due date: a reminder can go out after the day its schedule named. */
++function reminderSubject(number: string, late: number, business: string) {
++  const when = late < 0 ? `is due in ${-late} day${late === -1 ? '' : 's'}` : late === 0 ? 'is due today' : `is ${late} day${late === 1 ? '' : 's'} overdue`
+   return `Reminder: invoice ${number} from ${business} ${when}`
+ }
+ 
+@@ -101,8 +102,9 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor,
+   if (mailControl?.row && mailControl.status === 'queued') return null
+   const customer = (await one(db, 'SELECT * FROM pt_contacts WHERE id = ?', inv.customer_id))!
+   const merge = (value: string) => renderReminder(value, inv, doc.business, customer.name, link)
+-  const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? invoiceSubject(inv, doc.business) : reminderSubject(inv.number, step!, doc.business))
+   const id = claimed ?? uid(),reminderBatch = batch ?? { id: uid(), day: businessDay(settings.time_zone) }
++  const late = daysBetween(inv.due_date, reminderBatch.day)
++  const subject = approved?.subject ?? (kind === 'reminder' && settings.reminder_subject ? merge(settings.reminder_subject) : null) ?? (kind === 'invoice' ? invoiceSubject(inv, doc.business) : reminderSubject(inv.number, late, doc.business))
+   if (!claimed) try {
+     const claim=q("INSERT INTO pt_deliveries (id, invoice_id, kind, step, recipient, subject, status, attachment_sha256, sent_by, at,reminder_day,reminder_cycle) VALUES (?, ?, ?, ?, ?, ?, 'sending', ?, ?, ?,?,(SELECT reminder_cycle FROM pt_invoices WHERE id=?))",id,inv.id,kind,step,recipient,subject,retained.sha256,actor.email,now(),kind==='reminder'?reminderBatch.day:null,inv.id)
+     const fence = kind === 'reminder' ? [guard(reminderEligible, inv.id), ...(batch ? [guard('EXISTS(SELECT 1 FROM pt_reminder_batches WHERE invoice_id=? AND day=? AND id=?) AND EXISTS(SELECT 1 FROM pt_invoices WHERE id=? AND reminders_paused=0)', inv.id, batch.day, batch.id, inv.id)] : [reminderBatchClaim(inv.id, reminderBatch), changed()])] : []
+@@ -115,7 +117,7 @@ export async function deliver(env: Bindings, db: D1Database, actor: AuditActor,
+     await run(db, [q("UPDATE pt_deliveries SET status='suppressed',detail=?,finished_at=? WHERE id=?", mailControl.detail, now(), id), audit(actor, 'invoice.remind', 'invoice', inv.id, { recipient, status:'suppressed', step })])
+     return one(db, 'SELECT * FROM pt_deliveries WHERE id=?', id)
+   }
+-  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? `${doc.business} has sent you invoice ${inv.number} for ${moneyText(inv.total_cents)}, due ${longDay(inv.due_date)}.` : `This is a reminder that invoice ${inv.number} from ${doc.business} ${step! < 0 ? `is due on ${longDay(inv.due_date)}` : step === 0 ? 'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
++  const lead = approved?.body ?? (kind === 'reminder' && settings.reminder_body ? merge(settings.reminder_body) : null) ?? (kind === 'invoice' ? `${doc.business} has sent you invoice ${inv.number} for ${moneyText(inv.total_cents)}, due ${longDay(inv.due_date)}.` : `This is a reminder that invoice ${inv.number} from ${doc.business} ${late < 0 ? `is due on ${longDay(inv.due_date)}` : late === 0 ? 'is due today' : `was due on ${longDay(inv.due_date)}`}. ${moneyText(inv.open_cents)} is still open.`)
+   // Pantry's relay sender passes neither an attachment nor a reply address, so its message points to the page that
+   // holds the PDF and says where to write.
+   const relayed = String(runtimeBindings(env).MAIL_PROVIDER) === 'rer', replyTo = settings.reply_to || await ownerEmail(db, env)
+diff --git a/src/pantry/reconcile.ts b/src/pantry/reconcile.ts
+index a11d536..65e507e 100644
+--- a/src/pantry/reconcile.ts
++++ b/src/pantry/reconcile.ts
+@@ -41,11 +41,14 @@ export async function reconciliationState(db: D1Database, statementId: string):
+ 
+   const earlier = await one(db, 'SELECT s.end_date FROM pt_statements s LEFT JOIN pt_reconciliations r ON r.statement_id = s.id WHERE s.bank_account_id = ? AND s.end_date < ? AND s.end_date > ? AND r.id IS NULL ORDER BY s.end_date LIMIT 1', bank.id, statement.end_date, previous?.end_date ?? bank.opening_date)
+   if (earlier) blockers.push({ kind: 'order', message: `Reconcile the statement ending ${earlier.end_date} first` })
+-  const expectedOpening = previous ? previous.closing_cents : bank.opening_cents
+-  if (statement.opening_cents !== expectedOpening) blockers.push({ kind: 'opening', amount: statement.opening_cents - expectedOpening, message: `Statement opening ${moneyText(statement.opening_cents)} differs from the ${previous ? 'last reconciled closing' : 'opening statement balance'} ${moneyText(expectedOpening)}` })
+-
+-  const lines = await all(db, `SELECT l.*, m.match_id, mt.automatic, mt.payment_id, mt.note AS match_note FROM pt_bank_lines l LEFT JOIN pt_match_bank_lines m ON m.bank_line_id = l.id AND m.active = 1 LEFT JOIN pt_matches mt ON mt.id = m.match_id
++  const lines =await all(db, `SELECT l.*, m.match_id, mt.automatic, mt.payment_id, mt.note AS match_note FROM pt_bank_lines l LEFT JOIN pt_match_bank_lines m ON m.bank_line_id = l.id AND m.active = 1 LEFT JOIN pt_matches mt ON mt.id = m.match_id
+     WHERE l.bank_account_id = ? AND l.posted_date BETWEEN ? AND ? AND (l.removed_at IS NULL OR m.match_id IS NOT NULL) ORDER BY l.posted_date, l.description, l.id`, bank.id, statement.start_date, statement.end_date)
++  // A statement may repeat days that are already reconciled, as one for the whole month does beside weekly ones.
++  // Its opening is then the last reconciled closing before those repeated lines.
++  const repeated = previous && statement.start_date <= previous.end_date ? lines.filter(l => l.posted_date <= previous.end_date).reduce((s, l) => s + l.amount_cents, 0) : 0
++  const expectedOpening = previous ? previous.closing_cents - repeated : bank.opening_cents
++  if (statement.opening_cents !== expectedOpening) blockers.push({ kind: 'opening', amount: statement.opening_cents - expectedOpening, message: `Statement opening ${moneyText(statement.opening_cents)} differs from the ${!previous ? 'opening statement balance' : repeated ? `reconciled balance before ${statement.start_date}` : 'last reconciled closing'} ${moneyText(expectedOpening)}` })
++
+   const lineTotal = lines.reduce((s, l) => s + l.amount_cents, 0)
+   if (lineTotal !== statement.closing_cents - statement.opening_cents) blockers.push({ kind: 'statement', amount: statement.closing_cents - statement.opening_cents - lineTotal, message: `Statement lines total ${moneyText(lineTotal)} but the balances move by ${moneyText(statement.closing_cents - statement.opening_cents)}: a line is missing or the balances were entered wrongly` })
+   const gone = lines.filter(l => l.removed_at)
+@@ -93,7 +96,8 @@ export async function completion(db: D1Database, actor: Actor, statementId: stri
+     guard(`NOT EXISTS (SELECT 1 FROM pt_feed_accounts WHERE bank_account_id = ? AND substr(balance_as_of, 1, 10) = ? AND balance_cents IS NOT NULL AND (CASE WHEN kind LIKE 'credit%' OR kind = 'loan line of credit' THEN -balance_cents ELSE balance_cents END) <> ?)`, state.bank.id, state.statement.end_date, state.closing),
+     q('INSERT INTO pt_reconciliations (id, bank_account_id, statement_id, end_date, opening_cents, closing_cents, book_cents, outstanding_cents, proof, completed_by, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+       id, state.bank.id, state.statement.id, state.statement.end_date, state.opening, state.closing, state.book, state.outstandingTotal, JSON.stringify(proof), actor.email, now()),
+-    ...matchIds.map(m => q('UPDATE pt_matches SET reconciliation_id = ? WHERE id = ?', id, m)),
++    // A match stays with the statement that proved it first.
++    ...matchIds.map(m => q('UPDATE pt_matches SET reconciliation_id = ? WHERE id = ? AND reconciliation_id IS NULL', id, m)),
+     audit(who(actor), 'reconciliation.complete', 'statement', state.statement.id, { closing: state.closing, outstanding: state.outstandingTotal })] }
+ }
+ 
+diff --git a/tests/api/bank.test.mjs b/tests/api/bank.test.mjs
+index 006cdce..33666a8 100644
+--- a/tests/api/bank.test.mjs
++++ b/tests/api/bank.test.mjs
+@@ -410,4 +410,19 @@ test('BANK-007 undo a newest-first reconciliation chain retains proofs, releases
+     assert.equal(at((await h.view(`close/${statement.end_date.slice(0, 7)}`)).checks, x => x.key === 'bank').ok, true)
+   }
+   await h.command('reconciliation.undo', undo, accountant, 409)
++  // One later download repeats the reconciled months and shows that nothing moved in October. It completes beside them.
++  const content = 'Posting Date,Description,Amount\n' + ['07', '08', '09'].map(m => `${m}/10/2026,DESIGN INCOME ${m},100.00\n`).join('')
++  const whole = { bankAccountId: bank.id, fileName: 'checking-to-october.csv', content, opening: '0.00', closing: '300.00', start: '2026-07-01', end: '2026-10-31', confirmLast4: '4821' }
++  const { statement: long, added } = await h.command('statement.import', whole)
++  assert.equal(added, 0)
++  // Its opening is proven from the reconciled lines, so a wrong one is still refused.
++  await h.command('statement.correct-balances', { id: long.id, opening: '1.00', closing: '301.00', reason: 'Mistyped' })
++  assert.ok((await h.view(`reconciliation/${long.id}`)).blockers.some(b => b.kind === 'opening' && b.amount === 100))
++  await h.command('statement.correct-balances', { id: long.id, opening: '0.00', closing: '300.00', reason: 'As printed' })
++  const proven = await h.command('reconciliation.complete', { statementId: long.id })
++  assert.equal(at((await h.view('close/2026-10')).checks, x => x.key === 'bank').ok, true)
++  // Undoing it leaves the earlier proofs and their matches as they were.
++  await h.command('reconciliation.undo', { statementId: long.id, reconciliationIds: [proven.completed.id], reason: 'Not needed' }, accountant)
++  assert.equal(at((await h.view('close/2026-09')).checks, x => x.key === 'bank').ok, true)
++  assert.equal((await h.db.prepare('SELECT COUNT(*) AS n FROM pt_matches WHERE reconciliation_id IS NOT NULL').first()).n, 3)
+ })
+diff --git a/tests/api/invoices-out.test.mjs b/tests/api/invoices-out.test.mjs
+index cbfc687..6e8ca64 100644
+--- a/tests/api/invoices-out.test.mjs
++++ b/tests/api/invoices-out.test.mjs
+@@ -123,6 +123,7 @@ async function invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed(t) {
+   const late = await issue('Willow Services', addDays(day, -37), addDays(day, -7), '900.00')
+   const paid = await issue('Northstar Consulting', addDays(day, -37), addDays(day, -7), '300.00')
+   await issue('Cedar Studio', addDays(day, -37), addDays(day, -7), '100.00') // never sent: no reminders
++  const missed = await issue('Willow Services', addDays(day, -35), addDays(day, -5), '410.00') // sent after its due day went by
+ 
+   const sent = await h.command('invoice.send', { id: soon.id })
+   assert.equal(sent.deliveries[0].status, 'accepted')
+@@ -149,7 +150,7 @@ async function invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed(t) {
+   assert.equal(download.status, 200); assert.equal(download.headers.get('content-type'), 'application/pdf')
+   assert.equal((await h.send('/i/' + 'x'.repeat(32))).status, 404)
+ 
+-  await h.command('invoice.send', { id: late.id }); await h.command('invoice.send', { id: paid.id })
++  await h.command('invoice.send', { id: late.id }); await h.command('invoice.send', { id: missed.id }); await h.command('invoice.send', { id: paid.id })
+   await h.command('payment.record', { direction: 'received', contactId: c['Northstar Consulting'].id, date: day, amount: '300.00', bankAccountId: bank.id, allocations: [{ targetId: paid.id, amount: '300.00' }] })
+   await h.command('invoice.send', { id: paid.id }, h.owner, 409)
+ 
+@@ -159,12 +160,14 @@ async function invoiceInvoiceInvoiceAnIssuedInvoiceIsEmailed(t) {
+   const reminders = h.mail.slice(before)
+   assert.deepEqual(reminders.map(m => m.subject).sort(), [
+     `Reminder: invoice ${soon.number} from Juniper Lane Design LLC is due in 3 days`,
+-    `Reminder: invoice ${late.number} from Juniper Lane Design LLC is 7 days overdue`].sort())
+-  assert.deepEqual(reminders.map(m => m.to[0]).sort(), ['ap@cedar.example', 'billing@willow.example'])
++    `Reminder: invoice ${late.number} from Juniper Lane Design LLC is 7 days overdue`,
++    `Reminder: invoice ${missed.number} from Juniper Lane Design LLC is 5 days overdue`].sort())
++  assert.doesNotMatch(reminders.find(m => m.subject.includes(missed.number)).text, /due today/, 'a late run names the real day, not the step it catches up')
++  assert.deepEqual(reminders.map(m => m.to[0]).sort(), ['ap@cedar.example', 'billing@willow.example', 'billing@willow.example'])
+   assert.ok(reminders.every(m => m.attachments?.[0]?.content && linkIn(m)))
+   const sales = await h.view('sales')
+-  assert.deepEqual(sales.deliveries.filter(d => d.kind === 'reminder').map(d => [d.number, d.step, d.status]).sort(), [[late.number, 7, 'accepted'], [soon.number, -3, 'accepted']].sort())
+-  assert.equal(sales.deliveries.filter(d => d.kind === 'invoice').length, 3)
++  assert.deepEqual(sales.deliveries.filter(d => d.kind === 'reminder').map(d => [d.number, d.step, d.status]).sort(), [[late.number, 7, 'accepted'], [soon.number, -3, 'accepted'], [missed.number, 0, 'accepted']].sort())
++  assert.equal(sales.deliveries.filter(d => d.kind === 'invoice').length, 4)
+   assert.equal(sales.reminders.plans[soon.id], addDays(day, 3), 'the next reminder is on the due date')
+   assert.equal(sales.reminders.plans[late.id], null, 'no steps left after the last')
+   await voidJourney(h, {acct,bank})
+diff --git a/tests/api/payout-months.mjs b/tests/api/payout-months.mjs
+index 3e64518..81dcdea 100644
+--- a/tests/api/payout-months.mjs
++++ b/tests/api/payout-months.mjs
+@@ -180,6 +180,10 @@ export async function coursePayoutMonth(t) {
+     ['po_4', '2026-08-04', 'txn_6', day(30), 'charge', 12300, 210, `Payment for ${four.number}`], ['po_4', '2026-08-04', 'txn_7', '2026-08-02', 'charge', 12300, 210, `Payment for ${five.number}`])
+   const send = (id, arrivalDate, amount) => ({ bankAccountId: bank.id, payout: { id, provider: 'stripe', arrivalDate, currency: 'EUR', amount }, file, fees: { supplier: 'Stripe', accountId: acct['6400'] } })
+ 
++  // A processor nobody added yet is told apart from one that was switched off.
++  const unknown = await refused('payout.record', { ...send('po_1', '2026-07-08', '362.96'), fees: { supplier: 'Strype', accountId: acct['6400'] } })
++  assert.match(unknown.next, /No active supplier has this name.*pantry\.contact\.record/)
++
+   // Without the supplier the fees wait and the sales do not. The same payout finishes them later.
+   const { fees: _, ...bare } = send('po_1', '2026-07-08', '362.96')
+   const partial = await write('payout.record', bare)

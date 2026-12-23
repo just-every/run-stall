@@ -1,0 +1,223 @@
+diff --git a/agent-surface.json b/agent-surface.json
+index 9cf627c..067cafe 100644
+--- a/agent-surface.json
++++ b/agent-surface.json
+@@ -214,7 +214,7 @@
+         "owner",
+         "rosterAdmin"
+       ],
+-      "description": "Apply the rule to data.saleId and record who earns credit. Record an introduction (claim.record) or inspect the checkout (tracking.inspect) first. Without a claim the decision withholds credit. To correct the first sale include claimId and evidenceId. Reconcile commissions after a change. Only a separately signed, eligible roster admin needs both rattan:claim:manage and rattan:company:claim.resolve on one bearer. The extra alone fails."
++      "description": "Apply the rule to data.saleId and record who earns credit. For up to 100 sales in one approval send only data.saleIds and read each outcome in sales. Record an introduction (claim.record) or inspect the checkout (tracking.inspect) first. Without a claim the decision withholds credit. To correct the first sale include claimId and evidenceId. Reconcile commissions after a change. Only a separately signed, eligible roster admin needs both rattan:claim:manage and rattan:company:claim.resolve on one bearer. The extra alone fails."
+     },
+     {
+       "name": "rattan.commission.explain",
+@@ -892,7 +892,7 @@
+         "owner",
+         "rosterAdmin"
+       ],
+-      "description": "Match data.saleId to its recorded checkout. Record the collection with source.reconcile, then the checkout with tracking.observe, before this. On status \"attributed\" run claim.resolve and commission.reconcile, in that order. No credit or reward is posted here. Only a separately signed, eligible roster admin needs both rattan:tracking:manage and rattan:company:tracking.inspect on one bearer. The extra alone fails."
++      "description": "Match data.saleId to its recorded checkout, or up to 100 sales at once with data.saleIds, so the owner approves them together. Record the collection with source.reconcile, then the checkout with tracking.observe, before this. On status \"attributed\" run claim.resolve and commission.reconcile, in that order. No credit or reward is posted here. Only a separately signed, eligible roster admin needs both rattan:tracking:manage and rattan:company:tracking.inspect on one bearer. The extra alone fails."
+     },
+     {
+       "name": "rattan.tracking.issue",
+diff --git a/docs/programme.md b/docs/programme.md
+index 6206081..b05151f 100644
+--- a/docs/programme.md
++++ b/docs/programme.md
+@@ -287,6 +287,8 @@ Each write takes the latest `revision` and a fresh `idempotency_key` beside `dat
+ 5. **Checkout.** Record it with `rattan.tracking.observe`, kind `checkout`, using the
+    link or code your site verified. Its time is at or before the payment. Then
+    call `rattan.tracking.inspect({saleId})` and expect `attributed`. If not, read `reason`.
++   For several sales send `{saleIds:[...]}` (up to 100) here and in step 6. A policy that
++   asks the owner then asks once for the list, and `sales` holds each outcome.
+ 6. **Reward.** Call `rattan.claim.resolve({saleId})`, then
+    `rattan.commission.reconcile({})`. Read `issues`. If the claim arrived after
+    the decision, an issue asks you to resolve the sale again.
+diff --git a/src/rattan/agent/fields.ts b/src/rattan/agent/fields.ts
+index 9d3a003..ff645be 100644
+--- a/src/rattan/agent/fields.ts
++++ b/src/rattan/agent/fields.ts
+@@ -22,7 +22,7 @@ const dataFields: Record<string, Fields> = {
+   'tracking.observe': names('kind url evidence code id linkId linkSource clickedAt occurredAt mode consent saleId'),
+   'tracking.issue': names('partnerId url expiresAt requestId'),
+   'tracking.map_code': names('id code'),
+-  'tracking.inspect': names('saleId'),
++  'tracking.inspect': names('saleId saleIds'),
+   'handoff.sync': names('caseId'),
+   'claim.reconcile_shadow': names('programme offering terms accepted rate window customer agency intro introduced affiliate code sale sold amount refund returned offset'),
+   'migration.preview': {
+diff --git a/src/rattan/agent/tools.ts b/src/rattan/agent/tools.ts
+index 323a8f5..44dac37 100644
+--- a/src/rattan/agent/tools.ts
++++ b/src/rattan/agent/tools.ts
+@@ -20,6 +20,7 @@ import { feed } from '../actions/feed.ts'
+ import { ToolRefusal, type Person, type PeopleAdapter, type ToolContext, type ToolDefinition } from '../../modules/agent-door/index.ts'
+ import { withMoneyDisplay, type MoneyDisplay } from '../../modules/agent-door/page-words.ts'
+ import { commands as product } from '../commands.ts'
++import { salesSummary } from '../many-sales.ts'
+ import { eligibleAdmin, partnerTools, salesIntake } from './discovery.ts'
+ import { companyScope, writeAuthority } from './authority.ts'
+ import { type Admission, AuthorityChanged, Conflict, current, execute, payoutPreparation, programmeDigest } from '../store.ts'
+@@ -58,13 +59,13 @@ const descriptions:Record<string,string>={
+   'portal.read_partner_view':'See what a partner contact sees. The company supplies data.partnerId and role (sales or finance). In links, url is only the destination. To recover the address the partner shares, repeat tracking.issue with its original fields and read href.',
+   'tracking.issue':'Issue a partner’s referral link with data.partnerId, url, future expiresAt (UTC) and your own requestId. First record that exact HTTPS url with tracking.observe kind "destination". Give the partner result.href, never result.url. The redirect adds nothing to the destination, so use a url your site can recognise for each partner (such as your own query value) or map a checkout code.',
+   'tracking.map_code':'Map a checkout code to an issued link with data.id (the link ID) and code. First record the code with tracking.observe kind "code". The code shares the link’s expiry.',
+-  'tracking.inspect':'Match data.saleId to its recorded checkout. Record the collection with source.reconcile, then the checkout with tracking.observe, before this. On status "attributed" run claim.resolve and commission.reconcile, in that order. No credit or reward is posted here.',
++  'tracking.inspect':'Match data.saleId to its recorded checkout, or up to 100 sales at once with data.saleIds, so the owner approves them together. Record the collection with source.reconcile, then the checkout with tracking.observe, before this. On status "attributed" run claim.resolve and commission.reconcile, in that order. No credit or reward is posted here.',
+   'tracking.observe':'Record verified destination, code, click or checkout evidence in data. For a product page use kind "destination", url (HTTPS) and evidence. For a checkout code use kind "code", code and evidence. For a consented click use kind "click", stable id, linkId, mode, occurredAt (UTC), consent true and evidence. For a checkout click use kind "checkout", id, saleId, linkId, linkSource "click", clickedAt, consent true, occurredAt and evidence, then run tracking.inspect. For a code used at checkout supply code in place of the link fields. For a link reference your checkout itself verified use linkSource "checkout" without clickedAt.',
+   'claim.read_crm':'Company access. Supply data.claimId for current CRM link or null, status and chronological evidence history. No contact packet.',
+   'claim.link_crm':'Company access. Supply claimId to prepare once qualified or inspect existing status. Record externalRef, matching readBackRef, distinct deliveryEvidence and readBackEvidence, readBackAt (UTC). To withdraw use action "withdraw", expectedRef and reason with claimId. To replace a withdrawn link use action "correct", expectedRef, reason and fresh proof after withdrawal. The host must independently verify the account, offering and upstream identity. Read claim.read_crm before acting and after each write. A replay is historical.',
+   'claim.draft':'Prepare an account-only claim in data with id, partnerId, actor (verified sales contact email), customer, offering, kind (introduction or registration) and optional occurredAt (UTC). A draft sends nothing and establishes no credit.',
+   'claim.record':'Record prior evidence in data with id, partnerId, actor (original verified sales contact email), customer, offering, kind (introduction or registration), occurredAt (UTC) and evidence. The sponsor is recorded separately. Omit contact details for account-only claims. To qualify a recorded enquiry with company access, supply a new event id, claimId, status "qualified", occurredAt (UTC) and evidence. Status "declined" alone leaves credit unchanged. To refuse credit for a partner’s own business or a customer the company was already selling to, send status "declined" with exclusion ("self_referral" or "existing_opportunity") and since (UTC, when that began, at or before the claim). To undo it, send status "acknowledged" with reinstates set to that event id. After either, run claim.resolve for every sale to that customer for the offering, renewals included, then commission.reconcile.',
+-  'claim.resolve':'Apply the rule to data.saleId and record who earns credit. Record an introduction (claim.record) or inspect the checkout (tracking.inspect) first. Without a claim the decision withholds credit. To correct the first sale include claimId and evidenceId. Reconcile commissions after a change.',
++  'claim.resolve':'Apply the rule to data.saleId and record who earns credit. For up to 100 sales in one approval send only data.saleIds and read each outcome in sales. Record an introduction (claim.record) or inspect the checkout (tracking.inspect) first. Without a claim the decision withholds credit. To correct the first sale include claimId and evidenceId. Reconcile commissions after a change.',
+   'claim.record_dispute':'A partner submits its own evidence with data.partnerId, saleId, claimId and evidence, using its membership revision.',
+   'claim.explain':'Inspect a decision by data.saleId. Company access includes disputes and competing claims. A company may instead pass only data.disputeRef from rattan.claim.disputes. Partners include their own partnerId.',
+   'commission.explain':'Trace the basis and adjustments by data.saleId or lineId. Partner finance supplies its own partnerId and lineId.',
+@@ -391,6 +392,10 @@ function operationSummary(name:string,title:string,data:Data,payout?:PayoutSumma
+     ...data.reinstates?['Withdraw the exclusion '+String(data.reinstates)]:[]]}
+   if(name==='source.reconcile')return {target,items:['Reconcile billing evidence. No charge or refund is issued.',
+     ...Array.isArray(data.corrections)&&data.corrections.length?['Correct or withdraw recorded amounts: '+data.corrections.length]:[]]}
++  if(name==='tracking.inspect')return {target:{id:data.saleIds?'sales':String(data.saleId)},items:[
++    'Match sales to their recorded checkouts. No credit or reward is posted.',...salesSummary(data.saleIds)]}
++  if(name==='claim.resolve'&&data.saleIds)return {target:{id:'sales'},items:[
++    'Resolve referral credit under existing terms.','Apply the programme rule',...salesSummary(data.saleIds)]}
+   if(name==='claim.resolve')return {target:{id:String(data.saleId)},items:[
+     'Resolve referral credit under existing terms.',data.claimId===null?'Withhold credit':String(data.claimId??'Apply the programme rule')]}
+   if(name==='commission.reconcile')return {target,items:['Post earned commissions and adjustments. No funds move.']}
+diff --git a/src/rattan/commands.ts b/src/rattan/commands.ts
+index e82f128..d4e881f 100644
+--- a/src/rattan/commands.ts
++++ b/src/rattan/commands.ts
+@@ -3,6 +3,7 @@ import { drafts } from './programme/drafts.ts'
+ import { shadow } from './shadow.ts'
+ import { prepare, receipt, exportStatement } from './settlement.ts'
+ import { observe } from './tracking/evidence.ts'
++import { manySales } from './many-sales.ts'
+ import type { Commands } from './model.ts'
+ import { commands as programme } from './programme/index.ts'
+ import { commands as membership } from './membership/index.ts'
+@@ -23,6 +24,8 @@ export const commands:Commands={
+   'payout.prepare':prepare,'payout.export':exportStatement,'payout.record_receipts':receipt,
+   'claim.reconcile_shadow':shadow,
+   'tracking.observe':observe,
++  'tracking.inspect':manySales(tracking['tracking.inspect']!),
++  'claim.resolve':manySales(decision['claim.resolve']!),
+   // The storage envelope supplies the revision from the same snapshot.
+   'workspace.revision':(_book,input,ctx)=>{
+     if(!isCompany(ctx)||Object.keys(input).length)throw Error('Company revision check requires no filters')
+diff --git a/src/rattan/many-sales.ts b/src/rattan/many-sales.ts
+new file mode 100644
+index 0000000..21a7ade
+--- /dev/null
++++ b/src/rattan/many-sales.ts
+@@ -0,0 +1,35 @@
++import type { Book, Command, Context, Data } from './model.ts'
++
++// One approval can cover a week of sales, so a call may name them together.
++// The rule stays per sale and every outcome is returned. A sale that cannot be
++// handled refuses the whole call, because the book is saved only once.
++const mostSales = 100
++
++function namedSales(value: unknown): string[] {
++  if (!Array.isArray(value) || !value.length || value.length > mostSales
++    || value.some(id => typeof id !== 'string' || !id.trim()) || new Set(value).size !== value.length) {
++    throw new Error(`saleIds must list 1 to ${mostSales} different sale IDs.`)
++  }
++  return value
++}
++
++async function eachSale(command: Command, book: Book, input: Data, ctx: Context) {
++  if (Object.keys(input).length > 1) throw new Error('Send saleIds alone. A single sale or a correction uses saleId.')
++  const sales: Data[] = []
++  // In order: each outcome is written to the one book the next sale reads.
++  for (const saleId of namedSales(input.saleIds)) {
++    try {
++      sales.push({ saleId, ...await command(book, { saleId }, ctx) as Data })
++    } catch (error) {
++      throw new Error(`Sale ${saleId}: ${error instanceof Error ? error.message : String(error)} Nothing was saved for any sale.`)
++    }
++  }
++  return { sales }
++}
++
++/** Let a command about one sale also take data.saleIds and answer { sales } in the same order. */
++export const manySales = (command: Command): Command => (book, input, ctx) =>
++  Object.hasOwn(input, 'saleIds') ? eachSale(command, book, input, ctx) : command(book, input, ctx)
++
++/** What a person approves when a call names several sales: how many, and which. */
++export const salesSummary = (ids: unknown) => Array.isArray(ids) ? [`${ids.length} ${ids.length === 1 ? 'sale' : 'sales'}: ${ids.join(', ')}`] : []
+diff --git a/tests/many-sales.test.mjs b/tests/many-sales.test.mjs
+new file mode 100644
+index 0000000..6a3a2ca
+--- /dev/null
++++ b/tests/many-sales.test.mjs
+@@ -0,0 +1,68 @@
++// A shop's week brings many sales with one code. The owner approves the matching once and the
++// crediting once, sees how many sales each covers, and a refused sale leaves nothing half done.
++import { test } from 'node:test'
++import assert from 'node:assert/strict'
++import { companyStore } from './computer.mjs'
++import { autonomousPolicy } from './agent-signing.mjs'
++
++const ago = days => new Date(Date.now() - days * 86400000).toISOString()
++const terms = { id: 'affiliate-v1', programme: 'Referrals', track: 'affiliate', offering: 'goods', effectiveAt: '2026-01-01',
++  windowDays: 30, holdDays: 0, renewalDays: 0, rateBps: 1000, bounty: 0, minimum: 0, precedence: 'code', bountyRefund: 'prorate',
++  eligibleCustomers: 'any', qualification: 'paid-sale', payoutSchedule: 'monthly', adjustmentRule: 'carry-forward',
++  promotion: 'Use approved materials.', disclosure: 'I may earn a commission.' }
++const url = 'https://shop.example/goods?partner=stella', saleIds = ['order-1', 'order-2', 'order-3']
++
++test('A week of code sales is matched and credited with one approval for each step', async t => {
++  const s = await companyStore(t)
++  let revision = 0, key = 0
++  const send = (name, args, state) => s.tool(name, args, {}, undefined, state)
++  const next = data => ({ data, revision, idempotency_key: 'week-' + (++key) })
++  const done = answer => {
++    assert.ok(!answer.isError, JSON.stringify(answer._meta))
++    if (typeof answer.structuredContent.revision === 'number') revision = answer.structuredContent.revision
++    return answer.structuredContent.result
++  }
++  const call = async (name, data) => done(await send(name, next(data)))
++  await s.adopt(autonomousPolicy())
++  await call('programme.publish', terms)
++  await call('partner.set_membership', { id: 'stella', name: 'Stella Media', termsId: terms.id, acceptedAt: ago(60), evidence: 'agreement/stella',
++    contacts: [{ email: 'stella@example.test', role: 'finance' }] })
++  await call('tracking.observe', { kind: 'destination', url, evidence: 'site/goods' })
++  const link = await call('tracking.issue', { partnerId: 'stella', url, expiresAt: '2031-01-01T00:00:00Z', requestId: 'stella-link' })
++  await call('tracking.observe', { kind: 'code', code: 'STELLA5', evidence: 'shop/STELLA5' })
++  await call('tracking.map_code', { id: link.id, code: 'STELLA5' })
++  // Collections follow the link in real time.
++  await new Promise(resolve => setTimeout(resolve, 1100))
++  const paidAt = new Date(Date.now() - 300).toISOString()
++  await call('source.reconcile', { facts: saleIds.map((id, n) => ({ id, saleId: id, kind: 'sale', customer: id, offering: 'goods', mode: 'live',
++    cents: 10000 * (n + 1), occurredAt: paidAt, evidence: 'shop/' + id })) })
++  for (const saleId of saleIds) await call('tracking.observe', { kind: 'checkout', id: 'checkout-' + saleId, saleId, code: 'STELLA5', occurredAt: paidAt, evidence: 'shop/' + saleId })
++
++  // Money needs the owner. The same rule as for one sale, asked once.
++  const policy = autonomousPolicy()
++  policy.rules.push({ id: 'money', class: 'money', do: 'approval', approver: ['sponsor'], wait: 'PT1H' })
++  await s.adopt(policy)
++  const approved = async (name, data) => {
++    const args = next(data), pending = await send(name, args)
++    const path = '/agents/api/approvals/' + encodeURIComponent(pending._meta['com.runeditrun/approval'].id)
++    const { approval } = await (await s.send(path, undefined, { cookie: s.cookie })).json()
++    assert.equal((await s.send(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 }, { cookie: s.cookie })).ok, true)
++    return [done(await send(name, args, pending.requestState)), JSON.stringify(approval)]
++  }
++  const [matched, asked] = await approved('tracking.inspect', { saleIds })
++  assert.deepEqual(matched.sales.map(sale => [sale.saleId, sale.status]), saleIds.map(id => [id, 'attributed']))
++  assert.match(asked, /3 sales: order-1, order-2, order-3/)
++  const [credited] = await approved('claim.resolve', { saleIds })
++  assert.deepEqual(credited.sales.map(sale => sale.claimId), matched.sales.map(sale => sale.claimId))
++  const [{ lines, issues }] = await approved('commission.reconcile', {})
++  assert.deepEqual([lines.map(line => line.cents), issues], [[1000, 2000, 3000], []])
++
++  await s.adopt(autonomousPolicy())
++  const before = revision
++  const refused = await send('claim.resolve', next({ saleIds: ['order-1', 'order-9'] }))
++  assert.match(refused._meta['com.runeditrun/error'].reason, /Sale order-9: Sale not found\. Nothing was saved/)
++  for (const data of [{ saleIds: [] }, { saleIds: ['order-1', 'order-1'] }, { saleIds, claimId: null }, { saleIds: 'order-1' }]) {
++    assert.equal((await send('claim.resolve', next(data)))._meta['com.runeditrun/error'].code, 'invalid_arguments', JSON.stringify(data))
++  }
++  assert.equal((await s.tool('workspace.revision', {})).structuredContent.revision, before)
++})
