@@ -84,7 +84,7 @@ try {
   await mobile.getByRole('button', { name: 'Review order', exact: true }).click()
   const guestReview = mobile.getByLabel('Reviewed order totals')
   await expect(guestReview).toContainText('1 Main St')
-  await expect(guestReview).toContainText('Gift cards · unavailable')
+  await expect(guestReview).not.toContainText('Gift cards')
   await expect(guestReview).toContainText('Tax · no tax recorded')
   await expect(guestReview).toContainText('Enjoy the mug')
   await expect(guestReview.getByRole('heading')).toBeFocused()
