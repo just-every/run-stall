@@ -489,6 +489,36 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.19 to v0.1.18 changes no data by itself. Keep migration 0068: the
+older version works with it. The older version takes sales tax in Stripe's test mode
+only, so while taxed sales are on for live payments it refuses every checkout. Before
+you go back:
+
+- Have the owner select **Disable taxed sales**. The older version then sells without
+  sales tax, and the shop pays what it owes itself.
+- Wait 35 minutes for open payment pages, or a day if the shop sells downloads. The
+  older version refuses the message about a taxed payment: the money is taken and the
+  order stays unpaid here. After coming forward it is confirmed once, with its tax.
+- Settle every order under **Orders whose sales tax is still open**.
+- Approve or replace each drafted refund of an order with live tax. **Approve no such
+  refund on the older version.** It answers `TAX_MODE`, pays nothing and leaves the
+  refund pending, and that blocks another refund. If it happened, come forward, wait a
+  day after that approval, then open the order and select **More actions → Record a
+  refund made in Stripe**. That closes the refund Stripe never received, and you
+  prepare it again.
+- Decide each order that says **Check address**. The older version does not show the
+  question, and sends the parcel to the address that was paid.
+- Answer the requests that agents have waiting. On the older version a No works, and a
+  yes answers `approval_evidence_changed` and runs nothing, also after coming
+  forward. The agent then calls again as new work. The same holds for a request that
+  waits while you update to v0.1.19.
+
+The older version sends an order with live tax as usual and keeps its recorded tax. For
+a refund of one while you are back, refund it in Stripe and record it after coming
+forward. It holds no goods for a buyer who is paying, so two people can pay for the last
+piece. It has no `stall.tax.report`, `stall.tax.inspect` or `stall.tax.prepare`.
+After coming forward the owner turns taxed sales on again.
+
 Going back from v0.1.18 to v0.1.17 changes no data. Before you do:
 
 - End each promotion that was used in another currency. The older version applies it
