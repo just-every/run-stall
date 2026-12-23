@@ -15,7 +15,7 @@ type SavedAddress = { id: string; email: string; revision: string; address: Addr
 type Customer = { otherCurrencyOrders?: OtherCurrencyOrder[]; id: string; revision: string; name: string; emails: string[]; tags: string[]; notes: { id: string; text: string; by: string; at: string }[]; addresses?: SavedAddress[]; states: string[]; orderCount: number; paidCents: number; refundedCents: number; lifetimeValueCents: number }
 type Segment = { id: string; revision: string; members: string[]; value: { name: string; tag: string; minimumSpentCents: number; minimumOrders: number; state: string } }
 type Directory = { customers: Customer[]; segments: Segment[] }
-type Preview = { rows: { row: number; email: string; name: string; tags: string[]; status: string; customerId?: string }[]; fingerprint: string; newCount: number; duplicateCount: number }
+type Preview = { rows: { row: number; email: string; name: string; tags: string[]; status: string; customerId?: string }[]; fingerprint: string; newCount: number; completedCount: number; duplicateCount: number }
 type Save = (body: unknown, message: string) => Promise<boolean>
 const labelOf = (customer: Customer) => customer.name || customer.emails[0] || 'Unnamed customer'
 
@@ -35,16 +35,16 @@ function CustomerImport({ busy, apply }: { busy: boolean; apply: (body: unknown,
     finally { lock.current = false; setReviewing(false) }
   }
   return <details className="st-panel st-stack"><summary>Import customers</summary>
-    <p>Import 1 to 200 rows with email, optional name and optional tags. Exact normalized emails are skipped when already recorded or repeated in this import. Similar names remain separate. Importing does not create a sign-in account.</p>
+    <p>Import 1 to 200 rows with email, optional name and optional tags. Exact normalized emails are skipped when already recorded or repeated in this import; a customer known only from an order gets the name and tags. Similar names remain separate. Importing does not create a sign-in account.</p>
     <form className="st-stack" aria-label="Import customers" onSubmit={event => void inspect(event)}>
       <label>Customer rows · JSON<textarea required rows={7} value={input} disabled={busy || reviewing} placeholder={'[{"email":"customer@example.com","name":"Customer name","tags":["repeat"]}]'} onChange={event => { setInput(event.target.value); setPreview(undefined); setRows(undefined); setError('') }} /></label>
       <div className="st-actions"><button disabled={busy || reviewing}>{reviewing ? 'Checking rows…' : 'Preview import'}</button></div>
     </form>
     {error && <Notice error>{error}</Notice>}
     {preview && <section className="st-stack" aria-label="Import preview">
-      <h3>Review import</h3><p>{preview.newCount} new · {preview.duplicateCount} duplicate rows skipped</p>
-      <ol>{preview.rows.map(row => <li key={row.row} style={{ overflowWrap: 'anywhere' }}>Row {row.row + 1}: {row.email} · {row.name || 'No name'} · {row.status === 'new' ? 'Create customer' : row.customerId ? 'Skip existing email' : 'Skip repeated email'}</li>)}</ol>
-      <div className="st-actions"><button disabled={busy || reviewing || !preview.newCount} onClick={() => void apply({ rows, fingerprint: preview.fingerprint }, 'Customer import completed. Duplicate rows were skipped.', '/api/stall/customers/import/apply').then(ok => { if (ok) { setInput(''); setRows(undefined); setPreview(undefined) } })}>Import {preview.newCount} new customers</button></div>
+      <h3>Review import</h3><p>{preview.newCount} new · {preview.completedCount ? `${preview.completedCount} known only from an order get this name and tags · ` : ''}{preview.duplicateCount} duplicate rows skipped</p>
+      <ol>{preview.rows.map(row => <li key={row.row} style={{ overflowWrap: 'anywhere' }}>Row {row.row + 1}: {row.email} · {row.name || 'No name'} · {row.status === 'new' ? 'Create customer' : row.status === 'complete' ? 'Add name and tags' : row.customerId ? 'Skip existing email' : 'Skip repeated email'}</li>)}</ol>
+      <div className="st-actions"><button disabled={busy || reviewing || !(preview.newCount + preview.completedCount)} onClick={() => void apply({ rows, fingerprint: preview.fingerprint }, 'Customer import completed. Duplicate rows were skipped.', '/api/stall/customers/import/apply').then(ok => { if (ok) { setInput(''); setRows(undefined); setPreview(undefined) } })}>{preview.completedCount ? `Import ${preview.newCount} new customers and complete ${preview.completedCount}` : `Import ${preview.newCount} new customers`}</button></div>
     </section>}
   </details>
 }

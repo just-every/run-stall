@@ -6,7 +6,7 @@ Every door uses the installation's native session cookie. A supplied email, acco
 
 ## Merchant directory
 
-A human owner or administrator or customer-support staff member can GET `/api/stall/customers`. Only owner or administrator may POST `/api/stall/customers/import/preview` with `{rows:[{email,name,tags}]}` and apply the identical input to `/api/stall/customers/import/apply` with the returned `fingerprint`. Imports accept 1–200 rows. Normalized exact emails deduplicate; repeated rows are skipped with their duplicate counts. Similar names never merge automatically and importing never creates a login.
+A human owner or administrator or customer-support staff member can GET `/api/stall/customers`. Only owner or administrator may POST `/api/stall/customers/import/preview` with `{rows:[{email,name,tags}]}` and apply the identical input to `/api/stall/customers/import/apply` with the returned `fingerprint`. Imports accept 1–200 rows. Normalized exact emails deduplicate; repeated rows are skipped with their duplicate counts. A record that an order opened, with no name and no tags yet, takes both from the row (`completed` in the answer). Similar names never merge automatically and importing never creates a login.
 
 POST `/api/stall/customers` supports:
 
