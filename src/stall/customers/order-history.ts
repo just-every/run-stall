@@ -5,7 +5,7 @@ import { email,fail,integer,Problem,text,type Actor } from '../model'
 import { rawBody } from '../stripe'
 import { addressValue,customerCommit,requireProvenEmail } from './account'
 import { directoryAuthority } from './directory'
-import { liveSourceOrders,noLiveSourceOrder,requireShopCurrency } from '../source-orders'
+import { liveSourceOrders,noLiveSourceOrder,requireShopCurrency,sourceKey as sameOrder } from '../source-orders'
 
 type HistoryLine={sku:string;name:string;quantity:number;unitCents:number}
 export type HistoricalOrder={id:string;createdAt:string;status:string;totalCents:number;currency:Currency;paid:boolean;lines:HistoryLine[];shippingCents:number;taxCents:number|null;discountCents?:number;shippingDetails?:{name:string;address:ReturnType<typeof addressValue>};refunds:{id:string;status:string;amountCents:number;lines:never[]}[];shipment:null|{status:string;dispatches:{shippedAt:string;deliveryStatus:string;tracking:{trackingCode?:string;trackingUrl?:string}[]}[]};source:{system:string;recordId:string};imported:true}
@@ -14,8 +14,8 @@ const json=(value:unknown)=>Response.json(value,{headers:{'cache-control':'no-st
 function exact(value:any,keys:string[]) {
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))fail('INPUT','Use only the documented historical order fields.',400)
 }
-// Identity remains case-sensitive and exact. Whitespace in a source reference
-// is significant; mailbox normalization never changes source identity.
+// A stored reference stays exactly as written. Whether two references name one
+// order is decided by the same rule as for orders that move in to be sent here.
 function reference(value:unknown,label:string,max:number) {text(value,label,max);return value as string}
 export function stamp(value:unknown) {
  const input=text(value,'Order timestamp',40),parts=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-](\d{2}):(\d{2}))$/.exec(input)
@@ -48,8 +48,9 @@ async function normalize(p:any) {
   exact(r,['recordId','email','createdAt','status','paid','lines','shippingCents','taxCents','discountCents','totalCents','currency','address','refunds','tracking'])
   const recordId=reference(r.recordId,'Source order reference',200);requireShopCurrency(r.currency,`Order ${recordId}`)
   const sourceKey=await digest(JSON.stringify([source,recordId])),mailbox=email(r.email)
-  if(keys.has(sourceKey))fail('INPUT','Each source order may appear only once in an import.',400)
-  keys.add(sourceKey)
+  const same=sameOrder({system:source,recordId})
+  if(keys.has(same))fail('INPUT','Each source order may appear only once in an import.',400)
+  keys.add(same)
   if(typeof r.paid!=='boolean'||!['processing','paid','shipped','cancelled','refunded','partially_refunded'].includes(r.status))fail('INPUT','State whether the source order was paid and use a documented order status.',400)
   if(!Array.isArray(r.lines)||!r.lines.length||r.lines.length>100)fail('INPUT','Historical orders need 1 to 100 purchased lines.',400)
   const lines:HistoryLine[]=r.lines.map((line:any)=>{
@@ -91,9 +92,10 @@ async function preview(env:Bindings,actor:Actor,p:any) {
  ])
  const live=await liveSourceOrders(env.DB,rows.map(row=>row.value.source))
  if(live.length)fail('HISTORY_OPEN_ORDER',`${live.slice(0,10).join(', ')} already moved as an order this shop fulfils. Leave ${live.length===1?'it':'them'} out of the history, or it would count twice.`)
- const revision=state.results[0].revision,existing=new Map(stored.results.map(row=>[row.source_key,row]))
+ const revision=state.results[0].revision,existing=new Map(stored.results.map(row=>[row.source_key,row])),named=new Map(stored.results.map(row=>{const {source}=JSON.parse(row.value_json) as HistoricalOrder;return [sameOrder(source),source]}))
  const result=rows.map(row=>{
-  const old=existing.get(row.sourceKey)
+  const old=existing.get(row.sourceKey),same=named.get(sameOrder(row.value.source))
+  if(!old&&same)fail('HISTORY_CONFLICT',`${row.value.source.recordId} is already here from ${same.system} as ${same.recordId}. Use that name and number again, or the order would count twice.`)
   if(old&&(old.id!==row.id||old.email!==row.email||old.value_json!==JSON.stringify(row.value)))fail('HISTORY_CONFLICT','A source order already has different or erased facts. Preserve it and reconcile the source before another import.')
   return {...row,duplicate:!!old}
  })

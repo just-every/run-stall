@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { errorMessage, money, request } from './api'
 import { Notice } from './primitives'
 import { useCan } from './authority'
+import { When } from './presentation'
 
 type Kind = 'customers' | 'consent' | 'history'
 type Row = Record<string, any>
@@ -37,7 +38,7 @@ function summary(kind: Kind, rows: Row[]) {
 /** Customers, their marketing choices and finished orders from the old shop, in one pass over every prepared file. */
 export function MovedRecords() {
   const can = useCan()
-  const [parts, setParts] = useState<Part[]>([]), [source, setSource] = useState('Shopify'), [done, setDone] = useState<Record<string, Done>>({})
+  const [parts, setParts] = useState<Part[]>([]), [source, setSource] = useState(''), [done, setDone] = useState<Record<string, Done>>({})
   const [confirmed, setConfirmed] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('')
   const lock = useRef(false)
   async function choose(files: File[]) {
@@ -72,18 +73,20 @@ export function MovedRecords() {
   }
   if (!can('admin')) return null
   const complete = parts.length > 0 && parts.every(part => done[part.name])
+  const agreed = parts.filter(part => part.kind === 'consent').flatMap(part => part.rows.filter(row => row.status === 'subscribed'))
   return <section className="st-panel st-stack" aria-labelledby="moved-records-heading">
     <h2 id="moved-records-heading">Bring in customers, marketing choices and past orders</h2>
-    <p>Choose all the prepared customers, consent and history files together. People and orders that are already here are skipped. Nobody is charged and no message is sent. The <a href="/docs/move-in#move-a-whole-shopify-shop">move-in guide</a> describes the files.</p>
+    <p>Choose all the prepared customers, consent and history files together. People and orders that are already here are skipped. Nobody is charged and no message is sent. The <a href="/docs/move-in#move-a-whole-shop">move-in guide</a> describes the files.</p>
     <label>Prepared JSON files<input type="file" multiple accept=".json,application/json" disabled={busy} onChange={event => { const files = [...event.target.files ?? []]; event.target.value = ''; if (files.length) void choose(files) }} /></label>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
     {parts.length > 0 && <>
-      {parts.some(part => part.kind === 'history') && <label>Name of the old shop system<input maxLength={100} value={source} disabled={busy || Object.keys(done).length > 0} onChange={event => { setSource(event.target.value); setConfirmed(false) }} /></label>}
+      {parts.some(part => part.kind === 'history') && <label>Name of the old shop system<input maxLength={100} value={source} disabled={busy || Object.keys(done).length > 0} placeholder="Shopify, WooCommerce, Squarespace or Etsy" onChange={event => { setSource(event.target.value); setConfirmed(false) }} /><small>Write the same name every time. An order is recognized by this name and its old number.</small></label>}
       <dl className="st-definition">{kinds.map(kind => { const own = parts.filter(part => part.kind === kind), results = own.flatMap(part => done[part.name] ?? []); return own.length > 0 && <div key={kind}>
         <dt>{titles[kind]} · {own.length} {own.length === 1 ? 'file' : 'files'}</dt>
         <dd>{summary(kind, own.flatMap(part => part.rows))}{results.length > 0 && <div><strong>{total(results, result => result.added)} brought in{total(results, result => result.known) > 0 && ` · ${total(results, result => result.known)} already here`}</strong></div>}</dd></div> })}</dl>
-      {!complete && <label className="st-checkbox"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />These counts match the old shop, and I approve bringing in these people, their choices and their past orders.</label>}
-      <div className="st-actions"><button disabled={busy || !confirmed || complete || !source.trim()} onClick={() => void run()}>{complete ? 'Files brought in' : `Bring in ${parts.length} ${parts.length === 1 ? 'file' : 'files'}`}</button></div>
+      {agreed.length > 0 && <details><summary>See who said yes to marketing, where and when</summary><ol>{agreed.map((row, index) => <li key={index} style={{ overflowWrap: 'anywhere' }}>{row.email} · {row.channel} · {row.proof?.source ?? 'no place given'} · {row.proof?.at ? <When at={row.proof.at} /> : 'no date given'}</li>)}</ol></details>}
+      {!complete && <label className="st-checkbox"><input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} />These counts match the old shop, and I approve bringing in these people, their choices and their past orders.{agreed.length > 0 && ' Everyone marked yes agreed to marketing on the date and in the place shown.'}</label>}
+      <div className="st-actions"><button disabled={busy || !confirmed || complete || !source.trim() && parts.some(part => part.kind === 'history')} onClick={() => void run()}>{complete ? 'Files brought in' : `Bring in ${parts.length} ${parts.length === 1 ? 'file' : 'files'}`}</button></div>
     </>}
   </section>
 }

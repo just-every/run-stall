@@ -115,10 +115,14 @@ try {
   const box=page.getByRole('region',{name:'Bring in customers, marketing choices and past orders',exact:true}),picker=box.getByLabel('Prepared JSON files',{exact:true})
   await picker.setInputFiles([file('report.json',{totals:1})])
   await box.getByText('report.json is not a list of 1 to 200 customers, marketing choices or finished orders.',{exact:true}).waitFor()
-  const all=broken=>[file('history-1.json',[past]),file('history-2.json',[{...past,recordId:past.recordId+'-b',totalCents:past.totalCents+(broken?1:0)}]),file('consent-1.json',[{email:mover,channel:'email',status:'unsubscribed'}]),file('customers-1.json',[{email:mover,name:'Moved Person'}])]
-  const send=async()=>{await box.getByRole('checkbox').check();await box.getByRole('button',{name:'Bring in 4 files',exact:true}).click()}
+  const all=broken=>[file('history-1.json',[past]),file('history-2.json',[{...past,recordId:past.recordId+'-b',totalCents:past.totalCents+(broken?1:0)}]),file('consent-1.json',[{email:mover,channel:'email',status:'unsubscribed'},{email:foreign,channel:'email',status:'subscribed',proof:{source:'Old shop: checkout',at:'2024-02-05 11:00:00 -0500',reference:'Contacts export'}}]),file('customers-1.json',[{email:mover,name:'Moved Person'}])]
+  const send=async()=>{await box.getByLabel('Name of the old shop system').fill('Old shop');await box.getByRole('checkbox').check();await box.getByRole('button',{name:'Bring in 4 files',exact:true}).click()}
   await picker.setInputFiles(all(true))
-  await box.getByText('1 said no to email · 0 said no to texts · 0 said yes, with proof',{exact:true}).waitFor()
+  await box.getByText('1 said no to email · 0 said no to texts · 1 said yes, with proof',{exact:true}).waitFor()
+  // The owner stands behind every yes, so each one names its place and date first.
+  await box.getByText('See who said yes to marketing, where and when',{exact:true}).click()
+  await box.getByRole('listitem').filter({hasText:`${foreign} · email · Old shop: checkout`}).waitFor()
+  await box.getByText('Everyone marked yes agreed to marketing on the date and in the place shown.',{exact:false}).waitFor()
   await box.getByText('2 orders · $56.01 paid · $0.00 refunded',{exact:true}).waitFor()
   assert.ok(await box.getByRole('button',{name:'Bring in 4 files',exact:true}).isDisabled(),'nothing goes in before the owner approves')
   await send()

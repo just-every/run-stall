@@ -47,6 +47,7 @@ test('reviewed historical imports preserve exact facts without live effects and 
   assert.deepEqual(await h.api(base+'/apply',{...payload,fingerprint:checked.fingerprint,confirmed:true},{as:admin}),{imported:0,duplicates:3})
   await h.api(base+'/preview',{...payload,rows:[{...row,lines:[{...row.lines[0],name:'Conflicting source facts'}]}]},{status:409})
   assert.equal((await h.api(base+'/preview',{...payload,source:'Another exact source',rows:[row]})).newCount,1)
+  assert.match((await h.api(base+'/preview',{source:'synthetic LEGACY source',rows:[{...row,recordId:'#'+row.recordId}]},{status:409})).error.message,/already here from Synthetic legacy source as synthetic-stall-1605/,'another spelling of one order does not count twice')
   assert.equal(h.messages.length,before.mail)
   assert.equal(edge.calls.length,before.provider)
   assert.equal((await pier.api('/api/pier/state')).orders.length,before.pier)
