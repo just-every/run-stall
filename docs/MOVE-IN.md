@@ -171,6 +171,58 @@ kept, and sends a moved order from the same reservation. While it runs:
 After the return to v0.1.13 the numbers, rates and addresses are back, and
 moving the same order again still returns the one already here.
 
+## Move a whole WooCommerce shop
+
+The order of work is the same as for Shopify, and the same limits hold. These
+are the parts that differ. An agent can prepare everything from a read-only
+WooCommerce key; the owner makes each upload and approval.
+
+1. **Tell the owner first what stops.** Stall charges sales tax in Stripe's test
+   mode only. A shop that collects US sales tax would owe it from its own pocket
+   on every live sale. Decide that before anything else.
+2. **Read the old shop.** Products come as the CSV export. WooCommerce has no
+   built-in file for orders and customers: read `orders`, `customers` and
+   `coupons` from its REST API (`/wp-json/wc/v3/…`, 100 to a page). Save the
+   sitemaps for the old addresses. Write down postage rules, pages and the
+   members of email-restricted coupons.
+3. **Mend the SKUs.** The dry run names each variation without its own SKU. An
+   order for such a variation shows the parent's SKU, or none: match order lines
+   by `variation_id`, not by SKU.
+4. **Stock into Pier.** Opening stock is WooCommerce's **Stock** plus the units in
+   the paid orders that move, because WooCommerce has already taken those out.
+   Count products that share one number between variations, and those without a
+   number. A negative number is owed to someone: open at zero.
+5. **Products**, then collections, postage, promotions and redirects. Upload the
+   export under **Move in**, copy the photos while the old site answers, preview
+   again and apply.
+6. **History and customers.** One history row for each finished order:
+
+   | Row | From the WooCommerce order |
+   | --- | --- |
+   | `recordId`, `createdAt` | `number`, `date_created_gmt` with a `Z` |
+   | `status` | `shipped` for completed, `partially_refunded` when it has refunds, `refunded`, `cancelled` |
+   | `lines` | `line_items`, with `unitCents` from `subtotal` divided by `quantity` |
+   | `shippingCents`, `taxCents`, `discountCents`, `totalCents` | `shipping_total`, `total_tax`, `discount_total`, `total` |
+   | `refunds` | `refunds`, each `total` without its minus sign |
+
+   Failed orders stay behind. Orders without an email address cannot come in:
+   keep the export for the books.
+7. **Open orders** are those with status `processing`. Orders `on-hold` or
+   `pending` are not paid and finish in WooCommerce, like the others named under
+   [What does not come across](#what-does-not-come-across). Close the old
+   checkout, read the orders once more, then move them. Do not mark a moved
+   order completed in WooCommerce: that sends the customer a second message.
+8. **The address last.** Pier's connection holds the shop's address. When the shop
+   moves from a trial address to its own, connect it in Pier again under the new
+   address and save the new key in Stall. Register Stripe's webhook at the final
+   address. Pair the business's agent only then: a pairing made at the trial
+   address is refused at the new one. Keep the old shop reachable, for the
+   refunds of orders it was paid for and for the books.
+
+This was tried with one invented shop of 14 products and 904 orders. Its files
+follow WooCommerce's published export and API formats; they are not a real
+export.
+
 ## Move in from Shopify
 
 Choose the `products_export.csv` that Shopify writes, unchanged, in **Shop desk
