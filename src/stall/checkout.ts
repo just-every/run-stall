@@ -12,7 +12,7 @@ import { selectLines,priceSelection } from './order-selection'
 import { createCheckout,paymentsReady,validateSession } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { paidCheckoutResult,paidSession,reservePaid } from './payments'
-import { sendConfirmation } from './order-mail'
+import { sendConfirmation,tellOwner } from './order-mail'
 import { requireTaxDestination } from './tax/commerce-provider'
 import { adjectives,anAddress,delivers,postalName,shipsTo } from './market'
 import { email,fail,integer,physicalLines,Problem,shopCurrency,text,type Order } from './model'
@@ -123,6 +123,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
    if(!(error instanceof Problem))throw error
    order=await readOrder(env.DB,order.id)
   }
+  await tellOwner(env,order.id)
  }
  if(!order.payment&&(await publicTaxCommerce(env)).enabled&&!order.tax)fail('TAX_QUOTE_REQUIRED','Taxed sales were enabled after this order was prepared. Review a fresh address-level quote and checkout.')
  if(order.tax?.exemption&&verifiedCustomerEmail!==order.customerEmail)fail('TAX_IDENTITY','Sign in with the proven customer email to use this exemption.',403)

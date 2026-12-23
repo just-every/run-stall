@@ -12,7 +12,7 @@ import { readOrder,saveOrder } from './store'
 import { startPaymentCheck,completePaymentCheck } from './operations'
 import { observeShipment } from './shipment-sync'
 import { observedStripeWork } from './integration-work'
-import { lineDetail,sendConfirmation } from './order-mail'
+import { lineDetail,sendConfirmation,tellOwner } from './order-mail'
 import { pickupSummary } from './pickup'
 import { customerCommit } from './customers/account'
 import { fail,physicalLines,Problem,type Actor,type Order } from './model'
@@ -26,6 +26,7 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
  const session=await checkoutSession(env,id)
  validateSession(order,session,true)
  await observedStripeWork(env.DB,`stall-checkout-${order.id}`,session.id)
+ const first=!order.payment
  if(!order.payment) {
   // Store only the delivery fields the shop needs. Stripe holds the card and full payment record.
   const digitalOnly=order.shipping?.service.kind==='digital'
@@ -34,9 +35,11 @@ export async function paidSession(env:Bindings,order:Order,id:string,actor?:Acto
   const shippingDetails=details?.name&&details?.address?{name:String(details.name),address:addressFields(details.address)}:undefined
   order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),...(shippingDetails?{shippingDetails}:{}),...(taxBillingAddress?{taxBillingAddress:addressFields(taxBillingAddress)}:{}),payment:{sessionId:session.id,intentId:session.payment_intent,paidAt:new Date().toISOString()},status:'paid'},'payment.confirmed',actor,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]})
  }
- await refreshRisk(env,order)
- order=await sendConfirmation(env,order)
- return reservePaid(env,order,actor)
+ try {
+  await refreshRisk(env,order)
+  order=await sendConfirmation(env,order)
+  return await reservePaid(env,order,actor)
+ } finally { if(first) await tellOwner(env,order.id) }
 }
 export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise<Order> {
  if(order.refunds.some(r=>(r.kind==='address_change'||r.kind==='cancellation')&&['pending','succeeded'].includes(r.status)))return order
