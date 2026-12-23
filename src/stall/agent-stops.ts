@@ -46,10 +46,11 @@ export function stopTools(env: Bindings, door: BusinessDoor) {
    async run({ stops: rows, since }, ctx) {
     const actor = await carrier(env, door, ctx, take)
     const { stops, unreadable } = readStops(rows as unknown[], Date.now())
+    const given = new Map(readStops(rows as unknown[], Infinity).stops.map(stop => [stop.email, stop.at]))
     try {
      await live(env, actor)
      if (!await tellForErased(env, stops)) fail('RELAY_UNAVAILABLE', 'The company’s mail relay did not answer, and one of these stops can only be kept there. Nothing was recorded. Repeat the call later with a new idempotency_key.', 503)
-     const answer = await addStops(env, stops, 'stop', ctx.operationId, statements =>
+     const answer = await addStops(env, stops.map(stop => ({ ...stop, given: given.get(stop.email) })), 'stop', ctx.operationId, statements =>
       commit(env.DB, actor, stops.length ? [...statements, audit(env.DB, actor, ctx.operationId, 'customer.stops-taken')] : []))
      return { result: { ...answer, unreadable, ...(since === undefined ? {} : await stopsSince(env, since as string, stops.map(stop => stop.email))) } }
     } catch (error) { commerceRefusal(error) }
