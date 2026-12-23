@@ -6,6 +6,7 @@ import { deliver, helpText, plainHtml } from './order-mail'
 import { stripeRefundLabel } from './payment-labels'
 import { businessTimeZone } from './preferences'
 import { orderNumber } from './source-orders'
+import type { Policy } from './returns/policy'
 import { readOrder, saveOrder } from './store'
 
 type Told = Pick<CustomerNotice, 'id' | 'kind' | 'day' | 'amountCents'>
@@ -54,7 +55,7 @@ function paidBack(order: Order, refund?: Refund) {
 async function message(env: Bindings, order: Order, notice: CustomerNotice) {
  const refund = order.refunds.find(entry => entry.id === notice.id), caseId = notice.kind === 'return' ? notice.id : refund?.returnCaseId
  const request = caseId ? await env.DB.prepare('SELECT kind,lines_json,decision_note,policy_json FROM st_return_cases WHERE id=?').bind(caseId).first<{ kind: string; lines_json: string; decision_note: string | null; policy_json: string }>() : null
- const feeCents: number = notice.kind === 'return' ? JSON.parse(request?.policy_json ?? '{}').feeCents ?? 0 : 0
+ const policy: Partial<Policy> = notice.kind === 'return' ? JSON.parse(request?.policy_json ?? '{}') : {}, feeCents = policy.feeCents ?? 0
  const day = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: await businessTimeZone(env.DB) }).format(new Date(notice.day)), amount = money(notice.amountCents, order.currency)
  const lines: { sku: string; quantity: number }[] = notice.kind === 'return' ? JSON.parse(request?.lines_json ?? '[]') : refund?.kind === 'cancellation' ? order.lines : refund?.lines ?? []
  const items = lines.map(({ sku, quantity }) => `${quantity} × ${order.lines.find(line => line.sku === sku)?.name ?? sku}`)
@@ -64,6 +65,7 @@ async function message(env: Bindings, order: Order, notice: CustomerNotice) {
  const [subject, ...body] = notice.kind === 'return'
   ? [exchange ? 'Your exchange is accepted' : 'Your return is accepted', `The shop accepted your ${exchange ? 'exchange' : 'return'} on ${day}.`, '', ...items, '', ...(notice.amountCents ? [`You paid for these items: ${amount}`] : []),
    exchange ? 'Your replacement is set aside. Send the original items back as the return policy describes.' : 'Send the items back as the return policy describes. The shop decides about the refund once it has received and checked them.',
+   ...(policy.returnShipping ? [`Return shipping: ${policy.returnShipping}`] : []),
    ...(feeCents && !exchange ? [`The shop may keep its return fee of ${money(feeCents, order.currency)} from the refund.`] : [])]
   : notice.kind === 'refund_failed'
    ? ['Your refund did not go through', `Your refund of ${amount} did not go through. The money came back to the shop, so you do not have it yet.`,

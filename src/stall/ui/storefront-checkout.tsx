@@ -22,7 +22,6 @@ type Review = {
     shipping: { service: { name: string }; estimate?: import('../model').DeliveryEstimate }
     subtotalCents: number
     discountCents: number
-    giftCardCents: number
     shippingCents: number
     taxStatus: string
     taxCents: number
@@ -237,7 +236,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
         <TaxCheckout state={tax} disabled={busy || !shipping || !email || (!digitalOnly && (!zip || !address.line1 || !address.city || !address.state)) || promotion.blocked} useDeliveryAddress={!digitalOnly} />
       </> : <Notice>This shop accepts payments for {adjectives(shipsTo, 'and')} addresses only. You can save your Canadian address and basket.</Notice>}
       {offerBankTransfer && (checkoutReady
-        ? <label>Payment method<select value={paymentMethod} disabled={busy} onChange={event => { setPaymentMethod(event.target.value); changed() }}><option value="stripe">Stripe</option><option value="bank_transfer">Bank transfer</option></select></label>
+        ? <label>Payment method<select value={paymentMethod} disabled={busy} onChange={event => { setPaymentMethod(event.target.value); changed() }}><option value="stripe">Card</option><option value="bank_transfer">Bank transfer</option></select></label>
         : <p>Payment method · Bank transfer</p>)}
       <CheckoutAnswers state={questions} disabled={busy} changed={changed} />
       {canSignInForReminder && <p className="st-small">Sign in to request a basket reminder.</p>}
@@ -275,7 +274,6 @@ function ReviewedOrder({ data, heading }: { data: Review['review']; heading: Rea
     <ul className="st-lines">{data.lines.map(line => <li key={line.sku}><span>{line.name} × {line.quantity}{line.digital && <small className="st-line-detail">Digital download</small>}</span><strong>{money(line.unitCents * line.quantity)}</strong></li>)}</ul>
     <div className="st-row"><span>Product subtotal</span><strong>{money(data.subtotalCents)}</strong></div>
     <div className="st-row"><span>Discount</span><strong>{data.discountCents > 0 ? '−' : ''}{money(data.discountCents)}</strong></div>
-    <div className="st-row"><span>Gift cards · unavailable</span><strong>{money(data.giftCardCents)}</strong></div>
     <div className="st-row"><span>Shipping · {data.shipping.service.name}</span><strong>{money(data.shippingCents)}</strong></div>
     {data.shipping.estimate && <p className="st-small">Estimated delivery {deliveryEstimateLabel(data.shipping.estimate)}</p>}
     {!data.includedTax && <div className="st-row"><span>Tax · {data.taxStatus === 'calculated' ? 'calculated' : 'no tax recorded'}</span><strong>{money(data.taxCents)}</strong></div>}

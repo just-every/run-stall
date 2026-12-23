@@ -9,7 +9,7 @@ import { shopBrandStyle, shopName } from '../stall/storefront-brand'
 // or pendingComponent on this root route.
 export const Route = createRootRoute({
   head: () => ({ meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }], title: shopName }),
-  notFoundComponent: () => <h1>Not found</h1>,
+  notFoundComponent: () => <main><h1>Not found</h1><p>{shopName} has no page at this address. <a href="/shop">See everything in the shop</a></p></main>,
   component: () => <html lang="en"><head>
     {fontLinks.map(link => <link key={link.href} {...link} />)}
     <link rel="stylesheet" href="/rer-theme.css" />

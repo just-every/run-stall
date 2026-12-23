@@ -192,7 +192,13 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const placed = at => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.createdAt',?) WHERE id=?").bind(at, orderId).run()
  await placed(new Date(Date.now() - 40 * 86_400_000).toISOString())
  const later = (await call({})).structuredContent
- assert.deepEqual([later.currencies, later.earlierSaleRefunds], [[], [{ currency: 'USD', count: 1, cents: 500 }]])
+ // A payment that came in this week for an older order is named too, by the day staff received it.
+ const paidLate = [{ currency: 'USD', count: 1, cents: 4900 }]
+ assert.deepEqual([later.currencies, later.earlierSalePayments, later.earlierSaleRefunds], [[], paidLate, [{ currency: 'USD', count: 1, cents: 500 }]])
+ const received = day => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.manualPayment',json_object('receivedOn',?)) WHERE id=?").bind(day, orderId).run()
+ await received(new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10))
+ assert.equal((await call({})).structuredContent.earlierSalePayments, undefined)
+ await shop.db.prepare("UPDATE st_orders SET value_json=json_remove(value_json,'$.manualPayment') WHERE id=?").bind(orderId).run()
  await placed(order.createdAt)
  assert.equal(edge.refunds.size, 1)
  assert.equal(stock.orders.size, 1)
@@ -880,6 +886,27 @@ test('The work list follows a cancellation and an item refund without a refused 
  const { shop, stock, edge, sku, act, order, buy, at, ask, caseRow, accept, send, leave, approve, work } = await supportShop(t)
  const ana = await buy('ana@example.test')
  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
+ // An agent hears that the customer left a note, not what it says, and may still send the parcel.
+ const shopper = value => shop.db.prepare("UPDATE st_orders SET value_json=json_patch(value_json,?) WHERE id=?").bind(JSON.stringify({ shopper: value }), ana).run()
+ const why = async () => (await act('work.list')).steps.find(step => step.orderId === ana).why
+ assert.doesNotMatch(await why(), /note/)
+ await shopper({ note: 'Please wrap it twice.', answers: {}, fieldLabels: {}, fieldsRevision: 'x' })
+ assert.match(await why(), /The customer left a note or gift wish at checkout\. Tell a person/)
+ assert.doesNotMatch(await why(), /wrap it twice/)
+ assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
+ await shopper(null)
+ // A card checkout nobody paid leaves the list after a week. A bank transfer stays until its money comes or a person closes it.
+ const unpaid = async change => {
+  const { payment, reservation, ...rest } = await order(ana), id = randomUUID()
+  const value = { ...rest, id, checkoutKey: id, status: 'awaiting_payment', totalCents: 700, createdAt: new Date(Date.now() - 9 * 86400000).toISOString(), ...change }
+  await shop.db.prepare('INSERT INTO st_orders(id,value_json,revision) VALUES(?,?,?)').bind(id, JSON.stringify(value), rest.revision).run()
+  const { count, cents } = (await act('work.list')).unpaidCheckouts
+  await shop.db.prepare('DELETE FROM st_orders WHERE id=?').bind(id).run()
+  return [count, cents]
+ }
+ assert.deepEqual(await unpaid({}), [0, 0])
+ assert.deepEqual(await unpaid({ bankTransfer: true }), [1, 700])
+ assert.deepEqual(await unpaid({ bankTransfer: true, checkoutExpiredAt: new Date().toISOString() }), [0, 0])
  // Each relay refusal gives an agent its own reason and next step. Only a mail that may still go becomes work: a buyer who wants no letters still hears about their order.
  const mailSaid = refusal => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json(?)) WHERE id=?").bind(JSON.stringify({ status: refusal ? 'failed' : 'sent', at: new Date().toISOString(), ...(refusal ? { refusal } : {}) }), ana).run()
  for (const [refusal, why, next, waits] of [
@@ -1197,6 +1224,7 @@ for (const mode of ['autonomous', 'review']) test(`Delegated dispatch (${mode}) 
   note: 'Personal review please', lines: [{ sku, quantity: 1, reason: 'changed_mind' }] }, { status: 201 })).case
  const [personal] = (await run('return.list', { caseId: exception.id })).cases
  assert.equal(personal.routine, false)
+ assert.deepEqual([personal.lines, personal.hasNote], [[{ sku, quantity: 1, reason: 'changed_mind' }], true])
  const personalArgs = { caseId: personal.caseId, revision: personal.revision, orderRevision: personal.orderRevision }
  assert.equal(refusal(await invoke('return.accept', write(personalArgs))), 'person_required')
  await policy([{ ...rule, do: 'review' }])

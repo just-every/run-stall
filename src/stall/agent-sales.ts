@@ -8,6 +8,7 @@ import { analyticsTestOrder } from './analytics/test-mode'
 import { canceledOrder, moneyBack, physicalLines, unrecordedCents, type Order } from './model'
 import { decimal, SCALE } from './pier'
 import { orders } from './store'
+import { localParts } from './workflows/time'
 
 const day = { type: 'string', format: 'date' }
 const instant = { type: 'string', format: 'date-time' }
@@ -28,6 +29,7 @@ const totals = {
 }
 
 const byCurrency = { type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(totals), properties: totals } }
+const moved = { type: 'array', items: { type: 'object', additionalProperties: false, required: ['currency', 'count', 'cents'], properties: { currency: totals.currency, count: { type: 'integer', minimum: 1 }, cents: withTax('Everything that moved.') } } }
 
 // Reservations are snapshots taken before dispatch. Count confirmed parcels even
 // while the next parcel is a draft. Completed pickups also dispatched through Pier.
@@ -106,16 +108,21 @@ function byCode(rows: Order[], costs: Map<string, CostRecord>) {
  return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([currency, group]) => summarize(currency, group, costs))
 }
 
-/** Money given back on these dates for sales paid before them. The totals keep a refund with its sale. */
-function earlierRefunds(all: Order[], start: string, inside: (at: string) => boolean) {
- const found = new Map<string, { currency: string; count: number; cents: number }>()
- // The old shop gave the money back on an order that moved here, and a test payment moved none.
- for (const order of paidOrders(all, at => at < start)) for (const refund of analyticsTestOrder(order) || order.movedFrom ? [] : moneyBack(order)) {
-  if (refund.status !== 'succeeded' || !refund.startedAt || !inside(refund.startedAt)) continue
+/** Money that moved on these dates for orders placed before them. The totals keep a payment and a refund with the day of their order. */
+function earlierSales(all: Order[], { from, to, timeZone, start }: { from: string; to: string; timeZone: string; start: string }) {
+ const inside = (day: string) => day >= from && day <= to, dayOf = (at: string) => localParts(Date.parse(at), timeZone).date
+ const add = (found: Map<string, { currency: string; count: number; cents: number }>, order: Order, cents: number) => {
   const currency = order.currency.toUpperCase(), sum = found.get(currency) ?? { currency, count: 0, cents: 0 }
-  found.set(currency, { currency, count: sum.count + 1, cents: sum.cents + refund.amountCents })
+  found.set(currency, { currency, count: sum.count + 1, cents: sum.cents + cents })
  }
- return [...found.values()]
+ const payments = new Map(), refunds = new Map()
+ // The old shop took and gave back the money of an order that moved here, and a test payment moved none.
+ for (const order of paidOrders(all, at => at < start)) {
+  if (analyticsTestOrder(order) || order.movedFrom) continue
+  if (inside(order.manualPayment?.receivedOn ?? dayOf(order.payment!.paidAt))) add(payments, order, order.totalCents)
+  for (const refund of moneyBack(order)) if (refund.status === 'succeeded' && refund.startedAt && inside(dayOf(refund.startedAt))) add(refunds, order, refund.amountCents)
+ }
+ return { ...(payments.size ? { earlierSalePayments: [...payments.values()] } : {}), ...(refunds.size ? { earlierSaleRefunds: [...refunds.values()] } : {}) }
 }
 
 export const salesTool = defineTool({
@@ -130,7 +137,7 @@ export const salesTool = defineTool({
   properties: {
    period: { type: 'object', additionalProperties: false, required: Object.keys(period), properties: period },
    currencies: byCurrency, testCurrencies: byCurrency,
-   earlierSaleRefunds: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['currency', 'count', 'cents'], properties: { currency: totals.currency, count: { type: 'integer', minimum: 1 }, cents: withTax('Everything given back.') } } },
+   earlierSalePayments: moved, earlierSaleRefunds: moved,
   },
  },
  classify({ from, to }) {
@@ -140,11 +147,11 @@ export const salesTool = defineTool({
  async run({ from, to }, { db }) {
   const query = new URLSearchParams(from === undefined ? {} : { from: String(from), to: String(to) })
   const { period, inside } = await reportWindow(db, query)
-  const all = await orders(db), paid = paidOrders(all, inside), earlier = earlierRefunds(all, period.start, inside)
+  const all = await orders(db), paid = paidOrders(all, inside)
   const { enabled, records } = await costState(db)
   const costs = new Map(enabled ? records.map(record => [record.orderId, record]) : [])
   // Test payments move no money. Report them apart, so a first test sale never reads as no sale or as income.
   const test = byCode(paid.filter(analyticsTestOrder), costs)
-  return { result: { period, currencies: byCode(paid.filter(order => !analyticsTestOrder(order)), costs), ...(test.length ? { testCurrencies: test } : {}), ...(earlier.length ? { earlierSaleRefunds: earlier } : {}) } }
+  return { result: { period, currencies: byCode(paid.filter(order => !analyticsTestOrder(order)), costs), ...(test.length ? { testCurrencies: test } : {}), ...earlierSales(all, period) } }
  },
 })

@@ -39,7 +39,7 @@ export function needs(order: Order): string | null {
   if (unrecordedCents(order)) return 'Refunded in Stripe'
   if (wholePaymentBack(order)) return null
   if (canceledOrder(order)) return taxTransactionDue(order) ? 'Sales tax pending' : null
-  if (order.bankTransfer && !order.payment) return order.bankTransferArchived ? null : 'Awaiting bank transfer'
+  if (order.bankTransfer && !order.payment) return order.bankTransferArchived || checkoutClosed(order) ? null : 'Awaiting bank transfer'
   if (order.shipment?.status === 'partial') return 'Partly shipped'
   if (order.substitution?.status === 'accepted' && !order.shipment) return 'Replacement draft'
   if (order.substitution?.status === 'proposed') return 'Review replacement'
@@ -81,7 +81,7 @@ export type OrderTab = typeof orderTabs[number]['id']
 
 export type Tone = 'good' | 'need' | 'bad' | undefined
 export function paymentPill(order: Order): [string, Tone] {
-  if (!order.payment) return ['Unpaid', undefined]
+  if (!order.payment) return [checkoutClosed(order) ? 'Closed unpaid' : 'Unpaid', undefined]
   const refunded = refundedCents(order)
   return refunded >= order.totalCents ? ['Refunded', undefined] : refunded > 0 ? ['Partly refunded', undefined] : ['Paid', 'good']
 }
@@ -108,7 +108,8 @@ export function matches(order: Order, query: string) {
   const q = query.trim().toLowerCase()
   if (!q) return true
   const address = order.shippingDetails?.address
-  return [order.id.replaceAll('-', '').slice(0, 4), order.movedFrom?.recordId, order.customerEmail, customerName(order), address?.city, address?.state, order.shipment?.reference, ...order.lines.flatMap(line => [line.name, line.sku])]
+  // The customer's mail gives the first eight characters, the desk shows four, Pier shows the whole ID.
+  return [order.id.slice(0, 8), ...(order.id === q ? [order.id] : []), order.movedFrom?.recordId, order.customerEmail, customerName(order), address?.city, address?.state, order.shipment?.reference, ...order.lines.flatMap(line => [line.name, line.sku])]
     .some(value => value?.toLowerCase().includes(q))
 }
 /** The order's next step, in one sentence. */
@@ -122,6 +123,7 @@ export function statusLine(order: Order) {
     : order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'
     : order.substitution?.status === 'accepted' && !order.shipment ? 'The shopper accepted replacement goods. Review the replacement shipment draft.'
     : order.bankTransferArchived ? 'This restored order is historical. Record any outstanding receipt on the original installation.'
+    : order.bankTransfer && !order.payment && order.checkoutExpiredAt ? 'Closed without a payment. If the transfer still arrives, record its receipt here.'
     : order.bankTransfer && !order.payment ? 'Awaiting bank transfer. Record receipt of the exact total before reserving stock.'
     : order.bankTransfer && order.status === 'paid' ? 'Receipt recorded. Retry the bank transfer reservation to confirm stock with Pier.'
     : order.bankTransfer && order.status === 'shortfall' ? 'Receipt recorded. Resolve the shortfall in Pier, then retry the bank transfer reservation.'

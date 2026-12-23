@@ -133,7 +133,8 @@ morning, and again after each batch, with this call.
 - \`owedToCustomers\` counts paid goods not sent, refunds not completed and open parcel
   claims, after completed refunds. An accepted cancellation is owed once, in
   \`refundsNotPaid\`, whether or not its refund is drafted. A claim is shown at the most
-  it can cost. \`unpaidCheckouts\` covers the last seven days. Nothing is sold or owed on
+  it can cost. \`unpaidCheckouts\` covers the last seven days, and a bank transfer order until
+  its money comes or a person closes it. Nothing is sold or owed on
   them. A step with \`"test": true\` is an order paid with Stripe's test key. Nobody was
   charged, but it holds real stock. Ask the owner before goods leave for it. Test orders
   never count in the money or stock figures.
@@ -172,9 +173,15 @@ postage. Stall reads the fees from Stripe within minutes of a payment. If
 \`netRecordedCents\` and is not income, so take it off too. Item costs are not included.
 To say what was sold before refunds, add \`successfulRefundsCents\` to \`netRecordedCents\`:
 \`shippingCollectedCents\` is already without refunded postage.
-Refunds count against the period of their original order. \`earlierSaleRefunds\` names
-money this shop gave back in the period for sales before it. Take that off too when
-you say what the week kept.
+Payments and refunds count in the period of their original order.
+\`earlierSalePayments\` names money that came in during the period for orders before it,
+such as a late bank transfer, and \`earlierSaleRefunds\` money this shop gave back in it.
+Add the first and take off the second when you say what the week kept.
+
+Card disputes are not in these figures. Stripe takes the disputed amount and a fee
+back at once, while the sale still counts here. Look for them in each payout of the
+week with \`stall.payout.read\`, and take them off. A dispute since the last payout
+shows only in Stripe, so ask the owner to look there.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
 
@@ -466,7 +473,8 @@ show operational status without customer contact details, notes or files.
   or at once after an accepted return, \`stall.work.list\` shows \`tell_customer\`
   and a person sends that mail once from the order. There, or in Settings, an owner
   or administrator can say yes once: then Stall sends the later ones by itself, and
-  they are not on the list. No grant gives you that yes. Read \`mail\` in
+  they are not on the list. No grant gives you that yes. Pier does not tell Stall yet
+  that an agent recorded a parcel there, so that mail goes out by itself. Read \`mail\` in
   \`stall.order.read\` before you say that a customer was told.
 - Accept only a \`requested\` return with \`routine: true\` under the unchanged rules
   checked at the time of request. A buyer note or photo, dispute, cancellation,
@@ -916,7 +924,7 @@ For a filing period, read the tax by month and state.
    buyer pays a lower price, as for a flaw: the amount includes its share of the tax and
    Stripe takes that share back. Send \`"taxUnchanged":true\` when the money is a gift, as for
    a late parcel: the recorded tax stays owed. Without either, Stall refuses with
-   \`tax_goodwill\`. For a parcel that never arrived send \`"cause":"lost_parcel"\` and
+   \`tax_goodwill\`. Tax inside the prices, such as GST, falls with every refund by itself. For a parcel that never arrived send \`"cause":"lost_parcel"\` and
    neither of the two. Its tax always goes back.
    When goods come back, use the separate inspected return flow above. Leave
    shipping and address corrections to staff. On a lost response retry identical arguments with the same key.

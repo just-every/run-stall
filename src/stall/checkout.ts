@@ -14,7 +14,7 @@ import { readOrder,saveOrder } from './store'
 import { confirmFromStripe,paidCheckoutResult,paidSession,reservePaid } from './payments'
 import { closeCheckout,settleHold } from './checkout-end'
 import { claimStock,newHold } from './stock-holds'
-import { sendConfirmation,tellOwner } from './order-mail'
+import { sendConfirmation,sendTransferInstructions,tellOwner } from './order-mail'
 import { sameTaxDestination } from './tax/commerce-provider'
 import { includedTaxTo } from './included-tax'
 import { adjectives,anAddress,delivers,postalName,shipsTo } from './market'
@@ -83,6 +83,8 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   // Stripe does not ask for this address again, so the tax must have been worked out for it.
   if(tax&&shopper?.address&&['ship','delivery'].includes(shipping.service.kind)&&!await sameTaxDestination(env,tax,shopper.address))fail('TAX_DESTINATION_CHANGED','The delivery address changed after its sales tax was reviewed. Review the tax again before paying.')
   if(!tax&&p.expectedTotalCents!==undefined&&integer(p.expectedTotalCents,'Reviewed total cents',credit?1:50,99999999)!==totalCents) fail('PRICE_CHANGED','The promotion or total changed. Review the current quote before paying.')
+  // A bank transfer order writes to the address it was given.
+  if(bankTransfer&&client!==undefined)await rate(env,'bank-transfer-checkout:'+client,5)
   const id=crypto.randomUUID(),revision=crypto.randomUUID(),at=new Date().toISOString(),includedTax=includedTaxTo(shipping.country)
   const pending:Order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...includedTax,...(shopper?{shopper}:{}),...(bankTransfer?{bankTransfer:true as const,...(includedTax.includedTax?{}:{taxTreatment:'no_tax_recorded' as const})}:{}),...(shippingDetails?{shippingDetails}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:bankTransfer?'awaiting_payment':'checkout_pending',createdAt:at,requestDigest,checkoutKey,...(physicalLines(lines).length?{pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,...(bankTransfer?{}:{hold:newHold()})}:{}),refunds:[]}
   order=pending
@@ -129,8 +131,11 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   }
  }
  if(order.bankTransfer) {
-  if(!await transferInstructions(env.DB,order.id)) fail('NOT_FOUND','This bank transfer checkout is unavailable on this installation.',404)
-  return {orderId:order.id,url:'/order?checkout=bank-transfer&orderId='+encodeURIComponent(order.id)+'#transferKey='+encodeURIComponent(key),status:order.status}
+  const instructions=await transferInstructions(env.DB,order.id)
+  if(!instructions) fail('NOT_FOUND','This bank transfer checkout is unavailable on this installation.',404)
+  const url='/order?checkout=bank-transfer&orderId='+encodeURIComponent(order.id)+'#transferKey='+encodeURIComponent(key)
+  if(allowCreate) await sendTransferInstructions(env,order,instructions,env.AUTH_ORIGIN+url)
+  return {orderId:order.id,url,status:order.status}
  }
  if(order.payment?.source==='store_credit'&&allowCreate) {
   try {order=await reservePaid(env,await sendConfirmation(env,order))}

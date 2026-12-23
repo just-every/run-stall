@@ -1,14 +1,15 @@
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
-import { digest } from './access'
+import { digest, systemAudit } from './access'
+import { orderNumber } from './source-orders'
 import { readOrder, saveOrder } from './store'
 import { shopName } from './storefront-brand'
-import { inShopCurrency, money, namesCountry } from './market'
+import { cityLine, inShopCurrency, money, namesCountry } from './market'
 import { includedTaxLine } from './included-tax'
 import { orderSums } from './order-sums'
 import { learnRefusal } from './customers/stops'
 import { canTell, didNotAsk, isStale, isStop, type MailRefusal } from './order-notices'
-import { addressChoice, addressLine, addressUndecided } from './address-change'
+import { addressChoice, addressDiffers, addressLine, addressUndecided } from './address-change'
 import { openTaxForPerson } from './tax/open-tax'
 import { asksPierAgain, physicalLines, shortageDraft, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
@@ -22,13 +23,29 @@ export function confirmationText(order: Order) {
  const amount = (cents: number) => money(cents, order.currency)
  // "$" alone reads as Australian dollars to an Australian buyer.
  const named = namesCountry && order.currency === 'usd' && inShopCurrency(order) ? ' USD' : ''
+ // The first moment a customer sees a mistyped address while the shop can still correct it.
+ const to = ['pickup', 'digital'].includes(order.shipping?.service.kind ?? '') ? undefined : order.shippingDetails
  return [shopName === 'Stall' ? 'Thank you. Your payment is confirmed.' : `Thank you for shopping with ${shopName}. Your payment is confirmed.`, '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${amount(line.quantity * line.unitCents)}`, ...lineDetail(line, order.currency).map(detail => `   ${detail}`)]),
   '', `Shipping: ${amount(shippingCents)}`, ...(discountCents ? [`Discount: ${amount(-discountCents)}`] : []), ...(order.tax?.taxCents ? [`Sales tax: ${amount(order.tax.taxCents)}`] : []), `Total: ${amount(order.totalCents)}${named}`,
   ...(tax ? [includedTaxLine(tax, order.totalCents, amount), `${shopName}, ${tax.number}`] : []),
-  ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${amount(order.totalCents)}`, `Store credit remaining after purchase: ${amount(order.payment.remainingCreditCents)}`] : [])].join('\n')
+  ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${amount(order.totalCents)}`, `Store credit remaining after purchase: ${amount(order.payment.remainingCreditCents)}`] : []),
+  ...(to ? ['', `Going to: ${[to.name, to.address.line1, to.address.line2, cityLine(to.address)].filter(Boolean).join(', ')}`, 'Is that wrong? Write to us before it is sent.',
+   ...(addressDiffers(order) ? ['The postal code is not the one you checked out with, so the shop may write to you before it sends the parcel.'] : [])] : [])].join('\n')
 }
 /** A guest has no account to look in. This is how they name the order and reach the shop about it. */
-export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
+export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nSee it, or ask to cancel, return or exchange: ${env.AUTH_ORIGIN}/order\nQuestions? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
+/** How to pay a bank transfer order, sent once when it is placed: the page with the details is easily closed before the
+ * money is sent. Anyone can type this address, so the mail repeats no words of the buyer. */
+export async function sendTransferInstructions(env: Bindings, order: Order, instructions: string, page: string) {
+ let sent = false
+ try {
+  const total = `${money(order.totalCents, order.currency)} ${order.currency.toUpperCase()}`
+  const text = [`Your order at ${shopName} is waiting for your bank transfer.`, '', ...order.lines.map(line => `${line.quantity} × ${line.name}`), '',
+   `Amount: ${total}`, `Reference: ${orderNumber(order)}`, '', instructions, '', `This order: ${page}`, '', helpText(env, order)].join('\n')
+  sent = (await deliver(env, order, { deliveryId: `stall-bank-transfer-${order.id}`, subject: `How to pay for your ${shopName} order`, text, html: plainHtml(text) })).status === 'accepted'
+ } catch { /* The order stands and its page shows the same details. */ }
+ await systemAudit(env.DB, order.id, sent ? 'bank-transfer.instructions-sent' : 'bank-transfer.instructions-not-sent', 'system').run()
+}
 /** Whether an earlier order mail to this mailbox was one its reader did not ask for. The quotes keep a customer's own text from matching. */
 const wrongMailbox = (env: Bindings, email: string) =>
  env.DB.prepare("SELECT 1 FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=? AND instr(value_json,?)>0 LIMIT 1").bind(email.toLowerCase(), `"refusal":{"code":"${didNotAsk}"`).first()
@@ -97,7 +114,8 @@ export async function tellOwner(env: Bindings, orderId: string, mail: 'stall-new
   const text = [
    ...(order.analyticsExcluded === 'test' ? ['This is a test payment. No money moved.', ''] : []),
    ...order.lines.flatMap(line => [`${line.quantity} × ${line.name}`, ...lineDetail(line, order.currency).map(detail => `   ${detail}`)]),
-   '', `Total: ${total}`,
+   '', `Total: ${total}`, `Order: ${orderNumber(order)}`,
+   ...(order.shopper?.note || order.shopper?.giftMessage || order.shopper?.giftReceipt ? ['', 'The customer left a note or gift wish. Read it on the order or the packing slip before the parcel goes.'] : []),
    ...(short ? ['', 'There is not enough stock for this order. It is paid, so decide what to do before you promise a delivery.',
     ...(refund ? [`A refund of ${money(refund.amountCents, order.currency)} is ready on the order. No money goes back until you approve it.`] : [])] : []),
    ...(order.taxOpen ? ['', `Do not send it yet. Stripe does not hold its sales tax. ${openTaxForPerson.includes(order.taxOpen.code) ? order.taxOpen.message : 'The shop asks Stripe again by itself and sets the stock aside after that.'}`] : open ? ['', asksPierAgain(order) ? 'Its stock is not set aside in Pier yet. The shop does not sell these pieces to anyone else, and it asks Pier again every minute.' : 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
@@ -108,17 +126,25 @@ export async function tellOwner(env: Bindings, orderId: string, mail: 'stall-new
  } catch { /* The paid order stays in the desk. */ }
 }
 
-function trackingMessage(dispatch: PierDispatch, order: Order) {
+/** What one parcel brings, when stock recorded its lines: an order can arrive in several. */
+const parcelItems = (dispatch: PierDispatch, order: Order) => (dispatch.lines ?? []).flatMap(({ itemId, quantity }) => {
+ const line = order.lines.find(entry => entry.itemId === itemId)
+ return line ? [`${Number(quantity)} × ${line.name}`] : []
+})
+
+function trackingMessage(env: Bindings, dispatch: PierDispatch, order: Order) {
+ const items = parcelItems(dispatch, order), help = helpText(env, order)
  const heading = `Your shipment ${dispatch.reference}${order.movedFrom?.recordId ? ` for order ${order.movedFrom.recordId}` : ''} is on its way.`
  const parcels = dispatch.tracking.filter(parcel => parcel.trackingCode || parcel.trackingUrl).map(parcel => ({
   label: `${parcel.carton === undefined ? 'Tracking' : `Carton ${parcel.carton}`}${parcel.trackingCode ? `: ${parcel.trackingCode}` : ''}`,
   url: parcel.trackingUrl,
  }))
- if (!parcels.length) return { subject: 'Your order is on its way', text: heading, html: `<p>${escapeHtml(heading)}</p>` }
+ const opening = [heading, ...(items.length ? ['', ...items] : [])].join('\n')
+ if (!parcels.length) { const text = `${opening}\n\n${help}`; return { subject: 'Your order is on its way', text, html: plainHtml(text) } }
  return {
   subject: 'Track your shipment',
-  text: [heading, '', ...parcels.map(({ label, url }) => url ? `${label} — ${url}` : label)].join('\n'),
-  html: `<p>${escapeHtml(heading)}</p><ul>${parcels.map(({ label, url }) => `<li>${escapeHtml(label)}${url ? ` · <a href="${escapeHtml(url)}">Track shipment</a>` : ''}</li>`).join('')}</ul>`,
+  text: [opening, '', ...parcels.map(({ label, url }) => url ? `${label} — ${url}` : label), '', help].join('\n'),
+  html: `${plainHtml(opening)}<ul>${parcels.map(({ label, url }) => `<li>${escapeHtml(label)}${url ? ` · <a href="${escapeHtml(url)}">Track shipment</a>` : ''}</li>`).join('')}</ul>${plainHtml(help)}`,
  }
 }
 
@@ -159,7 +185,7 @@ export async function sendTracking(env: Bindings, order: Order, dispatchId: stri
  if (!claim.changed) return order
  const current = order.shipment!.dispatches!.find(record => record.id === dispatchId)!
  let result: Awaited<ReturnType<typeof deliver>> & { providerMessageId?: string | null }
- try { result = await deliver(env, order, { deliveryId, ...trackingMessage(current, order) }) } catch { return order }
+ try { result = await deliver(env, order, { deliveryId, ...trackingMessage(env, current, order) }) } catch { return order }
  if (result.status === 'uncertain') return order
  const status = result.status === 'accepted' ? 'submitted' : result.status === 'development' ? 'suppressed' : 'failed'
  const notice = { status, at: new Date().toISOString(), ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}), ...(result.refusal ? { refusal: result.refusal } : {}) } as const

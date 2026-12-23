@@ -42,8 +42,10 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   held = await send(held)
   assert.equal(held.confirmation.status, 'sent')
 
-  // A guest has only this mail: it names the order and says where to write.
-  assert.ok(h.messages.at(-1).text.endsWith(`Order: ${held.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${h.origin}/shop/contact`))
+  // A guest has only this mail: it shows where the parcel goes, names the order and says where to write.
+  const { name, address: home } = held.shippingDetails
+  assert.ok(h.messages.at(-1).text.includes(`\n\nGoing to: ${name}, ${home.line1}, ${home.city}, ${home.state} ${home.postal_code}\nIs that wrong? Write to us before it is sent.\n\n`), h.messages.at(-1).text)
+  assert.ok(h.messages.at(-1).text.endsWith(`Order: ${held.id.slice(0, 8)}\nSee it, or ask to cancel, return or exchange: ${h.origin}/order\nQuestions? Write to us: ${h.origin}/shop/contact`))
 
   // The owner hears of each paid order once, however often Stripe repeats itself.
   const told = () => h.messages.filter(entry => entry.to === 'owner@example.test' && entry.subject.startsWith('New order')), before = told().length
@@ -52,8 +54,15 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   await deliverWebhook(h, secret, paid)
   assert.equal(told().length, before + 1)
   assert.match(told().at(-1).subject, /^New order: \$/)
-  assert.match(told().at(-1).text, /^This is a test payment\. No money moved\.\n\n2 × Blue ceramic mug\n\nTotal: \$[\d.]+\n\nOpen your shop desk: https:\/\/\S+\/app$/)
+  assert.match(told().at(-1).text, /^This is a test payment\. No money moved\.\n\n2 × Blue ceramic mug\n\nTotal: \$[\d.]+\nOrder: [0-9a-f]{8}\n\nOpen your shop desk: https:\/\/\S+\/app$/)
   assert.equal((await send(held, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
+
+  // A note left at checkout is announced, never quoted: anyone can write one.
+  const noted = await purchase(h, edge, { email: 'note@example.test', skus: ['MUG-BLUE'], quantities: [1] })
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.shopper',json(?)) WHERE id=?").bind(JSON.stringify({ note: 'Please wrap it twice.', answers: {}, fieldLabels: {}, fieldsRevision: 'x' }), noted.orderId).run()
+  await deliverWebhook(h, secret, edge.pay(noted.session.id))
+  assert.match(told().at(-1).text, /\n\nThe customer left a note or gift wish\. Read it on the order or the packing slip before the parcel goes\.\n\n/)
+  assert.doesNotMatch(told().at(-1).text, /wrap it twice/)
 
   // A reply address the owner can fix behaves the same way.
   const address = await buy('address@example.test', { code: 'business_mail_reply_address_forbidden' })
@@ -104,7 +113,7 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   parcel = await tell(parcel)
   assert.equal(parcel.shipment.dispatches[0].trackingNotice.status, 'submitted')
   const mail = h.messages.at(-1)
-  assert.deepEqual([mail.to, mail.subject, mail.text], ['counter@example.test', 'Your order is on its way', 'Your shipment USPS 9400 1111 is on its way.'])
+  assert.deepEqual([mail.to, mail.subject, mail.text], ['counter@example.test', 'Your order is on its way', `Your shipment USPS 9400 1111 is on its way.\n\n1 × Blue ceramic mug\n\nOrder: ${parcel.id.slice(0, 8)}\nSee it, or ask to cancel, return or exchange: ${h.origin}/order\nQuestions? Write to us: ${h.origin}/shop/contact`])
   assert.equal((await tell(parcel, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
 
   // The shop cannot send an order. Its customer hears once, when the money is back, and only while mail to customers is on.
@@ -120,6 +129,7 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   const canceled = await cancel('canceled@example.test'), day = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'America/Chicago' }).format(new Date())
   assert.deepEqual(written('canceled@example.test').map(({ subject, text }) => [subject, text.split('\n\nOrder: ')[0]]), [['Your order is canceled',
    `Your order is canceled and will not be sent. $${(canceled.totalCents / 100).toFixed(2)} was refunded on ${day}.\nIt goes back to the way you paid. Your bank may take 5 to 10 days to show it.\n\nThe shop says: The last mug broke.`]])
+  assert.equal((await h.api('/api/stall/checkout/confirm', { orderId: canceled.id }, { as: '' })).canceled, true, 'the page the customer kept open no longer promises a parcel')
   const off = await cancel('canceled-off@example.test', { code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off' }), [notice] = off.customerNotices
   assert.deepEqual([notice.status, notice.kind], ['failed', 'cancellation'])
   refusal = undefined

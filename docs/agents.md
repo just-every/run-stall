@@ -74,13 +74,13 @@ out in `_notice`.
 | `stall.payout.read` | `payouts:read` | Read one Stripe payout with every sale, refund, dispute and fee inside it, as Stripe's own objects. Give the whole answer unchanged to a bookkeeping tool, such as the stripe argument of pantry.payout.record. The lines always add up to the payout. No shopper or card details. |
 | `stall.refund.prepare` | `refunds:prepare` | Draft a refund against the exact order revision: purchased items by SKU and quantity (Stall computes the amount), or a goodwill amount in cents of the shop's currency. On an order with sales tax, a goodwill amount also needs taxShare or taxUnchanged; a lost parcel needs only cause. The order must have been sent. A person must approve in Stall. Recheck the refund ID with stall.order.read. |
 | `stall.return.accept` | `returns:accept` | Accept an eligible routine return against both exact revisions. Record a buyer-visible explanation. No refusal, exchange, stock movement or refund. The customer's mail waits for a person, unless the owner said that Stall sends it by itself. The order gets a new revision. |
-| `stall.return.list` | `returns:read` | Page through request IDs, order IDs, revisions, case and inspection states. Use caseId for one request. Keep exceptions with staff. |
+| `stall.return.list` | `returns:read` | Page through request IDs, order IDs, revisions, the items asked for, case and inspection states. toSku is the replacement an exchange asks for. hasNote says the customer wrote words that only a person reads in the desk. Use caseId for one request. Keep exceptions with staff. |
 | `stall.return.prepare_refund` | `returns:prepare` | Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment. |
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
 | `stall.sale.elsewhere` | `stock:elsewhere` | Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names. |
 | `stall.sales.by_code` | `sales:codes` | List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export. |
 | `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
-| `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. grossSalesCents and products hold no tax added at checkout; recorded and refund amounts do, and taxCents is the part owed to the state. Test payments appear only in testCurrencies. netRecordedCents includes store credit and orders paid elsewhere; stripeNetCents is only what Stripe collected less its refunds. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
+| `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. grossSalesCents and products hold no tax added at checkout; recorded and refund amounts do, and taxCents is the part owed to the state. Test payments appear only in testCurrencies. netRecordedCents includes store credit and orders paid elsewhere; stripeNetCents is only what Stripe collected less its refunds. A payment and a refund count with the day of their order; earlierSalePayments and earlierSaleRefunds add what came in and went back in the period for orders before it. Card disputes are not in it; stall.payout.read lists them. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. The tracking mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery. |
 | `stall.shipping.set` | `shipping:publish` | Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff. |
 | `stall.stops.read` | `stops:read` | List the people who said not to write to them, as this tool knows them, since a mark: when and where they said it, to this tool or elsewhere. In the order this tool learned of them, so one that comes late is not missed. address_unknown counts stops kept only as a one-way mark, whose address this tool cannot tell. Read again with the returned mark next time; when more is true, at once. |
@@ -158,7 +158,8 @@ morning, and again after each batch, with this call.
 - `owedToCustomers` counts paid goods not sent, refunds not completed and open parcel
   claims, after completed refunds. An accepted cancellation is owed once, in
   `refundsNotPaid`, whether or not its refund is drafted. A claim is shown at the most
-  it can cost. `unpaidCheckouts` covers the last seven days. Nothing is sold or owed on
+  it can cost. `unpaidCheckouts` covers the last seven days, and a bank transfer order until
+  its money comes or a person closes it. Nothing is sold or owed on
   them. A step with `"test": true` is an order paid with Stripe's test key. Nobody was
   charged, but it holds real stock. Ask the owner before goods leave for it. Test orders
   never count in the money or stock figures.
@@ -197,9 +198,15 @@ postage. Stall reads the fees from Stripe within minutes of a payment. If
 `netRecordedCents` and is not income, so take it off too. Item costs are not included.
 To say what was sold before refunds, add `successfulRefundsCents` to `netRecordedCents`:
 `shippingCollectedCents` is already without refunded postage.
-Refunds count against the period of their original order. `earlierSaleRefunds` names
-money this shop gave back in the period for sales before it. Take that off too when
-you say what the week kept.
+Payments and refunds count in the period of their original order.
+`earlierSalePayments` names money that came in during the period for orders before it,
+such as a late bank transfer, and `earlierSaleRefunds` money this shop gave back in it.
+Add the first and take off the second when you say what the week kept.
+
+Card disputes are not in these figures. Stripe takes the disputed amount and a fee
+back at once, while the sale still counts here. Look for them in each payout of the
+week with `stall.payout.read`, and take them off. A dispute since the last payout
+shows only in Stripe, so ask the owner to look there.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
 
@@ -491,7 +498,8 @@ show operational status without customer contact details, notes or files.
   or at once after an accepted return, `stall.work.list` shows `tell_customer`
   and a person sends that mail once from the order. There, or in Settings, an owner
   or administrator can say yes once: then Stall sends the later ones by itself, and
-  they are not on the list. No grant gives you that yes. Read `mail` in
+  they are not on the list. No grant gives you that yes. Pier does not tell Stall yet
+  that an agent recorded a parcel there, so that mail goes out by itself. Read `mail` in
   `stall.order.read` before you say that a customer was told.
 - Accept only a `requested` return with `routine: true` under the unchanged rules
   checked at the time of request. A buyer note or photo, dispute, cancellation,
@@ -941,7 +949,7 @@ For a filing period, read the tax by month and state.
    buyer pays a lower price, as for a flaw: the amount includes its share of the tax and
    Stripe takes that share back. Send `"taxUnchanged":true` when the money is a gift, as for
    a late parcel: the recorded tax stays owed. Without either, Stall refuses with
-   `tax_goodwill`. For a parcel that never arrived send `"cause":"lost_parcel"` and
+   `tax_goodwill`. Tax inside the prices, such as GST, falls with every refund by itself. For a parcel that never arrived send `"cause":"lost_parcel"` and
    neither of the two. Its tax always goes back.
    When goods come back, use the separate inspected return flow above. Leave
    shipping and address corrections to staff. On a lost response retry identical arguments with the same key.

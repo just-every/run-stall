@@ -60,7 +60,9 @@ export function storefrontTools(env: Bindings, door: BusinessDoor) {
    classify: () => [{ class: 'standard', facts: { measure: 1 } }],
    inputSchema: { type: 'object', additionalProperties: false, properties: { handle } },
    outputSchema: { type: 'object', additionalProperties: false, required: ['shopUrl', 'timeZone', 'publishedId', 'hasDraft', 'heroTitle', 'heroText', 'selling'],
-    properties: { shopUrl: { type: 'string' }, timeZone: { type: 'string' }, publishedId, hasDraft: { type: 'boolean' }, ...copy, collection: { type: 'object' }, selling } },
+    properties: { shopUrl: { type: 'string' }, timeZone: { type: 'string' }, publishedId, hasDraft: { type: 'boolean' },
+     // The shop's own branding text may be longer than what an agent may write.
+     heroTitle: { type: 'string' }, heroText: { type: 'string' }, collection: { type: 'object' }, selling } },
    async run({ handle }, { db }) {
     const { published, draft } = await themeEditorState(db)
     const { heroTitle, heroText } = published.theme

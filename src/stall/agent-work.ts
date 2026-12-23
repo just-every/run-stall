@@ -58,6 +58,7 @@ function taxWork(order: Order, { message, refundId }: OpenTax, canceled: boolean
   : `Stall asks Stripe again by itself, every minute for an hour and then twice an hour. A person acts only if the reason names something to put right. ${waits}`
  return `${who} Reason: ${message}`
 }
+const shopperNote = 'The customer left a note or gift wish at checkout. Tell a person: its words are on the order in the desk and on the packing slip, and the parcel should follow them where the shop agrees.'
 const soldOut = 'Someone else got these goods before this order was paid. Stall drafted the whole refund and no money has gone back. A person approves the refund on the order, or restocks in Pier and reconciles the order, which removes the draft, or agrees something else with the customer. Do not dispatch it.'
 const askingPier = 'This order is paid and Pier has not set its stock aside yet. Stall offers these pieces to nobody else and asks Pier again every minute. If it stays here, a person looks at the connection to Pier and reconciles the order in the desk.'
 const unrecordedRefund = 'Someone refunded this amount in Stripe itself. The customer gets it from Stripe and the sales totals already subtract it. The order does not say yet what it was for. The owner or an administrator opens the order, records the refund and names the goods if it was for goods. No stock has moved for it: goods that come back need a return. Do not draft another refund and do not dispatch the order.'
@@ -264,9 +265,11 @@ async function readWork(env: Bindings) {
    : addressUndecided(order) ? 'decide_address'
    : order.shipment || order.pickup || order.substitution || (order.shipping && order.shipping.service.kind !== 'ship') || refund
      || order.refunds.some(entry => entry.status === 'succeeded') ? 'finish_shipment' : 'dispatch'
+  const { note, giftMessage, giftReceipt } = order.shopper ?? {}
   add(kind, order, order.payment!.paidAt, kind === 'resolve_shortfall' && shortage ? { why: soldOut, amountCents: refundCents }
    : kind === 'reserve_stock' && asksPierAgain(order) ? { why: askingPier }
-   : kind === 'decide_address' ? addressStep(order) : {})
+   : kind === 'decide_address' ? addressStep(order)
+   : kind === 'dispatch' && (note || giftMessage || giftReceipt) ? { why: `${work.dispatch} ${shopperNote}` } : {})
  }
  for (const row of cases.results) {
   const order = paid.get(row.order_id), more = { caseId: row.id, caseRevision: row.revision }, since = row.receivedAt ?? row.created_at
@@ -294,7 +297,7 @@ async function readWork(env: Bindings) {
  steps.sort((a, b) => kinds.indexOf(a.do) - kinds.indexOf(b.do) || a.since.localeCompare(b.since) || a.orderId.localeCompare(b.orderId))
 
  const [here, ...elsewhere] = [...owed].map(([currency, sums]) => ({ currency, ...sums, totalCents: Object.values(sums).reduce((sum, { cents }) => sum + cents, 0) }))
- const waiting = current.filter(order => inShopCurrency(order)).filter(order => !order.payment && !order.checkoutExpiredAt && !order.bankTransferArchived && order.createdAt >= recent && !analyticsTestOrder(order))
+ const waiting = current.filter(order => inShopCurrency(order)).filter(order => !order.payment && !order.checkoutExpiredAt && !order.bankTransferArchived && (order.bankTransfer || order.createdAt >= recent) && !analyticsTestOrder(order))
  // Goods of an order that is canceled or never sent were not sold and need no restocking.
  const live = [...paid.values()].filter(order => !analyticsTestOrder(order) && !canceledOrder(order) && !wholePaymentBack(order) && !wholeRefundDue(order) && (cancellations.get(order.id)?.state !== 'accepted' || fulfillmentStarted(order)))
  return {

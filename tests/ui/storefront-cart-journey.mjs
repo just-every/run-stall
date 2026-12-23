@@ -84,7 +84,7 @@ try {
   await mobile.getByRole('button', { name: 'Review order', exact: true }).click()
   const guestReview = mobile.getByLabel('Reviewed order totals')
   await expect(guestReview).toContainText('1 Main St')
-  await expect(guestReview).toContainText('Gift cards · unavailable')
+  await expect(guestReview).not.toContainText('Gift cards')
   await expect(guestReview).toContainText('Tax · no tax recorded')
   await expect(guestReview).toContainText('Enjoy the mug')
   await expect(guestReview.getByRole('heading')).toBeFocused()
@@ -102,6 +102,10 @@ try {
   assert.equal(guestOrder.shopper.note, 'Please ring the bell')
   assert.equal(guestOrder.shopper.giftMessage, 'Enjoy the mug')
   assert.equal(guestOrder.shopper.giftReceipt, true)
+  // The paid basket is finished, so the same shopper can buy again at once.
+  await mobile.goto(h.origin + '/shop')
+  await addShopItem(mobile, 'Ceramic mug')
+  await mobile.getByText('Ceramic mug × 1', { exact: true }).waitFor()
 
   const { context, page } = await shopper(1440)
   await page.goto(h.origin + '/shop/linen-tee')
@@ -235,6 +239,7 @@ try {
   assert.equal((await deliverWebhook(h, secret, edge.pay(digitalSession.id))).response.status, 200)
   await digital.page.goto(h.origin + '/order?checkout=success&orderId=' + digitalSession.client_reference_id)
   await expect(digital.page.getByRole('link', { name: 'Download pattern.zip' })).toBeVisible()
+  await expect(digital.page.getByText('Order number: ' + digitalSession.client_reference_id.slice(0, 8), { exact: true })).toBeVisible()
   await digital.context.close()
   assert.deepEqual(errors, [])
   console.log('PASS CART-001 guest purchase, persistent browser cart, matching-account handoff, repricing, pre-order failure and checkout recovery at desktop and phone widths')

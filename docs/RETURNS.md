@@ -4,7 +4,7 @@ Customers ask for a cancellation, a return or a size or variant exchange from th
 
 ## The policy
 
-Settings → Return policy holds one policy: the return window in days after dispatch, the required condition, a return fee shown to shoppers, who pays return shipping, final-sale SKUs and whether exchanges are offered. Only a native owner or administrator changes it, against its current revision. `GET /api/stall/return-policy` shows it to anyone. Until it is published, shoppers cannot request returns or exchanges. Cancellation before fulfillment starts needs no policy. The fee is information: it is applied only when staff record the refund through the order.
+Settings → Return policy holds one policy: the return window in days after dispatch, the required condition, a return fee shown to shoppers, who pays return shipping and the address to send returns to, final-sale SKUs and whether exchanges are offered. The email that accepts a return repeats the line on return shipping, so put the address in it. Only a native owner or administrator changes it, against its current revision. `GET /api/stall/return-policy` shows it to anyone. Until it is published, shoppers cannot request returns or exchanges. Cancellation before fulfillment starts needs no policy. The fee is information: it is applied only when staff record the refund through the order.
 
 ## What a customer can request
 

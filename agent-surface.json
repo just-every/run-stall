@@ -137,7 +137,7 @@
     {
       "name": "stall.return.list",
       "title": "Check return progress",
-      "description": "Page through request IDs, order IDs, revisions, case and inspection states. Use caseId for one request. Keep exceptions with staff.",
+      "description": "Page through request IDs, order IDs, revisions, the items asked for, case and inspection states. toSku is the replacement an exchange asks for. hasNote says the customer wrote words that only a person reads in the desk. Use caseId for one request. Keep exceptions with staff.",
       "scope": "returns:read",
       "readOnly": true,
       "classes": ["standard"],
@@ -191,7 +191,7 @@
     {
       "name": "stall.sales.reconcile",
       "title": "Reconcile recorded sales",
-      "description": "Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. grossSalesCents and products hold no tax added at checkout; recorded and refund amounts do, and taxCents is the part owed to the state. Test payments appear only in testCurrencies. netRecordedCents includes store credit and orders paid elsewhere; stripeNetCents is only what Stripe collected less its refunds. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
+      "description": "Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. grossSalesCents and products hold no tax added at checkout; recorded and refund amounts do, and taxCents is the part owed to the state. Test payments appear only in testCurrencies. netRecordedCents includes store credit and orders paid elsewhere; stripeNetCents is only what Stripe collected less its refunds. A payment and a refund count with the day of their order; earlierSalePayments and earlierSaleRefunds add what came in and went back in the period for orders before it. Card disputes are not in it; stall.payout.read lists them. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
       "scope": "sales:read",
       "readOnly": true,
       "classes": ["standard"],

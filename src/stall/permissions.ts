@@ -9,7 +9,7 @@ export const commandPermission:Record<string,string>={
  'order.claim.open':'support','order.claim.update':'support','order.claim.close':'support',
  'substitution.propose':'fulfillment','substitution.approve':'fulfillment',
  'order.note.add':'support','order.tag.add':'support','order.tag.remove':'support',
- 'order.manual':'finance','order.draft.save':'finance','order.draft.invoice':'finance','order.draft.record':'finance','order.draft.reserve':'finance','order.bank-transfer.receive':'finance',
+ 'order.manual':'finance','order.draft.save':'finance','order.draft.invoice':'finance','order.draft.record':'finance','order.draft.reserve':'finance','order.bank-transfer.receive':'finance','order.bank-transfer.close':'finance',
  'refund.prepare':'finance','refund.approve':'finance',
 }
 const rights:Record<StaffRole,string[]>={catalog:['catalog','bulk'],fulfillment:['fulfillment','orders','support'],customer_support:['orders','support','reviews'],marketing:['marketing'],finance:['finance','orders'],administrator:['catalog','bulk','fulfillment','orders','support','marketing','finance','admin','reviews']}

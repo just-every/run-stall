@@ -257,7 +257,8 @@ give nothing out from a list alone. When someone writes, ask for the code and
 find it in the old shop, which stays the record of what is left. Then either:
 
 - **Pay it back**, outside Stall or as a Stripe refund. This always works.
-- **Give store credit.** In **Customers**, find or add that mailbox and issue
+- **Give store credit**, only in a shop that sells in US dollars; a shop in any
+  other currency is refused. In **Customers**, find or add that mailbox and issue
   **Goodwill credit** for what is left. It pays only for a whole order, shipping
   included, and only once the customer has signed in with that mailbox. **Gift**
   is a record and cannot be spent.
@@ -617,7 +618,7 @@ the same slug. When it differs, add a row such as
 `/shop/p/old-mug,/shop/stoneware-mug`.
 
 Use local URL paths without query strings or fragments. The import supports
-published products, published collections and the whole shop as destinations.
+published products, published collections and the whole shop (`/collections/all`) as destinations.
 External URLs, redirect chains, and redirects to content pages are reported in
 preview. Stall stores the normalized old path and the destination product ID. A later change to the
 product handle updates where the old path leads. The owner can download the
