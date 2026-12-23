@@ -6,6 +6,7 @@ import surface from '../agent-surface.json' with { type: 'json' }
 import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { checkApprovalWait } from './agent-approval-wait.mjs'
 import { checkCodeSales } from './agent-code-sales.mjs'
+import { checkPayouts } from './agent-payouts.mjs'
 import { installation } from './api/harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './api/network.mjs'
 import { volumeStock } from './api/volume-stock.mjs'
@@ -1401,6 +1402,10 @@ test('A new shop reaches its first test sale, one refunded item, readable totals
 
 test('A partner programme gets the sales and refunds of its checkout codes, and learns when a partner bought for itself', async t => {
  await checkCodeSales(await operationsShop(t))
+})
+
+test('An agent reads a card payout with every line in it, or is refused', async t => {
+ await checkPayouts(await operationsShop(t))
 })
 
 // Sales, refunds and postage reach bookkeeping with exact tax, one page at a time.
