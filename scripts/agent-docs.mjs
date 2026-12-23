@@ -130,9 +130,15 @@ fees from Stripe within minutes of a payment. If \`cardOrdersWithoutFee\` is abo
 zero, say the fees are incomplete. A person records postage in Reports, so if
 \`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage is incomplete.
 \`taxCents\` is the tax held in those sales after refunds. Item costs are not included.
-Refunds count against the period of their original order. \`earlierSaleRefunds\` names
-money this shop gave back in the period for sales before it. Take that off too when
-you say what the week kept.
+Payments and refunds count in the period of their original order.
+\`earlierSalePayments\` names money that came in during the period for orders before it,
+such as a late bank transfer, and \`earlierSaleRefunds\` money this shop gave back in it.
+Add the first and take off the second when you say what the week kept.
+
+Card disputes are not in these figures. Stripe takes the disputed amount and a fee
+back at once, while the sale still counts here. Look for them in each payout of the
+week with \`stall.payout.read\`, and take them off. A dispute since the last payout
+shows only in Stripe, so ask the owner to look there.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
 

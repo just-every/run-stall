@@ -67,7 +67,7 @@ out in `_notice`.
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
 | `stall.sales.by_code` | `sales:codes` | List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export. |
 | `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
-| `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
+| `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A payment and a refund count with the day of their order; earlierSalePayments and earlierSaleRefunds add what came in and went back in the period for orders before it. Card disputes are not in it; stall.payout.read lists them. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. The tracking mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery. |
 | `stall.shipping.set` | `shipping:publish` | Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff. |
 | `stall.storefront.inspect` | `storefront:read` | Read the shop's public address, the time zone its days are counted in, live headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection. |
@@ -149,9 +149,15 @@ fees from Stripe within minutes of a payment. If `cardOrdersWithoutFee` is above
 zero, say the fees are incomplete. A person records postage in Reports, so if
 `dispatchedOrdersWithoutShippingCost` is above zero, say the postage is incomplete.
 `taxCents` is the tax held in those sales after refunds. Item costs are not included.
-Refunds count against the period of their original order. `earlierSaleRefunds` names
-money this shop gave back in the period for sales before it. Take that off too when
-you say what the week kept.
+Payments and refunds count in the period of their original order.
+`earlierSalePayments` names money that came in during the period for orders before it,
+such as a late bank transfer, and `earlierSaleRefunds` money this shop gave back in it.
+Add the first and take off the second when you say what the week kept.
+
+Card disputes are not in these figures. Stripe takes the disputed amount and a fee
+back at once, while the sale still counts here. Look for them in each payout of the
+week with `stall.payout.read`, and take them off. A dispute since the last payout
+shows only in Stripe, so ask the owner to look there.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
 

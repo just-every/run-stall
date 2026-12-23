@@ -189,7 +189,13 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const placed = at => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.createdAt',?) WHERE id=?").bind(at, orderId).run()
  await placed(new Date(Date.now() - 40 * 86_400_000).toISOString())
  const later = (await call({})).structuredContent
- assert.deepEqual([later.currencies, later.earlierSaleRefunds], [[], [{ currency: 'USD', count: 1, cents: 500 }]])
+ // A payment that came in this week for an older order is named too, by the day staff received it.
+ const paidLate = [{ currency: 'USD', count: 1, cents: 4900 }]
+ assert.deepEqual([later.currencies, later.earlierSalePayments, later.earlierSaleRefunds], [[], paidLate, [{ currency: 'USD', count: 1, cents: 500 }]])
+ const received = day => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.manualPayment',json_object('receivedOn',?)) WHERE id=?").bind(day, orderId).run()
+ await received(new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10))
+ assert.equal((await call({})).structuredContent.earlierSalePayments, undefined)
+ await shop.db.prepare("UPDATE st_orders SET value_json=json_remove(value_json,'$.manualPayment') WHERE id=?").bind(orderId).run()
  await placed(order.createdAt)
  assert.equal(edge.refunds.size, 1)
  assert.equal(stock.orders.size, 1)
