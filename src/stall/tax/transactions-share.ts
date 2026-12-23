@@ -7,7 +7,7 @@ import { attribute,share } from './transactions-refunds'
  * that amount, in proportion to what is left on each line and on shipping, and Stall keeps the split Stripe answers with. */
 export const shareTreatment='proportional_tax_reversed'
 export function takenShare(order:Order,refund:Refund,result:any):TaxRefundAllocation {
- const tax=order.tax!,earlier=order.refunds.flatMap(r=>r.id!==refund.id&&r.taxReversalId&&r.taxAllocation?[r.taxAllocation]:[])
+ const tax=order.tax!,earlier=order.refunds.flatMap(r=>r.id!==refund.id&&r.taxReversalId&&!r.taxRestoredId&&r.taxAllocation?[r.taxAllocation]:[])
  const given=(value:unknown)=>integer(-Number(value??0)||0,'Reversed cents',0,99999999)
  const lines=(result.line_items.data as any[]).filter(actual=>actual.amount||actual.amount_tax).map((actual):TaxItem=>{
   const line=tax.lines.find(l=>l.providerLineId===actual.reversal?.original_line_item)

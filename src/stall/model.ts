@@ -22,17 +22,32 @@ export type Personalized={key:string;label:string;type:'text'|'choice'|'file';va
 export type Line={productSku?:string;variant?:Record<string,string>;personalization?:Personalized[];addOnCents?:number;description?:string;sku:string;name:string;quantity:number;unitCents:number} & ({itemId:string;digitalFile?:undefined}|{itemId?:undefined;digitalFile:DigitalFile})
 export const physicalLines=(lines:Line[])=>lines.filter(line=>!line.digitalFile)
 export type RefundKind='lines'|'shipping'|'goodwill'|'address_change'|'cancellation'
-export type Refund={kind?:RefundKind;returnCaseId?:string;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'proportional_tax_reversed'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change'|'cancellation';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff'|'store_credit';label?:string;cause?:'lost_parcel';refusal?:string}
-/** A refund Stripe holds for an order's payment that the order does not: someone made it in Stripe itself. */
-export type StripeRefund={stripeId:string;amountCents:number;at:string;pending?:true}
-export const unrecordedCents=(order:Pick<Order,'stripeRefunds'>)=>(order.stripeRefunds??[]).reduce((sum,refund)=>sum+refund.amountCents,0)
+export type Refund={kind?:RefundKind;returnCaseId?:string;taxTreatment?:'no_tax_recorded'|'original_tax_allocated'|'goodwill_tax_unchanged'|'proportional_tax_reversed'|'sale_never_recorded';taxAllocation?:TaxRefundAllocation;taxReversalId?:string;accountingCategory?:'merchandise'|'shipping'|'goodwill'|'address_change'|'cancellation';id:string;lines:{sku:string;quantity:number}[];amountCents:number;reason:string;status:'draft'|'pending'|'succeeded'|'failed'|'canceled';preparedBy:string;approval?:Approval;startedAt?:string;stripeId?:string;source?:'staff'|'store_credit';label?:string;cause?:'lost_parcel';
+ /** Stripe's code for why it refused this refund or why it failed. `failedAt` is there when it had been recorded as paid before that. */
+ refusal?:string;failedAt?:string;
+ /** Stripe Tax took the tax of this refund out of the sale and, once the refund failed, put it back with this transaction. */
+ taxRestoredId?:string}
+/** A refund Stripe holds for an order's payment that the order does not: someone made it in Stripe itself.
+ * `failed` is Stripe's code when that refund did not reach the customer after all. */
+export type StripeRefund={stripeId:string;amountCents:number;at:string;pending?:true;failed?:string}
+type StripeSide=Pick<Order,'stripeRefunds'>
+export const unrecordedRefunds=(order:StripeSide)=>(order.stripeRefunds??[]).filter(refund=>!refund.failed)
+export const unrecordedCents=(order:StripeSide)=>unrecordedRefunds(order).reduce((sum,refund)=>sum+refund.amountCents,0)
+/** Every refund of this payment for a sum of money: the order's own, and those made in Stripe that nobody has recorded yet.
+ * What these were for is not known, so they name no goods. */
+export const moneyBack=(order:Pick<Order,'refunds'|'stripeRefunds'>):Refund[]=>[...order.refunds,...unrecordedRefunds(order).map(({stripeId,amountCents,at,pending}):Refund=>
+ ({id:stripeId,stripeId,kind:'goodwill',lines:[],amountCents,reason:'',status:pending?'pending':'succeeded',preparedBy:'',startedAt:at}))]
+/** What the customer has back, recorded on the order or not. A pending refund is not there yet. */
+export const refundedCents=(order:{refunds:{status:string;amountCents:number}[]}&StripeSide)=>
+ [...order.refunds.filter(refund=>refund.status==='succeeded'),...unrecordedRefunds(order).filter(refund=>!refund.pending)].reduce((sum,refund)=>sum+refund.amountCents,0)
 /** Money or goods leave only once the order agrees with Stripe, so nobody is refunded twice. */
 export function refuseUnrecorded(order:Pick<Order,'stripeRefunds'>) {
  if(unrecordedCents(order)) fail('STRIPE_REFUND','Stripe shows a refund of this payment that this order does not. Record it on the order first.')
 }
 export type TrackingNotice={refusal?:MailRefusal;status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}
-/** One mail about money or an accepted return. `id` is the refund or the return case, so each has one mail. */
-export type CustomerNotice={id:string;kind:'refund'|'cancellation'|'return';day:string;amountCents:number;status:TrackingNotice['status'];at:string;byAgent?:true;off?:true;restored?:true;refusal?:MailRefusal}
+/** One mail about money or an accepted return. `id` is the refund or the return case, so each has one mail.
+ * `refund_failed` takes back a refund mail. Its `id` is `failed-` and the refund. */
+export type CustomerNotice={id:string;kind:'refund'|'cancellation'|'return'|'refund_failed';day:string;amountCents:number;status:TrackingNotice['status'];at:string;byAgent?:true;off?:true;restored?:true;refusal?:MailRefusal}
 export type ShipmentLine={orderLineId:string;itemId:string;quantity:string}
 export type ParcelTracking={trackingCode:string;trackingUrl?:string}
 export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];trackingNotice?:TrackingNotice;lines?:ShipmentLine[];recordedBy?:'agent';parcel?:{id:string;preparedBy:string;approval:Approval;batchId?:string;tracking?:ParcelTracking}}

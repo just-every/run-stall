@@ -13,7 +13,8 @@ export function transactionEdge({calculations,transactions,edge,live}) {
  const now=()=>Math.floor(Date.now()/1000)
  /** What is still recorded on each line and on shipping, after the earlier reversals. */
  function left(sale) {
-  const reversals=[...transactions.values()].filter(t=>t.reversal?.original_transaction===sale.id)
+  // A partial reversal that was itself reversed in full counts for nothing.
+  const reversals=[...transactions.values()].filter(t=>t.reversal?.original_transaction===sale.id&&![...transactions.values()].some(u=>u.reversal?.original_transaction===t.id))
   const open=(part,taken)=>taken.reduce((o,t)=>({amount:o.amount+t.amount,amount_tax:o.amount_tax+t.amount_tax}),{amount:part.amount,amount_tax:part.amount_tax})
   return {lines:sale.line_items.data.map(line=>({line,...open(line,reversals.flatMap(r=>r.line_items.data.filter(l=>l.reversal.original_line_item===line.id)))})),shipping:open(sale.shipping_cost,reversals.map(r=>r.shipping_cost))}
  }
@@ -32,7 +33,11 @@ export function transactionEdge({calculations,transactions,edge,live}) {
   }
   const open=left(original),data=[],shipping_cost={amount:0,amount_tax:0}
   const take=(line,amount,amount_tax,rest)=>data.push({...line,id:`tax_li_${number}x${data.length}`,amount,amount_tax,reversal:{original_line_item:line.id},...rest})
-  if(form.has('flat_amount')) {
+  if(form.get('mode')==='full') {
+   if(original.type!=='reversal'||[...transactions.values()].some(t=>t.reversal?.original_transaction===original.id))return refuse('This transaction is already fully reversed.')
+   for(const line of original.line_items.data)take(line,-line.amount,-line.amount_tax||0)
+   Object.assign(shipping_cost,{amount:-original.shipping_cost.amount||0,amount_tax:-original.shipping_cost.amount_tax||0})
+  } else if(form.has('flat_amount')) {
    const flat=-Number(form.get('flat_amount')),parts=[...open.lines,open.shipping]
    if(!(flat>0)||flat>parts.reduce((n,p)=>n+total(p),0))return refuse('The reversal is larger than what is left on the transaction.')
    spread(flat,parts.map(total)).forEach((cents,i)=>{

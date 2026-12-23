@@ -7,9 +7,13 @@ import { requireTaxMode } from './commerce-provider'
 import { openTaxForPerson } from './open-tax'
 import { ensureRefundTax } from './transactions'
 
-const refundWaits=`json_extract(r.value,'$.status')='succeeded' AND json_extract(r.value,'$.taxReversalId') IS NULL
- AND (coalesce(json_extract(r.value,'$.taxTreatment'),'')<>'goodwill_tax_unchanged' OR NOT EXISTS(SELECT 1 FROM st_tax_postings p WHERE p.id='stall-goodwill-'||json_extract(r.value,'$.id')))`
-/** Part of the minute's job: a paid order whose tax Stripe has not recorded yet, or a refund whose share it has not taken back.
+const refundWaits=`(json_extract(r.value,'$.status')='succeeded' AND json_extract(r.value,'$.taxReversalId') IS NULL
+ AND (coalesce(json_extract(r.value,'$.taxTreatment'),'')<>'goodwill_tax_unchanged' OR NOT EXISTS(SELECT 1 FROM st_tax_postings p WHERE p.id='stall-goodwill-'||json_extract(r.value,'$.id')))
+ OR json_extract(r.value,'$.failedAt') IS NOT NULL AND json_extract(r.value,'$.taxRestoredId') IS NULL AND (json_extract(r.value,'$.taxReversalId') IS NOT NULL
+  OR json_extract(value_json,'$.taxOpen.refundId')=json_extract(r.value,'$.id') OR EXISTS(SELECT 1 FROM st_tax_transactions w WHERE w.id='stall-tax-refund-'||json_extract(r.value,'$.id') AND w.status<>'prepared')
+  OR EXISTS(SELECT 1 FROM st_tax_postings p WHERE p.id='stall-goodwill-'||json_extract(r.value,'$.id'))))`
+/** Part of the minute's job: a paid order whose tax Stripe has not recorded yet, a refund whose share it has not
+ * taken back, or a failed refund whose share has to count again.
  * Every minute for an hour, then twice an hour. What a person must settle, and a restored shop, wait for that person. */
 export async function settleOpenTax(env:Bindings,now=Date.now()) {
  if(!env.STRIPE_SECRET_KEY)return

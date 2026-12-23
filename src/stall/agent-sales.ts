@@ -5,7 +5,7 @@ import { orderMoney, sumMoney } from './analytics/money'
 import { paidOrders, reportWindow } from './analytics/report'
 import type { CostRecord } from './analytics/report-model'
 import { analyticsTestOrder } from './analytics/test-mode'
-import { canceledOrder, physicalLines, type Order } from './model'
+import { canceledOrder, moneyBack, physicalLines, unrecordedCents, type Order } from './model'
 import { decimal, SCALE } from './pier'
 import { orders } from './store'
 
@@ -19,7 +19,8 @@ const period = { from: day, to: day, timeZone: { type: 'string' }, start: instan
 const totals = {
  currency: { type: 'string', pattern: '^[A-Z]{3}$' }, paidOrders: { type: 'integer' },
  grossSalesCents: told('Goods at the shop’s prices, before discounts. Tax added at checkout is not in it. Tax inside the prices is.'), grossRecordedCents: withTax('Everything buyers paid.'), successfulRefundsCents: withTax('Everything given back.'),
- pendingRefundsCents: withTax('Refunds not finished yet.'), netRecordedCents: withTax('What buyers paid less what was given back. Take off taxCents for the shop’s own money.'), paidElsewhereOrders: { type: 'integer', minimum: 0 }, paidElsewhereNetCents: withTax('The part of netRecordedCents paid in another shop.'), dispatchedUnits: units, outstandingReservedUnits: units,
+ pendingRefundsCents: withTax('Refunds not finished yet.'), netRecordedCents: withTax('What buyers paid less what was given back. Take off taxCents for the shop’s own money.'), paidElsewhereOrders: { type: 'integer', minimum: 0 }, paidElsewhereNetCents: withTax('The part of netRecordedCents paid in another shop.'),
+ storeCreditOrders: { type: 'integer', minimum: 0 }, storeCreditNetCents: told('The part of netRecordedCents paid with store credit. It brings in no new money and reaches no payout.'), stripeNetCents: withTax('The part of netRecordedCents that Stripe collected, before its fees.'), refundsToRecordCents: withTax('Refunded in Stripe itself and not recorded on the order yet. netRecordedCents already leaves it out.'), dispatchedUnits: units, outstandingReservedUnits: units,
  discountsCents: cents, shippingCollectedCents: cents, shippingCostCents: cents, dispatchedOrdersWithoutShippingCost: { type: 'integer', minimum: 0 },
  paymentFeesCents: cents, cardOrdersWithoutFee: { type: 'integer', minimum: 0 }, taxCents: told('Tax still held inside netRecordedCents, after refunds. It is owed to the state, or to the country when prices include tax. It is not income.'), ordersWithoutTaxRecord: { type: 'integer', minimum: 0 },
  products: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['sku', 'name', 'unitsSold', 'unitsRefunded', 'netSalesCents'],
@@ -58,9 +59,11 @@ function summarize(currency: string, rows: Order[], costs: Map<string, CostRecor
  const reports = rows.map(order => orderMoney(order, costs.get(order.id) ?? null, true))
  const money = sumMoney(reports.map(report => report.money))
  let pendingRefundsCents = 0
- for (const order of rows) for (const refund of order.refunds) {
+ for (const order of rows) for (const refund of moneyBack(order)) {
   if (refund.status === 'pending') pendingRefundsCents += refund.amountCents
  }
+ const netOf = (keep: (order: Order) => boolean) => reports.reduce((sum, report, i) => sum + (keep(rows[i]) ? report.money.netCollectedCents : 0), 0)
+ const byCredit = (order: Order) => order.payment?.source === 'store_credit'
  const products = new Map<string, { sku: string; name: string; unitsSold: number; unitsRefunded: number; netSalesCents: number }>()
  for (const { lines } of reports) for (const { sku, name, quantity, refundedQuantity, netSalesCents } of lines) {
   const product = products.get(sku) ?? { sku, name, unitsSold: 0, unitsRefunded: 0, netSalesCents: 0 }
@@ -76,7 +79,11 @@ function summarize(currency: string, rows: Order[], costs: Map<string, CostRecor
   netRecordedCents: money.netCollectedCents,
   // Orders that moved here were paid in another shop, so their money is in no payout of this one.
   paidElsewhereOrders: rows.filter(order => order.movedFrom).length,
-  paidElsewhereNetCents: reports.reduce((sum, report, i) => sum + (rows[i].movedFrom ? report.money.netCollectedCents : 0), 0),
+  paidElsewhereNetCents: netOf(order => !!order.movedFrom),
+  // Store credit brings in no new money, so it reaches no payout either. What Stripe collected is named on its own.
+  storeCreditOrders: rows.filter(byCredit).length, storeCreditNetCents: netOf(byCredit),
+  stripeNetCents: netOf(order => !!order.payment?.intentId && !order.movedFrom),
+  refundsToRecordCents: rows.reduce((sum, order) => sum + unrecordedCents(order), 0),
   ...stockTotals(rows),
   discountsCents: money.discountsCents, shippingCollectedCents: money.shippingCollectedCents,
   // A missing cost is counted, never read as free postage.
@@ -103,7 +110,7 @@ function byCode(rows: Order[], costs: Map<string, CostRecord>) {
 function earlierRefunds(all: Order[], start: string, inside: (at: string) => boolean) {
  const found = new Map<string, { currency: string; count: number; cents: number }>()
  // The old shop gave the money back on an order that moved here, and a test payment moved none.
- for (const order of paidOrders(all, at => at < start)) for (const refund of analyticsTestOrder(order) || order.movedFrom ? [] : order.refunds) {
+ for (const order of paidOrders(all, at => at < start)) for (const refund of analyticsTestOrder(order) || order.movedFrom ? [] : moneyBack(order)) {
   if (refund.status !== 'succeeded' || !refund.startedAt || !inside(refund.startedAt)) continue
   const currency = order.currency.toUpperCase(), sum = found.get(currency) ?? { currency, count: 0, cents: 0 }
   found.set(currency, { currency, count: sum.count + 1, cents: sum.cents + refund.amountCents })

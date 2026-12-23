@@ -32,7 +32,7 @@ function sourceView(value: any) {
  return { ...pick({ ...value, charge: idOf(value.charge), payment_intent: idOf(value.payment_intent) }, ['id', 'object', 'currency', 'charge', 'payment_intent']),
   ...(Object.keys(metadata).length ? { metadata } : {}) }
 }
-const aboutShopper = ['charge', 'payment', 'refund', 'payment_refund']
+const aboutShopper = ['charge', 'payment', 'refund', 'payment_refund', 'refund_failure', 'payment_failure_refund']
 const transactionView = (row: any) => ({
  ...pick(row, ['id', 'type', 'reporting_category', 'created', 'currency', 'amount', 'fee', 'net']),
  fee_details: (row.fee_details ?? []).map((fee: any) => pick(fee, ['type', 'amount'])),

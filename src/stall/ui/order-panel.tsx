@@ -100,6 +100,9 @@ const refusalLine = (code: string) => code === 'charge_already_refunded' ? 'Stri
   : code === 'resource_missing' ? 'Stripe refused this refund because the connected Stripe key cannot see this payment. A test payment needs the test key it was made with. After that:'
   : `Stripe refused this refund and no money moved${code === 'refused' ? '' : ` (${code})`}. See the payment in Stripe for the reason.`
 
+/** Stripe names a cause when a refund that it had already reported as paid does not arrive. */
+const failureLine = (code?: string) => `Stripe reported this refund as paid and it failed later${code && code !== 'unknown' ? ` (${code})` : ''}. The money is back with the shop and the customer does not have it. `
+
 function NextStep({ order, orders, busy, run, canApprove, editing, edit }: { order: Order; orders: Order[]; busy: boolean; run: Run; canApprove: boolean; editing: Editing; edit: (to: Editing) => void }) {
   const can=useCan()
   const editButton = useRef<HTMLButtonElement>(null)
@@ -115,17 +118,18 @@ function NextStep({ order, orders, busy, run, canApprove, editing, edit }: { ord
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
     : refund && canApprove && can('refund.approve') ? <button disabled={busy} onClick={() => void run('refund.approve', { orderId: order.id, revision: order.revision, refundId: refund.id })}>Approve {money(refund.amountCents)} refund · revision {shortId(order.revision)}</button> : null
   const unresolved = unresolvedRefund(order)
-  const retry = unresolved?.status === 'failed' || unresolved?.status === 'canceled'
+  const retry = unresolved?.status === 'failed' || unresolved?.status === 'canceled', lost = outside ? 0 : (order.stripeRefunds ?? []).reduce((sum, refund) => sum + refund.amountCents, 0)
   return <>
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
       {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} />{!editing && <SameTracking orders={orders} orderId={order.id} reference={shipment.reference} tracking={shipment.tracking} />}</>
         : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">{refund.kind==='cancellation'?'From an accepted cancellation':'From a return inspection'}</a></>}{order.movedFrom&&<> <strong>Refund {order.movedFrom.recordId} in {order.movedFrom.system} first. Approving here only records it.</strong></>}{shortageDraft(refund)&&<> If you can still get the goods, restock in Pier and reconcile instead: that removes this draft.</>}</p>
         : (outside || !retry && order.shipment?.status !== 'pending') && <p>{statusLine(order)}</p>}
-      {outside && canApprove && can('refund.record') && <StripeRefundForm order={order} busy={busy} run={run} />}
+      {!!lost && <p>Someone refunded {money(lost)} in Stripe itself and Stripe says it failed, so the customer does not have it. Prepare a refund if it is still owed. Then clear this note.</p>}
+      {(outside || !!lost) && canApprove && can('refund.record') && <StripeRefundForm order={order} busy={busy} run={run} />}
       {order.shipment?.status === 'pending' && <p>{order.shipment.approval?.by.startsWith('agent:') ? 'Delegated dispatch awaiting Pier confirmation. Check the original parcel before resuming under current authority.' : 'Approval recorded. Pier confirmation is pending. Reconcile to retry safely.'}</p>}
       {order.refunds.some(refund => refund.status === 'pending') && <p>{order.payment?.source==='store_credit'?'Reconcile this order to complete the approved store credit refund.':'Reconcile this order to retrieve Stripe’s latest refund result.'}</p>}
-      {retry && !outside && <p>{unresolved.refusal ? <>{refusalLine(unresolved.refusal)} </> : 'Stripe did not complete the refund. '}{unresolved.returnCaseId ? <a href="#requests">Prepare a replacement on the request</a> : 'Prepare a new refund if one is still owed.'}</p>}
+      {retry && !outside && <p>{unresolved.failedAt ? failureLine(unresolved.refusal) : unresolved.stripeId ? 'Stripe could not complete the refund and the customer does not have the money. ' : unresolved.refusal ? <>{refusalLine(unresolved.refusal)} </> : 'Stripe did not complete the refund. '}{unresolved.returnCaseId ? <a href="#requests">Prepare a replacement on the request</a> : 'Prepare a new refund under More actions if one is still owed.'}</p>}
     </div></div>}
     {order.bankTransfer && !order.bankTransferArchived && !order.erasedAt && !order.payment && canApprove && can('order.bank-transfer.receive') && <BankTransferReceipt order={order} busy={busy} run={run} />}
     {!need && <p className="st-next">{statusLine(order)}</p>}
@@ -220,7 +224,7 @@ function OrderDetails({ order, orders, staff, busy, run, canApprove, owner, agen
       {order.manualPayment&&<p><span>{order.manualPayment.method.replace('_',' ')} · received {order.manualPayment.receivedOn}</span><span>{order.manualPayment.reference}</span></p>}
       {order.taxTreatment&&<p>No tax recorded</p>}
       {!!refunded && <p><span>Refunded</span><span>−{money(refunded)}</span></p>}
-      {!!outside && <p><span>Refunded in Stripe, not recorded here</span><span>−{money(outside)}</span></p>}
+      {!!outside && <p><span>Refunded in Stripe</span><span>−{money(outside)}</span></p>}
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address>
       <AddressDecision order={order} busy={busy} run={run} canApprove={canApprove} />
@@ -235,7 +239,7 @@ function OrderDetails({ order, orders, staff, busy, run, canApprove, owner, agen
         : !order.shipment && <p className="st-small">{stopped || (order.status === 'reserved' ? 'Your shop role does not include shipment preparation.' : 'Shipping opens once payment is confirmed and Pier holds the stock.')}</p>}
       {!activeParcel && order.shipment && !order.shipment.dispatches?.length && <><p className="st-reference">{order.shipment.reference}</p><ApprovalRecord approval={order.shipment.approval} /></>}
     </section>)}
-    {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refund.label===stripeRefundLabel&&<>{stripeRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p><RefundMail order={order} refundId={refund.id} />{refund.taxAllocation&&<p>Tax refunded: {money(refund.taxAllocation.taxCents)} · {refund.taxReversalId??(refund.status==='succeeded'?'Not recorded at Stripe yet':'Recorded at Stripe once the refund succeeds')}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
+    {order.refunds.filter(refund => refund.status !== 'draft').map(refund => <section key={refund.id} className="st-panel-block"><div className="st-row"><h3>Refund · {money(refund.amountCents)}</h3><Badge value={refund.status} /></div><p className="st-small">{refund.source==='staff'&&<>{staffRefundLabel}. </>}{refund.label===stripeRefundLabel&&<>{stripeRefundLabel}. </>}{refundDescription(refund, order)} · {refund.reason}</p>{refund.failedAt && <p className="st-small">Failed in Stripe <When at={refund.failedAt} />. The customer does not have this money.</p>}<RefundMail order={order} refundId={refund.id} />{refund.taxAllocation&&<p>{refund.failedAt?refund.taxRestoredId?'Tax counted again':'Tax taken back at first':'Tax refunded'}: {money(refund.taxAllocation.taxCents)} · {refund.taxRestoredId??refund.taxReversalId??(refund.status==='succeeded'?'Not recorded at Stripe yet':'Recorded at Stripe once the refund succeeds')}</p>}<p className="st-small">Prepared by {person(refund.preparedBy)}</p><ApprovalRecord approval={refund.approval} /></section>)}
     {canApprove && can('order.note.add') && <OrderNotes order={order} busy={busy} run={run} owner={owner} />}
     {canApprove && can('order.assign') && <OrderAssignment order={order} staff={staff} busy={busy} run={run} />}
     {canApprove && can('order.claim.open') && !order.erasedAt && (!order.shipping || order.shipping.service.kind === 'ship') &&

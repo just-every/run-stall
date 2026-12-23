@@ -32,7 +32,9 @@ function ReportTable({ caption, headings, children }: { caption: string; heading
 function Sales({ report }: { report: AnalyticsReport }) {
  const totals = report.totals
  const rows: [string, number | null][] = [
-  ['Gross item sales', totals.grossSalesCents], ['Discounts', totals.discountsCents], ['Refunds', totals.refundsCents], ['Net item sales', totals.netSalesCents],
+  ['Gross item sales', totals.grossSalesCents], ['Discounts', totals.discountsCents], ['Refunds', totals.refundsCents],
+  ...(report.refundsToRecord.orders ? [['Of that, made in Stripe and not recorded on the order', report.refundsToRecord.refundsCents]] as [string, number][] : []),
+  ['Net item sales', totals.netSalesCents],
   ['Tax collected', totals.taxCents], ['Shipping collected', totals.shippingCollectedCents], ['Net collected', totals.netCollectedCents],
   ...(report.paidElsewhere.orders ? [['Of that, paid in another shop', report.paidElsewhere.netCollectedCents]] as [string, number][] : []),
   ...(report.paidWithStoreCredit.orders ? [['Of that, paid with store credit', report.paidWithStoreCredit.netCollectedCents]] as [string, number][] : []),

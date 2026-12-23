@@ -9,6 +9,7 @@ export type Work={id:string;order_id:string;kind:string;intent_hash:string;statu
 type Attempt={attempts:number;key:number;keyAt?:string;unknown?:boolean;postedAt?:number}
 export const saleWork=(orderId:string)=>'stall-tax-sale-'+orderId
 export const refundWork=(refundId:string)=>'stall-tax-refund-'+refundId
+export const undoWork=(refundId:string)=>refundWork(refundId)+'-undo'
 export const saleForm=(orderId:string,calculationId:string)=>new URLSearchParams({calculation:calculationId,reference:saleWork(orderId)})
 export const readWork=(env:Bindings,id:string)=>env.DB.prepare('SELECT * FROM st_tax_transactions WHERE id=?').bind(id).first<Work>()
 export const intentOf=(form:URLSearchParams)=>digest(form.toString())
@@ -48,7 +49,7 @@ async function known(env:Bindings,transactionId:string,reference:string) {
  }
 }
 /** Records an order's tax, or its return, at Stripe. A known transaction is only read. */
-export async function transactionWrite(env:Bindings,order:Order,id:string,kind:'sale'|'refund',form:URLSearchParams,recoveredId?:string) {
+export async function transactionWrite(env:Bindings,order:Order,id:string,kind:'sale'|'refund',form:URLSearchParams,recoveredId?:string,reverses=order.tax!.transactionId) {
  const tax=order.tax!
  requireTaxMode(env,tax)
  if(await stripeAccount(env)!==tax.accountId)fail('TAX_ACCOUNT','Reconnect the original Stripe account before recording this order’s tax transaction.',503)
@@ -65,7 +66,7 @@ export async function transactionWrite(env:Bindings,order:Order,id:string,kind:'
  // An ID that a person entered is kept only once Stripe shows that it belongs to this order.
  if(!original)await keep()
  if(result.object!=='tax.transaction'||result.currency!=='usd'||result.livemode!==taxLive(env)||result.reference!==id||result.type!==(kind==='sale'?'transaction':'reversal'))fail('TAX_MISMATCH','Stripe tax transaction does not match its original reference, currency and mode.',502)
- if(kind==='refund'&&result.reversal?.original_transaction!==tax.transactionId)fail('TAX_MISMATCH','The reversal does not belong to the original tax transaction.',502)
+ if(kind==='refund'&&result.reversal?.original_transaction!==reverses)fail('TAX_MISMATCH','The reversal does not belong to the original tax transaction.',502)
  await keep()
  const lines=await commerceCall(env,'/tax/transactions/'+encodeURIComponent(result.id)+'/line_items?limit=100')
  if(!Array.isArray(lines.data)||lines.has_more!==false)fail('TAX_RESPONSE','Stripe omitted complete tax transaction line custody.',502)

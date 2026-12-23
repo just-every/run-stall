@@ -3,7 +3,7 @@ import { useCan } from './authority'
 import { Section } from './primitives'
 import type { Order, Run } from './types'
 
-const names: Record<NoticeKind, string> = { confirmation: 'confirmation email', pickup: 'ready-for-pickup email', tracking: 'tracking email', refund: 'refund email', cancellation: 'cancellation email', return: 'accepted-return email' }
+const names: Record<NoticeKind, string> = { confirmation: 'confirmation email', pickup: 'ready-for-pickup email', tracking: 'tracking email', refund: 'refund email', cancellation: 'cancellation email', return: 'accepted-return email', refund_failed: 'failed-refund email' }
 type Entry = ReturnType<typeof orderNotices>[number]
 const keyOf = (entry: Entry) => entry.notice + (entry.dispatchId ?? entry.noticeId ?? '')
 

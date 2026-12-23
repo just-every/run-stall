@@ -30,6 +30,20 @@ export function withRefund(env: Bindings, order: Order, refund: Refund): { order
  }
 }
 
+/** The order once a refund it had recorded as paid failed after all. That money is owed again. The mail about it is
+ * dropped if it never went out, and taken back with one more mail if the customer may have read it. */
+export function withFailure(env: Bindings, order: Order, refund: Refund, refusal: string): { order: Order; after: () => D1PreparedStatement[] } {
+ const failedAt = new Date().toISOString(), told = order.customerNotices?.find(notice => notice.id === refund.id)
+ const read = !!told && (told.restored || told.status === 'submitted' || told.status === 'uncertain')
+ const next: Order = { ...order, refunds: order.refunds.map(entry => entry.id === refund.id ? { ...entry, status: 'failed', refusal, failedAt } : entry),
+  ...(told && !read ? { customerNotices: order.customerNotices!.filter(notice => notice !== told) } : {}) }
+ return {
+  order: read ? queueNotice(next, { id: `failed-${refund.id}`, kind: 'refund_failed', day: failedAt, amountCents: refund.amountCents }) : next,
+  after: () => refund.returnCaseId ? [env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) SELECT ?,id,?,? FROM st_return_cases WHERE id=?')
+   .bind(crypto.randomUUID(), failedAt, `The refund of ${money(refund.amountCents, order.currency)} did not go through. The shop still has to pay it.`, refund.returnCaseId)] : [],
+ }
+}
+
 function paidBack(order: Order, refund?: Refund) {
  if (refund?.source === 'store_credit') return 'It is back in your store credit.'
  if (order.movedFrom) return `The shop paid it back through ${order.movedFrom.system}, where you paid.`
@@ -45,17 +59,20 @@ async function message(env: Bindings, order: Order, notice: CustomerNotice) {
  const lines: { sku: string; quantity: number }[] = notice.kind === 'return' ? JSON.parse(request?.lines_json ?? '[]') : refund?.kind === 'cancellation' ? order.lines : refund?.lines ?? []
  const items = lines.map(({ sku, quantity }) => `${quantity} × ${order.lines.find(line => line.sku === sku)?.name ?? sku}`)
  // The shop wrote this for the customer. A refund's own reason is a note for staff and stays here.
- const said = request?.decision_note && notice.kind !== 'refund' ? ['', `The shop says: ${request.decision_note}`] : []
+ const said = request?.decision_note && notice.kind !== 'refund' && notice.kind !== 'refund_failed' ? ['', `The shop says: ${request.decision_note}`] : []
  const exchange = request?.kind === 'exchange'
  const [subject, ...body] = notice.kind === 'return'
   ? [exchange ? 'Your exchange is accepted' : 'Your return is accepted', `The shop accepted your ${exchange ? 'exchange' : 'return'} on ${day}.`, '', ...items, '', ...(notice.amountCents ? [`You paid for these items: ${amount}`] : []),
    exchange ? 'Your replacement is set aside. Send the original items back as the return policy describes.' : 'Send the items back as the return policy describes. The shop decides about the refund once it has received and checked them.',
    ...(feeCents && !exchange ? [`The shop may keep its return fee of ${money(feeCents, order.currency)} from the refund.`] : [])]
+  : notice.kind === 'refund_failed'
+   ? ['Your refund did not go through', `Your refund of ${amount} did not go through. The money came back to the shop, so you do not have it yet.`,
+    'An earlier email from us may say that it was refunded. That is no longer right. The shop still has to pay it. If the card or account you paid with is closed or replaced, please tell the shop.']
   : notice.kind === 'cancellation'
    ? ['Your order is canceled', `Your order is canceled and will not be sent. ${amount} was refunded on ${day}.`, paidBack(order, refund)]
    : ['Your refund', `${amount} was refunded on ${day}.`, ...(items.length ? ['', ...items, ''] : []), paidBack(order, refund)]
  const text = [...body, ...said, '', ...(order.movedFrom?.recordId ? [`${order.movedFrom.system} order: ${orderNumber(order)}`] : []), helpText(env, order)].join('\n')
- return { deliveryId: `stall-${notice.kind}-${notice.id}`, subject, text, html: plainHtml(text) }
+ return { deliveryId: `stall-${notice.kind === 'refund_failed' ? 'refund' : notice.kind}-${notice.id}`, subject, text, html: plainHtml(text) }
 }
 
 async function change(env: Bindings, order: Order, id: string, from: CustomerNotice['status'], to: Partial<CustomerNotice>, actor?: Actor) {

@@ -6,7 +6,7 @@ import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
 import { addressChoice, addressLine, addressUndecided } from './address-change'
-import { asksPierAgain, canceledOrder, physicalLines, Problem, shortageDraft, unrecordedCents, type OpenTax, type Order } from './model'
+import { asksPierAgain, canceledOrder, physicalLines, Problem, shortageDraft, unrecordedCents, unrecordedRefunds, type OpenTax, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
@@ -45,10 +45,9 @@ const work = {
  dispatch: 'This order is paid and fully reserved, and nothing holds it. Send the oldest first.',
  tell_customer: 'The customer has not had the mail about a parcel that an agent sent or a return that an agent accepted. A person sends it from the order in the desk.',
 } as const
-const unrecordedRefund = 'Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
 /** Who settles an open tax depends on why it is open. The order's own message says why. */
 function taxWork(order: Order, { message, refundId }: OpenTax, canceled: boolean, restored: boolean) {
- const waits = refundId ? 'The customer has this refund. Only the tax record is open.'
+ const waits = refundId ? order.refunds.some(refund => refund.id === refundId && refund.failedAt) ? 'This refund failed, so the sale owes its sales tax again. Only the tax record is open. Until it is closed, Stripe Tax counts too little tax for this sale.' : 'The customer has this refund. Only the tax record is open.'
   : canceled ? 'Its cancellation is accepted. The refund can be drafted once Stripe holds the tax. Never send this order.'
   : 'Until then nothing can be sent, downloaded or refunded from this order.'
  const who = wholeRefundDue(order) ? 'Do not send this order. Stripe can never record its sales tax. A person who may refund opens the order, prepares the refund of the whole payment and approves it. Stall refuses any other refund on it.'
@@ -59,6 +58,9 @@ function taxWork(order: Order, { message, refundId }: OpenTax, canceled: boolean
 }
 const soldOut = 'Someone else got these goods before this order was paid. Stall drafted the whole refund and no money has gone back. A person approves the refund on the order, or restocks in Pier and reconciles the order, which removes the draft, or agrees something else with the customer. Do not dispatch it.'
 const askingPier = 'This order is paid and Pier has not set its stock aside yet. Stall offers these pieces to nobody else and asks Pier again every minute. If it stays here, a person looks at the connection to Pier and reconciles the order in the desk.'
+const unrecordedRefund = 'Someone refunded this amount in Stripe itself. The customer gets it from Stripe and the sales totals already subtract it. The order does not say yet what it was for. The owner or an administrator opens the order, records the refund and names the goods if it was for goods. No stock has moved for it: goods that come back need a return. Do not draft another refund and do not dispatch the order.'
+const failedInStripe = 'Someone refunded this amount in Stripe itself, and Stripe says it failed, so the customer does not have it. The sales totals no longer subtract it. Nobody recorded what it was for. The owner or an administrator decides whether it is still owed, and clears it on the order.'
+const failedAfterPaid = (code?: string) => `Stripe first reported this refund as paid and it failed later${code && code !== 'unknown' ? ` (${code})` : ''}. The money is back with the shop and the customer does not have it. A person prepares and approves a new refund on the order, or pays the customer another way. Do not tell the customer that the money is on its way.`
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
 type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string; test?: true }
@@ -198,10 +200,11 @@ async function readWork(env: Bindings) {
   const left = order.totalCents - outside - order.refunds.reduce((sum, entry) => sum + (entry.status === 'succeeded' ? entry.amountCents : 0), 0)
   if (outside) {
    // Until a person records it, no draft can be approved and nothing may be sent, so no other step on this order would work.
-   add('settle_refund', order, order.stripeRefunds![0].at, { amountCents: outside, why: unrecordedRefund })
+   add('settle_refund', order, unrecordedRefunds(order)[0].at, { amountCents: outside, why: unrecordedRefund })
    owe('goodsNotSent', order, canceled ? 0 : unsentCents(order, Math.max(0, left)))
    continue
   }
+  for (const { at, amountCents } of order.stripeRefunds ?? []) add('settle_refund', order, at, { amountCents, why: failedInStripe })
   // A failed attempt is owed only while the payment still covers it.
   const refund = left > 0 ? unresolvedRefund({ ...order, refunds: order.refunds.filter(entry => !lapsed(order, entry)) }) : undefined
   const refundCents = refund ? Math.min(refund.amountCents, left) : 0
@@ -210,7 +213,7 @@ async function readWork(env: Bindings) {
   const kept = Math.max(0, left - refundCents), unsent = undone ? 0 : unsentCents(order, kept)
   // The refund of a sold-out order is one of the ways to resolve its shortage, not a second step.
   const shortage = !!refund && shortageDraft(refund) && order.status === 'shortfall' && !cancellation
-  if (refund && !shortage) add('finish_refund', order, refund.startedAt ?? refund.approval?.at ?? order.createdAt, { amountCents: refundCents })
+  if (refund && !shortage) add('finish_refund', order, refund.failedAt ?? refund.startedAt ?? refund.approval?.at ?? order.createdAt, { amountCents: refundCents, ...(refund.failedAt ? { why: failedAfterPaid(refund.refusal) } : {}) })
   if (tax && !(never && refund)) add('record_tax', order, tax.since, { why: taxWork(order, tax, canceled, restored), ...(never ? { amountCents: kept } : {}) })
   // The whole payment of an accepted cancellation is one debt, drafted or not.
   owe('refundsNotPaid', order, undone ? refundCents + kept : refundCents)
@@ -265,7 +268,7 @@ async function readWork(env: Bindings) {
    continue
   }
   // A person recorded a refund made in Stripe since this return was asked for. They have settled it.
-  if (order.refunds.some(entry => entry.label === stripeRefundLabel && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
+  if (order.refunds.some(entry => entry.label === stripeRefundLabel && entry.status === 'succeeded' && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
   const inspection = parseInspection(row.inspection), lines = inspection ? approvedQuantities(inspection) : []
   const open = order.refunds.filter(entry => !lapsed(order, entry))
   if (row.kind !== 'return' || open.some(entry => entry.returnCaseId === row.id || entry === unresolvedRefund({ ...order, refunds: open }))) continue

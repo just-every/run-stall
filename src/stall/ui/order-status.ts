@@ -3,16 +3,16 @@
 import type { Order } from './types'
 import { humanLabel } from './presentation'
 import { addressUndecided } from '../address-change'
-import { asksPierAgain, canceledOrder, customerName, unrecordedCents } from '../model'
+import { asksPierAgain, canceledOrder, customerName, refundedCents, unrecordedCents } from '../model'
 import { money } from '../market'
 import { stripeRefundLabel } from '../payment-labels'
 import { pickupLabels, pickupSummary } from '../pickup'
 
 export function unresolvedRefund(order: Order) {
-  // A refund made in Stripe and recorded since settles the attempts before it.
+  // A refund made in Stripe and recorded since settles the attempts before it. If that one failed later, it is the open one.
   const settled = order.refunds.findLastIndex(refund => refund.label === stripeRefundLabel)
   return order.refunds.find(refund => refund.status === 'draft' || refund.status === 'pending')
-    ?? order.refunds.slice(settled + 1).find(refund => refund.returnCaseId
+    ?? order.refunds.slice(Math.max(0, settled)).find(refund => refund.returnCaseId
       ? (refund.status === 'failed' || refund.status === 'canceled') && refund === order.refunds.findLast(attempt => attempt.returnCaseId === refund.returnCaseId)
       : refund.status === 'failed' && !order.refunds.slice(order.refunds.indexOf(refund) + 1).some(later => !later.returnCaseId && later.status === 'succeeded'
         && later.kind === refund.kind && later.amountCents === refund.amountCents && JSON.stringify(later.lines) === JSON.stringify(refund.lines)))
@@ -51,6 +51,7 @@ export function needs(order: Order): string | null {
   if (refund) return `Refund ${refund.status}`
   if (saleTaxPending(order) || taxTransactionDue(order)) return 'Sales tax pending'
   if (addressToDecide(order)) return 'Check address'
+  if (order.stripeRefunds?.length) return 'Refund failed'
   if (order.status === 'paid' && !digitalOnly(order)) return 'Not reserved'
   return null
 }
@@ -81,7 +82,7 @@ export type OrderTab = typeof orderTabs[number]['id']
 export type Tone = 'good' | 'need' | 'bad' | undefined
 export function paymentPill(order: Order): [string, Tone] {
   if (!order.payment) return ['Unpaid', undefined]
-  const refunded = order.refunds.filter(refund => refund.status === 'succeeded').reduce((sum, refund) => sum + refund.amountCents, 0)
+  const refunded = refundedCents(order)
   return refunded >= order.totalCents ? ['Refunded', undefined] : refunded > 0 ? ['Partly refunded', undefined] : ['Paid', 'good']
 }
 export function fulfilmentPill(order: Order): [string, Tone] {
@@ -112,7 +113,7 @@ export function matches(order: Order, query: string) {
 }
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
-  if (unrecordedCents(order)) return `Stripe shows ${money(unrecordedCents(order), order.currency)} refunded on this payment that this order does not have, so its money does not match Stripe. An owner or administrator records it here. Until then nothing can be sent or refunded from this order.`
+  if (unrecordedCents(order)) return `Stripe shows ${money(unrecordedCents(order), order.currency)} refunded on this payment that this order does not have. Someone refunded it in Stripe itself. The reports already subtract it. An owner or administrator records here what it was for. Until then nothing can be sent or refunded from this order.`
   if (wholePaymentBack(order)) return 'The whole payment was returned because its sales tax could not be recorded. Nothing is left to send.'
   if (wholeRefundDue(order)) return 'Payment received, but its sales tax cannot be recorded. Do not send this order. Return the whole payment.'
   if (saleTaxPending(order)) return digitalOnly(order) ? 'Payment received. The buyer can download the files once Stripe holds this order’s sales tax.' : 'Payment received. Nothing can be sent until Stripe holds this order’s sales tax.'

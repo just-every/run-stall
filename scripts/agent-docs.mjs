@@ -111,10 +111,10 @@ morning, and again after each batch, with this call.
   that drafts the whole refund, then \`finish_refund\` waits for a person to approve it.
 - \`settle_refund\` is a refund Stall cannot draft for you, for example on a payment
   that is already partly refunded or when goods left after a cancellation was
-  accepted. It is also a refund the owner made in Stripe itself: the order's money no
-  longer matches Stripe's until a person opens the order and records it. Until then
-  \`stall.sales.reconcile\` counts that money as kept, and Stall refuses to ship or
-  refund the order with \`STRIPE_REFUND\`. Pass the step to the owner with its \`why\`.
+  accepted. It is also a refund someone made in Stripe itself. The sales totals already
+  subtract it, and \`stall.order.read\` shows it in \`refundedInStripe\`. A person still
+  has to record it on the order and say what it was for. Until then Stall refuses to ship
+  or refund the order with \`STRIPE_REFUND\`. Pass the step to the owner with its \`why\`.
   Do not try another refund tool.
 - \`record_tax\` is a paid order, or a refund, whose sales tax Stripe does not hold yet.
   \`why\` says who acts. When the tax can never be recorded, a person returns the whole
@@ -127,6 +127,9 @@ morning, and again after each batch, with this call.
   Without an amount the shop does not deliver there. Nothing may leave before the owner
   has chosen on the order. A \`resolve_shortfall\` step with an amount is sold out, and
   the whole refund waits there for the owner's approval.
+- \`finish_refund\` with a \`why\` is a refund that went through and failed later. The
+  customer does not have the money, whatever an earlier mail said. A person decides how
+  it is paid.
 - \`owedToCustomers\` counts paid goods not sent, refunds not completed and open parcel
   claims, after completed refunds. An accepted cancellation is owed once, in
   \`refundsNotPaid\`, whether or not its refund is drafted. A claim is shown at the most
@@ -150,10 +153,11 @@ For the owner's weekly report call \`stall.sales.reconcile\` with \`from\` and \
 and \`stall.work.list\` for what is owed and what to restock. \`netRecordedCents\` is
 paid sales with shipping collected, less completed refunds. When \`paidElsewhereOrders\`
 is above zero, take \`paidElsewhereNetCents\` off first: those orders moved here from
-another shop, and that shop has the money. Subtract \`paymentFeesCents\` and
-\`shippingCostCents\` for what is left after card fees and postage. Stall reads the
-fees from Stripe within minutes of a payment. If \`cardOrdersWithoutFee\` is above
-zero, say the fees are incomplete. A person records postage in Reports, so if
+another shop, and that shop has the money. When \`storeCreditOrders\` is above zero, take
+\`storeCreditNetCents\` off as well: store credit brings in no new money. Subtract
+\`paymentFeesCents\` and \`shippingCostCents\` for what is left after card fees and
+postage. Stall reads the fees from Stripe within minutes of a payment. If
+\`cardOrdersWithoutFee\` is above zero, say the fees are incomplete. A person records postage in Reports, so if
 \`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage is incomplete.
 \`taxCents\` is the tax held in those sales after refunds. It is part of
 \`netRecordedCents\` and is not income, so take it off too. Item costs are not included.
@@ -642,6 +646,14 @@ same fields. Never present those figures as income.
 - Sales tax added at checkout is in every recorded and refunded amount, and never in
   \`grossSalesCents\` or \`products\`. \`taxCents\` is the part of \`netRecordedCents\` that is
   tax. It is owed to the state and is not income. Take it off before you say what the shop earned.
+- Refunds made in Stripe itself are subtracted too. \`refundsToRecordCents\` is the part of
+  them, pending ones included, that nobody has recorded on its order yet.
+  \`stall.work.list\` names those orders. A refund that failed later is not subtracted.
+- \`netRecordedCents\` is not what reaches the bank. \`storeCreditNetCents\` was paid with
+  store credit and \`paidElsewhereNetCents\` in another shop. \`stripeNetCents\` is what
+  Stripe collected less its refunds. What is left was paid to staff, such as cash. For what
+  Stripe pays out for these orders, take \`pendingRefundsCents\` and \`paymentFeesCents\` off
+  \`stripeNetCents\`. Disputes are not in it.
 - \`dispatchedUnits\` includes partial parcels and completed pickups.
   \`outstandingReservedUnits\` counts recorded reservations left after dispatch.
 
@@ -690,7 +702,11 @@ recorded twice can be recognized.
 figures. Test payments, store credit, orders paid in another shop and paid imported
 history moved no money here. A refund that is still pending appears here until it is complete, so
 read its period again later. A record whose parts do not add up to its amount
-is for a person to check. Drafted, failed and canceled refunds are not listed.
+is for a person to check. A refund made in Stripe itself appears here until a person
+records it, because only they know what it was for. A refund that failed after it was
+recorded as paid is listed on the day Stall learned of it: if its period was already
+booked, that refund has to be reversed there. Drafted and canceled refunds, and refunds
+that failed at once, are not listed.
 
 ## Carry a card payout to a bookkeeping tool
 

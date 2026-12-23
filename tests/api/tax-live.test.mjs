@@ -4,6 +4,7 @@ import { deliverWebhook } from './network.mjs'
 import { taxCommerceInstallation } from './tax-commerce.mjs'
 import { taxEdge } from './tax-edge.mjs'
 import { clothing } from './tax-edge-rules.mjs'
+import { checkTaxedRefunds } from './tax-refund-truth.mjs'
 
 const key='sk_live_'+'syntheticstall806'
 const places={CA:['Los Angeles','90013'],PA:['Philadelphia','19103'],MA:['Boston','02108'],TX:['Austin','78702']}
@@ -222,6 +223,7 @@ test('a live sale never passes without tax or records it twice when Stripe Tax f
   }
   assert.equal((await setup()).open.length,0)
   await meetsStock({kit,destination,lines,pay,unpaid,later,orderNow})
+  await checkTaxedRefunds({kit,destination})
 
   // The owner's yes was for live payments. After a change to the other kind of key nothing is sold without tax.
   await h.db.prepare("UPDATE st_tax_commerce SET consent='Enable test-mode taxed sales.'").run()

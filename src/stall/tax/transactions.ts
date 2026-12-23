@@ -5,8 +5,8 @@ import { destinationChanged,paidTaxAddress,sameTaxDestination,taxDestinationHash
 import { noteOpenTax,settledTax } from './open-tax'
 import { currentCalculation } from './recalculation'
 import { shareTreatment,takenShare } from './transactions-share'
-import { postGoodwillAdjustment,postTaxTransaction } from './transactions-postings'
-import { observedWork,readWork,refundWork,saleForm,saleWork,transactionWrite } from './transaction-write'
+import { postGoodwillAdjustment,postRestoredTax,postTaxTransaction,undoGoodwillAdjustment } from './transactions-postings'
+import { observedWork,readWork,refundWork,saleForm,saleWork,transactionWrite,undoWork } from './transaction-write'
 
 function matchLine(actual:any,expected:TaxItem,reversal=false) {
  if(typeof actual?.id!=='string'||!/^tax_li_[A-Za-z0-9]+$/.test(actual.id)||actual.reference!==expected.reference||actual.amount!==(reversal?-expected.amount:expected.amount)||actual.amount_tax!==(reversal?-expected.taxCents:expected.taxCents)||actual.tax_behavior!=='exclusive'||(!reversal&&(actual.quantity!==expected.quantity||actual.tax_code!==expected.taxCode))||(reversal&&actual.reversal?.original_line_item!==expected.providerLineId))fail('TAX_MISMATCH','Stripe tax line evidence differs from the original allocated amounts.',502)
@@ -56,11 +56,33 @@ async function reverseRefundTax(env:Bindings,order:Order,refund:Refund,recovered
  await observedWork(env,id,result)
  return saveOrder(env,settledTax({...order,refunds:order.refunds.map(r=>r.id===refund.id?{...r,taxAllocation:allocation,taxReversalId:result.id}:r)},refund.id),'tax.refund-reversed')
 }
+/** The refund failed after all, so the shop kept this money and owes its tax again. Stripe Tax changes no transaction: a partial
+ * reversal is canceled by fully reversing it. Without this a new refund would find part of the sale already gone. */
+async function restoreRefundTax(env:Bindings,order:Order,refund:Refund,recoveredId?:string):Promise<Order> {
+ const done=(order:Order,taxRestoredId:string)=>saveOrder(env,settledTax({...order,refunds:order.refunds.map(r=>r.id===refund.id?{...r,taxRestoredId}:r)},refund.id),'tax.refund-undone')
+ if(!refund.taxReversalId) {
+  const gift=await undoGoodwillAdjustment(env,refund),work=await readWork(env,refundWork(refund.id))
+  if(gift)return done(order,gift)
+  // Stripe was never asked to take this tax back, so there is nothing to undo.
+  if(!work||work.status==='prepared')return order.taxOpen?.refundId===refund.id?saveOrder(env,settledTax(order,refund.id),'tax.refund-undone'):order
+  // It was asked and the answer was lost. Learn the transaction first.
+  order=await reverseRefundTax(env,order,refund,recoveredId);refund=order.refunds.find(r=>r.id===refund.id)!;recoveredId=undefined
+ }
+ const id=undoWork(refund.id),taken=refund.taxAllocation!
+ const result=await transactionWrite(env,order,id,'refund',new URLSearchParams({mode:'full',original_transaction:refund.taxReversalId!,reference:id}),recoveredId,refund.taxReversalId)
+ if(result.observedTotalCents!==refund.amountCents||result.observedTaxCents!==taken.taxCents)fail('TAX_MISMATCH','Stripe put back another tax than this failed refund had taken out.',502)
+ await postRestoredTax(env,order,result,taken)
+ await observedWork(env,id,result)
+ return done(order,result.id)
+}
 export async function ensureRefundTax(env:Bindings,order:Order,refund:Refund,recoveredId?:string):Promise<Order> {
  // The whole payment went back because this sale's tax was never recorded, so no refund on it has tax to take back.
- if(!order.tax||refund.status!=='succeeded'||refund.taxReversalId||order.refunds.some(r=>r.kind==='address_change'&&['pending','succeeded'].includes(r.status)))return order
+ if(!order.tax||order.refunds.some(r=>r.kind==='address_change'&&['pending','succeeded'].includes(r.status)))return order
+ if(refund.failedAt?refund.taxRestoredId||!order.tax.transactionId:refund.status!=='succeeded'||refund.taxReversalId)return order
  order=await ensureSaleTax(env,order)
- try {return await reverseRefundTax(env,order,refund,recoveredId)}
+ // Stripe takes back no more than the sale still holds, so what a failed refund took out has to be back first.
+ if(!refund.failedAt)for(const failed of order.refunds.filter(r=>r.failedAt))order=await ensureRefundTax(env,order,failed)
+ try {return await (refund.failedAt?restoreRefundTax:reverseRefundTax)(env,order,refund,recoveredId)}
  catch(error) {if(!recoveredId)await noteOpenTax(env,order.id,error,refund.id);throw error}
 }
 export type TaxRefundAllocation={lines:TaxItem[];shippingCents:number;shippingTaxCents:number;taxCents:number;shippingJurisdictions:TaxJurisdiction[]}

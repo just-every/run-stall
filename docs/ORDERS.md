@@ -77,12 +77,23 @@ If Stripe refuses the refund, no money moved and the order says so. Settle the c
 
 If you refund a payment in Stripe's own dashboard, Stall notices within a few minutes. The order says **Refunded in Stripe**, with the amount, and Stall refuses to ship it or refund more until you settle it.
 
-1. Open the order, enter the **Reason for the refund** and select **Record the refund from Stripe**. Only an owner or administrator can. No money moves.
-2. Stall reads the payment's refunds from Stripe and records those the order does not have. If nothing was sent and the whole payment went back, the order closes as **canceled**. Release its stock in Pier, as in step 3 above.
+1. Open the order. If the refund was for goods, enter how many of each. Their price, with the sales tax added at checkout, must equal what Stripe paid back. Leave them at 0 for goodwill, postage or part of a price.
+2. Enter the **Reason for the refund** and select **Record the refund from Stripe**. Only an owner or administrator can. No money and no stock moves: goods that come back need a return, or a count in Pier.
+3. Stall reads the payment's refunds from Stripe and records those the order does not have. A refund you had prepared but not approved is dropped, so look again at what is still owed. If nothing was sent and the whole payment went back, the order closes as **canceled**. Release its stock in Pier, as in step 3 above.
 
-Stall checks the newest 100 refunds of your Stripe account each minute. For an older one, open **More actions → Record a refund made in Stripe**. Until a refund is recorded, Reports and the sales tools still count that money as kept. If a recorded refund fails later in Stripe, Stall does not learn of it.
+Reports, exports and the sales tools subtract the refund from the moment Stall sees it. Each minute Stall reads the newest 100 refunds of your Stripe account, and 100 older ones in turn, back to 90 days. For one it has not seen, open **More actions → Record a refund made in Stripe**.
 
-Stripe's own refund leaves recorded sales tax alone. When you record the refund, Stall has Stripe Tax [take back its share](SALES-TAX.md#refunds-and-changes).
+Stripe's own refund leaves recorded sales tax alone. When you record the refund, Stall has Stripe Tax [take back its share](SALES-TAX.md#refunds-and-changes). Until then the tax reports still count the whole tax of that sale.
+
+Right before Stall sends a refund, it asks Stripe what was already given back on that payment. If Stripe shows a refund that the order does not have, nothing is sent and yours is a draft again. Record the one from Stripe first, then decide what is still owed. If Stripe does not answer, nothing is sent and your approval is kept. Reconcile the order once Stripe answers.
+
+## When a refund fails later
+
+A refund can fail days after Stripe took it, for example because the card was closed. The money comes back to your Stripe balance and the customer has nothing. Stall notices as described above. The order says **Refund failed** with Stripe's reason, the sales totals count the money as yours again, and the customer gets one email that takes back the earlier one. Prepare a new refund and approve it, or pay the customer another way. Stall cannot record a payment made another way, so note it on the order.
+
+If a refund made in Stripe fails before you recorded it, the order shows that too. Decide whether it is still owed, then select **Clear the failed refund**.
+
+If Stripe Tax had taken the tax of that refund back, Stall has it counted again, because you kept the money. You do nothing for it unless the order says that its sales tax is still open.
 
 ## Refund one line
 
@@ -107,6 +118,7 @@ The customer gets one email, once, when:
 - a refund went through: the amount, the day, the items and where the money goes back to
 - an order was canceled: the same, and your reason, once its refund went through
 - a return or exchange was accepted: the items, what was paid for them, the day and your explanation
+- a refund that had gone through failed later: the amount, and that the shop still has to pay it
 
 These are order mails, not marketing. The reason you type for a plain refund is a note for the shop and is not in the email. A refund made in Stripe itself is told when you record it, with the day it was made there.
 
