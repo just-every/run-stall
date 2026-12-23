@@ -20,6 +20,7 @@ import { taxOwner,taxBoundaryFor,taxReadiness,taxHistory,previewTax } from './ta
 import { sendCartReminders } from './customers/recovery'
 import { cartResponse } from './customers/cart'
 import { guestOrderResponse } from './customers/guest-orders'
+import { mailOrderLinks } from './customers/order-link-mail'
 import { privacyResponse } from './customers/privacy'
 import { customerResponse } from './customers'
 import { customerActor,customerCommit,requireProvenEmail } from './customers/account'
@@ -126,6 +127,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s contact page.',403)
    return json(await submitContact(env,request,await body(request,30000)),202)
   }
+  if(path==='/api/stall/guest-order/mail'&&request.method==='POST') return json(await mailOrderLinks(env,request,await body(request,2048)),202)
   if(path==='/api/stall/contact/inbox'&&request.method==='GET') return json(await contactInbox(env,await current(request,env),new URL(request.url).searchParams.get('before')))
   const captured=await analyticsCaptureResponse(request,env);if(captured)return captured
   const reports=await analyticsReportResponse(request,env);if(reports)return reports
