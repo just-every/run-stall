@@ -4,10 +4,10 @@ import { digest } from './access'
 import { readOrder, saveOrder } from './store'
 import { shopName } from './storefront-brand'
 import { inShopCurrency, money, namesCountry } from './market'
-import { stopCodes, type MailRefusal } from './order-notices'
+import { canTell, stopCodes, type MailRefusal } from './order-notices'
 import { type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
+export const escapeHtml =(text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 const plainHtml = (text: string) => `<pre style="font:inherit;white-space:pre-wrap">${text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)}</pre>`
 export const lineDetail = (line: Line, currency: string) => [...(line.variant ? [Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')] : []),
  ...(line.personalization ?? []).map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${money(answer.addOnCents, currency)} each)` : ''}`)]
@@ -81,6 +81,7 @@ function trackingMessage(dispatch: PierDispatch, order: Order) {
   label: `${parcel.carton === undefined ? 'Tracking' : `Carton ${parcel.carton}`}${parcel.trackingCode ? `: ${parcel.trackingCode}` : ''}`,
   url: parcel.trackingUrl,
  }))
+ if (!parcels.length) return { subject: 'Your order is on its way', text: heading, html: `<p>${escapeHtml(heading)}</p>` }
  return {
   subject: 'Track your shipment',
   text: [heading, '', ...parcels.map(({ label, url }) => url ? `${label} — ${url}` : label)].join('\n'),
@@ -88,12 +89,12 @@ function trackingMessage(dispatch: PierDispatch, order: Order) {
  }
 }
 
-async function changeTrackingNotice(env: Bindings, order: Order, dispatchId: string, from: TrackingNotice['status'], notice: TrackingNotice, actor?: Actor) {
+async function changeTrackingNotice(env: Bindings, order: Order, dispatchId: string, from: TrackingNotice['status'] | undefined, notice: TrackingNotice, actor?: Actor) {
  for (let attempt = 0; attempt < 3; attempt++) {
   const shipment = order.shipment
   const dispatch = shipment?.dispatches?.find(record => record.id === dispatchId)
   if (!shipment || dispatch?.trackingNotice?.status !== from) break
-  if (['queued', 'suppressed', 'failed'].includes(from) && (order.trackingMailRestored || order.erasedAt || !order.customerEmail || !dispatch.tracking.some(t => t.trackingCode || t.trackingUrl))) break
+  if (!dispatch || from !== 'uncertain' && (order.trackingMailRestored || order.erasedAt || !order.customerEmail || !canTell(dispatch))) break
   const dispatches = shipment.dispatches!.map(record => record.id === dispatchId ? { ...record, trackingNotice: notice } : record)
   try {
    return { order: await saveOrder(env, { ...order, shipment: { ...shipment, dispatches } }, `shipment.tracking-email-${notice.status}`, actor, 'mail'), changed: true }
@@ -118,7 +119,7 @@ export async function sendTrackingNotices(env: Bindings, order: Order, actor?: A
 }
 
 /** Claim one parcel's tracking mail, then send it once. */
-export async function sendTracking(env: Bindings, order: Order, dispatchId: string, from: TrackingNotice['status'], actor?: Actor): Promise<Order> {
+export async function sendTracking(env: Bindings, order: Order, dispatchId: string, from: TrackingNotice['status'] | undefined, actor?: Actor): Promise<Order> {
  const deliveryId = `stall-tracking-${await digest(JSON.stringify([order.id, dispatchId]))}`
  const claim = await changeTrackingNotice(env, order, dispatchId, from, { status: 'uncertain', at: new Date().toISOString() }, actor)
  order = claim.order

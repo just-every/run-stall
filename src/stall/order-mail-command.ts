@@ -15,7 +15,7 @@ export async function sendOrderMail(env: Bindings, actor: Actor, p: { orderId?: 
  const wanted = sendableNotices(order).find(entry => entry.notice === p.notice && entry.dispatchId === p.dispatchId)
  if (!wanted) fail('MAIL_NOT_WAITING', 'This mail already went out, may have, or must not be sent.')
  if (!operatorMail(env) || !env.MAIL_FROM) fail('MAIL_OFF', 'Outbound mail is off. Set it up under Settings first.')
- if (wanted.notice === 'tracking') return sendTracking(env, order, wanted.dispatchId!, order.shipment!.dispatches!.find(entry => entry.id === wanted.dispatchId)!.trackingNotice!.status, actor)
+ if (wanted.notice === 'tracking') return sendTracking(env, order, wanted.dispatchId!, order.shipment!.dispatches!.find(entry => entry.id === wanted.dispatchId)!.trackingNotice?.status, actor)
  if (wanted.notice === 'pickup') {
   const { refusal, ...ready } = order.pickup!.ready
   await saveOrder(env, { ...order, pickup: { ...order.pickup!, ready: { ...ready, notice: 'pending' } } }, 'pickup.notice-requested', actor)
