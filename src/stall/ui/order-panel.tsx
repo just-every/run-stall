@@ -10,7 +10,7 @@ import { Badge, RecordDetail } from './primitives'
 import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
 import { parcelQuantity, RecoverForm, remainingQuantity, ShipForm } from './order-forms'
-import { caseRefundDraft, type ShipmentLine } from '../model'
+import { canceledOrder, caseRefundDraft, shipmentStarted, type ShipmentLine } from '../model'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
 import { OrderAssignment } from './order-assignment'
@@ -159,6 +159,16 @@ export function OrderPanel({ previous, next, ...details }: OrderDetailsProps & {
   </div>
 }
 
+/** For an order the shop cannot fulfil. The refund is prepared and approved under Requests. */
+function CancelOrder({ order, busy, run }: { order: Order; busy: boolean; run: Run }) {
+  const [explanation, setExplanation] = useState('')
+  return <form className="st-stack" onSubmit={event => { event.preventDefault(); void run('return.cancel-order', { orderId: order.id, revision: order.revision, explanation }).then(saved => { if (saved) location.hash = 'requests' }) }}>
+    <p>Use this when you cannot send the order. It stops shipping here. Then release its stock in your stock system and prepare the whole refund under Requests. The shop does not email the customer about it.</p>
+    <label>Explanation the customer can read<textarea required maxLength={500} value={explanation} disabled={busy} onChange={event => setExplanation(event.target.value)} /></label>
+    <button disabled={busy || !explanation.trim()}>Cancel this order</button>
+  </form>
+}
+
 function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: OrderDetailsProps) {
   const can=useCan(), money = moneyOf(order)
   const { shortTime } = useBusinessTime()
@@ -210,6 +220,8 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
     {canApprove && <OrderHistory orderId={order.id} revision={order.revision} busy={busy} />}
     {footer}
     <details className="st-more"><summary>More actions</summary>
+      {owner && !!order.payment && !order.erasedAt && !canceledOrder(order) && !shipmentStarted(order.shipment) && !order.pickup?.collection && !order.refunds.some(refund => refund.returnCaseId) &&
+        <details><summary>Cancel an order you cannot send</summary><CancelOrder order={order} busy={busy} run={run} /></details>}
       {!!order.payment && can('refund.prepare') && !caseRefundDraft(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
       {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />

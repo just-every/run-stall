@@ -128,6 +128,16 @@ test('RETURN-001: eligible-line requests, policy, human decisions, exchange rese
   assert.equal((await h.command('refund.approve',{orderId:unsent,revision:prepared.revision})).refunds[0].status,'succeeded')
   await h.command('customer.erase',{email:ana,confirm:'ERASE'})
   assert.equal((await queue()).length,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM st_return_events').first()).n,0);assert.equal((await h.db.prepare('SELECT count(*) AS n FROM st_return_files').first()).n,0)
+  // The shop sold the last one elsewhere. The owner cancels the paid order itself, and nobody claims the customer asked.
+  const soldTwice=await paid(['MUG-BLUE'],[1],'synthetic-stall-1306@example.test'),unsendable=await order(soldTwice),why='It sold at a market stall this morning.'
+  const cancelOrder=(opts={},orderId=soldTwice,revision=unsendable.revision)=>h.command('return.cancel-order',{orderId,revision,explanation:why},opts)
+  await cancelOrder({as:'',headers:{authorization:`Bearer ${grant.token}`},status:403});await cancelOrder({status:409},soldTwice,'stale')
+  await cancelOrder()
+  const [own]=await queue();assert.deepEqual([own.orderId,own.channel,own.state,own.decision],[soldTwice,'shop','accepted',why])
+  assert.ok(!own.progress.some(e=>e.text.includes('Request received')));assert.equal((await cancelOrder({status:409})).error.code,'REQUEST_OPEN')
+  assert.equal((await h.command('shipment.prepare',{orderId:soldTwice,revision:unsendable.revision,reference:'synthetic-stall-1312'},{status:409})).error.code,'CANCELLATION_ACCEPTED')
+  const owed=await h.command('refund.prepare',{orderId:soldTwice,revision:unsendable.revision,reason:'Sold elsewhere',caseId:own.id})
+  assert.equal((await h.command('refund.approve',{orderId:soldTwice,revision:owed.revision})).refunds[0].amountCents,unsendable.totalCents)
  } finally { await destination?.close();await h.close();await pier.close() }
 })
 

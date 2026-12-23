@@ -4,7 +4,8 @@ import { actorLabel,fail,text,type Actor } from '../model'
 import { reserveExchange } from '../pier'
 import { readOrder } from '../store'
 import { refreshShipments } from '../shipment-sync'
-import { agentRecorded,eligibility,fulfillmentStarted,routineLines,routineNotice,type CaseLine,type CaseRow } from './eligibility'
+import { agentRecorded,shopCanceled,eligibility,fulfillmentStarted,routineLines,routineNotice,type CaseLine,type CaseRow } from './eligibility'
+import { openCase,orderCases } from './cases'
 import { loadPolicy,policyCommand,requireDecider } from './policy'
 import { inspectReturn,linkedRefund,parseInspection } from './inspection'
 
@@ -26,7 +27,7 @@ export async function staffReturns(env:Bindings,actor:Actor) {
   env.DB.prepare('SELECT case_id,at,text FROM st_return_events ORDER BY at,rowid').all<{case_id:string;at:string;text:string}>(),
   env.DB.prepare('SELECT id,case_id,name,size FROM st_return_files WHERE case_id IS NOT NULL ORDER BY created_at,id').all<{id:string;case_id:string;name:string;size:number}>(),
  ])
- return {policy:policy?{revision:policy.revision,...policy.value}:null,cases:cases.results.map(row=>({id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,revision:row.revision,channel:events.results.some(e=>e.case_id===row.id&&e.text===agentRecorded)?'agent':row.channel,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,
+ return {policy:policy?{revision:policy.revision,...policy.value}:null,cases:cases.results.map(row=>({id:row.id,orderId:row.order_id,kind:row.kind,state:row.state,revision:row.revision,channel:events.results.some(e=>e.case_id===row.id&&e.text===agentRecorded)?'agent':events.results.some(e=>e.case_id===row.id&&e.text===shopCanceled)?'shop':row.channel,lines:JSON.parse(row.lines_json) as CaseLine[],note:row.note,createdAt:row.created_at,
   orderRevision:row.order_revision,goodsReceivedAt:row.goods_received_at,receivedLines:JSON.parse(row.received_lines_json??'[]'),inspection:parseInspection(row.inspection_json),linkedRefund:linkedRefund(row.refunds_json,row.id,row.currency),
   decidedAt:row.decided_at,decidedBy:row.decided_by,decision:row.decision_note,replacementReserved:!!row.reservation_json,attachments:files.results.filter(f=>f.case_id===row.id).map(({id,name,size})=>({id,name,size})),policyAtRequest:JSON.parse(row.policy_json),progress:events.results.filter(e=>e.case_id===row.id).map(({at,text})=>({at,text}))}))}
 }
@@ -53,8 +54,24 @@ export async function routineGuards(env:Bindings,row:CaseRow&{note:string|null;p
 export async function returnCommand(env:Bindings,actor:Actor,type:string,p:any) {
  if(type==='return.policy.save') return policyCommand(env,actor,p)
  if(type==='return.inspect') return inspectReturn(env,actor,p)
+ if(type==='return.cancel-order') return cancelOrder(env,actor,p)
  if(type!=='return.decide') fail('COMMAND','Unknown return command.',404)
  return decideReturn(env,actor,p)
+}
+
+/** The shop cannot fulfil a paid order, for example after selling the last one elsewhere. The refund keeps its own review. */
+async function cancelOrder(env:Bindings,actor:Actor,p:any) {
+ requireDecider(actor);await live(env,actor)
+ if(!p||typeof p!=='object'||Object.keys(p).some(key=>!['orderId','revision','explanation'].includes(key))) fail('INPUT','Supply the order, its reviewed revision and an explanation.',400)
+ const explanation=text(p.explanation,'Explanation for the customer',500),found=await readOrder(env.DB,text(p.orderId,'Order',100))
+ if(found.erasedAt) fail('NOT_FOUND','Order not found.',404)
+ if(p.revision!==found.revision) fail('CHANGED','The order changed. Review its current state.')
+ const order=(await refreshShipments(env,actor,[found])).orders[0]
+ if((await orderCases(env.DB,order.id)).some(c=>c.kind==='cancellation'&&['requested','accepted'].includes(c.state))) fail('REQUEST_OPEN','This order already has a cancellation under Requests. Continue there.')
+ const guard=env.DB.prepare('INSERT INTO st_guard(value) SELECT count(*) FROM st_orders WHERE id=? AND revision=?').bind(order.id,order.revision)
+ const {case:opened}=await openCase(env,{order,channel:'account',actor:actorLabel(actor),byShop:true,write:statements=>commit(env.DB,actor,[guard,...statements])},{orderId:order.id,kind:'cancellation'})
+ const row=await env.DB.prepare('SELECT revision FROM st_return_cases WHERE id=?').bind(opened.id).first<{revision:string}>()
+ return decideReturn(env,actor,{caseId:opened.id,revision:row!.revision,decision:'accept',explanation})
 }
 
 export async function decideReturn(env:Bindings,actor:Actor,p:any,delegatedOrderRevision?:string) {

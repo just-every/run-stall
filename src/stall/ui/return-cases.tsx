@@ -109,7 +109,7 @@ export function ReturnCases({cases,reload,run}:{cases:StaffCase[];reload:()=>Pro
   {!cases.length&&<p>No return, exchange or cancellation requests yet.</p>}
   {cases.map(item=><article className="st-panel st-stack" aria-label={`Case ${item.id}`} key={item.id}>
    <div className="st-row"><h3>{humanLabel(item.kind)} · order {shortId(item.orderId)}</h3><Badge value={item.state==='requested'?'needs review':item.state} /></div>
-   <p>Requested <When at={item.createdAt} /> through {item.channel==='agent'?'the shop’s agent, from the shopper’s message':item.channel==='guest_link'?'a private order link':'the shopper’s account'}.</p>
+   <p>{item.channel==='shop'?<>Canceled by the shop <When at={item.createdAt} />. The customer did not ask for it.</>:<>Requested <When at={item.createdAt} /> through {item.channel==='agent'?'the shop’s agent, from the shopper’s message':item.channel==='guest_link'?'a private order link':'the shopper’s account'}.</>}</p>
    <ul>{item.lines.map(line=><li key={line.sku}>{line.name} × {line.quantity}{line.toName?` → ${line.toName}`:''}{line.reason?` · ${humanLabel(line.reason)}`:''}</li>)}</ul>
    {item.note&&<p>Shopper’s note: {item.note}</p>}
    <a href={orderLink(item.orderId)}>Open order {item.orderId}</a>
