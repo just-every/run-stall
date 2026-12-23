@@ -216,7 +216,8 @@ give nothing out from a list alone. When someone writes, ask for the code and
 find it in the old shop, which stays the record of what is left. Then either:
 
 - **Pay it back**, outside Stall or as a Stripe refund. This always works.
-- **Give store credit.** In **Customers**, find or add that mailbox and issue
+- **Give store credit**, only in a shop that sells in US dollars; a shop in any
+  other currency is refused. In **Customers**, find or add that mailbox and issue
   **Goodwill credit** for what is left. It pays only for a whole order, shipping
   included, and only once the customer has signed in with that mailbox. **Gift**
   is a record and cannot be spent.
