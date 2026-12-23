@@ -10,7 +10,7 @@ import { selectLines,priceSelection,type Selected } from '../order-selection'
 import { taxDestinationHash } from '../tax/commerce-provider'
 import { checkoutTax } from '../tax/commerce-quote'
 import { checkout } from '../checkout'
-import { checkoutDownloadCookie } from '../downloads'
+import { checkoutReceiptCookies } from '../checkout-receipt'
 import { purchasePromotion } from '../promotions/eligibility'
 import { promotionCode } from '../promotions/model'
 import { customerCommit,customerSessionGuard,requireProvenEmail } from './account'
@@ -233,8 +233,8 @@ export async function cartResponse(request:Request,env:Bindings):Promise<Respons
  if(path==='/api/stall/cart'&&request.method==='POST')return json({cart:await save(env,ctx,p,storefrontOnly)},ctx)
  if(path==='/api/stall/cart/review'&&request.method==='POST')return json(await review(env,ctx,p),ctx)
  if(path==='/api/stall/cart/checkout'&&request.method==='POST') {
-  const result=await buy(env,ctx,p),response=json(result,ctx),cookie=await checkoutDownloadCookie(env,result.orderId)
-  if(cookie)response.headers.append('set-cookie',cookie)
+  const result=await buy(env,ctx,p),response=json(result,ctx)
+  for(const cookie of await checkoutReceiptCookies(env,result.orderId))response.headers.append('set-cookie',cookie)
   return response
  }
  if(path==='/api/stall/cart/claim'&&request.method==='POST')return json({cart:await claim(env,ctx,p,storefrontOnly)},ctx)

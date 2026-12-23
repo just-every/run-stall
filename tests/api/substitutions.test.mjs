@@ -120,7 +120,7 @@ test('AI-001: a verified shopper accepts one exact stock substitution after staf
   stockUnavailable=false;stock.setAvailable('ALTERNATE-B','1')
   const late=await purchase(h,edge,{skus:['ALTERNATE-B'],quantities:[1],email})
   stock.setAvailable('ALTERNATE-B','0');edge.pay(late.session.id)
-  const told=await h.api('/api/stall/checkout/confirm',{orderId:late.orderId},{as:''})
+  const told=await h.api('/api/stall/checkout/confirm',{orderId:late.orderId},{as:shopper})
   assert.deepEqual([told.status,told.short],['paid',true])
   const lateOrder=async()=>(await h.api('/api/stall/state')).orders.find(record=>record.id===late.orderId)
   const short=await lateOrder(),cancel=(payload={},options)=>h.command('order.cancel',{orderId:short.id,revision:short.revision,reason:'The last pink mug sold a moment before yours.',...payload},options)

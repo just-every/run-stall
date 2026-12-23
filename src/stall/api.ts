@@ -56,7 +56,8 @@ import { sendOrderMail } from './order-mail-command'
 import { sendWaitingNotices } from './customer-notices'
 import { configureAgentMail,mailsForAgents } from './customer-mail-rule'
 import { uploadDigitalFile } from './digital-files'
-import { checkoutDownloadCookie,downloadResponse } from './downloads'
+import { downloadResponse } from './downloads'
+import { checkoutReceiptCookies,readsCheckout } from './checkout-receipt'
 import { uploadPersonalization,uploadResponse } from './personalization'
 import { priceLines,selectLines,validateLine } from './order-selection'
 import { packingBatch,packingSlip } from './packing-slip'
@@ -186,14 +187,14 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own checkout page.',403)
    const input=await body(request)
    const result=await checkout(env,input,undefined,await clientKey(env,request),input.taxQuoteId?await verifiedTaxCustomer(request,env):undefined,await checkoutAnalytics(request,env))
-   const response=json(result),cookie=await checkoutDownloadCookie(env,result.orderId)
-   if(cookie)response.headers.append('set-cookie',cookie)
+   const response=json(result)
+   for(const cookie of await checkoutReceiptCookies(env,result.orderId))response.headers.append('set-cookie',cookie)
    return response
   }
   if(path==='/api/stall/checkout/confirm'&&request.method==='POST') {
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own order page.',403)
    const input=await body(request)
-   return json(await confirmReturn(env,text(input.orderId,'Order'),()=>customerActor(request,env),input.transferKey))
+   return json(await confirmReturn(env,text(input.orderId,'Order'),{customer:()=>customerActor(request,env),reads:order=>readsCheckout(request,env,order),transferKey:input.transferKey}))
   }
   const actor=await current(request,env)
   if(path==='/api/stall/customer/orders'&&request.method==='GET') { requirePerson(actor);await requireProvenEmail(env,actor.sessionId!,actor.id);return json({orders:(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail===actor.email).map(({id,createdAt,status,lines,totalCents,currency})=>({id,createdAt,status,lines:lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),totalCents,currency}))}) }

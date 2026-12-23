@@ -117,10 +117,13 @@ export async function confirmFromStripe(env:Bindings,order:Order):Promise<Order>
  validateSession(order,session)
  return session.payment_status==='paid'?paidSession(env,order,session.id):order
 }
-/** The customer's return from Stripe: confirm the payment by asking Stripe. */
-export async function confirmReturn(env:Bindings,orderId:string,customer?:()=>Promise<Actor>,transferKey?:unknown) {
+type Visitor={customer:()=>Promise<Actor>;reads:(order:Order)=>Promise<boolean>;transferKey?:unknown}
+/** The customer's return from Stripe: confirm the payment by asking Stripe. Any browser that comes back learns
+ * whether it is paid; what was bought is only for a visitor who may read the order. */
+export async function confirmReturn(env:Bindings,orderId:string,visitor?:Visitor) {
  let order=await readOrder(env.DB,orderId)
  let instructions:string|undefined
+ const {customer,transferKey}=visitor??{}
  if(order.bankTransfer) {
   if(order.erasedAt||typeof transferKey!=='string'||transferKey.length!==36||await digest(transferKey)!==order.checkoutKey)
    fail('NOT_FOUND','Bank transfer checkout not found.',404)
@@ -142,7 +145,10 @@ export async function confirmReturn(env:Bindings,orderId:string,customer?:()=>Pr
    if(!order.payment) throw error
   }
  }
- return {status:order.payment?'paid':'awaiting_payment',...(order.status==='shortfall'?{short:true}:{}),...(order.bankTransfer?{paymentMethod:'bank_transfer',...(!order.payment?{bankTransfer:{instructions,reference:order.id}}:{})}:{}),summary:{currency:order.currency,lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line,order.currency),...(line.digitalFile?{digital:true}:{})})),...orderSums(order),...(order.tax?{taxCents:order.tax.taxCents}:{}),...(order.includedTax?{includedTax:includedTaxLine(order.includedTax,order.totalCents,cents=>money(cents,order.currency))}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
+ if(order.erasedAt)fail('NOT_FOUND','Order not found.',404)
+ const status=order.payment?'paid':'awaiting_payment'
+ if(visitor&&!order.bankTransfer&&order.payment?.source!=='store_credit'&&!await visitor.reads(order))return {status}
+ return {status,...(order.status==='shortfall'?{short:true}:{}),...(order.bankTransfer?{paymentMethod:'bank_transfer',...(!order.payment?{bankTransfer:{instructions,reference:order.id}}:{})}:{}),summary:{currency:order.currency,lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line,order.currency),...(line.digitalFile?{digital:true}:{})})),...orderSums(order),...(order.tax?{taxCents:order.tax.taxCents}:{}),...(order.includedTax?{includedTax:includedTaxLine(order.includedTax,order.totalCents,cents=>money(cents,order.currency))}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
 }
 /** The scheduled check (every minute, also under rer dev): orders still awaiting
  * payment from the last day, while their Checkout Sessions can still be paid. */

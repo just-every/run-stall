@@ -1,5 +1,5 @@
 import type { Bindings } from '../auth.server'
-import { digest } from './access'
+import { holdsCheckoutReceipt } from './checkout-receipt'
 import { customerActor, customerSessionGuard } from './customers/account'
 import { guestOrder, guestOrderGuard } from './customers/guest-orders'
 import { decode, fileHeaders, safeName } from './files'
@@ -11,17 +11,7 @@ import { paidTaxAddress, requireTaxDestination } from './tax/commerce-provider'
 const downloadLimit = 3
 const lifetimeMs = 7 * 24 * 60 * 60 * 1000
 const prefix = '/api/stall/downloads/'
-const checkoutCookie = (id: string) => 'stall_download_' + id
 const unavailable = () => fail('NOT_FOUND', 'This download is unavailable.', 404)
-const receipt = (env: Bindings, order: Order) => digest(`${env.SESSION_SECRET}\ncheckout-download\n${order.id}\n${order.checkoutKey}`)
-
-/** Only browser checkout can set this receipt. Stripe's return URL holds no authority. */
-export async function checkoutDownloadCookie(env: Bindings, orderId: string) {
- const order = await readOrder(env.DB, orderId)
- if (!env.SESSION_SECRET || !order.lines.some(line => line.digitalFile)) return
- const secure = new URL(env.AUTH_ORIGIN).protocol === 'https:' ? '; Secure' : ''
- return `${checkoutCookie(order.id)}=${await receipt(env, order)}; Path=${prefix}${order.id}; HttpOnly; SameSite=Strict; Max-Age=2592000${secure}`
-}
 
 async function downloadAccess(request: Request, env: Bindings, id: string) {
  if (request.headers.has('authorization')) unavailable()
@@ -31,9 +21,7 @@ async function downloadAccess(request: Request, env: Bindings, id: string) {
   return { order: access.order, guard: () => guestOrderGuard(env, access) }
  }
  const order = await readOrder(env.DB, id)
- const name = checkoutCookie(id) + '='
- const cookie = request.headers.get('cookie')?.split(';').map(value => value.trim()).find(value => value.startsWith(name))?.slice(name.length)
- if (env.SESSION_SECRET && cookie && cookie === await receipt(env, order)) return { order }
+ if (await holdsCheckoutReceipt(request, env, order)) return { order }
  const actor = await customerActor(request, env).catch(error => {
   if (error instanceof Problem && [401, 403].includes(error.status)) return unavailable()
   throw error
