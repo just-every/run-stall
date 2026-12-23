@@ -4116,7 +4116,7 @@
       "executable": false
     },
     "src/stall/customer-notices.ts": {
-      "sha256": "84d1f22163299163bb4d516cd3e16017c816114717f528aad07d9e23c50fa58f",
+      "sha256": "a8bc6fd3e22db5bc2846c60dbcfa879c215f58c0b1160a5c23457c9a590a6d58",
       "executable": false
     },
     "src/stall/customers/account.ts": {
@@ -4616,7 +4616,7 @@
       "executable": false
     },
     "src/stall/returns/decide.ts": {
-      "sha256": "4c4fcb78c6cdc5139f796dc13536a61fd6d2a26e941bcfce2a02070317f1b33a",
+      "sha256": "fcc4cb9511bb35e29b943fc97647531d0125937e8fcc974f94a2026483421862",
       "executable": false
     },
     "src/stall/returns/eligibility.ts": {
@@ -5432,7 +5432,7 @@
       "executable": false
     },
     "tests/agent-sales.test.mjs": {
-      "sha256": "39571fdfed30951855130df64ade5b351d398aaa67ff9921218d803494a0fb88",
+      "sha256": "b0faade8afc97718c67fc3b676cc77373838d234e6ac9b91a4a441dde8b1d6bd",
       "executable": false
     },
     "tests/agent-scopes.mjs": {

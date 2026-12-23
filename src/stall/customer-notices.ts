@@ -1,5 +1,6 @@
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
+import { mailsForAgents } from './customer-mail-rule'
 import { money } from './market'
 import type { Actor, CustomerNotice, Order, Refund } from './model'
 import { deliver, helpText, plainHtml } from './order-mail'
@@ -10,10 +11,11 @@ import { readOrder, saveOrder } from './store'
 
 type Told = Pick<CustomerNotice, 'id' | 'kind' | 'day' | 'amountCents'>
 /** One mail for each refund or accepted return, recorded in the same write as the event itself, so a stop
- * right after it loses no mail and a repeat adds no second one. What an agent did waits for a person. */
-export function queueNotice(order: Order, told: Told, heldForPerson = false): Order {
+ * right after it loses no mail and a repeat adds no second one. What an agent did waits for a person, unless the
+ * owner lets Stall write about it: `sendNotices` asks that again when the mail goes out. */
+export function queueNotice(order: Order, told: Told, agent?: 'may mail' | 'held'): Order {
  if (order.erasedAt || !order.customerEmail || order.customerNotices?.some(notice => notice.id === told.id)) return order
- return { ...order, customerNotices: [...order.customerNotices ?? [], { ...told, ...(heldForPerson ? { status: 'suppressed', byAgent: true } : { status: 'queued' }), at: new Date().toISOString() }] }
+ return { ...order, customerNotices: [...order.customerNotices ?? [], { ...told, status: agent === 'held' ? 'suppressed' : 'queued', ...(agent ? { byAgent: true } : {}), at: new Date().toISOString() }] }
 }
 
 /** The order with this refund on it. Once it is paid, its mail waits to go out and its request says so. A cancellation
@@ -93,7 +95,8 @@ export async function sendNotice(env: Bindings, order: Order, id: string, from: 
 /** The event is already recorded. Trouble with its mail must not read as trouble with the refund or the return. */
 export async function sendNotices(env: Bindings, order: Order): Promise<Order> {
  try {
-  for (const { id } of order.customerNotices?.filter(notice => notice.status === 'queued') ?? []) order = await sendNotice(env, order, id, 'queued')
+  for (const { id, byAgent } of order.customerNotices?.filter(notice => notice.status === 'queued') ?? [])
+   order = byAgent && !await mailsForAgents(env.DB) ? (await change(env, order, id, 'queued', { status: 'suppressed' })).order : await sendNotice(env, order, id, 'queued')
   return order
  } catch { return readOrder(env.DB, order.id) }
 }

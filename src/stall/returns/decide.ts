@@ -104,7 +104,7 @@ export async function decideReturn(env:Bindings,actor:Actor,p:any,delegatedOrder
   : []
  // A cancellation has its mail once the money is back. An agent's acceptance waits for a person, or for the owner's one yes.
  const told=state==='accepted'&&row.kind!=='cancellation'
-  ?queueNotice(order,{id:row.id,kind:'return',day:at,amountCents:paidFor(order,JSON.parse(row.lines_json))},!!actor.agent&&!await mailsForAgents(env.DB)):order
+  ?queueNotice(order,{id:row.id,kind:'return',day:at,amountCents:paidFor(order,JSON.parse(row.lines_json))},actor.agent?await mailsForAgents(env.DB)?'may mail':'held':undefined):order
  const next={...told,revision:crypto.randomUUID()}
  await commit(env.DB,actor,[
   ...guards,...orderGuard,

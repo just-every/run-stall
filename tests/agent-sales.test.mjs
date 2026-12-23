@@ -725,7 +725,11 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  assert.equal(refusal(await invoke('return.accept', { ...accept, orderRevision: randomUUID() })), 'idempotency_conflict')
  assert.equal(refusal(await invoke('return.accept', write(accept))), 'changed')
  await policy([])
+ // The owner lets Stall write about what agents do, and takes that back before the mail has left.
+ await shop.command('order.mail.rule', { on: true })
  assert.equal((await run('return.accept', accept)).state, 'accepted')
+ await shop.command('order.mail.rule', { on: false })
+ assert.equal((await (await shop.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '* * * * *' })).outcome, 'ok')
  assert.equal((await view()).state, 'accepted')
  const [buyer] = (await shop.api('/api/stall/returns/eligibility?orderId=' + orderId)).cases
  assert.deepEqual([buyer.state, buyer.progress.length, buyer.refund, buyer.goodsReceivedAt], ['accepted', 2, null, null])
