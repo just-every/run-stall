@@ -247,12 +247,16 @@ test('BASE-001 / INTEGRATION-001: native owner data doors preserve commerce and 
    assert.deepEqual(restored.notes,erased.notes)
    assert.equal(restored.tags,undefined)
   })
-  // The ruling asks for a probe of the existing abandoned-checkout policy, not
-  // a change to that separate policy in this notes/erasure slice.
+  // A checkout left unpaid blocks erasure only while Stripe could still take its payment.
   const abandoned=await purchase(h,edge,{email:'synthetic-stall-401@example.test'})
   assert.equal((await state(h)).orders.find(value=>value.id===abandoned.orderId).status,'awaiting_payment')
   const blocked=await h.command('customer.erase',{email:'synthetic-stall-401@example.test',confirm:'ERASE'},{status:409})
   assert.equal(blocked.error.code,'PENDING_EFFECT')
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.createdAt',?) WHERE id=?").bind(new Date(Date.now()-26*3600000).toISOString(),abandoned.orderId).run()
+  await h.command('customer.erase',{email:'synthetic-stall-401@example.test',confirm:'ERASE'},{status:409})
+  edge.expire(abandoned.session.id)
+  await h.command('customer.erase',{email:'synthetic-stall-401@example.test',confirm:'ERASE'})
+  assert.equal((await state(h)).orders.find(value=>value.id===abandoned.orderId).customerEmail,null)
   for(const value of ['synthetic-stall-103','synthetic-stall-104',...annotated.tags,'synthetic-stall-506','synthetic-stall-507'])assert.ok(!providerBodies.some(bytes=>bytes.includes(value)),'internal notes and tags never leave for a provider')
  }finally{for(const value of destinations)await value.close();await h.close();await pier.close()}
 })

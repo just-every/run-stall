@@ -12,6 +12,7 @@ import { createPortability } from '@runeditrun/rer/modules/portability'
 import { portabilityPolicy } from './portability-policy.mjs'
 import { audit, changed, commit, digest } from './access'
 import { email, fail, requirePerson, type Actor } from './model'
+import { closeAbandonedCheckouts } from './promotions/holds'
 
 // Financial and stock history survives under opaque order IDs. The customer's
 // mailbox and checkout request fingerprint do not. Provider-held data is a
@@ -21,7 +22,10 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
  if (actor.role !== 'owner') fail('FORBIDDEN', 'Only the owner may erase a customer email.', 403)
  if (payload.confirm !== 'ERASE') fail('CONFIRM', 'Type ERASE to confirm.', 400)
  const address = email(payload.email)
- const unsettled = `SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=? AND (
+ await closeAbandonedCheckouts(env, address)
+ const unsettled = `SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=? AND NOT (
+  json_extract(value_json,'$.checkoutExpiredAt') IS NOT NULL AND json_extract(value_json,'$.payment') IS NULL
+ ) AND (
   CASE WHEN json_extract(value_json,'$.shipping.service.kind')='digital' THEN
    json_extract(value_json,'$.payment.paidAt') IS NULL OR (
     json_type(value_json,'$.tax')='object' AND json_extract(value_json,'$.tax.transactionId') IS NULL AND NOT EXISTS (
