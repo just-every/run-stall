@@ -35,6 +35,7 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
    return value;
   }
   const messages=()=>h.messages.filter(message=>message.subject==='Track your shipment');
+  const mailText=(orderId,reference,parcels)=>`Your shipment ${reference} is on its way.\n\n1 × Blue ceramic mug\n\n${parcels}\n\nOrder: ${orderId.slice(0,8)}\nSee it, or ask to cancel, return or exchange: ${h.origin}/order\nQuestions? Write to us: ${h.origin}/shop/contact`;
   const {id,native}=await paid(recipient,2);
   const reconcile=()=>h.command('order.reconcile',{orderId:id});
   const first=dispatch(native,'pier-dispatch-1','WAREHOUSE-ONE',[{carton:1,trackingCode:' ',trackingUrl:'javascript:alert(1)'}]);
@@ -62,8 +63,8 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   await order(h,id);
   assert.deepEqual(messages().map(message=>message.to),[[recipient],[recipient]]);
   assert.deepEqual(messages().map(message=>message.text),[
-   'Your shipment WAREHOUSE-ONE is on its way.\n\nCarton 1: TRACK-ONE — https://carrier.example.test/one?shipment=1&carton=1\nCarton 2: TRACK-ONE-B',
-   'Your shipment WAREHOUSE-TWO is on its way.\n\nTracking: TRACK-TWO — https://carrier.example.test/two',
+   mailText(id,'WAREHOUSE-ONE','Carton 1: TRACK-ONE — https://carrier.example.test/one?shipment=1&carton=1\nCarton 2: TRACK-ONE-B'),
+   mailText(id,'WAREHOUSE-TWO','Tracking: TRACK-TWO — https://carrier.example.test/two'),
   ]);
   assert.match(messages()[0].html,/href="https:\/\/carrier\.example\.test\/one\?shipment=1&#38;carton=1"/);
   assert.doesNotMatch(messages()[0].html,/\/invalid/);
@@ -92,7 +93,7 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   assert.equal((await h.command('shipment.approve',{orderId:carried.id,revision:prepared.revision})).status,'shipped');
   await h.command('order.reconcile',{orderId:carried.id});
   const byHand=messages().filter(message=>message.to.includes('tracking-by-hand@example.test'));
-  assert.deepEqual(byHand.map(message=>message.text),['Your shipment POST OFFICE is on its way.\n\nTracking: TRACK-FIVE — https://carrier.example.test/five']);
+  assert.deepEqual(byHand.map(message=>message.text),[mailText(carried.id,'POST OFFICE','Tracking: TRACK-FIVE — https://carrier.example.test/five')]);
 
   // A shop that buys its postage elsewhere types the carrier's number as the parcel's reference.
   const typed=await paid('tracking-typed@example.test',2);
@@ -101,7 +102,7 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   result=await order(h,typed.id);
   assert.deepEqual(result.shipment.dispatches.map(d=>[d.tracking,d.trackingNotice?.status]),[[[{trackingCode:'9400 1000 0000 0000 0000 02'}],'submitted'],[[],undefined]]);
   await h.command('order.reconcile',{orderId:typed.id});
-  assert.deepEqual(messages().filter(message=>message.to.includes('tracking-typed@example.test')).map(message=>message.text.split('\n').at(-1)),['Tracking: 9400 1000 0000 0000 0000 02']);
+  assert.deepEqual(messages().filter(message=>message.to.includes('tracking-typed@example.test')).map(message=>message.text.match(/^Tracking: .*$/m)?.[0]),['Tracking: 9400 1000 0000 0000 0000 02']);
   // One sent before the upgrade is not announced weeks late.
   const early=await paid('tracking-early@example.test',1),sent=dispatch(early.native,'pier-dispatch-7','RA123456785US');
   await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.status','shipped','$.shipment',json(?)) WHERE id=?").bind(JSON.stringify({...legacyShipment,id:sent.id,reference:sent.reference,pierShipmentId:sent.id,dispatches:[{id:sent.id,reference:sent.reference,tracking:[]}]}),early.id).run();
@@ -113,7 +114,7 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   dispatch(alone.native,'pier-dispatch-8','9400 1000 0000 0000 0000 19');
   const minute=async()=>assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok');
   await minute();await minute();
-  assert.deepEqual(messages().slice(5).map(message=>[message.to,message.text.split('\n').at(-1)]),[[['tracking-alone@example.test'],'Tracking: 9400 1000 0000 0000 0000 19']]);
+  assert.deepEqual(messages().slice(5).map(message=>[message.to,message.text.match(/^Tracking: .*$/m)?.[0]]),[[['tracking-alone@example.test'],'Tracking: 9400 1000 0000 0000 0000 19']]);
 
   // An agent recorded this parcel in Pier. The buyer hears of it once, when a person sends the mail.
   const delegated=await paid('tracking-agent@example.test',1);
@@ -124,7 +125,7 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   result=await h.command('order.mail.send',{orderId:delegated.id,revision:result.revision,notice:'tracking',dispatchId:'pier-dispatch-9'});
   assert.equal(result.shipment.dispatches[0].trackingNotice.status,'submitted');
   await h.command('order.reconcile',{orderId:delegated.id});
-  assert.deepEqual(messages().slice(6).map(message=>[message.to[0],message.text]),[['tracking-agent@example.test','Your shipment WAREHOUSE-NINE is on its way.\n\nTracking: TRACK-NINE']]);
+  assert.deepEqual(messages().slice(6).map(message=>[message.to[0],message.text]),[['tracking-agent@example.test',mailText(delegated.id,'WAREHOUSE-NINE','Tracking: TRACK-NINE')]]);
   // One yes covers the parcels agents send later, also when tracking follows the parcel. Twenty older orders that never ship keep none of them back.
   assert.equal((await h.command('order.mail.rule',{on:'yes'},{status:400})).error.code,'INPUT');
   await h.command('order.mail.rule',{on:true});
@@ -139,7 +140,7 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   const atOnce=await paid('tracking-at-once@example.test',1);
   dispatch(atOnce.native,'pier-dispatch-11','WAREHOUSE-ELEVEN',[{trackingCode:'TRACK-ELEVEN'}]).recordedBy='agent';
   await minute();await minute();
-  assert.deepEqual(messages().slice(7).map(message=>[message.to[0],message.text.split('\n').at(-1)]),[['tracking-covered@example.test','Tracking: TRACK-TEN'],['tracking-at-once@example.test','Tracking: TRACK-ELEVEN']]);
+  assert.deepEqual(messages().slice(7).map(message=>[message.to[0],message.text.match(/^Tracking: .*$/m)?.[0]]),[['tracking-covered@example.test','Tracking: TRACK-TEN'],['tracking-at-once@example.test','Tracking: TRACK-ELEVEN']]);
   // Taken back, a person sends each one again.
   await h.command('order.mail.rule',{on:false});
   const asked=await paid('tracking-asked@example.test',1);

@@ -118,17 +118,25 @@ export async function tellOwner(env: Bindings, orderId: string) {
  } catch { /* The paid order stays in the desk. */ }
 }
 
-function trackingMessage(dispatch: PierDispatch, order: Order) {
+/** What one parcel brings, when stock recorded its lines: an order can arrive in several. */
+const parcelItems = (dispatch: PierDispatch, order: Order) => (dispatch.lines ?? []).flatMap(({ itemId, quantity }) => {
+ const line = order.lines.find(entry => entry.itemId === itemId)
+ return line ? [`${Number(quantity)} × ${line.name}`] : []
+})
+
+function trackingMessage(env: Bindings, dispatch: PierDispatch, order: Order) {
+ const items = parcelItems(dispatch, order), help = helpText(env, order)
  const heading = `Your shipment ${dispatch.reference}${order.movedFrom?.recordId ? ` for order ${order.movedFrom.recordId}` : ''} is on its way.`
  const parcels = dispatch.tracking.filter(parcel => parcel.trackingCode || parcel.trackingUrl).map(parcel => ({
   label: `${parcel.carton === undefined ? 'Tracking' : `Carton ${parcel.carton}`}${parcel.trackingCode ? `: ${parcel.trackingCode}` : ''}`,
   url: parcel.trackingUrl,
  }))
- if (!parcels.length) return { subject: 'Your order is on its way', text: heading, html: `<p>${escapeHtml(heading)}</p>` }
+ const opening = [heading, ...(items.length ? ['', ...items] : [])].join('\n')
+ if (!parcels.length) { const text = `${opening}\n\n${help}`; return { subject: 'Your order is on its way', text, html: plainHtml(text) } }
  return {
   subject: 'Track your shipment',
-  text: [heading, '', ...parcels.map(({ label, url }) => url ? `${label} — ${url}` : label)].join('\n'),
-  html: `<p>${escapeHtml(heading)}</p><ul>${parcels.map(({ label, url }) => `<li>${escapeHtml(label)}${url ? ` · <a href="${escapeHtml(url)}">Track shipment</a>` : ''}</li>`).join('')}</ul>`,
+  text: [opening, '', ...parcels.map(({ label, url }) => url ? `${label} — ${url}` : label), '', help].join('\n'),
+  html: `${plainHtml(opening)}<ul>${parcels.map(({ label, url }) => `<li>${escapeHtml(label)}${url ? ` · <a href="${escapeHtml(url)}">Track shipment</a>` : ''}</li>`).join('')}</ul>${plainHtml(help)}`,
  }
 }
 
@@ -169,7 +177,7 @@ export async function sendTracking(env: Bindings, order: Order, dispatchId: stri
  if (!claim.changed) return order
  const current = order.shipment!.dispatches!.find(record => record.id === dispatchId)!
  let result: Awaited<ReturnType<typeof deliver>> & { providerMessageId?: string | null }
- try { result = await deliver(env, order, { deliveryId, ...trackingMessage(current, order) }) } catch { return order }
+ try { result = await deliver(env, order, { deliveryId, ...trackingMessage(env, current, order) }) } catch { return order }
  if (result.status === 'uncertain') return order
  const status = result.status === 'accepted' ? 'submitted' : result.status === 'development' ? 'suppressed' : 'failed'
  const notice = { status, at: new Date().toISOString(), ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}), ...(result.refusal ? { refusal: result.refusal } : {}) } as const

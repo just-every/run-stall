@@ -98,7 +98,7 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   parcel = await tell(parcel)
   assert.equal(parcel.shipment.dispatches[0].trackingNotice.status, 'submitted')
   const mail = h.messages.at(-1)
-  assert.deepEqual([mail.to, mail.subject, mail.text], ['counter@example.test', 'Your order is on its way', 'Your shipment USPS 9400 1111 is on its way.'])
+  assert.deepEqual([mail.to, mail.subject, mail.text], ['counter@example.test', 'Your order is on its way', `Your shipment USPS 9400 1111 is on its way.\n\n1 × Blue ceramic mug\n\nOrder: ${parcel.id.slice(0, 8)}\nSee it, or ask to cancel, return or exchange: ${h.origin}/order\nQuestions? Write to us: ${h.origin}/shop/contact`])
   assert.equal((await tell(parcel, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
 
   // The shop cannot send an order. Its customer hears once, when the money is back, and only while mail to customers is on.
