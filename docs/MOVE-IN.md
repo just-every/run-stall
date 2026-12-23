@@ -340,6 +340,11 @@ and [Legacy](../fixtures/bigcommerce-bulk-edit.csv) exports.
    storefront to check that it goes directly to the product. Reapplying the
    same mappings reports them as already applied.
 
+The same file format takes any old shop's paths. A Squarespace product address,
+`/<store page>/p/<slug>`, needs no redirect when the published Stall handle is
+the same slug. When it differs, add a row such as
+`/shop/p/old-mug,/shop/stoneware-mug`.
+
 Use local URL paths without query strings or fragments. The import supports
 published products, published collections and the whole shop as destinations.
 External URLs, redirect chains, and redirects to content pages are reported in
