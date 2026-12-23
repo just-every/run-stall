@@ -242,6 +242,11 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
   assert.equal((await state(h)).orders.length,1);
   assert.equal((await checkout({...input,paymentMethod:'stripe'},409)).error.code,'IDEMPOTENCY');
   const url=new URL(first.url,h.origin),orderId=url.searchParams.get('orderId');
+  const howToPay=h.messages.filter(message=>message.subject==='How to pay for your Stall order');
+  assert.equal(howToPay.length,1,'one mail however often the same order is sent');
+  assert.deepEqual(howToPay[0].to,[input.customerEmail]);
+  for(const words of ['Amount: $30.75 USD','Reference: '+orderId.slice(0,8),instructions,url.href]) assert.ok(howToPay[0].text.includes(words),words);
+  assert.ok(!howToPay[0].text.includes(address.line1));
   assert.equal(url.pathname,'/order');
   assert.equal(url.searchParams.get('checkout'),'bank-transfer');
   assert.equal(orderId,first.orderId);

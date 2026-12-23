@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
-import { digest } from './access'
+import { digest, systemAudit } from './access'
+import { orderNumber } from './source-orders'
 import { readOrder, saveOrder } from './store'
 import { shopName } from './storefront-brand'
 import { inShopCurrency, money, namesCountry } from './market'
@@ -26,6 +27,18 @@ export function confirmationText(order: Order) {
 }
 /** A guest has no account to look in. This is how they name the order and reach the shop about it. */
 export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
+/** How to pay a bank transfer order, sent once when it is placed: the page with the details is easily closed before the
+ * money is sent. Anyone can type this address, so the mail repeats no words of the buyer. */
+export async function sendTransferInstructions(env: Bindings, order: Order, instructions: string, page: string) {
+ let sent = false
+ try {
+  const total = `${money(order.totalCents, order.currency)} ${order.currency.toUpperCase()}`
+  const text = [`Your order at ${shopName} is waiting for your bank transfer.`, '', ...order.lines.map(line => `${line.quantity} × ${line.name}`), '',
+   `Amount: ${total}`, `Reference: ${orderNumber(order)}`, '', instructions, '', `This order: ${page}`, '', helpText(env, order)].join('\n')
+  sent = (await deliver(env, order, { deliveryId: `stall-bank-transfer-${order.id}`, subject: `How to pay for your ${shopName} order`, text, html: plainHtml(text) })).status === 'accepted'
+ } catch { /* The order stands and its page shows the same details. */ }
+ await systemAudit(env.DB, order.id, sent ? 'bank-transfer.instructions-sent' : 'bank-transfer.instructions-not-sent', 'system').run()
+}
 /** What an earlier order mail to this mailbox was told, when that was to stop. The quotes keep a customer's own text from matching. */
 async function priorStop(env: Bindings, email: string): Promise<MailRefusal | undefined> {
  for (const code of stopCodes) {

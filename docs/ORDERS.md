@@ -132,7 +132,7 @@ Once the shop receives the full amount, choose **Record payment** on the draft, 
 
 ## Bank transfer checkout
 
-The owner can open **Settings → Bank transfer**, enable the payment method and save the instructions shoppers should use. The shop’s own storefront displays the exact amount and currency, instructions and order reference after checkout. Save the order page URL to see the instructions again or check whether the shop recorded receipt. The method is available without Stripe Checkout and is withheld while Stripe Tax sales are enabled.
+The owner can open **Settings → Bank transfer**, enable the payment method and save the instructions shoppers should use. The shop’s own storefront displays the exact amount and currency, instructions and order reference after checkout. Stall attempts one email to the shopper with the same details and the link to that page, where they can check whether the shop recorded receipt. The method is available without Stripe Checkout and is withheld while Stripe Tax sales are enabled.
 
 In **Orders → Awaiting payment**, an owner, administrator or finance staff member can enter the actual amount in the order's currency, received date in the shop time zone and an optional statement reference. Stall accepts only the exact order total, then attempts to email a confirmation. Pier stock is reserved after receipt, and shipment preparation still requires a full reservation. If the receipt was saved and Pier confirmation is pending, open the order and select **Retry bank transfer reservation**. A reserved promotion use on an unpaid bank transfer stays attached to that order until payment is recorded or the order is closed.
 
