@@ -3,6 +3,7 @@ import { createPortabilityHandler, boundedJson } from '@runeditrun/rer/modules/p
 import type { MigrationReplay } from '@runeditrun/rer/modules/portability'
 import { portabilityPolicy } from './portability-policy.mjs'
 import { authorize } from './permissions'
+import { withConnections } from './connections'
 import { audit, commit, current, live } from './access'
 import { businessExport } from './exports'
 import { Problem, fail, requirePerson, requireSupplier } from './model'
@@ -54,10 +55,12 @@ export async function toolsResponse(request: Request, original: Bindings, migrat
   }
   authorize(actor,'bulk')
   if (path === '/api/stall/imports' && request.method === 'GET') return json({ jobs: await listProductImports(env.DB, actor) })
+  // Stock is checked at the Pier the owner connected in Settings.
+  const stocked = async () => env.RER_DEMO === '1' ? env : withConnections(env)
   const catalogFile = async (input: any) => nativeCatalogFile(input.csv) && !await stagedWooCommerceFile(env.DB, input)
-  if (path === '/api/stall/imports/preview' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (await catalogFile(input) ? previewCatalog(env, actor, input) : dryRunProductImport(env.DB, actor, input))) }
+  if (path === '/api/stall/imports/preview' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (await catalogFile(input) ? previewCatalog(await stocked(),actor, input) : dryRunProductImport(env.DB, actor, input))) }
   requirePerson(actor)
-  if (path === '/api/stall/imports/apply' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (await catalogFile(input) ? applyCatalog(env, actor, input) : applyProductImport(env.DB, actor, input))) }
+  if (path === '/api/stall/imports/apply' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (await catalogFile(input) ? applyCatalog(await stocked(),actor, input) : applyProductImport(env.DB, actor, input))) }
   if (path === '/api/stall/imports/catalog.csv' && request.method === 'GET') { await authorizeProductImport(env.DB, actor); const response = await exportCatalog(env.DB); await commit(env.DB, actor, [audit(env.DB, actor, 'catalog', 'catalog.exported')]); return response }
   const match = /^\/api\/stall\/imports\/([^/]+)(\/undo)?$/.exec(path)
   if (match && match[2] && request.method === 'POST') return json(await undoProductImport(env.DB, actor, match[1]))
