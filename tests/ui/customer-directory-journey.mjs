@@ -40,19 +40,11 @@ try {
     await page.getByRole('status').filter({ hasText: 'Customer import completed.' }).waitFor()
     const first = page.getByRole('article', { name: `Customer ${firstEmail}`, exact: true }), second = page.getByRole('article', { name: `Customer ${secondEmail}`, exact: true })
     await first.waitFor(); await second.waitFor()
-    const file = rows => ({ name: 'prepared.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rows, null, 1)) })
-    await page.getByText('Import marketing choices', { exact: true }).click()
-    await page.getByLabel('Marketing choices JSON file', { exact: true }).setInputFiles(file([
-      { email: firstEmail, channel: 'email', status: 'subscribed', proof: { source: 'Old shop: checkout', at: '2024-02-05 11:00:00 -0500', reference: 'Contacts export' } },
-      { email: secondEmail, channel: 'email', status: 'unsubscribed' },
-    ]))
-    const choices = page.getByRole('region', { name: 'Marketing choices to import', exact: true })
-    await choices.getByText('1 yes · 1 no · 0 not known', { exact: true }).waitFor()
-    assert.ok(await choices.getByRole('button').isDisabled(), 'the owner stands behind every yes first')
-    await choices.getByRole('checkbox').check()
-    await choices.getByRole('button', { name: 'Record 2 marketing choices', exact: true }).click()
-    await page.getByText('2 marketing choices recorded. No message was sent.', { exact: true }).waitFor()
-    await importer.getByLabel('Customers JSON file', { exact: true }).setInputFiles(file([{ email: firstEmail, name }]))
+    // One person is found by name or email among thousands.
+    const search = page.getByRole('searchbox', { name: 'Search customers', exact: true })
+    await search.fill(secondEmail); await first.waitFor({ state: 'detached' }); await second.waitFor()
+    await search.fill(''); await first.waitFor()
+    await importer.getByLabel('Customer rows · JSON', { exact: true }).fill(JSON.stringify([{ email: firstEmail, name }]))
     await importer.getByRole('button', { name: 'Preview import', exact: true }).click()
     await preview.getByText('0 new · 1 duplicate rows skipped', { exact: true }).waitFor()
     await preview.getByText('Skip existing email', { exact: false }).waitFor()
