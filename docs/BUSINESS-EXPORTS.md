@@ -16,7 +16,7 @@ Supported kinds:
 | `customers` | Contact email and order history derived from locally retained, unerased orders; order IDs, first/last order time and recorded paid/refunded totals. |
 | `contacts` | Everyone in the customer directory or with a marketing choice, whether or not they bought here: name, tags and, for email and SMS, `yes`, `no` or `unknown` with the date and place of the answer. For a yes brought in with proof, that is the proof's own date and source. |
 | `past-orders` | Orders that were closed in another shop and imported as history, with their original shop, number, time, total, tax and refunds. They are not in `orders`. |
-| `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. |
+| `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. `status` is `canceled` for an order that was canceled and refunded before anything was sent. |
 | `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity and prices. |
 | `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. Store credit uses source `store_credit` and records `remainingCreditCents` on the original receipt. |
 | `refunds` | Every refund including drafts, pending, failed and canceled attempts, with line quantities, refund kind, explicit tax treatment/accounting category and approval evidence. `returnCaseId` links inspection-based attempts to the case in `records`. Shipping and goodwill refunds have empty line arrays. Completed store credit refunds identify the original ledger source. |
@@ -27,22 +27,6 @@ Supported kinds:
 | `pier-work` | Original command/order IDs and kind, Pier installation/customer, provider correlation, attempt count, status, timestamps, provider result and safe error code. No intent fingerprint, payload or credential. |
 | `redirects` | Imported product redirects with the legacy `fromPath` and the Stall `productId`. Those mappings also appear under `redirects` in the JSON records and travel in the installation archive. |
 | `records` | JSON containing all supported product and order commercial fields, current/pending product drafts, derived customers, reconciliation and commercial-only `stripeWork` attempt/observation history; order lines/payments/refunds/shipments are nested under each order. |
-
-## Leave for another shop
-
-Take `products`, `contacts`, `past-orders`, `orders`, `lines`, `refunds` and
-`records`, and the stock on hand from Pier. Then check the number of people, the
-yes and no answers and the order totals against the desk before you close anything.
-
-- The files use Stall's own columns. Prices are integer cents, and a product's
-  options, variants and tags are in its `details` cell, so another service needs
-  them rearranged into its own layout first.
-- `products` names each photo but does not hold it. Photos are in the
-  installation archive. Save them from the shop while it is still open.
-- Customer sign-ins, saved baskets and the tie between a payment and later
-  refunds do not move. Refund an order where it was paid.
-- Send news only to people marked `yes`, and take the file on the day you leave,
-  because people can change their answer until then.
 
 Complete JSON includes the same claim records under `parcelClaims`. Installation
 archives restore claim fields and order audit history. Staff IDs remain historical
@@ -68,12 +52,13 @@ Use an [installation archive](BACKUP-RESTORE.md) for restore.
 
 Stall exports facts, not another service's import file. To take a shop elsewhere:
 
-1. Download `products`, `orders`, `customers`, `redirects` and the complete JSON (`records`). Take stock counts and stock history from Pier's own export.
+1. Download `products`, `contacts`, `past-orders`, `orders`, `lines`, `refunds`, `redirects` and the complete JSON (`records`). Take stock counts and stock history from Pier's own export.
 2. Save every product photo from the open shop. The exports name photos and their order but do not contain the picture files.
 3. Write down each readable promotion code. The complete JSON has the rules, dates and limits, but only a digest of the code.
-4. Take customers without a recent order from `customerDirectory` in the complete JSON, and orders from before the move from `customerOrderHistory`. The `customers` and `orders` files leave both out.
-5. Turn these into the file the other service reads. Money is in cents and nested cells are JSON.
-6. Payments and refunds stay in the shop's own Stripe account. Customer sign-ins, open baskets and private order links end with Stall. Keep Stall reachable until the other shop has been checked.
+4. Turn these into the file the other service reads. Money is in cents, and nested cells such as a product's options and variants in `details` are JSON.
+5. Check the number of people, the yes and no answers and the order totals against the desk before you close anything.
+6. Send news only to people marked `yes`, and take `contacts` again on the day you leave, because people can change their answer until then.
+7. Payments and refunds stay in the shop's own Stripe account, so refund an order where it was paid. Customer sign-ins, open baskets and private order links end with Stall. Keep Stall reachable until the other shop has been checked.
 
 There is no row limit or pagination truncation. Export reads all current product
 and order rows using the store readers. It is a current local read, not a
