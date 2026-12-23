@@ -292,7 +292,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "476f2c79e69436719416a912030f5761143a6f734cdbd65c9b2e34c6e1b8d114",
+      "sha256": "cafa2fede7bcd1053199a41da016e860acedc0edb19523a6f4182c2abec89020",
       "executable": false
     },
     "docs/OPERATIONS.md": {
@@ -3888,7 +3888,7 @@
       "executable": false
     },
     "src/site/styles/docs.css": {
-      "sha256": "27ec36e03fe0cd94f27dfb73e940dba38ba384c1eec90dd3b57269b09868bae1",
+      "sha256": "166f972bdb54a313a0f4540ef48754f60ebd0c4e71b09870203103528efe2f4d",
       "executable": false
     },
     "src/site/styles/landing.css": {

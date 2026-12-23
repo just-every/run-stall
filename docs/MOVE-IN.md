@@ -404,8 +404,12 @@ These are Pier's tools, not Stall's. They need the scopes `pier:read` and
 3. `pier.orders.create`:
 
    ```json
-   {"customerId":"<id from step 2>","customerPO":"Etsy 3141592653","warehouse":"<name from step 1>",
-    "lines":[{"itemId":"<id from step 1>","quantity":"1","price":"40.00"}],"idempotency_key":"etsy-<order number>"}
+   {"customerId":"<id from step 2>",
+    "customerPO":"Etsy 3141592653",
+    "warehouse":"<name from step 1>",
+    "lines":[{"itemId":"<id from step 1>",
+              "quantity":"1","price":"40.00"}],
+    "idempotency_key":"etsy-<order number>"}
    ```
 
    Always name the warehouse. Without it Pier saves the order, reserves nothing,

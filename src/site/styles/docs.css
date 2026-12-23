@@ -31,7 +31,7 @@
 .prose strong { font-weight: 650; color: var(--ink); }
 .prose ul { list-style: disc; padding-left: 1.3em; }
 .prose ul li::marker { color: var(--tangerine); }
-.prose ol { counter-reset: step; display: grid; gap: 14px; }
+.prose ol { counter-reset: step; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .prose ol > li { counter-increment: step; position: relative; padding-left: 46px; }
 .prose ol > li::before { content: counter(step); position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--tangerine-press); color: #fff; font: 700 15px/1 var(--font-body); }
 .prose li + li { margin-top: 6px; }
