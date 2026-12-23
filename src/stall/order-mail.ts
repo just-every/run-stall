@@ -9,7 +9,7 @@ import { orderSums } from './order-sums'
 import { canTell, stopCodes, type MailRefusal } from './order-notices'
 import { type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
-export const escapeHtml =(text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
+export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 const plainHtml = (text: string) => `<pre style="font:inherit;white-space:pre-wrap">${text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)}</pre>`
 export const lineDetail = (line: Line, currency: string) => [...(line.variant ? [Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')] : []),
  ...(line.personalization ?? []).map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${money(answer.addOnCents, currency)} each)` : ''}`)]
@@ -32,7 +32,7 @@ async function priorStop(env: Bindings, email: string): Promise<MailRefusal | un
 }
 type OrderMessage = { deliveryId: string; subject: string; text: string; html: string }
 /** One order mail to the customer. A mailbox that said stop is not written to again. */
-async function deliver(env: Bindings, order: Order, message: OrderMessage) {
+export async function deliver(env: Bindings, order: Order, message: OrderMessage) {
  const sender = operatorMail(env)
  if (!sender || !env.MAIL_FROM || !order.customerEmail) return { status: 'rejected' as const, refusal: undefined }
  const refusal = await priorStop(env, order.customerEmail)

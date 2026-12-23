@@ -21,6 +21,11 @@ export async function guestOrder(env:Bindings,token:unknown,orderId?:string):Pro
  const order:Order={...JSON.parse(row.value_json),revision:row.revision}
  return {order,digest:hash,expiresAt:row.expires_at}
 }
+/** A fresh link for one order. Issuing it ends the order's earlier link. */
+export async function newOrderLink(env:Bindings,orderId:string,email:string,seconds:number) {
+ const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join(''),expiresAt=Date.now()+seconds*1000
+ return {token,expiresAt,issue:env.DB.prepare('INSERT INTO st_guest_order_links VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET digest=excluded.digest,email=excluded.email,expires_at=excluded.expires_at').bind(orderId,await tokenDigest(env,token),email.toLowerCase(),expiresAt)}
+}
 /** Rechecked in the cart write transaction so revocation cannot race a copy. */
 export function guestOrderGuard(env:Bindings,access:GuestOrderAccess) {
  return env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_guest_order_links l JOIN st_orders o ON o.id=l.order_id WHERE l.order_id=? AND l.digest=? AND l.expires_at>? AND o.revision=? AND lower(json_extract(o.value_json,'$.customerEmail'))=l.email AND json_extract(o.value_json,'$.erasedAt') IS NULL AND json_extract(o.value_json,'$.payment') IS NOT NULL) THEN 1 ELSE 0 END`).bind(access.order.id,access.digest,Date.now(),access.order.revision)
@@ -51,7 +56,7 @@ export async function guestOrderResponse(request:Request,env:Bindings):Promise<R
   await customerCommit(env,actor,[guard,env.DB.prepare('DELETE FROM st_guest_order_links WHERE order_id=?').bind(original.id),audit(env.DB,actor,original.id,'customer.order-link-revoked')])
   return json({revoked:true,orderId:original.id})
  }
- const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join(''),expiresAt=Date.now()+integer(p.expiresInSeconds??86400,'Link lifetime seconds',1,604800)*1000
- await customerCommit(env,actor,[guard,env.DB.prepare('INSERT INTO st_guest_order_links VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET digest=excluded.digest,email=excluded.email,expires_at=excluded.expires_at').bind(original.id,await tokenDigest(env,token),actor.email.toLowerCase(),expiresAt),audit(env.DB,actor,original.id,'customer.order-link-issued')])
+ const {token,expiresAt,issue}=await newOrderLink(env,original.id,actor.email,integer(p.expiresInSeconds??86400,'Link lifetime seconds',1,604800))
+ await customerCommit(env,actor,[guard,issue,audit(env.DB,actor,original.id,'customer.order-link-issued')])
  return json({token,orderId:original.id,expiresAt:new Date(expiresAt).toISOString()})
 }
