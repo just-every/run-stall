@@ -75,6 +75,21 @@ try {
   const balance=await h.api('/api/stall/account/balances',undefined,{as:buyer})
   assert.equal(balance.creditCents,800)
   assert.equal(balance.ledger.filter(entry=>entry.action==='redeem').length,1)
+  if(width===390) {
+   // Somebody who collects types no address, with store credit as with a card.
+   await h.command('shipping.place',{kind:'pickup',value:{name:'Studio',address:'1 Main St, Portland OR',hours:'Sat 10-4',instructions:'Ring the bell'}})
+   await h.api('/api/stall/customer-balances',{commandId:randomUUID(),type:'issue',email,kind:'credit',amountCents:400,currency:'usd',revision:balance.revision,reason:'Goodwill for a cracked mug',confirmed:true})
+   await page.goto(HOSTED_ORIGIN+'/shop')
+   await page.getByRole('button',{name:'Start a new basket',exact:true}).click()
+   await addShopItem(page,'Blue ceramic mug')
+   await page.getByRole('button',{name:'Use store credit · $12.00 available',exact:true}).click()
+   await page.getByRole('radio',{name:/^Local pickup/}).check()
+   await page.getByText('You collect this order, so no address is needed.',{exact:true}).waitFor()
+   assert.equal(await page.getByLabel('Recipient',{exact:true}).count(),0)
+   await page.getByRole('button',{name:'Review current total',exact:true}).click()
+   await page.getByRole('button',{name:'Pay $12.00 with store credit',exact:true}).click()
+   await receipt.getByText('Paid with store credit',{exact:true}).waitFor()
+  }
   assert.deepEqual(errors,[])
   await page.close()
  }
