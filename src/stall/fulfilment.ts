@@ -4,6 +4,7 @@ import { changed,commit,live,systemAudit } from './access'
 import { sendPickupReady } from './order-mail'
 import { allocateShipment,approvedShipmentLines,assertOriginalPier,decimal,dispatchOrder,fullyReserved,matchesShipment,pierState,remainingShipmentLines,reservedShipmentLines,SCALE } from './pier'
 import { observePierWork } from './pier-work'
+import { parcelTracking } from './parcel-tracking'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
 import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,type Actor,type Approval,type Order } from './model'
@@ -117,9 +118,9 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
   const reference=text(p.reference,'Shipment reference')
   const dispatches=order.shipment?.dispatches
   if(dispatches?.some(dispatch=>dispatch.reference===reference)) fail('SHIPMENT_REFERENCE','This order already has a dispatch with that reference. Enter a distinct reference for this parcel.')
-  const lines=parcelLines(order,p.lines)
+  const lines=parcelLines(order,p.lines),tracking=parcelTracking(p.tracking)
   if(!lines.length) fail('SHIPMENT_QUANTITY','No reserved quantities remain to ship.')
-  return saveOrder(env,{...order,shipment:{id:order.shipment?.status==='draft'?order.shipment.id:crypto.randomUUID(),reference,status:'draft',preparedBy:actorLabel(actor),lines,...(dispatches?{dispatches,fulfilledSkus:order.shipment?.fulfilledSkus}:{})}},'shipment.prepared',actor,'stripe',preparation)
+  return saveOrder(env,{...order,shipment:{id:order.shipment?.status==='draft'?order.shipment.id:crypto.randomUUID(),reference,status:'draft',preparedBy:actorLabel(actor),lines,...(tracking?{tracking}:{}),...(dispatches?{dispatches,fulfilledSkus:order.shipment?.fulfilledSkus}:{})}},'shipment.prepared',actor,'stripe',preparation)
  }
  requirePerson(actor)
  if(order.shipment?.dispatches?.some(dispatch=>dispatch.parcel?.approval.revision===p.revision)) return order

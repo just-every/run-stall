@@ -10,7 +10,7 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 | `menu.save` | `name:"main"\|"footer",items,revision?` | Person saves a menu of up to twelve items, one sub-level. |
 | `search.synonyms` | `groups:[[term,…],…],revision?` | Person replaces the synonym groups. |
 | `search.pin` | `pins:[{query,pinned,boosted}],revision?` | Person replaces the pinned and boosted products for searches. |
-| `shipment.prepare` | `orderId,revision,reference,lines?:[{sku,quantity}]` | Check Pier's existing dispatches, then prepare a parcel from the paid order's reserved quantities. Omit lines to prepare the whole order before any parcel has shipped. |
+| `shipment.prepare` | `orderId,revision,reference,lines?:[{sku,quantity}],tracking?:{trackingCode,trackingUrl?}` | Check Pier's existing dispatches, then prepare a parcel from the paid order's reserved quantities. `tracking` goes to the customer in one email once the approved parcel is dispatched, unless Pier supplies its own. Omit lines to prepare the whole order before any parcel has shipped. |
 | `shipment.approve` | `orderId,revision` | Person approves the exact parcel quantities and reference against the original Pier reservation. Replaying the approved revision observes the same dispatch. |
 | `substitution.propose` | `orderId,revision` | Propose published, same-price replacements from live Pier stock for a paid order with zero original units reserved. |
 | `substitution.approve` | `orderId,revision,offerId` | Authorized staff approves the exact proposal for the shopper's private order page. |

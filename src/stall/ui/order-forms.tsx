@@ -13,6 +13,8 @@ export const remainingQuantity = (order: Order, line: Order['lines'][number]) =>
 export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order; busy: boolean; run: Run; initial?: Shipment; onCancel?: () => void }) {
   const available = order.lines.filter(line => line.itemId && !line.digitalFile).map(line => ({ ...line, max: Math.floor(remainingQuantity(order, line)) })).filter(line => line.max > 0)
   const [reference, setReference] = useState(initial?.reference ?? '')
+  const [code, setCode] = useState(initial?.tracking?.trackingCode ?? ''), [link, setLink] = useState(initial?.tracking?.trackingUrl ?? '')
+  const tracking = code.trim() ? { trackingCode: code.trim(), ...(link.trim() ? { trackingUrl: link.trim() } : {}) } : undefined
   const [quantities, setQuantities] = useState(() => Object.fromEntries(available.map(line => [line.sku, String(initial?.lines ? parcelQuantity(line.itemId!, initial.lines) : line.max)])))
   const lines = available.map(line => ({ sku: line.sku, quantity: Number(quantities[line.sku] ?? 0) })).filter(line => line.quantity > 0)
   const valid = lines.length > 0 && available.every(line => {
@@ -21,11 +23,14 @@ export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order
   })
   async function prepare(event: FormEvent) {
     event.preventDefault()
-    if (valid && await run('shipment.prepare', { orderId: order.id, reference, revision: order.revision, lines })) onCancel?.()
+    if (valid && await run('shipment.prepare', { orderId: order.id, reference, revision: order.revision, lines, ...(tracking ? { tracking } : {}) })) onCancel?.()
   }
   if (!available.length) return null
   return <form className="st-stack st-ship-form" aria-label="Prepare parcel" onSubmit={event => void prepare(event)}>
     <label>Shipping reference<input autoFocus={!!initial} required maxLength={160} value={reference} disabled={busy} placeholder="Carrier and tracking number" onChange={event => setReference(event.target.value)} /></label>
+    <label>Tracking number for the customer (optional)<input maxLength={500} value={code} required={!!link.trim()} disabled={busy} onChange={event => setCode(event.target.value)} /></label>
+    <label>Tracking link (optional)<input type="url" pattern="https://.*" maxLength={1000} value={link} disabled={busy} placeholder="https://" onChange={event => setLink(event.target.value)} /></label>
+    <p className="st-small">With a tracking number, the customer gets one email when you approve the parcel. Without one, Stall sends nothing about it unless a label from Pier brings its own.</p>
     <fieldset disabled={busy}><legend>Quantities in this parcel</legend>
       {available.map(line => <label key={line.sku}>{line.name} ({line.sku})<input type="number" min={0} max={line.max} step={1} value={quantities[line.sku] ?? ''} onChange={event => setQuantities({ ...quantities, [line.sku]: event.target.value })} /></label>)}
     </fieldset>
