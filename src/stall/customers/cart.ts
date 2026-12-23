@@ -40,7 +40,10 @@ function ownership(ctx:CartContext) {return ctx.actor?{sql:'owner_email=?',value
 // Reorders and merchant buy links have their own storefront entry points.
 const storefrontCart = (owner:string) => `SELECT * FROM st_shop_carts WHERE ${owner} AND json_type(value_json,'$.source') IS NULL AND json_type(value_json,'$.reorder') IS NULL AND json_type(value_json,'$.recovery') IS NULL ORDER BY updated_at DESC,rowid DESC LIMIT 1`
 async function storefront(env:Bindings,ctx:CartContext) {
- const own=ownership(ctx),row=await env.DB.prepare(storefrontCart(own.sql)).bind(own.value).first<NativeCart>()
+ const own=ownership(ctx),latest=await env.DB.prepare(storefrontCart(own.sql)).bind(own.value).first<NativeCart>()
+ // A paid basket is finished. The next visit starts with an empty one; a store credit basket still leads to its receipt.
+ const paid=!!latest?.order_id&&!!await env.DB.prepare("SELECT 1 FROM st_orders WHERE id=? AND json_type(value_json,'$.payment')='object' AND json_extract(value_json,'$.payment.source') IS NOT 'store_credit'").bind(latest.order_id).first()
+ const row=paid?null:latest
  const accountEmail=ctx.actor?.email.toLowerCase()
  if(ctx.actor)await customerCommit(env,ctx.actor)
  const guest=accountEmail?await env.DB.prepare(storefrontCart("owner_email IS NULL AND guest_hash=? AND checkout_key IS NULL AND json_extract(value_json,'$.customerEmail')=?")).bind(ctx.guestHash,accountEmail).first<NativeCart>():null

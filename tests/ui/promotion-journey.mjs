@@ -137,7 +137,6 @@ try {
   assert.ok(downloadedCode,'the merchant can retrieve a usable code from the downloaded CSV')
   await capture('PROMO-001-batch-codes',productCard)
   await page.goto(ready.url+'/shop')
-  await page.getByRole('button', { name: 'Start a new basket', exact: true }).click()
   await addShopItem(page, 'Blue ceramic mug')
   await page.getByLabel('Email for your order',{exact:true}).fill('synthetic-stall-4301@example.test')
   await fillShopAddress(page)

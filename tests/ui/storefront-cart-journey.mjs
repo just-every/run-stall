@@ -102,6 +102,10 @@ try {
   assert.equal(guestOrder.shopper.note, 'Please ring the bell')
   assert.equal(guestOrder.shopper.giftMessage, 'Enjoy the mug')
   assert.equal(guestOrder.shopper.giftReceipt, true)
+  // The paid basket is finished, so the same shopper can buy again at once.
+  await mobile.goto(h.origin + '/shop')
+  await addShopItem(mobile, 'Ceramic mug')
+  await mobile.getByText('Ceramic mug × 1', { exact: true }).waitFor()
 
   const { context, page } = await shopper(1440)
   await page.goto(h.origin + '/shop/linen-tee')
