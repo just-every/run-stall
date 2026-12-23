@@ -62,6 +62,7 @@ export function TaxReports() {
   {report&&<>
    <h3>Tax liability</h3><p>{report.period.from} up to {report.period.to}, exclusive · {report.period.timeZone}</p>
    <p>The sales tax you collect belongs to the state. It is not your income.</p>
+   {report.testTransactions>0&&<p>{report.testTransactions===1?'1 record':`${report.testTransactions} records`} from Stripe’s test mode left out. No money moved.</p>}
    {report.openOrders>0&&<Notice>{report.openOrders===1?'1 order has':`${report.openOrders} orders have`} sales tax that Stripe does not hold yet, so this report may miss it. See <a href={`#${taxedSalesId}`}>Taxed sales</a>.</Notice>}
    <div className="st-row"><label>Export level<select value={exportLevel} onChange={event=>setExportLevel(event.target.value)}><option value="state">States</option><option value="month">Months</option><option value="jurisdiction">Jurisdictions</option><option value="transaction">Transactions</option></select></label><button className="st-secondary" disabled={exporting} onClick={()=>void download()}>{exporting?'Preparing export…':'Download CSV'}</button></div>
    <details><summary>Report totals and accounting policy</summary><p>{report.policy}</p><Amounts amounts={report.totals} /></details>

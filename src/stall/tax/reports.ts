@@ -27,9 +27,12 @@ function transaction(row:PostingRow):TaxTransaction {
  const jurisdictions=evidence.filter((j):j is TaxJurisdiction=>j&&['state','county','city','district'].includes(j.level)&&typeof j.name==='string'&&!!j.name.trim()&&j.country==='US'&&j.state===row.destination_state&&typeof j.ratePercent==='string'&&/^\d+(?:\.\d+)?$/.test(j.ratePercent)&&Number.isSafeInteger(j.amountCents)&&Number.isSafeInteger(j.taxableCents))
  return {id:row.id,orderId:row.order_id,kind:row.kind,occurredAt:row.occurred_at,state:row.destination_state,channel:row.channel,grossCents:row.gross_cents,taxableCents:row.taxable_cents,nonTaxableCents:row.nontaxable_cents,exemptCents:row.exempt_cents,shippingCents:row.shipping_cents,taxCents:row.tax_cents,amountCents:row.amount_cents,calculationId:row.calculation_id,originalTransactionId:row.original_transaction_id,jurisdictions,unallocatedTaxCents:row.tax_cents-jurisdictions.reduce((sum,j)=>sum+j.amountCents,0)}
 }
+/** Tax from Stripe's test mode is owed to nobody. A shop that only tests still sees it; from its first live taxed order on, it is left out and counted. */
+const testMode="EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.tax.live')=1) AND EXISTS(SELECT 1 FROM st_orders WHERE id=st_tax_postings.order_id AND json_extract(value_json,'$.tax.live') IS NOT 1)"
 async function postings(env:Bindings,p:Awaited<ReturnType<typeof period>>) {
- const result=await env.DB.prepare('SELECT * FROM st_tax_postings WHERE occurred_at>=? AND occurred_at<? ORDER BY occurred_at,id').bind(p.start,p.end).all<PostingRow>()
- return result.results.map(transaction)
+ const result=await env.DB.prepare(`SELECT *,${testMode} AS left_out FROM st_tax_postings WHERE occurred_at>=? AND occurred_at<? ORDER BY occurred_at,id`).bind(p.start,p.end).all<PostingRow&{left_out:number}>()
+ const counted=result.results.filter(row=>!row.left_out)
+ return {transactions:counted.map(transaction),testTransactions:result.results.length-counted.length}
 }
 function add(amounts:TaxAmounts,t:TaxTransaction) {
  for(const key of ['grossCents','taxableCents','nonTaxableCents','exemptCents','shippingCents','taxCents','amountCents','unallocatedTaxCents'] as const)amounts[key]+=t[key]
@@ -40,7 +43,7 @@ function add(amounts:TaxAmounts,t:TaxTransaction) {
 }
 /** Authorization is enforced by the private API dispatcher before calling reports. */
 export async function taxLiability(env:Bindings,search:URLSearchParams) {
- const p=await period(env,search),[transactions,open]=await Promise.all([postings(env,p),env.DB.prepare(`SELECT count(*) AS orders FROM st_orders WHERE ${stillOpenTax()}`).first<{orders:number}>()]),states=new Map<string,TaxState>(),months=new Map<string,TaxMonth>(),jurisdictions=new Map<string,TaxJurisdictionSummary>(),totals=emptyAmounts(),marketplaceTotals=emptyAmounts()
+ const p=await period(env,search),[{transactions,testTransactions},open]=await Promise.all([postings(env,p),env.DB.prepare(`SELECT count(*) AS orders FROM st_orders WHERE ${stillOpenTax()}`).first<{orders:number}>()]),states=new Map<string,TaxState>(),months=new Map<string,TaxMonth>(),jurisdictions=new Map<string,TaxJurisdictionSummary>(),totals=emptyAmounts(),marketplaceTotals=emptyAmounts()
  for(const t of transactions) {
   const key=JSON.stringify([t.state,t.channel]),state=states.get(key)??{state:t.state,channel:t.channel,...emptyAmounts()}
   add(state,t);add(t.channel==='online'?totals:marketplaceTotals,t);states.set(key,state)
@@ -56,13 +59,13 @@ export async function taxLiability(env:Bindings,search:URLSearchParams) {
    jurisdictions.set(key,entry)
   }
  }
- return {period:p,currency:'USD' as const,totals,marketplaceTotals,states:[...states.values()].sort((a,b)=>a.state.localeCompare(b.state)||a.channel.localeCompare(b.channel)),months:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.state.localeCompare(b.state)||a.channel.localeCompare(b.channel)),openOrders:open?.orders??0,jurisdictions:[...jurisdictions.values()].sort((a,b)=>a.key.localeCompare(b.key)),transactions,
+ return {period:p,currency:'USD' as const,totals,marketplaceTotals,states:[...states.values()].sort((a,b)=>a.state.localeCompare(b.state)||a.channel.localeCompare(b.channel)),months:[...months.values()].sort((a,b)=>a.month.localeCompare(b.month)||a.state.localeCompare(b.state)||a.channel.localeCompare(b.channel)),openOrders:open?.orders??0,testTransactions,jurisdictions:[...jurisdictions.values()].sort((a,b)=>a.key.localeCompare(b.key)),transactions,
   policy:'Refunds and adjustments belong to their provider-observed posting date. Amounts are signed; net tax equals collected tax plus refund tax plus adjustments. Totals cover sales Stall recorded through its own checkout; marketplace-facilitated sales, whose tax the marketplace collected and remitted, appear as separate state rows and in their own totals and are never added to those. Sale jurisdiction totals use the named provider breakdown. Stripe names no jurisdiction on a reversal, so refund tax is split pro rata over the provider breakdown of the original sale by what remains unreversed; any tax without a named jurisdiction is shown separately. Taxable bases at different jurisdiction levels overlap and must not be added together.'}
 }
 export type TaxLiabilityReport=Awaited<ReturnType<typeof taxLiability>>
 
 export async function taxNexus(env:Bindings,search:URLSearchParams) {
- const p=await period(env,search),[transactions,configuration]=await Promise.all([postings(env,p),readTaxConfiguration(env)])
+ const p=await period(env,search),[{transactions},configuration]=await Promise.all([postings(env,p),readTaxConfiguration(env)])
  const states=configuration.thresholds.map(threshold=>{
   const rows=transactions.filter(t=>t.state===threshold.state&&t.kind!=='adjustment'),sales=rows.filter(t=>t.kind==='sale'),refunds=rows.filter(t=>t.kind==='refund')
   const grossSalesCents=sales.reduce((n,t)=>n+t.grossCents,0),refundGrossCents=refunds.reduce((n,t)=>n+t.grossCents,0),netGrossCents=grossSalesCents+refundGrossCents,count=new Set(sales.map(t=>t.orderId)).size

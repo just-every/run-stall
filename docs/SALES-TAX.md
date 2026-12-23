@@ -4,7 +4,7 @@
 
 With taxed sales on, Stripe Tax works out the tax for the buyer's address. The buyer pays it, Stripe Tax records it, and a refund takes it back.
 
-**Nobody has tried this with real money yet.** It was built from Stripe's documentation, tested against a simulated Stripe, and tried once in Stripe's test mode. [Try one small order](#try-one-small-order) before you rely on it.
+**Nobody has tried this with real money yet.** It was built from Stripe's documentation and tested against a simulated Stripe. Only an earlier version was tried once in Stripe's test mode. [Try one small order](#try-one-small-order) before you rely on it.
 
 ## What you need first
 
@@ -23,7 +23,7 @@ A payment page that a buyer opened before you turned taxed sales on stays payabl
 
 ## What Stripe charges
 
-Stripe charges for Stripe Tax. Its price list in December 2026 said $0.50 for each paid order sent to a state where you are registered, with 10 calculations included, and $0.05 for each further calculation. Stall asks for a calculation each time a buyer reviews the tax, also when the buyer then does not pay. A refund does not give the fee back. Stripe sets the price: read [stripe.com/tax/pricing](https://stripe.com/tax/pricing) first.
+Stripe charges for Stripe Tax. As far as Stall knows, in December 2026 that was $0.50 for each paid order sent to a state where you are registered, with 10 calculations included, and $0.05 for each further calculation. Stall asks for a calculation each time a buyer reviews the tax, also when the buyer then does not pay. A refund does not give the fee back. Stripe sets the price: read [stripe.com/tax/pricing](https://stripe.com/tax/pricing) first.
 
 One visitor can ask for at most 20 calculations a minute.
 
@@ -113,6 +113,8 @@ Stall can cancel or refund a taxed order only once its tax is recorded. The one 
 - the counties, cities and districts Stripe names, and each transaction with its order
 
 A sale that was recorded late counts on the day it was paid. A refund counts on the day Stripe took the tax back. That can be a later month than the sale.
+
+From your first live taxed order on, the report leaves out orders paid in Stripe's test mode, and says how many records that were.
 
 Orders whose tax is still open are not in the report. It says how many there are. Settle them before you file.
 

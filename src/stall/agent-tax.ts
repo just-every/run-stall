@@ -142,7 +142,7 @@ function reportTool(env: Bindings) {
    months: list(fields({ month: { type: 'string', pattern: '^\\d{4}-\\d{2}$' }, state: string, channel: { enum: ['online', 'marketplace'] }, ...amounts })),
    totals: { ...fields(amounts), description: 'The shop’s own sales. The owner owes this tax.' },
    marketplaceTotals: { ...fields(amounts), description: 'Sales whose tax a marketplace collected and paid itself. The shop does not owe it again.' },
-   testTaxCents: { ...cents, description: 'Part of totals.netTaxCents that comes from Stripe test payments. No money moved, and it is owed to nobody.' },
+   testTaxCents: { ...cents, description: 'Part of totals.netTaxCents that comes from Stripe test payments. No money moved, and it is owed to nobody. From the first live taxed order on, test payments are left out and this is 0.' },
    openOrders: { ...count, description: 'Paid orders whose tax Stripe does not hold yet, from any date. Their tax may be missing here.' },
    note: string,
   }),
