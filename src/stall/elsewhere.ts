@@ -12,9 +12,10 @@ type PierOrder = { id: string; createdAt: string; channel: string; customerPO?: 
 const words = (value: unknown, name: string, max: number) => text(value, name, max).replace(/\s+/g, ' ')
 const left = (line: PierLine) => decimal(line.quantity) - decimal(line.dispatched) - decimal(line.cancelled)
 
-/** Pier's order for this sale that did not come from here: a person or an agent entered it there, under the same place and number or the number alone. */
-const enteredInPier = (orders: PierOrder[] | undefined, label: string, reference: string) => orders?.find(order => typeof order.customerPO === 'string'
- && [label, reference].some(known => known.toLowerCase() === order.customerPO!.trim().replace(/\s+/g, ' ').toLowerCase()) && order.lines.some(line => decimal(line.cancelled) < decimal(line.quantity)))
+/** Pier's order for this sale that did not come from here: a person or an agent entered it there, under the same place and number.
+ * The number alone says too little. Another customer's order can carry it, and then this sale would stay on the shelf. */
+const enteredInPier = (orders: PierOrder[] | undefined, label: string, itemIds: string[]) => orders?.find(order => typeof order.customerPO === 'string'
+ && order.customerPO.trim().replace(/\s+/g, ' ').toLowerCase() === label.toLowerCase() && order.lines.some(line => itemIds.includes(line.itemId) && decimal(line.cancelled) < decimal(line.quantity)))
 
 /** Sales recorded for other places: where, which parcels nobody has marked as sent, and what sold there since a day. */
 export async function otherPlaces(db: D1Database, orders: PierOrder[], since: string) {
@@ -49,7 +50,7 @@ export async function sellElsewhere(env: Bindings, input: ElsewhereSale) {
  } else {
   // A lost answer is asked for again under the same command. Pier may have set the goods aside already.
   if (!work) {
-   const entered = enteredInPier(state.orders, label, reference)
+   const entered = enteredInPier(state.orders, label, lines.map(line => line.itemId))
    if (entered) fail('ELSEWHERE_IN_PIER', `Pier already has an order for ${label}, entered there and not with this call. Its goods are off the shelf, so nothing was taken off again. Mark that order as sent in Pier.`)
    for (const line of lines) {
     const paid = BigInt(paidHere(line.itemId)) * SCALE, counted = decimal(line.available), free = counted > paid ? counted - paid : 0n

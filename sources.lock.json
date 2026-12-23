@@ -4228,7 +4228,7 @@
       "executable": false
     },
     "src/stall/elsewhere.ts": {
-      "sha256": "c2226bd19fc934b7310e14c0695a1ecfe5d26a0fc4fa2e69f78e9bd70c4c4e09",
+      "sha256": "2b83716d08af374b6218070c09607e920551abfcea752552c1719e98f5514289",
       "executable": false
     },
     "src/stall/erasure.ts": {
@@ -5436,7 +5436,7 @@
       "executable": false
     },
     "tests/agent-elsewhere.mjs": {
-      "sha256": "76fbd2be872d2a070aa89d3a8c6e6aa3cccbc4a92a3458cec14332619ffb5ba3",
+      "sha256": "40dcecbea863c00d01bb4e0aba0d4e170df2729a8fba92e42999802b8ccea502",
       "executable": false
     },
     "tests/agent-fixture.mjs": {

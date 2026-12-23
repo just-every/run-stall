@@ -46,6 +46,9 @@ export async function checkSoldElsewhere({ shop, stock, edge, secret, sku, produ
  stock.setAvailable(sku, '5')
  stock.orders.set('desk', { id: 'desk', customerId: 'etsy', customerPO: 'ETSY  9988776655', lines: [{ id: 'desk-0', itemId: stock.items[0].id, quantity: '1', reserved: '1', dispatched: '0', cancelled: '0' }] })
  assert.equal(await refused('9988776655'), 'elsewhere_in_pier')
+ // Another customer's order that carries the bare number is no reason to leave a sold piece on the shelf.
+ stock.orders.set('trade', { ...stock.orders.get('desk'), id: 'trade', customerPO: '1001' })
+ assert.equal((await tell('1001')).status, 'set_aside')
  stock.orders.get('desk').lines[0].cancelled = '1'
  assert.equal((await tell('9988776655')).alreadyRecorded, false)
 }
