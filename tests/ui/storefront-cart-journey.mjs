@@ -239,6 +239,7 @@ try {
   assert.equal((await deliverWebhook(h, secret, edge.pay(digitalSession.id))).response.status, 200)
   await digital.page.goto(h.origin + '/order?checkout=success&orderId=' + digitalSession.client_reference_id)
   await expect(digital.page.getByRole('link', { name: 'Download pattern.zip' })).toBeVisible()
+  await expect(digital.page.getByText('Order number: ' + digitalSession.client_reference_id.slice(0, 8), { exact: true })).toBeVisible()
   await digital.context.close()
   assert.deepEqual(errors, [])
   console.log('PASS CART-001 guest purchase, persistent browser cart, matching-account handoff, repricing, pre-order failure and checkout recovery at desktop and phone widths')
