@@ -13,9 +13,11 @@ export function legacyHandle(source: string): string {
 }
 
 export const collectionPath = (handle: string) => `/shop?collection=${handle}`
-/** What a Shopify product or collection address pointed at, from a canonical path. */
+/** What a Shopify or WooCommerce product or collection address pointed at, from a canonical path. */
 export function legacyPath(path: string): { kind: 'product' | 'collection'; name: string } | null {
- const product = /^(?:\/collections\/[^/]+)?\/products\/([^/]+)$/.exec(path), collection = /^\/collections(?:\/([^/]+))?$/.exec(path)
+ const product = /^(?:(?:\/collections\/[^/]+)?\/products|\/product)\/([^/]+)$/.exec(path)
+ // A WooCommerce category address names its parents first: /product-category/bags/panniers.
+ const collection = /^\/collections(?:\/([^/]+))?$/.exec(path) ?? /^\/product-category(?:\/[^/]+)*?\/([^/]+)$/.exec(path)
  return product ? { kind: 'product', name: decodeURIComponent(product[1]) } : collection ? { kind: 'collection', name: decodeURIComponent(collection[1] ?? 'all') } : null
 }
 
