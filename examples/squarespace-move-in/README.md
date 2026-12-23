@@ -28,9 +28,10 @@ export stops the script and says which.
 | `products-for-stall.csv` | **Move in** in Stall, in the column layout of its full product import |
 | `pier-items.csv`, `pier-locations.csv`, `pier-positions.csv` | Pier's reviewed import |
 | `customers-N.json`, `consent-N.json`, `history-N.json` | Stall's customer imports, 200 rows each |
+| `yes-to-confirm-N.json` | People who said yes to marketing, with the date Squarespace noted, for the owner to confirm in **Import marketing choices** |
 | `open-orders.json` | Orders paid and not yet sent, for **Open orders** |
 | `stock.csv` | Opening stock beside Squarespace's own figure, to check against the shelf |
-| `report.json` | Totals to check, what finishes in Squarespace, what does not move and whose consent needs proof |
+| `report.json` | Totals to check, what finishes in Squarespace, what does not move and whose yes to marketing has no date |
 
 `tests/squarespace-move-in.mjs` moves a small invented shop into the built
 Worker. Its column names follow public descriptions of the exports. They are
