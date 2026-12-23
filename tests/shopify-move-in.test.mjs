@@ -68,6 +68,7 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
   RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, email: person.email, keys }) }),
  outboundService: async request => {
   const url = new URL(request.url)
+  if (url.searchParams.get('name') === 'away.shopify.com') return new Response('no network')
   if (url.hostname === 'cloudflare-dns.com') return Response.json({ Status: 0, Answer: url.searchParams.get('type') === 'A' ? [{ type: 1, data: url.searchParams.get('name') === 'inside.example.test' ? '10.0.0.5' : '23.227.38.33' }] : [] })
   if (url.pathname === '/film.mp4') return new Response(Buffer.from('\0\0\0\x18ftypmp42\0\0\0\0'))
   if (url.hostname === 'cdn.shopify.com') { assert.equal(url.searchParams.get('width'), '1600'); return new Response(photo, { headers: { 'content-type': 'image/png' } }) }
@@ -109,6 +110,7 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  for (const url of ['http://cdn.shopify.com/a.png', 'https://127.0.0.1/a.png', 'https://[::1]/a.png', 'https://localhost/a.png', 'https://inside.example.test/a.png', 'https://user:pass@cdn.shopify.com/a.png'])
   assert.ok((await shop.request('/api/stall/media/copy', { method: 'POST', body: { url } })).status >= 400, url)
  assert.equal((await shop.api('/api/stall/media/copy', { url: 'https://cdn.shopify.com/film.mp4' }, { status: 409 })).error.code, 'MEDIA_TYPE')
+ assert.equal((await shop.api('/api/stall/media/copy', { url: 'https://away.shopify.com/a.png' }, { status: 502 })).error.code, 'PHOTO_UNREACHABLE')
  assert.equal((await shop.db.prepare('SELECT count(*) AS n FROM st_media').first()).n, 0, 'nothing refused is kept')
  const spare = shop.db.prepare("INSERT INTO st_media SELECT printf('00000000-0000-8000-8000-%012d',value),'image','image/png',1,'AA==','2026-01-01' FROM json_each(?)")
  await spare.bind(JSON.stringify(Array.from({ length: 2000 }, (_, i) => i))).run()
