@@ -109,7 +109,7 @@ export async function tellOwner(env: Bindings, orderId: string) {
   const text = [
    ...(order.analyticsExcluded === 'test' ? ['This is a test payment. No money moved.', ''] : []),
    ...order.lines.flatMap(line => [`${line.quantity} × ${line.name}`, ...lineDetail(line, order.currency).map(detail => `   ${detail}`)]),
-   '', `Total: ${total}`,
+   '', `Total: ${total}`, `Order: ${orderNumber(order)}`,
    ...(short ? ['', 'There is not enough stock for this order. It is paid, so decide what to do before you promise a delivery.'] : []),
    ...(open ? ['', 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
    '', `Open your shop desk: ${env.AUTH_ORIGIN}/app`,

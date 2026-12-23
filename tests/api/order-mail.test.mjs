@@ -53,7 +53,7 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   await deliverWebhook(h, secret, paid)
   assert.equal(told().length, before + 1)
   assert.match(told().at(-1).subject, /^New order: \$/)
-  assert.match(told().at(-1).text, /^This is a test payment\. No money moved\.\n\n2 × Blue ceramic mug\n\nTotal: \$[\d.]+\n\nOpen your shop desk: https:\/\/\S+\/app$/)
+  assert.match(told().at(-1).text, /^This is a test payment\. No money moved\.\n\n2 × Blue ceramic mug\n\nTotal: \$[\d.]+\nOrder: [0-9a-f]{8}\n\nOpen your shop desk: https:\/\/\S+\/app$/)
   assert.equal((await send(held, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
 
   // A reply address the owner can fix behaves the same way.
