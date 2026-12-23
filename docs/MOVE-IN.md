@@ -429,8 +429,57 @@ If a later edit blocks resume, review undo for the job and start a dry run
 with a new source namespace. The new preview reflects the current catalog.
 
 The source export omits additional product information, reviews, featured
-images, image alt text and variant images. Customer and order history, refunds,
-content, redirects and a full cutover need separate migration work.
+images, image alt text and variant images. To bring variants, photos, customers,
+orders and stock too, use the next section instead.
+
+## Move a whole Squarespace shop
+
+An agent can do the preparation and the checks from exported files. Each upload
+and approval is made by a signed-in owner or administrator.
+[examples/squarespace-move-in](../examples/squarespace-move-in/README.md) names
+the three exports and the files made from them.
+
+1. **Decide what moves.** Goods that are sent in a parcel fit. A class, course
+   or appointment does not: it has a date and a limit on places, and Stall keeps
+   neither. Leave those in Squarespace, or in a booking service. While Squarespace
+   still sells them, keep paying for its plan. A download can be sold here, but
+   Squarespace leaves downloads out of its export, so add it by hand.
+2. **Mend the source.** Give every product and option its own SKU in Squarespace.
+   Two products must not share one.
+3. **Export and prepare.** Run `prepare.mjs` and check its totals: orders and
+   paid money in the export equal history, open orders, orders that finish in
+   Squarespace and orders without an email address.
+4. **Stock.** Import the `pier-*.csv` files through Pier's reviewed import.
+   Squarespace takes a unit off Stock when an order is paid. Opening stock is that
+   figure plus the units in the orders that move, so what can be sold stays the
+   same. Count anything marked Unlimited by hand. The export has no cost, so
+   stock opens at no cost.
+5. **Products.** Upload `products-for-stall.csv` to **Shop desk → Move in**,
+   preview, copy the photos, preview again and apply. The file uses Shopify's
+   column layout, so the review calls it a Shopify file. Visible products with
+   stock items in Pier are published; hidden ones arrive as drafts.
+6. **Shipping and codes.** Neither is in an export. Set each up by hand.
+7. **People.** Customers, consent, then history. Every no comes along.
+   `report.json` lists each yes with the date and source Squarespace shows. The
+   owner decides whether that is proof before anyone is marked subscribed.
+8. **Cut over.** Close the goods pages in Squarespace, export once more and
+   prepare again. Move `open-orders.json` in **Open orders**. From then on send
+   those orders only from Stall. Point the domain last.
+
+A product keeps its slug, so `/<store page>/p/<slug>` leads to the same product
+here once the domain points to Stall. If classes stay in Squarespace, give that
+site its own address, such as `classes.` in front of your domain, first.
+
+These finish in Squarespace: classes and downloads, orders that mix them with
+goods, pickups, partly refunded orders, orders to a country the shop does not
+deliver to, and orders with an item without its own SKU. Import each as history
+when it has settled. Refund a moved order in Squarespace, where it was paid, and
+record that refund in Stall.
+
+These stay behind: gift cards and what is still owed on them, weights (the
+export does not name their unit), phone numbers, saved addresses, pages, posts,
+forms, reviews and mail campaigns. Keep the Squarespace site until the last
+order there has settled and no gift card is owed.
 
 ## Complete native catalog files
 

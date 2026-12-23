@@ -12,12 +12,13 @@ import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../src/m
 import { installation } from './api/harness.mjs'
 import { solidPng, stripeEdge } from './api/network.mjs'
 import { pierInstallation } from './api/pier.mjs'
+import { squarespaceMove } from './squarespace-move-in.mjs'
 
 const sum = values => values.reduce((total, value) => total + value, 0)
 const trace = process.env.MOVE_IN_TRACE
 const exportsOf = files => ({ customers: files['customers_export.csv'], orders: files['orders_export.csv'], inventory: files['inventory_export.csv'], products: files['products_export.csv'] })
 
-test('An order the old shop still owes something on stays there, and opening stock starts from Available', () => {
+test('An order the old shop still owes something on stays there, and opening stock starts from Available', { timeout: 180_000 }, async t => {
  const { files, settings } = company('2026-12-21', { fixed: true }), source = exportsOf(files), stay = settings.openReturn.order
  const plain = prepare(source, [stay]), all = rows(source.orders), [unpaid, cancelled, returned] = plain.history.flat().filter(order => order.status === 'shipped')
  const mend = { [unpaid.recordId]: { 'Financial Status': 'pending' }, [cancelled.recordId]: { 'Cancelled at': cancelled.createdAt }, [returned.recordId]: { 'Cancelled at': returned.createdAt, 'Financial Status': 'refunded', 'Refunded Amount': String(returned.totalCents / 100) } }
@@ -46,6 +47,7 @@ test('An order the old shop still owes something on stays there, and opening sto
  const refused = prepare(abroad, [stay])
  assert.deepEqual([refused.open.length, refused.history.length, new Set(refused.finish.map(entry => entry.why))], [0, 0, new Set(['is not in US dollars'])])
  assert.ok(refused.left.some(entry => entry.what === 'orders in AUD' && entry.count === 908))
+ await squarespaceMove(t)
 })
 
 test('A whole Shopify shop moves in, its unsent orders ship once and its old addresses still lead somewhere', { timeout: 240_000 }, async t => {

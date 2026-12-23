@@ -570,9 +570,9 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
   **Status:** partial.
 
-  **Current evidence:** `tests/api/squarespace-imports.mjs` proves reviewed draft-only apply, source coverage, exact source custody, protected native work, replay and selective undo through the HTTP endpoints. `tests/ui/review-import-journey.mjs` exercises the Squarespace upload, exclusions, resume and replay through the emitted Worker. See `docs/MOVE-IN.md` for the supported columns and limits.
+  **Current evidence:** `tests/api/squarespace-imports.mjs` proves reviewed draft-only apply, source coverage, exact source custody, protected native work, replay and selective undo through the HTTP endpoints. `tests/ui/review-import-journey.mjs` exercises the Squarespace upload, exclusions, resume and replay through the emitted Worker. `tests/squarespace-move-in.mjs`, run by `tests/shopify-move-in.test.mjs`, moves variants, photos, stock, customers, refusals of marketing, history and unsent orders from invented exports through `examples/squarespace-move-in/prepare.mjs` into the built Worker and a real Pier. See `docs/MOVE-IN.md` for the supported columns and limits.
 
-  **Remaining gap:** The native Products CSV stages single-SKU physical listings. Variants, owned media, customers, orders, refunds, content, redirects, supplemental mappings and API-based cutover remain outstanding.
+  **Remaining gap:** The upload in the shop itself stages single-SKU physical listings; the rest needs the preparation script. No real export has been read. Classes, downloads, gift card balances, content, pickups and Canadian orders still to be sent, supplemental mappings and API-based cutover remain outstanding.
 
 - **MIGRATE-003 — BigCommerce migration.** A BigCommerce merchant migrates catalog and options and variants and media and categories, customer and address and consent data, orders and transactions and refunds and shipments, coupons and gift liabilities and redirects using reviewed export and API mappings. App-owned fields and unsupported objects are listed for explicit mapping. Original IDs and USD totals reconcile and a cutover delta preserves later work without importing source authority or replaying commerce effects.
 
