@@ -312,7 +312,7 @@
       "executable": false
     },
     "docs/RETURNS.md": {
-      "sha256": "dc181d065cf8ab02b8a51c36521e7b9004f3a79e58164f1a97d5051e1bf21ae7",
+      "sha256": "7c784f36f6743f259908164293e1ac7bb76981fd3f322406f1fba49edc40bbf2",
       "executable": false
     },
     "docs/RISK-REVIEW.md": {
@@ -4612,7 +4612,7 @@
       "executable": false
     },
     "src/stall/returns/cases.ts": {
-      "sha256": "728801dce230bd86388de2f9a7bde23a79d8c67e7a0d72982e3c2c9c3070d157",
+      "sha256": "d7ae78ef072fb4a72f7c40bca0f79ecef06d6668f37e7135ef7fea5f1f07daf2",
       "executable": false
     },
     "src/stall/returns/decide.ts": {
@@ -5580,7 +5580,7 @@
       "executable": false
     },
     "tests/api/returns.test.mjs": {
-      "sha256": "e18a580d1cbcae3c5ef07b1a746e9de01db9b59949dc4e8cda985327698a6dbc",
+      "sha256": "d2394c5fa45ec59f06beedcc9694f2d26dce75e670ac3b923182b0d3ac2f3a78",
       "executable": false
     },
     "tests/api/reviews.test.mjs": {

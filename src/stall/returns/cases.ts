@@ -95,7 +95,10 @@ export async function openCase(env:Bindings,who:Requester,p:any) {
  const routine=kind==='return'&&!note&&!attached.length&&routineLines(lines)&&
   await env.DB.prepare('SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0').first()
  const notice=who.byShop?shopRecorded:routine?routineNotice:received[kind as keyof typeof received]
- const fingerprint=await digest(JSON.stringify([order.id,kind,lines.map(l=>[l.sku,l.quantity,l.toSku??null]).sort(),...(who.byShop?['shop']:[])])),id=crypto.randomUUID(),at=new Date().toISOString()
+ // Sending an open request again is the same request. Asking once more after its answer is a new one; an accepted cancellation ends the order.
+ const asked=(all:CaseLine[])=>all.map(l=>[l.sku,l.quantity,l.toSku??null]).sort(),wanted=JSON.stringify(asked(lines))
+ const answered=cases.filter(c=>c.kind===kind&&(c.state==='refused'||c.state==='accepted'&&kind!=='cancellation')&&JSON.stringify(asked(JSON.parse(c.lines_json)))===wanted).length
+ const fingerprint=await digest(JSON.stringify([order.id,kind,asked(lines),...(who.byShop?['shop']:[]),...(answered?[answered]:[])])),id=crypto.randomUUID(),at=new Date().toISOString()
  const open=cases.filter(c=>['requested','accepted'].includes(c.state)).length
  await who.write([
   env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN (SELECT COUNT(*) FROM st_return_cases WHERE order_id=? AND state IN (\'requested\',\'accepted\'))=? THEN 1 ELSE 0 END').bind(order.id,open),
