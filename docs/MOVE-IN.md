@@ -319,9 +319,10 @@ both places, so read [what stays by hand](#selling-in-both-places) first.
    Etsy's file has one price and one count for all sizes of a piece, no listing
    number, and often a missing or shared SKU.
 3. **Fill it in.** Count the shelf and write the price and count of each size.
-   Read every row with a **Check**. Shorten the names. Write `no` under **Move**
-   for reserved listings and downloads, and for pieces there is only one of if
-   they stay on Etsy alone. Write `draft` for a piece that needs a name or an
+   Read every row with a **Check**. Shorten the names. Write `etsy` under **Move**
+   for pieces there is only one of: they are counted in Pier and stay for sale on
+   Etsy alone. Write `no` for reserved listings and downloads, which have no shelf
+   to count. Write `draft` for a piece that needs a name or an
    initial from the buyer: Etsy's file does not say which these are, and applying
    the file publishes every piece that is not a draft.
 4. **Prepare.** Run the same command again. It names what is still missing, or
@@ -329,12 +330,18 @@ both places, so read [what stays by hand](#selling-in-both-places) first.
    ("message me on Etsy"), the product arrives as a draft. Rewrite those texts in
    your copy of the Etsy file and run it again, or edit the drafts in Products.
 5. **Stock.** In Pier, open **Imports**, then **Import Pier native CSV instead**,
-   and take the three `pier-*.csv` files through its review.
+   and take the three `pier-*.csv` files through its review. For the source write
+   `etsy`, version `1`, filters `all`, mapping revision `1`, the time you downloaded
+   the files and your own time zone, and give each file its record type:
+   `items`, `locations` or `positions`.
 6. **Products.** Upload `products.csv` to **Shop desk → Move in**, copy the
    photos while the Etsy listings still exist, preview again and apply. The
    preview calls the file a Shopify export because it uses the same columns.
 7. **Drafts.** Under **Products**, add the field for the name or initial, rewrite
    the texts that name Etsy, and publish each draft.
+8. **Etsy's numbers.** Before you tell anyone about the shop, correct every
+   quantity on Etsy that `report.json` lists under `correctOnEtsy`. Where the
+   shelf holds none, deactivate the listing.
 
 These do not come across from Etsy:
 
@@ -350,16 +357,27 @@ These do not come across from Etsy:
 Stall and Pier have no connection to Etsy. The shelf is one, and the two counts
 agree only while someone corrects them:
 
-- After every Etsy sale, take the piece off the shelf in Pier at once. Enter a
-  sales order there for one customer such as "Etsy sales", with Etsy's order
-  number, and dispatch it when the parcel goes. The shop here shows the lower
-  count as soon as the order is saved. Do not enter the sale in Stall: it would
-  count as the shop's own.
-- After every sale here, lower the quantity on Etsy. `report.json` lists where
-  Etsy's count and the shelf differ on the first day.
+- After every Etsy sale, tell your agent at once: what sold and Etsy's order
+  number. It takes the piece off the shelf with one call,
+  [`stall.sale.elsewhere`](agents.md#record-a-sale-made-in-another-place), and the
+  shop here shows the lower count straight away. Telling it twice changes nothing.
+  Tell it again when the parcel has left. A market or a shop counter works the same
+  way, with its date as the number.
+- Without an agent, enter a sales order in Pier for one customer such as "Etsy
+  sales", with Etsy's order number. Name the warehouse, or nothing is set aside.
+  Dispatch it when the parcel goes. Do not enter the sale in Stall: it would count
+  as the shop's own.
+- After every sale, here or there, set the quantity on Etsy to what is left. The
+  agent's morning list has that number for each piece that sold.
 - A piece there is only one of can be sold twice in the time between. Offer it in
   one place, or be ready to [cancel the second order](ORDERS.md#cancel-an-order-you-cannot-send)
-  and refund it.
+  and refund it. To offer it here instead, deactivate it on Etsy first and then
+  add it under **Products** with the SKU it has in Pier. To keep it for Etsy, take it off
+  sale here first. The morning list names every piece on the shelf that this shop
+  does not offer.
+- When an Etsy order is cancelled before it left, cancel its order in Pier; when
+  a parcel comes back, record the return there. Either puts the piece back on the
+  shelf. Then correct Etsy's quantity.
 - Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
   the fees of each.
 

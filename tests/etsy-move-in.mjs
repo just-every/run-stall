@@ -17,22 +17,24 @@ const shop = [
  listing('Leaf drops | Earrings', { IMAGE1: photo(4), SKU: 'EAR-2', DESCRIPTION: 'Questions? Message me on Etsy.' }),
  listing('Pebble studs | Earrings', { IMAGE1: photo(5), SKU: 'EAR-2' }),
  listing('RESERVED for a friend', { IMAGE1: photo(6) }),
+ listing('Storm cuff | Bracelet', { IMAGE1: photo(7) }),
 ]
 const file = csv(head, shop), listings = readListings(file)
 const sheet = change => csv(pieceColumns, pieces(listings).map(row => change(Object.fromEntries(pieceColumns.map((name, n) => [name, row[n]])))))
-const filled = sheet(row => ({ ...row, Price: row.Value === '7' ? '44.00' : row.Price || '40.00', 'On the shelf': { 6: '2', 7: '4' }[row.Value] ?? row['On the shelf'], Move: /^RESERVED/.test(row['Etsy title']) ? 'no' : /^Pebble/.test(row.Name) ? 'draft' : 'yes' }))
+const filled = sheet(row => ({ ...row, Price: row.Value === '7' ? '44.00' : row.Price || '40.00', 'On the shelf': { 6: '2', 7: '4' }[row.Value] ?? (/^Storm/.test(row.Name) ? '0' : row['On the shelf']), Move: /^RESERVED/.test(row['Etsy title']) ? 'no' : /^Storm/.test(row.Name) ? 'etsy' : /^Pebble/.test(row.Name) ? 'draft' : 'yes' }))
 
 /** What Etsy leaves out is asked for, never guessed. */
 export function etsyCountSheet() {
  const all = rows(sheet(row => row))
  assert.deepEqual(all.map(row => [row.Name, row.Value, row.SKU, row.Price, row['On the shelf']]), [
   ['Fern band', '6', 'FERN-BAND-6', '', ''], ['Fern band', '7', 'FERN-BAND-7', '', ''], ['Moon & star studs', '', 'EAR-1', '40.00', '1'],
-  ['Leaf drops', '', 'LEAF-DROPS', '40.00', '1'], ['Pebble studs', '', 'PEBBLE-STUDS', '40.00', '1'], ['RESERVED for a friend', '', 'RESERVED-FOR-A-FRIEND', '40.00', '1']])
+  ['Leaf drops', '', 'LEAF-DROPS', '40.00', '1'], ['Pebble studs', '', 'PEBBLE-STUDS', '40.00', '1'], ['RESERVED for a friend', '', 'RESERVED-FOR-A-FRIEND', '40.00', '1'], ['Storm cuff', '', 'STORM-CUFF', '40.00', '1']])
  assert.throws(() => prepare(listings, sheet(row => row)), /"Fern band": fill in Price for 6, 7\. Etsy's file shows 40\.00.*\n.*"Fern band": count and fill in On the shelf for 6, 7/)
  assert.throws(() => prepare(listings, filled, 'Main', { currency: 'eur' }), /priced in USD and this shop sells in EUR/)
  const ready = prepare(listings, filled)
- assert.deepEqual([ready.left, ready.mentions, ready.totals.units], [['RESERVED for a friend'], ['Leaf drops'], 9])
- assert.deepEqual(ready.corrections, [{ listing: 'Fern band, Sterling Silver Ring, Gift for Her', etsyShows: 7, shelfHolds: 6 }], 'two counts of one shelf that disagree are named')
+ assert.deepEqual([ready.left, ready.onlyOnEtsy, ready.mentions, ready.totals.units], [['RESERVED for a friend'], ['Storm cuff | Bracelet'], ['Leaf drops'], 9])
+ assert.ok(ready.stock.some(({ sku }) => sku === 'STORM-CUFF') && !ready.products.includes('STORM-CUFF'), 'a piece kept on Etsy alone is counted in Pier and gets no product')
+ assert.deepEqual(ready.corrections, [{ listing: 'Fern band, Sterling Silver Ring, Gift for Her', etsyShows: 7, shelfHolds: 6 }, { listing: 'Storm cuff | Bracelet', etsyShows: 1, shelfHolds: 0 }], 'two counts of one shelf that disagree are named')
  const sold = csv(['Sale Date', 'Order ID', 'Status', 'Date Shipped', 'Order Total', 'Ship Country'], [
   { 'Sale Date': '12/30/25', 'Order ID': '1', Status: 'Completed', 'Date Shipped': '12/31/2025', 'Order Total': '20.10' }, { 'Sale Date': '01/02/26', 'Order ID': '2', Status: 'Processing', 'Order Total': '30.00', 'Ship Country': 'Canada' }])
  assert.deepEqual(sales([sold, sold]), { orders: 2, years: { 2025: { orders: 1, orderTotalCents: 2010 }, 2026: { orders: 1, orderTotalCents: 3000 } }, unsent: [{ order: '2', sold: '2026-01-02', total: '30.00', country: 'Canada' }] })
