@@ -504,7 +504,7 @@ test('free shipping promotions reserve real checkout budgets atomically and rede
   assert.ok(!JSON.stringify(await h.api(base)).includes(input.code));
  } finally {await h.close();await pier.close()}
 });
-test('unpaid checkouts hold promotion budget only until Stripe reports they can no longer be paid',async()=>{
+test('unpaid checkouts hold their goods and promotion budget only until Stripe reports they can no longer be paid',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1331',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
  try {
@@ -516,6 +516,22 @@ test('unpaid checkouts hold promotion budget only until Stripe reports they can 
   const buy=(n,client=n,promotionCode='SYNTHETIC-STALL-1332')=>h.request('/api/stall/checkout',{method:'POST',as:'',headers:{'cf-connecting-ip':'203.0.113.'+client},body:{lines,customerEmail:`synthetic-stall-1333-${n}@example.test`,promotionCode,expectedTotalCents:2450,idempotencyKey:randomUUID()}});
   const quote=()=>h.api('/api/stall/promotions/quote',{lines,customerEmail:'synthetic-stall-1334@example.test',promotionCode:'SYNTHETIC-STALL-1332'},{as:''});
   const sweep=async()=>assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok');
+  // Two buyers want the last towels in the same moment. One gets to pay, the other hears why before paying.
+  await publish(h,'TOWEL-NAT','Natural linen towel',1800);
+  const towels=async()=>(await h.api('/api/stall/catalogue',undefined,{as:''})).items.find(item=>item.sku==='TOWEL-NAT').available,atPayment=n=>[...edge.sessions.values()].find(s=>s.client_reference_id===n.orderId);
+  const want=async n=>{const response=await h.request('/api/stall/checkout',{method:'POST',as:'',headers:{'cf-connecting-ip':'203.0.113.'+n},body:{lines:[{sku:'TOWEL-NAT',quantity:20}],customerEmail:`synthetic-stall-1336-${n}@example.test`,expectedTotalCents:36625,idempotencyKey:randomUUID()}});return {...await response.json(),status:response.status}};
+  const [first,second]=(await Promise.all([201,202].map(want))).sort((a,b)=>a.status-b.status);
+  assert.deepEqual([first.status,second.status],[200,409]);
+  assert.match((await want(203)).error.message,/Other buyers are paying for the last 20 right now\. If they do not finish, you can buy it in about 3\d minutes/);
+  assert.equal(await towels(),'0');
+  edge.expire(atPayment(first).id);await sweep();
+  assert.equal(await towels(),'20','the goods come back with the closed page');
+  // They sell elsewhere while the next buyer pays. The refund is drafted and waits for a person.
+  const late=await want(204),towel=pier.items.find(item=>item.sku==='TOWEL-NAT');
+  await pier.command('order.create',{customerId:pier.customer.id,warehouse:'Brisbane',lines:[{itemId:towel.id,quantity:'20'}]});
+  assert.equal((await deliverWebhook(h,secret,edge.pay(atPayment(late).id))).value.status,'shortfall');
+  const short=await order(h,late.orderId);
+  assert.deepEqual(short.refunds.map(refund=>[refund.status,refund.amountCents]),[['draft',36625]]);assert.equal(edge.refunds.size,0,'no money goes back by itself');
   const expiring=await (await buy(1)).json();
   assert.equal((await buy(2)).status,200);
   edge.refuseNextCheckout();

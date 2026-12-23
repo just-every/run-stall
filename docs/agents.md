@@ -123,6 +123,11 @@ morning, and again after each batch, with this call.
   `stall.sales.reconcile` counts that money as kept, and Stall refuses to ship or
   refund the order with `STRIPE_REFUND`. Pass the step to the owner with its `why`.
   Do not try another refund tool.
+- `decide_address` is an order paid with another delivery address than postage was
+  worked out for. Its goods are reserved and `amountCents` is the postage missing.
+  Without an amount the shop does not deliver there. Nothing may leave before the owner
+  has chosen on the order. A `resolve_shortfall` step with an amount is sold out, and
+  the whole refund waits there for the owner's approval.
 - `owedToCustomers` counts paid goods not sent, refunds not completed and open parcel
   claims, after completed refunds. An accepted cancellation is owed once, in
   `refundsNotPaid`, whether or not its refund is drafted. A claim is shown at the most
@@ -137,7 +142,10 @@ morning, and again after each batch, with this call.
   left. Do not dispatch it until a later list reads it.
 - `stock` comes from Pier. `restock` marks a product that is sold out, short for a
   paid order, or holds less than its last seven days of sales. If `read` is false the
-  stock is unknown, not zero.
+  stock is unknown, not zero. `available` is what the next buyer can have.
+  `heldAtPayment` pieces are with buyers who are paying, until `heldUntil`. They are
+  still in Pier's count and come back when a payment is given up. To record a sale made
+  elsewhere, such as on Etsy, follow [these steps](MOVE-IN.md#record-an-etsy-sale-as-an-agent).
 
 For the owner's weekly report call `stall.sales.reconcile` with `from` and `to`,
 and `stall.work.list` for what is owed and what to restock. `netRecordedCents` is
