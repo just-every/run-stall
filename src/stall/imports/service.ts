@@ -23,7 +23,11 @@ const productMappings: readonly string[] = [...supportedProductMappings, wooComm
 const journalMappings = [...productMappings, catalogMapping];
 const journalMappingSlots = journalMappings.map(() => '?').join(',');
 
+// Etsy's own listings download has one price and one count for all sizes, so nothing here can guess them.
+const etsyListings = /^\uFEFF?"?TITLE"?,"?DESCRIPTION"?,"?PRICE"?,"?CURRENCY_CODE"?,/;
+
 function mappingFor(csv: string) {
+  if (etsyListings.test(csv)) importError('CSV_ETSY', 'This is Etsy\u2019s own file. It has one price and one count for all sizes of a piece, so it needs a step first. Ask your agent to follow \u201cComing from Etsy\u201d in the move-in guide, then upload the products.csv it makes.');
   if (bigCommerceFile(csv)) return bigCommerceMapping;
   if (isSquarespaceProductCSV(csv)) return squarespaceMapping;
   return wooCommerceProductFile(csv) ? wooCommerceMapping : productImportMappingVersion;

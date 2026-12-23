@@ -139,6 +139,58 @@ kept, and sends a moved order from the same reservation. While it runs:
 After the return to v0.1.13 the numbers, rates and addresses are back, and
 moving the same order again still returns the one already here.
 
+## Coming from Etsy
+
+Etsy has no shop to copy, only downloads. Most sellers keep Etsy open and sell in
+both places, so read [what stays by hand](#selling-in-both-places) first.
+
+1. **Download.** On Etsy: **Shop Manager → Settings → Options → Download Data**
+   for the listings, and once per year for the sold orders. Put the files in one
+   folder.
+2. **Make the count sheet.** `node examples/etsy-move-in/prepare.mjs <folder>
+   <output folder>` writes `pieces.csv`, one row for each thing on the shelf.
+   Etsy's file has one price and one count for all sizes of a piece, no listing
+   number, and often a missing or shared SKU.
+3. **Fill it in.** Count the shelf and write the price and count of each size.
+   Read every row with a **Check**. Shorten the names. Write `no` under **Move**
+   for reserved listings and downloads.
+4. **Prepare.** Run the same command again. It names what is still missing, or
+   writes the files and `report.json`. Where the text of a listing mentions Etsy
+   ("message me on Etsy"), the product arrives as a draft. Rewrite those texts in
+   your copy of the Etsy file and run it again, or edit the drafts in Products.
+5. **Stock.** Import the three `pier-*.csv` files through Pier's reviewed import.
+6. **Products.** Upload `products.csv` to **Shop desk → Move in**, copy the
+   photos while the Etsy listings still exist, preview again and apply. The
+   preview calls the file a Shopify export because it uses the same columns.
+7. **Personalization.** Etsy's file does not say which pieces need a name or an
+   initial. Add the field under **Products** before you publish them.
+
+### What does not come across from Etsy
+
+- Customers. No Etsy download has a buyer's email address, and a purchase on Etsy
+  is not a yes to marketing. The shop starts with an empty customer list.
+- Past sales. Order history here is kept by email address. Keep Etsy's files for
+  the books; `report.json` adds them up by year.
+- Reviews, favorites, the star rating, sections, shipping profiles and policies.
+- Orders already paid on Etsy. Send and refund those on Etsy.
+
+### Selling in both places
+
+Stall and Pier have no connection to Etsy. The shelf is one, and the two counts
+agree only while someone corrects them:
+
+- After every Etsy sale, take the piece off the shelf in Pier.
+- After every sale here, lower the quantity on Etsy. `report.json` lists where
+  Etsy's count and the shelf differ on the first day.
+- A piece there is only one of can be sold twice in the time between. Offer it in
+  one place, or be ready to refund the second buyer.
+- Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
+  the fees of each.
+
+This was tested with one invented shop. Etsy's help pages were not read for it.
+The column names come from published copies of the files, so compare the totals
+with your own shop before you apply anything.
+
 ## Move in from Shopify
 
 Choose the `products_export.csv` that Shopify writes, unchanged, in **Shop desk
