@@ -70,7 +70,7 @@ out in `_notice`.
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Sends no mail to the customer. Recheck the order before recovery. |
 | `stall.shipping.set` | `shipping:publish` | Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff. |
-| `stall.storefront.inspect` | `storefront:read` | Read live shop headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection. |
+| `stall.storefront.inspect` | `storefront:read` | Read the shop's public address, the time zone its days are counted in, live headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection. |
 | `stall.storefront.refresh` | `storefront:refresh` | Change only heroTitle and heroText against the live publishedId when no theme draft exists. Verify the new revision and shop page. |
 | `stall.work.list` | `work:read` | List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts and stock to reorder. No buyer details. |
 
@@ -234,6 +234,12 @@ write and retry identical requests after a lost response.
 Supply `revision` for an existing public manual collection. Inspect again and
 compare the receipt with the live revision, then verify `/shop` or
 `/shop?collection=cups`.
+
+The same read gives two facts that other tools ask for. `shopUrl` is the shop's
+public address, such as a partner programme needs for its links. `timeZone` decides on
+which day a sale, a refund and a sales period fall. Compare it with the books before
+the first sale: a late sale otherwise lands on another day, or in another month. Only
+the owner changes it, on Settings.
 
 With `shipping:publish`, set the flat charge that the owner authorized. Pass `selling.shippingRevision` as read. A new shop returns
 `unsaved`. Open checkout quotes are reviewed again by the shopper and paid orders keep

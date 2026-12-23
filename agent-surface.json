@@ -209,7 +209,7 @@
     {
       "name": "stall.storefront.inspect",
       "title": "Inspect the storefront and what it needs to sell",
-      "description": "Read live shop headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection.",
+      "description": "Read the shop's public address, the time zone its days are counted in, live headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection.",
       "scope": "storefront:read",
       "readOnly": true,
       "classes": ["standard"],

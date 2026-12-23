@@ -1348,7 +1348,13 @@ test('A new shop reaches its first test sale, one refunded item, readable totals
  const support = await token('orders:read refunds:prepare')
  const selling = async () => (await run('storefront.inspect', {}, reader)).selling
  const start = await selling()
- assert.deepEqual(start, { pierConnected: true, cardPayments: 'test', bankTransfer: false, shippingCents: 0, shippingRevision: 'unsaved' })
+ // Partner links need the shop's address, and the books its day boundary.
+ const facts = async () => { const { shopUrl, timeZone } = await run('storefront.inspect', {}, reader); return { shopUrl, timeZone } }
+ const shopUrl = shop.origin + '/shop'
+ assert.deepEqual(await facts(), { shopUrl, timeZone: 'America/Chicago' })
+ await shop.db.prepare("INSERT INTO st_preferences(id,time_zone) VALUES(1,'America/Los_Angeles') ON CONFLICT(id) DO UPDATE SET time_zone=excluded.time_zone").run()
+ assert.deepEqual(await facts(), { shopUrl, timeZone: 'America/Los_Angeles' })
+ assert.deepEqual(start,{ pierConnected: true, cardPayments: 'test', bankTransfer: false, shippingCents: 0, shippingRevision: 'unsaved' })
  const charge = write({ revision: start.shippingRevision, shippingCents: 600 })
  await invoke('shipping.set', charge, reader, 403)
  await policy([{ id: 'public', class: 'external', do: 'review' }])
