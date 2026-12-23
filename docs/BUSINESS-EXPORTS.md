@@ -46,6 +46,17 @@ and pending changes at `products[].value.draft.details`. The shop's IANA
 zone is `timeZone` and saved workflow rules are `workflows.rules`.
 Use an [installation archive](BACKUP-RESTORE.md) for restore.
 
+## Leave for another service
+
+Stall exports facts, not another service's import file. To take a shop elsewhere:
+
+1. Download `products`, `orders`, `customers`, `redirects` and the complete JSON (`records`). Take stock counts and stock history from Pier's own export.
+2. Save every product photo from the open shop. The exports name photos and their order but do not contain the picture files.
+3. Write down each readable promotion code. The complete JSON has the rules, dates and limits, but only a digest of the code.
+4. Take customers without a recent order from `customerDirectory` in the complete JSON, and orders from before the move from `customerOrderHistory`. The `customers` and `orders` files leave both out.
+5. Turn these into the file the other service reads. Money is in cents and nested cells are JSON.
+6. Payments and refunds stay in the shop's own Stripe account. Customer sign-ins, open baskets and private order links end with Stall. Keep Stall reachable until the other shop has been checked.
+
 There is no row limit or pagination truncation. Export reads all current product
 and order rows using the store readers. It is a current local read, not a
 transactionally frozen historical snapshot: concurrent edits can occur between
