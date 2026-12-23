@@ -37,6 +37,13 @@ test('An order the old shop still owes something on stays there, and opening sto
  assert.ok(plain.consent.flat().some(row => row.channel === 'sms' && row.status === 'unsubscribed'), 'a no to texts comes along')
  assert.ok(plain.consent.flat().every(row => row.status === 'unsubscribed'), 'nobody is subscribed by a file without proof')
 
+ // A pickup has no address and a SKU with a space cannot be sold here. Both are said before anything moves.
+ const { recordId: collected } = plain.open[0].movedFrom, spaced = plain.stock.find(row => !plain.open.some(order => order.lines.some(line => line.sku === row.sku))).sku
+ const changed = csv(Object.keys(all[0]), all.map(row => row.Name === collected && row['Financial Status'] ? { ...row, 'Shipping Method': 'Workshop pickup', 'Shipping Address1': '', 'Shipping Country': '' } : row))
+ const told = prepare({ ...source, orders: changed, inventory: source.inventory.replaceAll(spaced, spaced.replace('-', ' ')) }, [stay])
+ assert.match(told.finish.find(entry => entry.order === collected).why, /no delivery address \(Workshop pickup\)/)
+ assert.match(told.left.find(entry => entry.what === `stock of ${spaced.replace('-', ' ')}`).why, /holds a space/)
+
  // A gift card is money still owed. Only live cards count, and a missing file is unknown, never zero.
  assert.equal(plain.giftCards, null)
  assert.match(plain.left.find(entry => entry.what === 'gift cards').why, /What customers can still spend is unknown/)
