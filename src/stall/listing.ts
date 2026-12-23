@@ -132,7 +132,7 @@ export function listingFields(value: Record<string, unknown>): Listing {
    if (entry.type === 'choice') { const choices = words(entry.choices, 'Choices', 20, 80); if (choices.length < 2) fail('PRODUCT_DETAILS', 'A choice list needs at least two choices.', 400); return { ...base, type: 'choice', choices } }
    if (entry.type === 'file') {
     const types = list(entry.fileTypes, 'File types', 3)
-    if (!types.length || types.some(type => !(type in fileKinds)) || new Set(types).size !== types.length) fail('PRODUCT_DETAILS', 'Allowed file types are png, jpg and pdf.', 400)
+    if (!types.length || types.some(type => typeof type !== 'string' || !Object.hasOwn(fileKinds, type)) || new Set(types).size !== types.length) fail('PRODUCT_DETAILS', 'Allowed file types are png, jpg and pdf.', 400)
     return { ...base, type: 'file', fileTypes: types as FileKind[], maxBytes: integer(entry.maxBytes, 'File size limit', 1, maxUploadBytes) }
    }
    return fail('PRODUCT_DETAILS', 'A personalization field is text, a choice list or a file upload.', 400)
