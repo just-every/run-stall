@@ -40,6 +40,10 @@ try {
     await page.getByRole('status').filter({ hasText: 'Customer import completed.' }).waitFor()
     const first = page.getByRole('article', { name: `Customer ${firstEmail}`, exact: true }), second = page.getByRole('article', { name: `Customer ${secondEmail}`, exact: true })
     await first.waitFor(); await second.waitFor()
+    // One person is found by name or email among thousands.
+    const search = page.getByRole('searchbox', { name: 'Search customers', exact: true })
+    await search.fill(secondEmail); await first.waitFor({ state: 'detached' }); await second.waitFor()
+    await search.fill(''); await first.waitFor()
     await importer.getByLabel('Customer rows · JSON', { exact: true }).fill(JSON.stringify([{ email: firstEmail, name }]))
     await importer.getByRole('button', { name: 'Preview import', exact: true }).click()
     await preview.getByText('0 new · 1 duplicate rows skipped', { exact: true }).waitFor()

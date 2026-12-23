@@ -23,7 +23,7 @@ import { DeskShell, recordOf, viewOf, type DeskView } from './shell'
 import { needs, orderTabs } from './order-status'
 import { defaultTimeZone, People, TimeZone } from './presentation'
 
-const searchLabel: Partial<Record<DeskView, string>> = { orders: 'Search orders, customers, items', products: 'Search products or SKUs', history: 'Search activity, records or people' }
+const searchLabel: Partial<Record<DeskView, string>> = { orders: 'Search orders, customers, items', customers: 'Search customers', products: 'Search products or SKUs', history: 'Search activity, records or people' }
 const titles: Record<DeskView, string> = { orders: 'Orders', products: 'Products', shopfront: 'Collections & search', shipping: 'Shipping', promotions: 'Promotions', requests: 'Customer requests', reviews: 'Reviews', customers: 'Customers', 'move-in': 'Move in', history: 'Activity', reports: 'Reports', settings: 'Settings' }
 
 export function ShopDesk() {
