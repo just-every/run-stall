@@ -35,6 +35,15 @@ test('An order the old shop still owes something on stays there, and opening sto
  assert.ok(plain.consent.flat().some(row => row.channel === 'sms' && row.status === 'unsubscribed'), 'a no to texts comes along')
  assert.ok(plain.consent.flat().every(row => row.status === 'unsubscribed'), 'nobody is subscribed by a file without proof')
 
+ // A gift card is money still owed. Only live cards count, and a missing file is unknown, never zero.
+ assert.equal(plain.giftCards, null)
+ assert.match(plain.left.find(entry => entry.what === 'gift cards').why, /What customers can still spend is unknown/)
+ const card = { 'Last Characters': "'0042", Email: 'Buyer@example.com', 'Recipient Email': 'holder@example.com', 'Order Name': '#1700', 'Current Balance': '12.50', Currency: 'USD', 'Expired?': 'false', 'Deactivated At': '' }
+ const owed = prepare({ ...source, giftCards: csv(Object.keys(card), [card, { ...card, 'Current Balance': '0.00' }, { ...card, 'Expired?': 'true' }, { ...card, 'Deactivated At': '2026-12-01 09:00:00 -0500' }, { ...card, Currency: 'CAD' }]) }, [stay])
+ assert.deepEqual([owed.totals.giftCards, owed.giftCards], [{ cards: 1, leftCents: 1250 }, [{ last: '0042', leftCents: 1250, boughtBy: 'buyer@example.com', sentTo: 'holder@example.com', order: '#1700', expires: '' }]])
+ assert.match(owed.left.find(entry => entry.what === 'gift cards').why, /12\.50 USD/)
+ assert.equal(owed.left.find(entry => entry.what === 'gift cards in another currency').count, 1)
+
  // The same shop in Australia: its own dollars and New Zealand within reach. GST sits inside a price, so its amount is unknown, never zero.
  const abroad = exportsOf(company('2026-12-21', { fixed: true, country: 'AU' }).files), moved = prepare(abroad, [stay], 'Main', { currency: 'aud', shipsTo: ['AU', 'NZ'] })
  assert.deepEqual([moved.open.length, moved.finish.map(entry => entry.order)], [8, [stay]])

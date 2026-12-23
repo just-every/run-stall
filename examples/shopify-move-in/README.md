@@ -25,6 +25,7 @@ anywhere. The same day always writes the same files.
 | `customers_export.csv` | [Importing and exporting customers](https://help.shopify.com/en/manual/customers/import-export-customers) |
 | `orders_export.csv` | [Exporting orders](https://help.shopify.com/en/manual/fulfillment/managing-orders/exporting-orders) |
 | `redirects_export.csv` | [URL redirects](https://help.shopify.com/en/manual/online-store/menus-and-links/url-redirect) |
+| `gift_cards_export.csv` | Not written here. `prepare.mjs` reads it when it is there: [Managing purchased gift cards](https://help.shopify.com/en/manual/products/gift-card-products/manage-purchased-gift-cards) |
 | `settings.json` | No export. Collections, rates by region, discount codes, the open return and what people are used to, written down from the admin. |
 
 The mess is on purpose: customers entered twice, one of them with a later "no"
@@ -35,6 +36,7 @@ an order to Canada.
 `prepare.mjs` writes `pier-*.csv`, `stock.csv` (opening stock and what should be
 for sale after the open orders), `customers-N.json`, `consent-N.json`,
 `history-N.json`, `open-orders.json`, and `report.json` with the totals to check,
-what stays in Shopify, what does not move, and whose consent needs proof.
+what stays in Shopify, the gift cards that still hold money, what does not move,
+and whose consent needs proof.
 
 `tests/shopify-move-in.test.mjs` moves this shop into the built Worker.
