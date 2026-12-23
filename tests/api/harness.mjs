@@ -96,8 +96,12 @@ export async function installation({bindings={},outboundService,mailResponse,sou
   const forward=async incoming=>{const url=new URL(incoming.url);return request(url.pathname+url.search,{method:incoming.method,as:incoming.headers.get('cookie')??'',headers:Object.fromEntries(incoming.headers),...(!['GET','HEAD'].includes(incoming.method)?{body:await incoming.json()}:{})})};
   async function restart() {
    await mf.dispose();
-   mf=new Miniflare({...options(false),resourcePersistencePath:directory});
-   await mf.ready;
+   // The origin names this port, so the shop comes back on it. Something else may hold it for a moment.
+   for(let tries=40;;tries--) {
+    mf=new Miniflare({...options(false),resourcePersistencePath:directory});
+    try { await mf.ready;break }
+    catch(error) { await mf.dispose().catch(()=>{});if(!tries||error.code!=='ERR_ADDRESS_IN_USE') throw error;await new Promise(resolve=>setTimeout(resolve,250)) }
+   }
    db=await mf.getD1Database('DB');
   }
   return {get mf(){return mf},get db(){return db},restart,origin,cookie,messages,request,api,command,signIn,forward,async close(){await mf.dispose();await rm(directory,{recursive:true,force:true})}};
