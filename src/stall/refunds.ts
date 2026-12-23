@@ -70,8 +70,12 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
   throw error
  }
 }
-export const downloadRefunded=(order:Order,sku:string)=>order.refunds.some(refund=>
- refund.status==='succeeded'&&(refund.kind==='address_change'||refund.lines.some(line=>line.sku===sku)))
+/** A file is given back with its own line, or once the whole payment went back, here or in Stripe itself. */
+export function downloadRefunded(order:Order,sku:string) {
+ const succeeded=order.refunds.filter(refund=>refund.status==='succeeded')
+ const returned=[...succeeded,...(order.stripeRefunds??[]).filter(refund=>!refund.pending)].reduce((sum,refund)=>sum+refund.amountCents,0)
+ return returned>0&&returned>=order.totalCents||succeeded.some(refund=>refund.kind==='address_change'||refund.lines.some(line=>line.sku===sku))
+}
 
 function digitalRefund(order:Order,refund:Pick<Refund,'kind'|'lines'>|undefined) {
  return !!refund&&(!refund.kind||refund.kind==='lines')&&refund.lines.length>0&&refund.lines.every(line=>order.lines.some(item=>item.sku===line.sku&&item.digitalFile))
