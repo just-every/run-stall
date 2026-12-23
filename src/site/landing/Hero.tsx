@@ -34,10 +34,10 @@ export function Hero() {
     <div className="site-wrap hero-row">
       <div className="hero-copy">
         <h1 id="hero-title">Your stall<br /> never closes<Dot /></h1>
-        <p className="hero-sub">Stall puts your shop online: storefront and checkout, sales tax, labels and tracking, returns, and the carts people left{'\u00a0'}behind.</p>
+        <p className="hero-sub">Stall puts your shop online: storefront and checkout, packing slips and tracking, returns, and the carts people left{'\u00a0'}behind.</p>
         <p className="hero-alt">100% free, open source alternative to <strong>Shopify</strong>, <strong>Squarespace Commerce</strong> and <strong>BigCommerce</strong></p>
         <Actions />
-        <p className="hero-note">Free and open source, MIT licensed.</p>
+        <p className="hero-note"><span className="nowrap">Free on your own computer.</span> <span className="nowrap">Put it online with your own Cloudflare account.</span></p>
       </div>
     </div>
   </section>

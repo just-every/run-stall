@@ -1,4 +1,4 @@
-/* 04 · The drop: the collection page on fogandclay.com, lapped on its right by the checkout holding a mug. */
+/* 04 · The drop: the collection page on fogandclay.com, lapped on its right by the checkout. */
 .drop .column { grid-template-columns: minmax(0, 1fr); row-gap: 36px; }
 .drop-art .drawing { display: grid; grid-template-columns: minmax(0, 1fr) 150px 250px; align-items: start; }
 .drop-art::before { content: ''; position: absolute; right: -4%; top: 4%; width: 46%; height: 96%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 106, 19, .1), transparent); pointer-events: none; }
@@ -23,10 +23,7 @@
 .pay-rows dt { color: #2b2e34; }
 .pay-rows dd { margin: 0; font-variant-numeric: tabular-nums; }
 .pay-total { display: flex; justify-content: space-between; margin-top: 18px; font-size: 24px; letter-spacing: -.02em; }
-.pay-button { display: grid; place-items: center; height: 56px; margin-top: 18px; border-radius: 10px; background: #18191c; color: #fff; font-size: 18px; font-weight: 600; }
-.held { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; padding: 14px; border-radius: 10px; background: var(--tangerine-tint); color: var(--tangerine-text); font-size: 16.5px; font-weight: 600; }
-.held .clock { width: 24px; height: 24px; color: var(--tangerine-press); }
-@media (max-width: 1240px) and (min-width: 1081px) {
+.pay-button { display: grid; place-items: center; height: 56px; margin-top: 18px; border-radius: 10px; background: #18191c; color: #fff; font-size: 18px; font-weight: 600; }@media (max-width: 1240px) and (min-width: 1081px) {
   .drop-art .drawing { grid-template-columns: minmax(0, 1fr) 150px 230px; }
   .store-grid { padding-right: 168px; gap: 12px; }
   .store-line { font-size: 16px; padding: 12px 12px 0; }
@@ -55,7 +52,4 @@
   .pay-thumb { width: 56px; height: 56px; }
   .pay-rows { gap: 9px; margin-top: 14px; padding-bottom: 14px; font-size: 15px; }
   .pay-total { margin-top: 12px; font-size: 20px; }
-  .pay-button { height: 48px; margin-top: 14px; font-size: 16px; }
-  .held { margin: 12px auto 0; padding: 10px 16px; width: fit-content; border-radius: 999px; font-size: 14.5px; gap: 8px; }
-  .held .clock { width: 18px; height: 18px; }
-}
+  .pay-button { height: 48px; margin-top: 14px; font-size: 16px; }}
