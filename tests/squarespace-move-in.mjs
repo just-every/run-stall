@@ -50,7 +50,7 @@ export async function squarespaceMove(t) {
  assert.equal(ready.open[1].lines[0].sku, 'MOON', 'an order from before the SKU finds its product by title')
  assert.deepEqual(Object.fromEntries(ready.finish.map(({ order, why }) => [order, why.split(',')[0]])), { '01006': 'is for something that is not sent', '01007': 'mixes goods with something that is not sent', '01008': 'has no delivery address', '01009': 'ships to CA. Stall ships within the United States.' })
  for (const key of ['orders', 'paidCents', 'refundedCents']) assert.equal(totals.source[key], (totals.history[key] ?? 0) + (totals.open[key] ?? 0) + totals.finishInSquarespace[key], `every order and cent is accounted for: ${key}`)
- assert.deepEqual([ready.consent[0], ready.askConsent], [[{ email: 'ana@example.test', channel: 'email', status: 'unsubscribed' }], [{ email: 'bo@example.test', since: '2025-02-01 09:00:00 -0500', source: 'Checkout' }]])
+ assert.deepEqual([ready.consent[0], ready.yesToConfirm[0], ready.yesWithoutDate], [[{ email: 'ana@example.test', channel: 'email', status: 'unsubscribed' }], [{ email: 'bo@example.test', channel: 'email', status: 'subscribed', proof: { source: 'Squarespace: Checkout', at: '2025-02-01 09:00:00 -0500', reference: 'Squarespace contacts export' } }], []])
  assert.throws(() => prepare(source, ['1999']), /No order in the export is called 1999/)
  assert.throws(() => prepare({ ...source, orders: orders.replace('Lineitem sku', 'Item code') }), /orders.csv has no column called Lineitem sku/)
  const shared = prepare({ ...source, products: products.replace('OLD-MUG', 'MOON') })
@@ -87,7 +87,7 @@ export async function squarespaceMove(t) {
  for (const slug of ['everyday-mug', 'moon-jar']) assert.equal((await shop.request(`/shop/p/${slug}`, { as: '' })).headers.get('location'), `/shop/${slug}`)
 
  for (const rows of ready.customers) await shop.api('/api/stall/customers/import/apply', { rows, fingerprint: (await shop.api('/api/stall/customers/import/preview', { rows })).fingerprint, confirmed: true })
- for (const rows of ready.consent) await shop.api('/api/stall/customers/consent/import', { rows, confirmed: true })
+ for (const rows of [...ready.consent, ...ready.yesToConfirm]) await shop.api('/api/stall/customers/consent/import', { rows, confirmed: true })
  for (const rows of ready.history) assert.equal((await shop.api('/api/stall/customers/history/apply', { source: 'Squarespace', rows, confirmed: true, fingerprint: (await shop.api('/api/stall/customers/history/preview', { source: 'Squarespace', rows })).fingerprint })).imported, 3)
  ready.open[0].movedFrom.giftReceipt = true
  for (const entry of [...ready.open, ...ready.open]) assert.equal((await shop.command('order.manual', entry)).status, 'reserved', entry.movedFrom.recordId)

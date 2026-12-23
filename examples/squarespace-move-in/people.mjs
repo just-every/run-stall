@@ -15,11 +15,12 @@ export function people(text, leave) {
  }
  if (noted.phone) leave('customer phone numbers', 'the customer list keeps email, name and tags', noted.phone)
  if (noted.address) leave('default addresses', 'customers save their own; past orders keep the address they went to', noted.address)
- const all = [...found]
+ const all = [...found], said = all.filter(([, person]) => person.email), dated = ([, { since }]) => Number.isFinite(Date.parse(since))
  return {
   customers: all.map(([email, { name, tags }]) => ({ email, name, tags })),
   consent: all.filter(([, person]) => !person.email).map(([email]) => ({ email, channel: 'email', status: 'unsubscribed' })),
-  // A date in the export is what Squarespace noted. The owner decides whether it proves the yes.
-  askConsent: all.filter(([, person]) => person.email).map(([email, { since, source }]) => ({ email, since, source })),
+  // The date is what Squarespace noted. The owner confirms on the Customers page that each yes is one.
+  yesToConfirm: said.filter(dated).map(([email, { since, source }]) => ({ email, channel: 'email', status: 'subscribed', proof: { source: `Squarespace: ${source || 'source not exported'}`, at: since, reference: 'Squarespace contacts export' } })),
+  yesWithoutDate: said.filter(person => !dated(person)).map(([email]) => email),
  }
 }

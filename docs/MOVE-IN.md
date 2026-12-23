@@ -79,7 +79,9 @@ recorded. In a US dollar shop an omitted one is 0.
    [native catalog file](#complete-native-catalog-files).
 6. **Rates, promotions, redirects.** One service per region under **Shipping**,
    each promotion by hand, then the redirect file.
-7. **Customers.** Customers, consent, then history, in files of up to 200 rows.
+7. **Customers.** On the **Customers** page choose the prepared files, up to 200
+   rows each, in **Import customers**, **Import marketing choices** and then
+   **Import historical orders**.
    Shopify's export has no date for a yes to marketing. Carry every no. Ask the
    owner for dated proof before anyone is marked subscribed.
 8. **Cut over.** Close Shopify's checkout, export orders and inventory once
@@ -460,9 +462,12 @@ the three exports and the files made from them.
    column layout, so the review calls it a Shopify file. Visible products with
    stock items in Pier are published; hidden ones arrive as drafts.
 6. **Shipping and codes.** Neither is in an export. Set each up by hand.
-7. **People.** Customers, consent, then history. Every no comes along.
-   `report.json` lists each yes with the date and source Squarespace shows. The
-   owner decides whether that is proof before anyone is marked subscribed.
+7. **People.** On the **Customers** page choose `customers-N.json` in **Import
+   customers**, `consent-N.json` in **Import marketing choices** and
+   `history-N.json` in **Import historical orders**. Every no comes along.
+   `yes-to-confirm-N.json` lists each yes with the date and place Squarespace
+   noted: the owner decides whether that is proof, and only then imports it the
+   same way. A yes without a date is in `report.json` and stays out.
 8. **Cut over.** Close the goods pages in Squarespace, export once more and
    prepare again. Read the notes in `open-orders.json`: when one says the order is
    a present, add `"giftReceipt": true` inside its `movedFrom`, so that its

@@ -1,6 +1,8 @@
 import { cityLine, currencyCode, homeCountry, stateLimit, type OtherCurrencyOrder } from '../market'
 import { OtherCurrencies } from './other-currencies'
 import { HistoricalOrderImport } from './customer-history-import'
+import { ConsentImport } from './customer-consent-import'
+import { JsonRowsFile } from './json-rows-file'
 import { MerchantCustomerBalances } from './customer-balances'
 import { RegistrationRequests } from './customer-registration'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -37,6 +39,7 @@ function CustomerImport({ busy, apply }: { busy: boolean; apply: (body: unknown,
   return <details className="st-panel st-stack"><summary>Import customers</summary>
     <p>Import 1 to 200 rows with email, optional name and optional tags. Exact normalized emails are skipped when already recorded or repeated in this import. Similar names remain separate. Importing does not create a sign-in account.</p>
     <form className="st-stack" aria-label="Import customers" onSubmit={event => void inspect(event)}>
+      <JsonRowsFile label="Customers JSON file" disabled={busy || reviewing} onRows={(_, text) => { setInput(text); setPreview(undefined); setRows(undefined); setError('') }} />
       <label>Customer rows · JSON<textarea required rows={7} value={input} disabled={busy || reviewing} placeholder={'[{"email":"customer@example.com","name":"Customer name","tags":["repeat"]}]'} onChange={event => { setInput(event.target.value); setPreview(undefined); setRows(undefined); setError('') }} /></label>
       <div className="st-actions"><button disabled={busy || reviewing}>{reviewing ? 'Checking rows…' : 'Preview import'}</button></div>
     </form>
@@ -146,6 +149,7 @@ export function CustomerDirectory({ canManage, canReviewRegistration=false, quer
     {data && <>
       {canReviewRegistration&&<RegistrationRequests/>}
       {canManage && <CustomerImport busy={busy} apply={apply} />}
+      {canManage && <ConsentImport />}
       <HistoricalOrderImport canManage={canManage} onImported={refresh}/>
       <section className="st-panel st-stack" aria-label="Saved customer segments"><h2>Saved segments</h2>
         <div className="st-actions"><button className="st-secondary" disabled={busy} onClick={() => setEditing(null)}>New segment</button></div>

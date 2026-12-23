@@ -1,6 +1,7 @@
 import { addressCountries, cityLine, currencyCode } from '../market'
 import { useRef,useState,type FormEvent } from 'react'
 import { errorMessage,money,request } from './api'
+import { JsonRowsFile } from './json-rows-file'
 import { Notice } from './primitives'
 import { When } from './presentation'
 import type { HistoricalOrder } from '../customers/order-history'
@@ -41,6 +42,7 @@ export function HistoricalOrderImport({canManage,onImported}:{canManage:boolean;
   <p className="st-small">Importing records moves no money, reserves no stock and sends no messages. It creates no customer sign-in account.</p>
   <form className="st-stack" aria-label="Import historical orders" onSubmit={event=>void inspect(event)}>
    <label>Historical source system<input required maxLength={100} value={source} disabled={busy} onChange={event=>{setSource(event.target.value);resetReview()}} placeholder="Previous shop"/></label>
+   <JsonRowsFile label="Historical orders JSON file" disabled={busy} onRows={(_,text)=>{setInput(text);resetReview()}}/>
    <label>Historical order rows · JSON<textarea required rows={8} value={input} disabled={busy} onChange={event=>{setInput(event.target.value);resetReview()}} placeholder={'[{"recordId":"order-1001","email":"customer@example.com",'+(currencyCode==='USD'?'':`"currency":"${currencyCode}",`)+'"createdAt":"2021-06-01T12:00:00Z","status":"paid","paid":true,"lines":[{"sku":"MUG","name":"Ceramic mug","quantity":1,"unitCents":2000}],"totalCents":2000}]'}/></label>
    <p className="st-small">Use 1 to 200 rows with a source recordId, email, ISO createdAt with timezone, status, paid, lines and totalCents. Each line needs sku, name, quantity and unitCents. Lines plus optional shippingCents and taxCents, less optional discountCents, must equal the total.{currencyCode!=='USD'&&` Each row names its currency, ${currencyCode}; a row without one is read as US dollars and refused.`} Refunds use recordId, status and amountCents. Tracking uses shippedAt, deliveryStatus and optional trackingCode and secure trackingUrl. Optional address uses name, line1, city, state, postal_code and country ({addressCountries.join(' or ')}), plus optional line2. Supported order statuses: processing, paid, shipped, cancelled, refunded and partially_refunded. Refund statuses: pending, succeeded and failed.</p>
    <div className="st-actions"><button disabled={busy||!source.trim()||!input.trim()}>{busy?'Checking historical orders…':'Preview historical orders'}</button></div>
