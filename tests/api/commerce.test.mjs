@@ -562,7 +562,7 @@ test('OPEN-001: an owned installation publishes 200 products, adds 10 staff and 
   const expected=new Map();
   async function payOrder(i) {
    const index=i%stock.items.length,cents=1250+index;
-   const bought=await purchase(h,edge,{skus:[stock.items[index].sku],quantities:[1],expectedTotalCents:cents});
+   const bought=await purchase(h,edge,{skus:[stock.items[index].sku],quantities:[1],expectedTotalCents:cents,address:`198.18.${i>>8}.${i&255}`});
    const paid=edge.pay(bought.session.id);
    assert.equal(paid.amount_total,cents);
    const delivered=await deliverWebhook(h,secret,paid);
@@ -1608,6 +1608,7 @@ test('native carts retain guest and account custody, exact checkout review and r
   assert.equal((await opened.json()).cart,null)
   const shopper={address:{name:'synthetic-stall-1104',line1:'1 Maker Lane',city:'Austin',state:'TX',postal_code:'78702',country:'US'},note:'synthetic-stall-1105 order note',giftMessage:'synthetic-stall-1106 gift message',giftReceipt:true}
   let cart=(await h.api('/api/stall/cart',{customerEmail:address,lines:[{sku:'MUG-BLUE',quantity:1},{sku:'TOWEL-NAT',quantity:2}],shopper},{as:cookie})).cart
+  await h.api('/api/stall/cart',{cartId:cart.id,revision:cart.revision,...cart.value,shopper:{...shopper,note:'x'.repeat(40000)}},{as:cookie,status:400})
   assert.deepEqual((await h.api('/api/stall/cart?cartId='+cart.id,undefined,{as:cookie})).cart,cart,'a refresh retains the guest basket')
   await h.api('/api/stall/cart?cartId='+cart.id,undefined,{as:'',status:404})
   const before=structuredClone(cart)

@@ -46,6 +46,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   order=await readOrder(env.DB,row.id)
   if(order.requestDigest!==requestDigest||order.erasedAt) fail('IDEMPOTENCY','This checkout key belongs to a different or erased purchase. Start a new checkout.')
  } else {
+  if(client!==undefined)await rate(env,'checkout:'+client,30)
   const shopper=await shopperDetails(env.DB,p.shopper)
   const transfer=bankTransfer?await bankTransferSettings(env.DB):undefined
   if(transfer) {

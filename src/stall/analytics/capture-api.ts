@@ -1,5 +1,6 @@
 import type { Bindings } from '../../auth.server'
-import { digest } from '../access'
+import { clientKey,digest } from '../access'
+import { rate } from '../headless/auth'
 import { fail } from '../model'
 import { rawBody } from '../stripe'
 import { analyticsConsent,analyticsRetentionStatements,analyticsSession,consentFence,consentValues,excludedAnalytics } from './capture'
@@ -29,6 +30,7 @@ export async function analyticsCaptureResponse(request:Request,env:Bindings):Pro
  if(request.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s storefront.',403)
  const headers=new Headers(),consent=await analyticsConsent(request,env)
  if(!consent) {clearAnalyticsCookies(headers,env.AUTH_ORIGIN);return response({captured:false,reason:excludedAnalytics(request,env)?'excluded_traffic':'consent_limited_unknown'},headers)}
+ await rate(env,'analytics:'+await clientKey(env,request),240)
  let p:any;try {p=JSON.parse(await rawBody(request,4096))}catch {fail('INPUT','Supply a small analytics event object.',400)}
  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(key=>!['id','kind','path','referrer','sku'].includes(key))||!['visit','product_view','add_to_cart','checkout'].includes(p.kind)||typeof p.id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(p.id))fail('INPUT','Supply a fresh event UUID and supported storefront event.',400)
  if(p.sku!==undefined&&(typeof p.sku!=='string'||!p.sku.trim()||p.sku.length>160))fail('INPUT','Supply a catalog SKU.',400)

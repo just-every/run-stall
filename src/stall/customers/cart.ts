@@ -62,6 +62,8 @@ export async function cartRead(env:Bindings,ctx:CartContext,id?:string):Promise<
 export async function cartWrite(env:Bindings,ctx:CartContext,statements:D1PreparedStatement[]) {if(ctx.actor)await customerCommit(env,ctx.actor,statements);else await env.DB.batch([...statements,env.DB.prepare('DELETE FROM st_guard')])}
 function selection(value:any):Selected[] {if(Array.isArray(value)&&!value.length)return [];return selectLines(value)}
 export async function cartCreate(env:Bindings,ctx:CartContext,value:any,guards:D1PreparedStatement[]=[],after?:(id:string,revision:string)=>D1PreparedStatement[]) {
+ // A browser without a cart cookie counts by its address, like every other public door.
+ await rate(env,'new-cart:'+ctx.client,30)
  const id=crypto.randomUUID(),stamp=new Date().toISOString(),revision=crypto.randomUUID()
  await cartWrite(env,ctx,[...guards,env.DB.prepare('INSERT INTO st_shop_carts VALUES(?,?,?,?,?,?,NULL,NULL,NULL,NULL)').bind(id,ctx.actor?.email.toLowerCase()??null,ctx.actor?null:ctx.guestHash,revision,JSON.stringify(value),stamp),...(after?.(id,revision)??[]),env.DB.prepare('INSERT INTO st_audit VALUES(?,?,?,?,?)').bind(crypto.randomUUID(),id,ctx.actor?'customer:'+ctx.actor.id:'guest','cart.created',stamp)])
  return (await cartRead(env,ctx,id))!
@@ -85,6 +87,7 @@ async function save(env:Bindings,ctx:CartContext,p:any,storefrontOnly=false) {
  if(p.reminderPolicyVersion!==undefined&&(!(storefront||storefrontOnly)||!lines.length))fail('INPUT','Choose a storefront basket before requesting a reminder.',400)
  const reminder=p.reminderPolicyVersion===undefined?undefined:await prepareReminder(env,ctx,address,p.reminderPolicyVersion,lines)
  const value={...(p.paymentMethod?{paymentMethod:p.paymentMethod}:{}),...(storefront?{storefront}:{}),...(source?{source}:{}),...(lineage?{reorder:lineage}:{}),...(recovery?{recovery}:{}),...(p.taxQuoteId?{taxQuoteId:text(p.taxQuoteId,'Tax quote ID',36),taxTotalCents:integer(p.taxTotalCents,'Tax-inclusive total cents',50,99999999)}:{}),lines,customerEmail:address,...(p.shopper!==undefined?{shopper:p.shopper}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{}),...(p.promotionCode!==undefined?{promotionCode:promotionCode(p.promotionCode)}:{})}
+ if(JSON.stringify(value).length>40000)fail('INPUT','This cart holds too much text. Shorten the notes or the personalization.',400)
  const own=ownership(ctx)
  if(!previous) {
   const guards=storefrontOnly?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM (${storefrontCart(own.sql)}) WHERE checkout_key IS NULL) THEN 0 ELSE 1 END`).bind(own.value)]:[]
@@ -221,6 +224,7 @@ export async function cartResponse(request:Request,env:Bindings):Promise<Respons
  const isRecovery=path.startsWith('/api/stall/cart/recovery')
  if(isRecovery&&request.method==='POST')await rate(env,'cart-recovery:'+ctx.client,30)
  else await rate(env,'native-cart:'+ctx.guestHash,120)
+ if(request.method==='POST')await rate(env,'cart-changes:'+ctx.client,300)
  if(path==='/api/stall/cart/recovery'&&request.method==='GET')return json({reminder:await reminderOptions(env,ctx),canSignIn:!ctx.actor&&reminderMailEnabled(env)})
  const storefrontOnly=url.searchParams.get('storefront')==='1'
  if(path==='/api/stall/cart'&&request.method==='GET'&&storefrontOnly)return json(await storefront(env,ctx),ctx)
