@@ -72,7 +72,7 @@ export function ReturnHelp({order,token,cases,refresh}:{order:OwnOrder;token:str
      {picked[line.sku]&&<div className="st-stack">
       <label>Quantity<input aria-label="Quantity" type="number" min={1} max={kind==='exchange'?Math.max(1,...line.exchangeOptions.map(o=>o.availableQuantity)):line.remaining} value={picked[line.sku].quantity} onChange={e=>edit(line.sku,{quantity:Number(e.target.value)})} /></label>
       <label>Reason<select aria-label="Reason" value={picked[line.sku].reason} onChange={e=>edit(line.sku,{reason:e.target.value})}>{Object.entries(reasons).map(([key,text])=><option key={key} value={key}>{text}</option>)}</select></label>
-      {kind==='exchange'&&<label>Replacement<select aria-label="Replacement" value={picked[line.sku].toSku} onChange={e=>edit(line.sku,{toSku:e.target.value})}>{line.exchangeOptions.map(o=><option key={o.sku} value={o.sku}>{o.name} · {o.availableQuantity} in stock</option>)}</select></label>}
+      {kind==='exchange'&&<label>Replacement<select aria-label="Replacement" value={picked[line.sku].toSku} onChange={e=>edit(line.sku,{toSku:e.target.value})}>{line.exchangeOptions.map(o=><option key={o.sku} value={o.sku}>{o.name}</option>)}</select></label>}
      </div>}</div>)}</fieldset>}
    {kind!=='cancellation'&&<><label>Note for the shop (optional)<textarea aria-label="Note for the shop (optional)" maxLength={500} value={note} disabled={busy} onChange={e=>setNote(e.target.value)} /></label>
     <label>Photos (optional, up to three PNG, JPEG or WebP files of 700 KB or less)<input aria-label="Photos (optional)" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={busy||photos.length>=3} onChange={e=>{void addPhotos(e.target.files);e.target.value=''}} /></label>
