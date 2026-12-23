@@ -1,6 +1,6 @@
 // A small invented Etsy shop goes from Etsy's own files to a published product with its own prices and counts.
+// Both parts run inside tests/shopify-move-in.test.mjs.
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { csv } from '../examples/shopify-move-in/company.mjs'
 import { pieces, pieceColumns, prepare, readListings, sales } from '../examples/etsy-move-in/prepare.mjs'
 import { rows } from '../examples/shopify-move-in/prepare.mjs'
@@ -22,7 +22,8 @@ const file = csv(head, shop), listings = readListings(file)
 const sheet = change => csv(pieceColumns, pieces(listings).map(row => change(Object.fromEntries(pieceColumns.map((name, n) => [name, row[n]])))))
 const filled = sheet(row => ({ ...row, Price: row.Value === '7' ? '44.00' : row.Price || '40.00', 'On the shelf': { 6: '2', 7: '4' }[row.Value] ?? row['On the shelf'], Move: /^RESERVED/.test(row['Etsy title']) ? 'no' : /^Pebble/.test(row.Name) ? 'draft' : 'yes' }))
 
-test('What Etsy leaves out is asked for, never guessed', () => {
+/** What Etsy leaves out is asked for, never guessed. */
+export function etsyCountSheet() {
  const all = rows(sheet(row => row))
  assert.deepEqual(all.map(row => [row.Name, row.Value, row.SKU, row.Price, row['On the shelf']]), [
   ['Fern band', '6', 'FERN-BAND-6', '', ''], ['Fern band', '7', 'FERN-BAND-7', '', ''], ['Moon & star studs', '', 'EAR-1', '40.00', '1'],
@@ -35,9 +36,10 @@ test('What Etsy leaves out is asked for, never guessed', () => {
  const sold = csv(['Sale Date', 'Order ID', 'Status', 'Date Shipped', 'Order Total', 'Ship Country'], [
   { 'Sale Date': '12/30/25', 'Order ID': '1', Status: 'Completed', 'Date Shipped': '12/31/2025', 'Order Total': '20.10' }, { 'Sale Date': '01/02/26', 'Order ID': '2', Status: 'Processing', 'Order Total': '30.00', 'Ship Country': 'Canada' }])
  assert.deepEqual(sales([sold, sold]), { orders: 2, years: { 2025: { orders: 1, orderTotalCents: 2010 }, 2026: { orders: 1, orderTotalCents: 3000 } }, unsent: [{ order: '2', sold: '2026-01-02', total: '30.00', country: 'Canada' }] })
-})
+}
 
-test('Move in says what Etsy\'s file is, and takes the prepared one with the price of each size', async t => {
+/** Move in says what Etsy's file is, and takes the prepared one with the price of each size. */
+export async function etsyShop(t) {
  const pier = await pierInstallation({ stock: [] })
  t.after(() => pier.close())
  const picture = solidPng(8, 8, [90, 120, 80]), asked = []
@@ -77,4 +79,4 @@ test('Move in says what Etsy\'s file is, and takes the prepared one with the pri
  assert.equal(state.length, 4)
  const shelf = (await h.api('/api/stall/catalogue')).items
  assert.deepEqual(['FERN-BAND-6', 'FERN-BAND-7'].map(sku => Number(shelf.find(item => item.sku === sku)?.available)), [2, 4])
-})
+}
