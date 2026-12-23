@@ -99,7 +99,7 @@ As owner, open **Settings → Erase customer details**, enter **Customer email**
 
 This removes the customer's name, email, delivery address, order note and checkout request identifiers from matching Stall orders, and their basket, saved addresses, reviews, uploaded files, return requests and contact messages. The text of staff notes on their orders goes too. Each sale stays with its items, dates, amounts and tax, but without a name. Paid orders must be shipped or canceled, and pending provider work resolved first. A card checkout the customer left unpaid blocks erasure until a day has passed and Stripe reports it expired. An unpaid bank transfer order blocks it until [the shop closes the order](ORDERS.md#bank-transfer-checkout). Erasure cannot be undone.
 
-Stripe, Pier, sign-in identity and previously downloaded archives are separate custody. Handle those records separately, and protect or retire old backups. Take a new archive after erasure so you retain the current erasure journal.
+Stripe, Pier, sign-in identity and previously downloaded archives are separate custody. When Pier reads this shop as a sales channel, its order record keeps the email that was on the order, and Pier cannot erase that record yet. Tell a customer who asks. Handle these records separately, and protect or retire old backups. Take a new archive after erasure so you retain the current erasure journal.
 
 When restoring an older backup with the CLI, provide a trusted later archive that includes the erasure journal:
 
