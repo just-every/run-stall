@@ -603,6 +603,8 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
 ## Honest boundaries
 
+These say where Stall's part ends once its clauses are built. Today it has no live US sales tax, carrier rates or labels, stock holds at checkout, gift cards or QuickBooks posting; [Status](#status) gives the state of each clause.
+
 - **Money and tax infrastructure:** Stripe/PayPal and wallets hold payment credentials and move funds; Stall owns checkout, permissions and reconciliation (PAY-001/002/003). Tax calculation connects Stripe Tax, Avalara or TaxJar (TAX-001); merchant registration, legal nexus decisions and tax filing remain with the merchant, adviser or contracted filing partner. Those are provider handoffs, not reasons to omit calculated checkout tax or refund adjustments.
 - **Physical operations:** USPS/UPS/FedEx and shipping providers supply rates, labels and tracking (SHIP-001/002/003). Staff or fulfillment partners confirm physical receipt and condition (RETURN-002). A database status alone is not proof of delivery, returned goods or safe merchandise.
 - **Neighboring products:** Inventory/warehouse purchasing and wholesale operations remain in Pier; cross-campaign marketing remains in Mango (BOUNDARY-001). Accounting books live in QuickBooks Online/NetSuite (ACCOUNT-001). Stall still completes its own customer-facing order, return and recovery workflows and exposes failures across those connections.
@@ -617,52 +619,50 @@ The target adapters must verify the merchant-specific source version, permission
 
 ## Homepage claims
 
-Every capability claim on the homepage built on the owner-approved structure page-s1 (`src/site/landing/`, 18 October 2026; one shop, Fog & Clay, through one kiln batch) maps to the clauses that promise it, with the code that backs it today. A claim's status is `done` when every mapped clause is done (backed by code), `missing` when every one is missing (contract, not yet in code), and `partial` otherwise (partly in code). The sample shop, orders and figures in the drawings (kiln.ts) are illustrations, not claims; the honest-limits strip ("No warehouse purchasing, live chat or Etsy listings.") states what Stall leaves to Pier and the help desk ([Honest boundaries](#honest-boundaries), BOUNDARY-001) and is true of the code today. 42 claims: 8 done, 26 partial, 8 missing.
+Every capability claim on the homepage built on the owner-approved structure page-s1 (`src/site/landing/`, 18 October 2026; one shop, Fog & Clay, through one kiln batch) maps to the clauses that promise it, with the code that backs it today. A claim's status is `done` when every mapped clause is done (backed by code), `missing` when every one is missing (contract, not yet in code), and `partial` otherwise (partly in code). The sample shop, orders and figures in the drawings (kiln.ts) are illustrations, not claims; the honest-limits strip ("No live US sales tax, carrier rates or labels, stock holds at checkout, gift cards, QuickBooks posting, warehouse purchasing, live chat or Etsy listings.") states what Stall does not do today, or leaves to Pier and the help desk ([Honest boundaries](#honest-boundaries), BOUNDARY-001). 40 claims: 14 done, 26 partial, 0 missing.
 
 | # | Section | Claim | Clause(s) | Backing in code today | Status |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Hero | "Stall puts your shop online" | HTTP-001 | `src/routes/shop.tsx`; `src/stall/ui/shop.tsx` | done |
 | 2 | Hero | "storefront" | STORE-001, STORE-002 | `src/stall/ui/shop.tsx`; `src/stall/discover.ts` (two starter themes with a settings editor and publishable revisions on the shop and product pages, alongside collections and search) | partial |
 | 3 | Hero | "checkout" | CART-001, PAY-003 | `src/stall/ui/storefront-checkout.tsx`; `src/stall/customers/cart.ts`; `src/stall/stripe.ts`; `src/stall/payments.ts` | partial |
-| 4 | Hero | "sales tax" | TAX-001 | — | partial |
-| 5 | Hero | "labels and tracking" | SHIP-002, SHIP-003 | `src/stall/fulfilment.ts` (approved shipment with a reference) | partial |
-| 6 | Hero | "returns" | RETURN-001, RETURN-002 | `src/stall/returns/` and `src/stall/refunds.ts` (customer requests, staff inspection and person-approved refunds linked to the case) | partial |
-| 7 | Hero | "the carts people left behind" | RECOVERY-001 | `src/stall/ui/shop.tsx` and `src/stall/customers/recovery.ts` (one opt-in reminder) | partial |
-| 8 | Hero | "100% free, open source" / "Free and open source, MIT licensed." | OPEN-001 | `LICENSE`; `package.json`; `src/stall/ui/connect-forms.tsx` (provider costs before connecting) | done |
+| 4 | Hero | "packing slips and tracking" | SHIP-003, SHIP-005 | `src/stall/packing-slip.ts`; `src/stall/fulfilment.ts` (approved shipment with a typed tracking number) | partial |
+| 5 | Hero | "returns" | RETURN-001, RETURN-002 | `src/stall/returns/` and `src/stall/refunds.ts` (customer requests, staff inspection and person-approved refunds linked to the case) | partial |
+| 6 | Hero | "the carts people left behind" | RECOVERY-001 | `src/stall/ui/shop.tsx` and `src/stall/customers/recovery.ts` (one opt-in reminder) | partial |
+| 7 | Hero | "100% free, open source" / "Free and open source, MIT licensed." | OPEN-001 | `LICENSE`; `package.json`; `src/stall/ui/connect-forms.tsx` (provider costs before connecting) | done |
+| 8 | Hero | "Free on your own computer. Put it online with your own Cloudflare account." | OPS-002 | `src/site/run.json`; `deploy.json` | partial |
 | 9 | Hero | "alternative to Shopify, Squarespace Commerce and BigCommerce" | MIGRATE-001, MIGRATE-002, MIGRATE-003 | `src/stall/imports/*` | partial |
 | 10 | Hero | "Try the demo" | DEMO-001 | `src/demo.ts`; `src/stall/demo/*`; `src/site/shell/links.ts`; `tests/ui/demo-journey.mjs` | done |
 | 11 | Hero | Drawn: the shop page on the booth wall ("Fog mug · $38 · 3 left", Add to cart) | STORE-001, STOCK-001 | `src/stall/ui/shop.tsx` (published products with live Pier stock) | partial |
-| 12 | Sunday · Move in | "Products, customers, orders and redirects come over from Shopify in one import." | MIGRATE-001, MIGRATE-006 | `src/stall/imports/csv.ts`; `src/stall/imports/service.ts`; `src/stall/imports/redirects.ts`; `src/stall/ui/move-in.tsx` (separate product, customer, order and redirect files) | partial |
-| 13 | Sunday · Move in | Drawn: variants and gift cards imported; products missing a weight flagged and fixed | MIGRATE-001, CATALOG-001 | `src/stall/imports/service.ts` (dry run, apply, journal and undo) | partial |
+| 12 | Sunday · Move in | "Products, customers, orders and redirects come over from your Shopify export files. A script prepares your customers and orders; you check and approve each step." | MIGRATE-001, MIGRATE-006 | `src/stall/imports/csv.ts`; `src/stall/imports/service.ts`; `src/stall/imports/redirects.ts`; `src/stall/ui/move-in.tsx`; `examples/shopify-move-in/prepare.mjs` (separate product, customer, order and redirect files) | partial |
+| 13 | Sunday · Move in | Drawn: the export files and their counts; products without a SKU named by the preview; applied after review | MIGRATE-001, CATALOG-001 | `src/stall/imports/service.ts` (dry run, apply, journal and undo) | partial |
 | 14 | Sunday · Move in | Drawn: `git clone …`, `cd stall`, `rer install`, `rer setup`, `rer dev` start Stall on your own computer | OPS-001, OPS-002 | `SEED-COMMAND-CONTRACT.md`; `rer-project.json`; `tests/clone-journey.mjs` | partial |
 | 15 | Friday 9:40 PM · New batch | "Photos, prices and stock for the new batch" | CATALOG-001, STOCK-001 | `src/stall/products.ts` (exact-cent prices, reviewed publication); `src/stall/media.ts` (galleries); `src/stall/pier.ts` (stock) | partial |
 | 16 | Friday 9:40 PM · New batch | "set to go live on its own" (scheduled publishing) | CATALOG-001 | `src/stall/listing.ts` (a publish time); `src/stall/products.ts` | done |
-| 17 | Friday 9:40 PM · New batch | Drawn: channels Online store, Google Shopping, Instagram | CHANNEL-001 | Products → Google Shopping feed | partial |
-| 18 | Friday 10:00 PM · The drop | "Apple Pay, Google Pay, cards" | PAY-001 | `src/stall/stripe.ts` (Stripe hosted Checkout; wallets untested) | partial |
-| 19 | Friday 10:00 PM · The drop | "and codes" | PROMO-001 | `src/stall/promotions/index.ts` (bounded free-shipping codes only) | partial |
-| 20 | Friday 10:00 PM · The drop | "Each mug is held for ten minutes at checkout." | STOCK-002 | `src/stall/checkout.ts`; `src/stall/payments.ts` (check before checkout, reservation after payment; no hold) | partial |
+| 17 | Friday 9:40 PM · New batch | "Stock lives in Pier, our free stock desk, which you run beside Stall." | STOCK-001 | `src/stall/pier.ts`; `src/stall/ui/connect-forms.tsx` | partial |
+| 18 | Friday 10:00 PM · The drop | "Cards and discount codes." | PAY-001, PROMO-001 | `src/stall/stripe.ts`; `src/stall/promotions/index.ts` (bounded free-shipping codes only) | partial |
+| 19 | Friday 10:00 PM · The drop | "Stock is checked again before payment and reserved after it." | STOCK-002 | `src/stall/checkout.ts`; `src/stall/payments.ts` (check before checkout, reservation after payment; no hold) | partial |
+| 20 | Friday 10:00 PM · The drop | "Payment runs through your own Stripe account, with Apple Pay and Google Pay where Stripe offers them." | PAY-001 | `src/stall/stripe.ts` (Stripe hosted Checkout; wallets untested) | partial |
 | 21 | Friday 10:00 PM · The drop | Drawn: the collection page | STORE-002 | `src/stall/discover.ts`; `src/stall/collections.ts`; `src/stall/ui/shop.tsx` | done |
-| 22 | Friday 10:00 PM · The drop | Drawn: discount, shipping rate and sales tax in the checkout total | CART-001, PROMO-001, SHIP-001, TAX-001 | `src/stall/ui/storefront-checkout.tsx`; `src/stall/customers/cart.ts` (reviewed USD totals, tax where configured) | partial |
-| 23 | Friday 10:43 PM · Sold out | "When a hold runs out, the mug goes back on sale" | STOCK-002 | `src/stall/payments.ts` (shortfall shown after payment) | partial |
-| 24 | Friday 10:43 PM · Sold out | "and the shopper gets a note with what is still in stock." | RECOVERY-001 | `src/stall/ui/recovery-link.tsx` (current stock and price changes shown when the shopper opens the saved basket) | partial |
-| 25 | Friday 10:43 PM · Sold out | Drawn: carts left, came back and recovered dollars | RECOVERY-001, ANALYTICS-001 | `tests/api/commerce.test.mjs` (basket recovery and new checkout are covered; recovery attribution is planned) | partial |
-| 26 | Interlude | "38 orders while you slept" (orders complete without you) | PAY-003 | `src/stall/payments.ts` (signed webhook records payment and reserves stock); the count is sample data | done |
-| 27 | Saturday 8:00 AM · Packing day | "Live USPS and UPS rates" | SHIP-001 | `src/stall/shipping-charge.ts` (owner-set free or flat shipping; no live carrier rates) | partial |
-| 28 | Saturday 8:00 AM · Packing day | "addresses checked" | SHIP-001, SHIP-005 | `src/stall/shipping-charge.ts` (owner-set shipping; no address verification) | partial |
-| 29 | Saturday 8:00 AM · Packing day | "labels printed" (every label in one run) | SHIP-002, SHIP-005 | — | missing |
-| 30 | Saturday 8:00 AM · Packing day | "and tracking emails sent." | SHIP-003, MAIL-001 | `src/stall/shipment-sync.ts` and `src/stall/order-mail.ts` submit one shopper notice per confirmed Pier dispatch when tracking is first recorded and outbound mail is configured. `src/stall/ui/order-panel.tsx` shows the submission status. | done |
+| 22 | Friday 10:00 PM · The drop | Drawn: discount and shipping rate in the checkout total | CART-001, PROMO-001, SHIP-001 | `src/stall/ui/storefront-checkout.tsx`; `src/stall/customers/cart.ts` (reviewed USD totals) | partial |
+| 23 | Friday 10:43 PM · Sold out | "Signed-in shoppers can ask for a reminder." | RECOVERY-001 | `src/stall/ui/storefront-checkout.tsx`; `src/stall/customers/recovery.ts` (opt-in by a signed-in shopper) | partial |
+| 24 | Friday 10:43 PM · Sold out | "A day later they get a link back to their basket, and Stall shows what has sold out." | RECOVERY-001 | `src/stall/customers/recovery.ts`; `src/stall/ui/reorder-cart.tsx` | partial |
+| 25 | Friday 10:43 PM · Sold out | "Stall’s emails need your own mail service." | MAIL-001 | `src/stall/order-mail.ts`; `src/stall/customers/recovery.ts` | partial |
+| 26 | Friday 10:43 PM · Sold out | Drawn: the reminder email and the restored basket | RECOVERY-001 | `src/stall/customers/recovery.ts`; `src/stall/ui/reorder-cart.tsx` | partial |
+| 27 | Interlude | "38 orders while you slept" (orders complete without you) | PAY-003 | `src/stall/payments.ts` (signed webhook records payment and reserves stock); the count is sample data | done |
+| 28 | Saturday 8:00 AM · Packing day | "One pick list and a packing slip for each order." | SHIP-005 | `src/stall/shipping-batches.ts`; `src/stall/packing-slip.ts` | partial |
+| 29 | Saturday 8:00 AM · Packing day | "Add your tracking numbers, and Stall emails them." | SHIP-003, MAIL-001 | `src/stall/shipment-sync.ts` and `src/stall/order-mail.ts` submit one shopper notice per confirmed Pier dispatch when tracking is first recorded and outbound mail is configured. `src/stall/ui/order-panel.tsx` shows the submission status. | done |
+| 30 | Saturday 8:00 AM · Packing day | Drawn: an order's address corrected before it ships | ORDER-004 | `src/stall/order-address.ts` | partial |
 | 31 | Tuesday 2:14 PM · The order agent | “For a paid order with no stock reserved” | AI-001, STOCK-002 | `src/stall/payments.ts`; `src/stall/pier.ts` (verified payment and zero original reservation) | done |
-| 32 | Tuesday 2:14 PM · The order agent | “checks live stock and proposes a same-price replacement” | AI-001, STOCK-001 | `src/stall/pier.ts`; `src/stall/substitutions.ts` | done |
-| 33 | Tuesday 2:14 PM · The order agent | “You approve the offer, and the shopper accepts it on their private order page.” | AI-001, AGENT-001 | `src/stall/ui/substitution.tsx`; `tests/api/substitutions.test.mjs` | done |
-| 34 | Tuesday 2:14 PM · The order agent | “Stall rechecks stock before preparing a shipment draft.” | AI-001 | `src/stall/substitutions.ts`; `tests/api/substitutions.test.mjs` | done |
+| 32 | Tuesday 2:14 PM · The order agent | “you or an agent you connect can propose a same-price replacement from live stock” | AI-001, STOCK-001 | `src/stall/pier.ts`; `src/stall/substitutions.ts` | done |
+| 33 | Tuesday 2:14 PM · The order agent | “You approve the offer and tell the shopper, who accepts it on their private order page.” | AI-001, AGENT-001 | `src/stall/ui/substitution.tsx`; `tests/api/substitutions.test.mjs` | done |
+| 34 | Tuesday 2:14 PM · The order agent | “Stall rechecks stock and drafts the shipment; you reserve and send the goods.” | AI-001 | `src/stall/substitutions.ts`; `tests/api/substitutions.test.mjs` | done |
 | 35 | Tuesday 2:14 PM · The order agent | Drawn: approved offer, shopper acceptance and one replacement shipment draft awaiting staff fulfillment | AI-001 | `src/stall/ui/substitution.tsx`; `tests/api/substitutions.test.mjs` | done |
-| 36 | Oct 27 · Returns | "Customers start a return from their account." | RETURN-001, CUSTOMER-001 | `src/stall/returns/cases.ts`; `src/stall/ui/return-help.tsx` (account and private-link order page) | partial |
-| 37 | Oct 27 · Returns | "Label, receipt, restock and refund stay in one record." | RETURN-002, AI-002 | `src/stall/returns/inspection.ts` and `src/stall/refunds.ts` (receipt, inspection and reconciled refund linked to the case) | partial |
-| 38 | Oct 31 · Month end | "Sales tax ready to file" | TAX-001 | — | partial |
-| 39 | Oct 31 · Month end | Drawn: nexus over the last 12 months by state | TAX-001 | — | partial |
-| 40 | Oct 31 · Month end | "and every sale posted to QuickBooks." | ACCOUNT-001 | — | missing |
-| 41 | Oct 31 · Month end | Drawn: a payout line matched to its refund | ACCOUNT-001 | — | missing |
-| 42 | Closing | "Open source online shops for makers." | OPEN-001 | `LICENSE`; `package.json` | done |
+| 36 | Oct 27 · Returns | "Publish your policy and customers can ask for a return from their account." | RETURN-001, CUSTOMER-001 | `src/stall/returns/cases.ts`; `src/stall/ui/return-help.tsx` (account and private-link order page) | partial |
+| 37 | Oct 27 · Returns | "Your decision, the inspection and the refund stay in one record." | RETURN-002 | `src/stall/returns/inspection.ts` and `src/stall/refunds.ts` (receipt, inspection and reconciled refund linked to the case) | partial |
+| 38 | Oct 31 · Month end | "Sales, refunds and payment fees in one report" | ANALYTICS-001 | `src/stall/ui/analytics.tsx`; `src/stall/payment-fees.ts` | partial |
+| 39 | Oct 31 · Month end | "and every order ready to download for your bookkeeper." | EXPORT-001 | `src/stall/exports.ts`; `src/stall/ui/business-exports.tsx` | done |
+| 40 | Closing | "Open source online shops for makers." | OPEN-001 | `LICENSE`; `package.json` | done |
 
 ## Status
 
