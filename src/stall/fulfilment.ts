@@ -4,6 +4,7 @@ import { changed,commit,live,systemAudit } from './access'
 import { sendPickupReady } from './order-mail'
 import { allocateShipment,approvedShipmentLines,assertOriginalPier,decimal,dispatchOrder,fullyReserved,matchesShipment,pierState,remainingShipmentLines,reservedShipmentLines,SCALE } from './pier'
 import { observePierWork } from './pier-work'
+import { refuseUndecided } from './address-change'
 import { parcelTracking } from './parcel-tracking'
 import { observeShipment } from './shipment-sync'
 import { readOrder,saveOrder,type OrderWriteContext } from './store'
@@ -54,7 +55,7 @@ export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:strin
   (order.shipping&&order.shipping.service.kind!=='ship')||
   order.refunds.some(r=>['pending','draft','succeeded'].includes(r.status)))
   fail('SHIPMENT','Use a paid, reserved shipping order without an open or completed refund.')
- if(!order.shipment) refuseUnrecorded(order)
+ if(!order.shipment) {refuseUnrecorded(order);refuseUndecided(order)}
  const existing=order.shipment
  if(existing&&(existing.status!=='pending'||existing.approval?.by!==actorLabel(actor)||existing.dispatches?.length||
   !await db.prepare(`SELECT 1 FROM agent_door_audit WHERE id=? AND agent=? AND json_extract(row,'$.consent')=?
@@ -113,6 +114,7 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
   if(order.shipment?.status==='shipped') fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}).`)
   exactRevision(order,p)
   refuseUnrecorded(order)
+  refuseUndecided(order)
   if(order.status!=='reserved'||!order.payment||!order.reservation) fail('SHIPMENT','Only paid orders with fully reserved stock can be shipped.')
   if(order.shipment?.status==='pending') fail('SHIPMENT','Reconcile the approved parcel before preparing the next one.')
   const reference=text(p.reference,'Shipment reference')
@@ -132,6 +134,7 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  if(order.shipment.status==='draft') {
   exactRevision(order,p)
   refuseUnrecorded(order)
+  refuseUndecided(order)
   assertParcelAvailable(order)
   order=await saveOrder(env,{...order,shipment:{...order.shipment,status:'pending',approval:approval(actor,order.revision)}},'shipment.approved',actor)
  } else {

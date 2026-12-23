@@ -1,9 +1,10 @@
 import type { ProductValue } from './model'
+import type { Held } from './held-stock'
 import { sellables } from './listing'
 import { handleOf } from './listing-checks'
 
 /** The shopper's view of one live listing: its stocked variants plus the product facts the page shows. */
-export function listingEntries(value: Omit<ProductValue, 'draft'>, stock: (sku: string) => { itemId: string; available: string; digitalFile?: undefined } | null) {
+export function listingEntries(value: Omit<ProductValue, 'draft'>, stock: (sku: string) => { itemId: string; available: string; held?: Held; digitalFile?: undefined } | null) {
  const details = value.details
  const items = sellables(value).flatMap(entry => {
   const digitalFile = entry.variant?.digitalFile

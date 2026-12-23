@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { customerSessionGuard,ownOrder } from './customers/account'
 import { approvalAuthority,exactRevision } from './fulfilment'
-import { actorLabel,approval,canOfferSubstitution,fail,physicalLines,requirePerson,text,type Actor,type Order,type SubstitutionChange,type SubstitutionLine } from './model'
+import { actorLabel,approval,canOfferSubstitution,fail,physicalLines,requirePerson,shortageDraft,text,type Actor,type Order,type SubstitutionChange,type SubstitutionLine } from './model'
 import { decimal,originalReservationAttempted,substitutionStock } from './pier'
 import { originalReservationWork } from './pier-work'
 import { assertRiskClear,riskBlock } from './risk'
@@ -68,7 +68,7 @@ export async function substitutionCommand(env:Bindings,actor:Actor,type:string,i
  const stock=await substitutionStock(env,order)
  checkedLines(order,proposal.changes,stock)
  const substitution={...proposal,status:'offered' as const,observedAt:stock.observedAt,approval:approval(actor,order.revision)}
- return saveOrder(env,{...order,substitution},'substitution.offered',actor)
+ return saveOrder(env,{...order,substitution,refunds:order.refunds.filter(refund=>!shortageDraft(refund))},'substitution.offered',actor)
 }
 
 export async function acceptSubstitution(env:Bindings,shopper:Actor,order:Order,offerId:string) {

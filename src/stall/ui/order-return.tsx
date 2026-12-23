@@ -17,7 +17,14 @@ export function OrderReturn() {
   useEffect(() => {
     const query = new URLSearchParams(location.search), orderId = query.get('orderId')
     const checkout=query.get('checkout')
-    if (checkout === 'cancelled') return setOutcome({ kind: 'cancelled' })
+    if (checkout === 'cancelled') {
+      if (!orderId) return setOutcome({ kind: 'cancelled' })
+      // Closing the payment page gives the goods back to the shop and the basket back to the buyer.
+      void request<{ status: string }>('/api/stall/checkout/leave', { orderId })
+        .then(({ status }) => status === 'paid' ? location.replace(`/order?checkout=success&orderId=${encodeURIComponent(orderId)}`) : setOutcome({ kind: 'cancelled' }))
+        .catch(() => setOutcome({ kind: 'cancelled' }))
+      return
+    }
     if (!orderId || (checkout !== 'success' && checkout !== 'bank-transfer')) return setOutcome({ kind: 'none' })
     const transferKey=new URLSearchParams(location.hash.slice(1)).get('transferKey')
     request<Confirmation>('/api/stall/checkout/confirm', { orderId, ...(checkout === 'bank-transfer' ? { transferKey } : {}) })
@@ -42,7 +49,7 @@ export function OrderReturn() {
         <div className="st-row"><span>Store credit remaining after purchase</span><strong>{money(result.summary.storeCredit.remainingCents)}</strong></div>
       </>}
     </section>}
-    {outcome.kind === 'cancelled' && <p>No payment was taken. You can return to the shop and try again.</p>}
+    {outcome.kind === 'cancelled' && <p>No payment was taken. Your basket is still in the shop, but its items are no longer set aside for you.</p>}
     {outcome.kind === 'error' && <Notice error>{outcome.message}</Notice>}
     <a href="/order">Request order help</a>
     <a href="/shop">Return to the shop</a>

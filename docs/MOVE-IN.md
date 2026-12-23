@@ -350,18 +350,54 @@ These do not come across from Etsy:
 Stall and Pier have no connection to Etsy. The shelf is one, and the two counts
 agree only while someone corrects them:
 
-- After every Etsy sale, take the piece off the shelf in Pier at once. Enter a
-  sales order there for one customer such as "Etsy sales", with Etsy's order
-  number, and dispatch it when the parcel goes. The shop here shows the lower
-  count as soon as the order is saved. Do not enter the sale in Stall: it would
-  count as the shop's own.
+- After every Etsy sale, take the piece off the shelf in Pier at once, as a sales
+  order. A person enters it in Pier, an agent
+  [follows these steps](#record-an-etsy-sale-as-an-agent). The shop here shows the
+  lower count as soon as Pier has reserved the piece. Do not enter the sale in
+  Stall: it would count as the shop's own.
 - After every sale here, lower the quantity on Etsy. `report.json` lists where
   Etsy's count and the shelf differ on the first day.
-- A piece there is only one of can be sold twice in the time between. Offer it in
-  one place, or be ready to [cancel the second order](ORDERS.md#cancel-an-order-you-cannot-send)
-  and refund it.
+- A piece there is only one of can be sold twice in the time between, also while a
+  buyer here is [at the payment](ORDERS.md#while-a-customer-pays). If that buyer
+  pays, Stall drafts the refund and you approve it. To avoid it, offer the piece in
+  one place.
 - Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
   the fees of each.
+
+##### Record an Etsy sale as an agent
+
+These are Pier's tools, not Stall's. They need the scopes `pier:read` and
+`pier:write` at Pier. Etsy's order number is `3141592653` in this example.
+
+1. `pier.stock.read` with `{"sku":"VASE"}`. Keep the item's `id` and the name of
+   the warehouse that has the piece, under `locations`.
+2. `pier.parties.read` with `{"kind":"customer","search":"Etsy sales"}`. Only if
+   there is none, add it once: `pier.parties.update` with
+   `{"kind":"customer","name":"Etsy sales","idempotency_key":"customer-etsy-sales"}`.
+3. `pier.orders.create`:
+
+   ```json
+   {"customerId":"<id from step 2>","customerPO":"Etsy 3141592653","warehouse":"<name from step 1>",
+    "lines":[{"itemId":"<id from step 1>","quantity":"1","price":"40.00"}],"idempotency_key":"etsy-<order number>"}
+   ```
+
+   Always name the warehouse. Without it Pier saves the order, reserves nothing,
+   and the shop goes on selling the piece.
+4. Read the answer. `reserved` must equal the quantity and `backorder` must be
+   `"0"`. If not, tell the owner at once: the piece was already gone, or the order
+   needs a warehouse. Do not enter it a second time.
+5. `pier.stock.read` again. `available` is now lower by the quantity. The shop shows
+   that count less what buyers at the payment hold.
+
+If an answer is lost, repeat the same call with the same `idempotency_key`. Never use
+a new key for the same Etsy order: Pier does not compare Etsy's numbers and would take
+the piece off twice. If Pier says the same sale was already entered and this is another
+Etsy order, send it with `"again":true`. If you are not sure, ask the owner.
+
+When the parcel goes, call `pier.dispatch.post` with the `orderId`, the
+`trackingNumber` and an `idempotency_key`. When the Etsy buyer cancels before that, no
+agent tool gives the piece back: a person opens the order in Pier under **Sales
+orders** and selects **Cancel unshipped demand and release reservations**.
 
 ## Move in from Shopify
 

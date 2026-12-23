@@ -65,7 +65,7 @@ import { merchandising,merchandisingCommand } from './merchandising'
 import { discover,readFilters,suggest,type Source } from './discover'
 import { recordSearch,searchReport } from './search-report'
 import { menuLinks } from './menu-links'
-import { checkAwaitingPayments,confirmReturn,webhook } from './payments'
+import { checkAwaitingPayments,confirmReturn,leaveCheckout,reserveWaiting,webhook } from './payments'
 import { recordPaymentFees } from './payment-fees'
 import { noteStripeRefunds,recordStripeRefunds } from './stripe-refunds'
 import { newGrantId,personalTools,readsReports } from './personal-grants'
@@ -79,6 +79,7 @@ import { orderNoteCommand } from './order-notes'
 import { createManualOrder,draftOrderCommand,orderDrafts,publicInvoice,recordBankTransfer } from './manual-orders'
 import { bankTransferAvailable,bankTransferSettings,configureBankTransfer } from './bank-transfer'
 import { correctAddress } from './order-address'
+import { decideAddress } from './address-decision'
 import { assignOrder } from './order-assignment'
 import { parcelClaimCommand,parcelClaimDesk } from './parcel-claims'
 import { orderHistory,searchOrders } from './order-search'
@@ -193,6 +194,10 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own order page.',403)
    const input=await body(request)
    return json(await confirmReturn(env,text(input.orderId,'Order'),()=>customerActor(request,env),input.transferKey))
+  }
+  if(path==='/api/stall/checkout/leave'&&request.method==='POST') {
+   if(request.headers.get('origin')!==env.AUTH_ORIGIN) fail('ORIGIN','Use this shop’s own order page.',403)
+   return json(await leaveCheckout(env,text((await body(request)).orderId,'Order')))
   }
   const actor=await current(request,env)
   if(path==='/api/stall/customer/orders'&&request.method==='GET') { requirePerson(actor);await requireProvenEmail(env,actor.sessionId!,actor.id);return json({orders:(await orders(env.DB)).filter(o=>!o.erasedAt&&o.customerEmail===actor.email).map(({id,createdAt,status,lines,totalCents,currency})=>({id,createdAt,status,lines:lines.map(({sku,name,quantity,unitCents})=>({sku,name,quantity,unitCents})),totalCents,currency}))}) }
@@ -323,6 +328,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(['order.claim.open','order.claim.update','order.claim.close'].includes(type)) result=await parcelClaimCommand(env,actor,type,payload)
    else if(type==='order.assign') result=await assignOrder(env,actor,payload)
    else if(type==='order.address.correct') result=await correctAddress(env,actor,payload)
+   else if(type==='order.address.decide') result=await decideAddress(env,actor,payload)
    else if(type==='shipping.configure') result=await configureShipping(env,actor,payload)
    else if(['shipping.profile.save','shipping.profile.delete'].includes(type)) result=await profileCommand(env,actor,type,payload)
    else if(type==='shipping.place') result=await placeCommand(env,actor,payload)
@@ -348,6 +354,7 @@ export async function stallScheduled(original:Bindings,now=Date.now()) {
  await env.DB.batch([...analyticsRetentionStatements(env.DB),expireContactMessages(env.DB)])
  await expireCustomerRegistrations(env)
  await checkAwaitingPayments(env)
+ await reserveWaiting(env)
  await recordPaymentFees(env)
  await noteStripeRefunds(env)
  await refreshWaitingShipments(env)

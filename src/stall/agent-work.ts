@@ -5,7 +5,8 @@ import { defineTool, type JsonSchema } from '../modules/agent-door/index.ts'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
-import { physicalLines, Problem, unrecordedCents, type Order } from './model'
+import { addressChoice, addressLine, addressUndecided } from './address-change'
+import { canceledOrder, physicalLines, Problem, shortageDraft, unrecordedCents, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
@@ -30,6 +31,7 @@ const work = {
  check_risk: 'A risk hold or an unfinished risk check stops this order from being sent. The owner or an administrator reviews it in the desk.',
  resolve_shortfall: 'This order is paid and Pier could not hold all of its units. A person restocks in Pier and reconciles the order, agrees something else with the customer, or cancels the order under More actions, which drafts the whole refund. Do not dispatch it.',
  reserve_stock: 'This order is paid and its stock is not reserved. A person reconciles it in the desk.',
+ decide_address: 'This order was paid with another delivery address than postage was worked out for. A person decides on the order: send it anyway, ask the customer first, or cancel it. Do not dispatch it.',
  resolve_claim: 'A parcel claim is open and the customer has neither a refund nor a replacement recorded against it. A person closes it on the order.',
  finish_refund: 'This refund is recorded and the customer has not been paid. A person approves, reconciles or retries it on the order.',
  settle_refund: 'Stall cannot draft this refund for you. Part of the payment was already refunded, its sales tax is unsettled, another refund draft is in the way, or goods left after the cancellation was accepted. A person settles it with the customer. Do not dispatch the order.',
@@ -42,6 +44,8 @@ const work = {
  tell_customer: 'The customer has not had the mail about a parcel that an agent sent or a return that an agent accepted. A person sends it from the order in the desk.',
 } as const
 const unrecordedRefund = 'Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
+const soldOut = 'Someone else got these goods before this order was paid. Stall drafted the whole refund and no money has gone back. A person approves the refund on the order, or restocks in Pier and reconciles the order, which removes the draft, or agrees something else with the customer. Do not dispatch it.'
+const askingPier = 'This order is paid and Pier has not set its stock aside yet. Stall offers these pieces to nobody else and asks Pier again every minute. If it stays here, a person looks at the connection to Pier and reconciles the order in the desk.'
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
 type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string; test?: true }
@@ -101,10 +105,12 @@ async function readStock(env: Bindings, live: Order[], now: number) {
     if (missing > 0n) short.set(line.sku, (short.get(line.sku) ?? 0) + Number(missing) / Number(SCALE))
    }
   }
-  const rows = items.flatMap(({ sku, name, available }) => {
+  const rows = items.flatMap(({ sku, name, available, held }) => {
    if (available === undefined) return []
-   const row = { sku, name, available: Number(available), soldLast7Days: sold.get(sku) ?? 0, shortForPaidOrders: short.get(sku) ?? 0 }
-   return [{ ...row, restock: row.available <= 0 || row.shortForPaidOrders > 0 || row.available < row.soldLast7Days }]
+   const row = { sku, name, available: Number(available), ...(held ? { heldAtPayment: held.quantity, heldUntil: held.until } : {}), soldLast7Days: sold.get(sku) ?? 0, shortForPaidOrders: short.get(sku) ?? 0 }
+   // A piece that a buyer is paying for is still on the shelf.
+   const left = row.available + (held?.quantity ?? 0)
+   return [{ ...row, restock: left <= 0 || row.shortForPaidOrders > 0 || left < row.soldLast7Days }]
   })
   rows.sort((a, b) => Number(b.restock) - Number(a.restock) || b.shortForPaidOrders - a.shortForPaidOrders || a.available - b.available || a.sku.localeCompare(b.sku))
   return { read: true, products: rows }
@@ -137,6 +143,13 @@ function refundable(order: Order, input: { kind: string; lines?: { sku: string; 
 }
 /** An attempt to refund a cancellation that Stall refuses because goods have since left. */
 const lapsed = (order: Order, refund: Order['refunds'][number]) => refund.kind === 'cancellation' && fulfillmentStarted(order) && !['pending', 'succeeded'].includes(refund.status)
+
+/** What differs, in words, and the postage that is missing. */
+function addressStep(order: Order): Partial<Step> {
+ const { chargedCents, neededCents, decision } = order.addressChange!
+ return { why: `${addressLine(order)} ${decision ? 'A person is asking the customer.' : `A person decides on the order. ${addressChoice}`} Do not dispatch it.`,
+  ...(neededCents === undefined ? {} : { amountCents: neededCents - chargedCents }) }
+}
 
 async function readWork(env: Bindings) {
  const db = env.DB, now = Date.now(), recent = new Date(now - 7 * day).toISOString()
@@ -180,7 +193,9 @@ async function readWork(env: Bindings) {
   const refund = left > 0 ? unresolvedRefund({ ...order, refunds: order.refunds.filter(entry => !lapsed(order, entry)) }) : undefined
   const refundCents = refund ? Math.min(refund.amountCents, left) : 0
   const kept = Math.max(0, left - refundCents), unsent = canceled ? 0 : unsentCents(order, kept)
-  if (refund) add('finish_refund', order, refund.startedAt ?? refund.approval?.at ?? order.createdAt, { amountCents: refundCents })
+  // The refund of a sold-out order is one of the ways to resolve its shortage, not a second step.
+  const shortage = !!refund && shortageDraft(refund) && order.status === 'shortfall' && !cancellation
+  if (refund && !shortage) add('finish_refund', order, refund.startedAt ?? refund.approval?.at ?? order.createdAt, { amountCents: refundCents })
   // The whole payment of an accepted cancellation is one debt, drafted or not.
   owe('refundsNotPaid', order, canceled ? refundCents + kept : refundCents)
   for (const claim of claims) if (claim.orderId === order.id && !claim.resolution) {
@@ -202,7 +217,7 @@ async function readWork(env: Bindings) {
    const refused = unsentMail.refusal && explainRefusal(unsentMail.refusal)
    add('tell_customer', order, unsentMail.at, refused ? { why: `The ${unsentMail.notice} mail was not sent. ${refused.why} ${refused.next}` } : {})
   }
-  if (!['paid', 'reserved', 'shortfall'].includes(order.status) || !physicalLines(order.lines).length || (canceled && left <= 0)) continue
+  if (!['paid', 'reserved', 'shortfall'].includes(order.status) || !physicalLines(order.lines).length || canceledOrder(order) || (canceled && left <= 0)) continue
 
   // An unverified sender may name any order, so a message only asks for a person's eyes.
   const message = messages.results.findLast(entry => entry.receivedAt >= Date.parse((canceled && cancellation?.decided_at) || order.createdAt)
@@ -213,9 +228,12 @@ async function readWork(env: Bindings) {
   const kind: Kind = riskHeld.has(order.id) ? 'check_risk'
    : order.status === 'shortfall' ? 'resolve_shortfall'
    : order.status === 'paid' ? 'reserve_stock'
+   : addressUndecided(order) ? 'decide_address'
    : order.shipment || order.pickup || order.substitution || (order.shipping && order.shipping.service.kind !== 'ship') || refund
      || order.refunds.some(entry => entry.status === 'succeeded') ? 'finish_shipment' : 'dispatch'
-  add(kind, order, order.payment!.paidAt)
+  add(kind, order, order.payment!.paidAt, kind === 'resolve_shortfall' && shortage ? { why: soldOut, amountCents: refundCents }
+   : kind === 'reserve_stock' && order.hold && !order.tax ? { why: askingPier }
+   : kind === 'decide_address' ? addressStep(order) : {})
  }
  for (const row of cases.results) {
   const order = paid.get(row.order_id), more = { caseId: row.id, caseRevision: row.revision }, since = row.receivedAt ?? row.created_at
@@ -245,7 +263,7 @@ async function readWork(env: Bindings) {
  const [here, ...elsewhere] = [...owed].map(([currency, sums]) => ({ currency, ...sums, totalCents: Object.values(sums).reduce((sum, { cents }) => sum + cents, 0) }))
  const waiting = current.filter(order => inShopCurrency(order)).filter(order => !order.payment && !order.checkoutExpiredAt && !order.bankTransferArchived && order.createdAt >= recent && !analyticsTestOrder(order))
  // Canceled goods were not sold and need no restocking.
- const live = [...paid.values()].filter(order => !analyticsTestOrder(order) && (cancellations.get(order.id)?.state !== 'accepted' || fulfillmentStarted(order)))
+ const live = [...paid.values()].filter(order => !analyticsTestOrder(order) && !canceledOrder(order) && (cancellations.get(order.id)?.state !== 'accepted' || fulfillmentStarted(order)))
  return {
   observedAt: new Date(now).toISOString(), steps,
   owedToCustomers: here, ...(elsewhere.length ? { owedInOtherCurrencies: elsewhere } : {}),
@@ -277,8 +295,8 @@ export function workTool(env: Bindings) {
    unpaidCheckouts: amount, messagesLast7Days: count,
    shipments: fields({ read: { type: 'boolean' }, reason: string }, ['read']),
    stock: fields({ read: { type: 'boolean' }, reason: string, products: { type: 'array', items: fields({
-    sku: string, name: string, available: units, soldLast7Days: units, shortForPaidOrders: units, restock: { type: 'boolean' },
-   }) } }, ['read', 'products']),
+    sku: string, name: string, available: units, heldAtPayment: units, heldUntil: instant, soldLast7Days: units, shortForPaidOrders: units, restock: { type: 'boolean' },
+   }, ['sku', 'name', 'available', 'soldLast7Days', 'shortForPaidOrders', 'restock']) } }, ['read', 'products']),
   }, ['observedAt', 'total', 'steps', 'owedToCustomers', 'unpaidCheckouts', 'messagesLast7Days', 'shipments', 'stock']),
   async run({ by, limit = 50 }, { agent }) {
    const { steps, observedAt, ...rest } = await readWork(env)

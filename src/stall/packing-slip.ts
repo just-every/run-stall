@@ -1,3 +1,4 @@
+import { addressLine, addressUndecided } from './address-change'
 import { cityLine, plainMoney } from './market'
 import { fail, physicalLines, type Order } from './model'
 import type { ShippingBatch } from './shipping-batch-model'
@@ -19,6 +20,7 @@ function slip(order: Order, heading: 'h1' | 'h2', reference?: string) {
  const address = to ? `<p>Ship to:<br>${esc(to.name)}<br>${esc(to.address.line1)}${to.address.line2 ? `<br>${esc(to.address.line2)}` : ''}
   <br>${esc(cityLine(to.address))}<br>${esc(to.address.country)}</p>` : '<p>No shipping address recorded.</p>'
  return `<section class="slip"><${heading}>Packing slip</${heading}><p>Order ${order.movedFrom?.recordId ? `${esc(order.movedFrom.recordId)} · ` : ''}${esc(order.id)} · ${esc(order.createdAt.slice(0, 10))}</p>
+  ${addressUndecided(order) ? `<p><strong>Do not send yet.</strong> ${esc(addressLine(order))} Decide on the order first.</p>` : ''}
   ${reference ? `<p>Tracking reference: ${esc(reference)}</p>` : ''}${address}
   ${shopper?.note ? `<p>Order note: ${esc(shopper.note)}</p>` : ''}
   ${shopper?.giftMessage ? `<p>Gift message: ${esc(shopper.giftMessage)}</p>` : ''}

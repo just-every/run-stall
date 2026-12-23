@@ -87,7 +87,7 @@ async function paymentInput(env:Bindings,p:any,total:number):Promise<PaymentInpu
 }
 
 async function priceManual(env:Bindings,selection:ReturnType<typeof selectLines>,expectedTotalCents:number,shipping:unknown,to:{country:string;postal_code:string}) {
- const priced=await priceSelection(env,selection,expectedTotalCents,{...(shipping&&typeof shipping==='object'?shipping:{}),country:to.country,postalCode:to.postal_code})
+ const {read,...priced}=await priceSelection(env,selection,expectedTotalCents,{...(shipping&&typeof shipping==='object'?shipping:{}),country:to.country,postalCode:to.postal_code})
  if(priced.lines.some(line=>line.digitalFile)) fail('DIGITAL_CHECKOUT','Digital files are delivered through verified Stripe checkout.',400)
  if(priced.lines.some(line=>line.personalization?.some(answer=>answer.fileId))) fail('PERSONALIZATION','A file upload can be attached only through the shop’s own checkout.',400)
  return priced

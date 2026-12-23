@@ -7,7 +7,8 @@ import { inShopCurrency, money, namesCountry } from './market'
 import { includedTaxLine } from './included-tax'
 import { orderSums } from './order-sums'
 import { canTell, isStale, stopCodes, type MailRefusal } from './order-notices'
-import { physicalLines, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
+import { addressChoice, addressLine, addressUndecided } from './address-change'
+import { physicalLines, shortageDraft, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 export const plainHtml = (text: string) => `<pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`
@@ -83,22 +84,26 @@ export async function sendConfirmation(env: Bindings, order: Order): Promise<Ord
 }
 
 /** Tells the owner that a paid order came in and whether its stock is set aside. The caller has just recorded the first
- * payment, so this runs once per order. The desk shows the order either way. */
-export async function tellOwner(env: Bindings, orderId: string) {
+ * payment, so this runs once per order. The desk shows the order either way. `mail` names the later mail about
+ * an order that turned out to be short once Pier answered. */
+export async function tellOwner(env: Bindings, orderId: string, mail: 'stall-new-order' | 'stall-short-order' = 'stall-new-order') {
  try {
   const sender = operatorMail(env), order = await readOrder(env.DB, orderId)
   if (!sender || !env.MAIL_FROM || order.erasedAt) return
   const physical = physicalLines(order.lines).length > 0, total = money(order.totalCents, order.currency)
   const short = order.status === 'shortfall', open = physical && order.status === 'paid' && !order.pickup
+  const refund = order.refunds.find(shortageDraft), address = addressUndecided(order)
   const text = [
    ...(order.analyticsExcluded === 'test' ? ['This is a test payment. No money moved.', ''] : []),
    ...order.lines.flatMap(line => [`${line.quantity} × ${line.name}`, ...lineDetail(line, order.currency).map(detail => `   ${detail}`)]),
    '', `Total: ${total}`,
-   ...(short ? ['', 'There is not enough stock for this order. It is paid, so decide what to do before you promise a delivery.'] : []),
-   ...(open ? ['', 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
+   ...(short ? ['', 'There is not enough stock for this order. It is paid, so decide what to do before you promise a delivery.',
+    ...(refund ? [`A refund of ${money(refund.amountCents, order.currency)} is ready on the order. No money goes back until you approve it.`] : [])] : []),
+   ...(open ? ['', order.hold && !order.tax ? 'Its stock is not set aside in Pier yet. The shop does not sell these pieces to anyone else, and it asks Pier again every minute.' : 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
+   ...(address ? ['', `Do not send it yet. ${addressLine(order)} ${addressChoice}`] : []),
    '', `Open your shop desk: ${env.AUTH_ORIGIN}/app`,
   ].join('\n')
-  await sender.send({ deliveryId: `stall-new-order-${order.id}`, from: env.MAIL_FROM, to: [env.OWNER_EMAIL], subject: `${short ? 'New order, not enough stock' : 'New order'}: ${total}`, text, html: plainHtml(text), headers: { 'Auto-Submitted': 'auto-generated' } })
+  await sender.send({ deliveryId: `${mail}-${order.id}`, from: env.MAIL_FROM, to: [env.OWNER_EMAIL], subject: `${short ? 'New order, not enough stock' : address ? 'New order, check the address' : 'New order'}: ${total}`, text, html: plainHtml(text), headers: { 'Auto-Submitted': 'auto-generated' } })
  } catch { /* The paid order stays in the desk. */ }
 }
 

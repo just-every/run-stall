@@ -6,17 +6,33 @@ Order, payment, approval and shipment times show their time-zone abbreviation. T
 
 ## Follow payment and stock
 
-Customers select products at `/shop`, enter their email, select **Review order**, then **Pay … with Stripe**. Stripe hosts payment and collects delivery details. Card details never enter Stall. Returning to `/order` does not mark an order paid. Stall emails the owner's address once for each order paid in the shop, with the items, the total and a warning when the stock does not cover it.
+Customers select products at `/shop`, enter their email, select **Review order**, then **Pay … with Stripe**. Stripe hosts payment. Card details never enter Stall. Returning to `/order` does not mark an order paid. Stall emails the owner's address once for each order paid in the shop, with the items, the total and a warning when the stock does not cover it.
 
 | State | What to do |
 | --- | --- |
-| **checkout pending** or **awaiting payment** | Payment is not confirmed. Use **Reconcile** to check the existing Stripe operation. |
+| **checkout pending** or **awaiting payment** | Payment is not confirmed. The order shows until when its goods are held. Use **Reconcile** to check the existing Stripe operation. |
 | **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. |
-| **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier and reconcile, review a replacement offer when zero units were reserved, or [cancel the order](#cancel-an-order-you-cannot-send). |
+| **shortfall** | Payment arrived, but stock could not be fully reserved. Approve the refund Stall drafted, receive or reallocate stock in Pier and reconcile, or review a replacement offer when zero units were reserved. Without a draft, [cancel the order](#cancel-an-order-you-cannot-send). |
 | **reserved** | The paid order's stock is reserved in Pier. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping in Stall. |
 | **shipped** | Pier has confirmed dispatch. Review shipping or prepare a partial refund. |
 
-Stall checks the verified payment's session, amount and currency before recording money and reserving stock. A paid shortfall can happen if stock changes while the customer pays. Keep working on the same order when resolving it.
+Stall checks the verified payment's session, amount and currency before recording money and reserving stock. If Pier does not answer then, Stall keeps the pieces back from other buyers and asks Pier again every minute. Keep working on the same order when resolving a shortfall.
+
+### While a customer pays
+
+The goods are held for 35 minutes from the moment the customer goes to Stripe. The shop then shows one piece less, and **On hold** when it was the last. The next buyer reads that someone else is paying for it and in how many minutes it may be free, before they pay. The payment page closes with the hold. The goods come back when the customer returns to the shop without paying, when the page expires, or when a bank debit fails. A bank debit that is still on its way keeps its goods for up to 14 days.
+
+Pier keeps the count. A hold is the unpaid order itself, so Pier's own screens still show the piece as free and nothing has to be released. An order to be paid by bank transfer holds nothing until you record the money.
+
+A piece can still go another way in that time, for example a sale on Etsy or a stock count in Pier. The customer who pays then gets a **shortfall**. Stall drafts the whole refund, tells you by email and puts the order first for your agent. No money goes back until you approve it. Restock in Pier and choose **Reconcile** instead, and the draft goes away.
+
+### When the parcel goes to another address than you priced
+
+At `/shop` the customer types the address before they pay, and Stripe does not ask for another. A buy link, a custom storefront or an agent may know only the ZIP code. Stripe then asks for the address, and the customer can type one elsewhere. The order is paid and its stock is reserved at once. When postage there costs more, or the shop does not deliver there, the order says **Check address** and names the difference. No parcel leaves until you choose:
+
+- **Send anyway**: you accept the postage that was paid.
+- **I am asking the customer**: the order keeps waiting, and your agent sees that you are asking. **Write to …** opens the mail. If the customer wants the first ZIP code after all, use **Correct the address**.
+- **More actions → Cancel this order**: this drafts the whole refund for approval.
 
 ## Ship a reserved order
 
@@ -24,7 +40,7 @@ Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, 
 
 For delivery you arrange yourself, prepare each parcel in Stall.
 
-1. Check the purchased lines and **Delivery address**. When a customer mistyped it, confirm the right one with the email on the order, then use **Correct the address** before anything leaves. Name, street and city can change. The state and postal code stay, because postage was charged for them, and so does the whole address of an order with calculated sales tax: refund those and let the customer order again. An internal note keeps the address the customer paid with.
+1. Check the purchased lines and **Delivery address**. When a customer mistyped it, confirm the right one with the email on the order, then use **Correct the address** before anything leaves. Name, street and city can change. The state and postal code stay, because postage was charged for them, except that they can go back to the postal code postage was worked out for. So does the whole address of an order with calculated sales tax: refund those and let the customer order again. An internal note keeps the address the customer paid with.
 2. Under **Shipping**, enter a distinct **Shipping reference** such as the tracking reference. If you bought postage yourself, add the **Tracking number for the customer** and, if you have one, the **Tracking link**. Set the quantities for this parcel and use zero to leave a line for later. Select **Prepare shipping for approval**.
 3. Review the saved reference and quantities under **Parcel for approval**. Select **Approve shipping · revision …**.
 4. Check **Remaining to ship** before preparing the next parcel. If Pier confirmation is pending, use **Reconcile** to recover the original dispatch before preparing another parcel.
@@ -46,7 +62,7 @@ Before preparing or approving, Stall checks Pier for an existing dispatch. An or
 
 ## Cancel an order you cannot send
 
-When two buyers pay for the last piece at once, one order becomes a **shortfall**. If you cannot fill it:
+When the goods went another way while a customer paid, Stall has already drafted the refund: start at step 2. For any other order you cannot fill:
 
 1. Open **More actions → Cancel this order**, enter the **Reason the customer will read** and select **Cancel order and prepare refund**.
 2. Read the refund. It covers the whole payment, postage included. Select **Approve … refund · revision …**.

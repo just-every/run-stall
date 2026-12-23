@@ -1,7 +1,7 @@
 import type { Bindings } from '../../auth.server'
 import { commit } from '../access'
 import { exactRevision } from '../fulfilment'
-import { actorLabel,fail,refuseUnrecorded,text,type Actor,type Order } from '../model'
+import { actorLabel,fail,refuseUnrecorded,shortageDraft,text,type Actor,type Order } from '../model'
 import { refundCommand } from '../refunds'
 import { observeShipment } from '../shipment-sync'
 import { readOrder } from '../store'
@@ -29,7 +29,7 @@ export async function cancelOrder(env:Bindings,actor:Actor,p:Record<string,unkno
  const reason=text(p.reason,'Reason for the customer',500),reviewed=await readOrder(env.DB,text(p.orderId,'Order'))
  exactRevision(reviewed,p)
  refuseUnrecorded(reviewed)
- if(reviewed.refunds.some(refund=>['draft','pending'].includes(refund.status))) fail('REFUND_PENDING','This order already has an open refund. Finish it before canceling the order.')
+ if(reviewed.refunds.some(refund=>['draft','pending'].includes(refund.status)&&!shortageDraft(refund))) fail('REFUND_PENDING','This order already has an open refund. Finish it before canceling the order.')
  if(reviewed.refunds.some(refund=>refund.status==='succeeded')) fail('REFUND_LIMIT',reviewed.payment?.intentId
   ?'Part of this payment was already refunded, so Stall cannot draft the whole refund. Refund the rest in Stripe, then choose More actions → Record a refund made in Stripe to close the order.'
   :'Part of this payment was already refunded. Settle the rest with the customer.')

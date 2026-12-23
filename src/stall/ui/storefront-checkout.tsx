@@ -281,7 +281,7 @@ function ReviewedOrder({ data, heading }: { data: Review['review']; heading: Rea
     {data.includedTax && <p className="st-small">{data.includedTax}</p>}
     <p className="st-small">{data.paymentMethod === 'bank_transfer'
       ? 'Transfer instructions appear after you place your order. The shop records receipt before preparing your order.'
-      : 'Payment opens on Stripe’s secure checkout. Your order is confirmed after payment is verified.'}</p>
+      : `Payment opens on Stripe’s secure checkout. ${data.lines.some(line => !line.digital) ? 'Your items are set aside for 35 minutes while you pay. ' : ''}Your order is confirmed after payment is verified.`}</p>
   </div>
 }
 
@@ -302,7 +302,21 @@ function LockedCheckout({ basket, cart }: { basket: Basket; cart: Cart }) {
     setBusy(true)
     setProblem('')
     try { await openPayment(cart, token) }
-    catch (error) { setProblem(errorMessage(error)); setBusy(false) }
+    catch (error) {
+      const message = errorMessage(error)
+      setProblem(message)
+      // Once the time to pay has run out, the basket is open again.
+      const current = await basket.reload()
+      if (!current?.cart?.locked) basket.setProblem(message)
+      setBusy(false)
+    }
+  }
+  async function startAgain() {
+    setBusy(true)
+    // The payment page still holds these items. Close it, so that this buyer does not wait for themselves.
+    if (cart.orderId && cart.value.paymentMethod !== 'bank_transfer') await request('/api/stall/checkout/leave', { orderId: cart.orderId }).catch(() => {})
+    await basket.start()
+    setBusy(false)
   }
   if (cart.orderId && cart.value.paymentMethod === 'store_credit') return <>
     <p>This basket has been paid with store credit.</p>
@@ -314,7 +328,7 @@ function LockedCheckout({ basket, cart }: { basket: Basket; cart: Cart }) {
     {token ? <>
       <p>Checkout has already started for this basket.</p>
       <button type="button" disabled={busy || basket.busy} onClick={() => void resume()}>{cart.value.paymentMethod === 'bank_transfer' ? 'Open bank transfer instructions' : busy ? 'Opening Stripe…' : 'Continue to Stripe'}</button>
-      {cart.orderId && <button type="button" className="st-secondary" disabled={busy || basket.busy} onClick={() => void basket.start()}>Start a new basket</button>}
+      {cart.orderId && <button type="button" className="st-secondary" disabled={busy || basket.busy} onClick={() => void startAgain()}>Start a new basket</button>}
     </> : <>
       <p>This saved basket needs a fresh review before payment.</p>
       <button type="button" disabled={basket.busy} onClick={() => void basket.copy(cart)}>Copy items to a new basket</button>
