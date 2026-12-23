@@ -521,6 +521,9 @@ just gave. Take them to the other tools with \`at\` and \`said_to\` unchanged. W
 - A stop is a marketing yes the person took back, the unsubscribe link, an
   imported \`unsubscribed\` or a refusal by the company's mail relay. A marketing
   box that was never ticked holds mail back in this shop but is not listed.
+- A repeat with the same or an earlier time changes nothing, while a later one
+  replaces the time kept, counts in \`taken\` and is listed again after every mark,
+  so that a tool which got a yes in between hears of it.
 - \`newer_yes\` lists people who allowed marketing mail here after that stop. It
   was not applied. Only the person lifts a stop, by choosing marketing mail again.
 - \`address_unknown\` counts erased people. They stay stopped, and Stall does not

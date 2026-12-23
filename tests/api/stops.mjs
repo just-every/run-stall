@@ -120,12 +120,28 @@ export async function stopsJourney() {
   const eve = 'eve@example.test', buoy = 'Buoy, the stop link in a message'
   const first = await agent.take([{ email: ' "Eve" <EVE@Example.test> ', at: '2026-02-01T09:00:00Z', said_to: buoy }, { email: 'not an address', at: '2026-02-01', said_to: buoy }], '')
   assert.deepEqual([first.taken, first.already, first.unreadable, first.stops, first.address_unknown], [1, 0, [{ row: 1, why: 'address' }], own.stops, 0])
-  const again = await agent.take([{ email: 'Eve@example.test', at: '2026-03-01', said_to: 'Dial, a call' }], own.mark)
+  const again = await agent.take([{ email: 'Eve@example.test', at: '2026-01-31', said_to: 'Dial, a call' }], own.mark)
   assert.deepEqual([again.taken, again.already, again.stops, again.mark], [0, 1, [], first.mark])
   assert.deepEqual((await agent.read(own.mark)).stops, [{ email: eve, at: '2026-02-01T09:00:00.000Z', said_to: buoy }])
   assert.equal((await h.db.prepare("SELECT COUNT(*) AS n FROM st_audit WHERE action='customer.stops-taken' AND actor LIKE 'agent:stops.%'").first()).n, 2)
   await minute()
   assert.deepEqual(toldOf(eve), [{ email: eve, at: '2026-02-01T09:00:00.000Z' }])
+
+  // She said yes to another tool in between and says stop again: that tool, with its old mark, and the relay hear the later time. Once, also when two agents bring it at the same moment.
+  const stopAgain = [{ email: eve, at: '2026-03-08', said_to: 'Dial, a call' }], both = await Promise.all([agent.take(stopAgain), agent.take(stopAgain)])
+  assert.deepEqual([both.map(answer => answer.taken).sort(), both.map(answer => answer.already).sort()], [[0, 1], [0, 1]])
+  const heardAgain = await agent.read(first.mark)
+  assert.deepEqual(heardAgain.stops, [{ email: eve, at: '2026-03-08T23:59:59.999Z', said_to: 'Dial, a call' }])
+  // Today, given as a day, is one stop however often it comes.
+  const today = [{ email: eve, at: new Date().toISOString().slice(0, 10), said_to: buoy }]
+  assert.deepEqual([(await agent.take(today)).taken, (await agent.take(today)).taken, (await agent.take(stopAgain)).taken], [1, 0, 0])
+  // The person's own switch counts as well. A list without days, or a box left empty at checkout, does not.
+  await sam.consent(false)
+  await h.api('/api/stall/checkout/consent', { emailMarketing: false, smsMarketing: false }, { as: sam.as })
+  await h.api('/api/stall/customers/consent/import', { rows: ['carl@example.test', eve].map(email => ({ email, channel: 'email', status: 'unsubscribed' })) })
+  assert.deepEqual((await agent.read(heardAgain.mark)).stops.map(({ email, said_to }) => [email, said_to]), [[eve, buoy], [sam.email, 'Stall, email switched off in the customer account']])
+  await minute(); await minute()
+  assert.deepEqual([eve, sam.email, 'carl@example.test'].map(email => toldOf(email).length), [2, 2, 1])
 
   // A yes given here after the stop stays. A stop said after that yes applies, and ends the reminder that was already due.
   const finn = await signIn('finn')
@@ -214,9 +230,9 @@ export async function stopsJourney() {
   assert.deepEqual(all, [...before.stops, ...old.map(stop => ({ ...stop, at: '2024-06-01T23:59:59.999Z' }))])
   await minute(); await minute()
   assert.equal(relay.told.flat().filter(stop => stop.email.startsWith('old-')).length, 1000)
-  // The erased person's row was the last one told, so the telling began again. A repeat always carries the same time.
+  // The erased person's row was the last one told, so the telling began again. A repeat always carries the same time, but for the two who said stop again.
   const repeats = relay.told.flat().filter(stop => stop.email !== paul)
-  assert.equal(new Set(repeats.map(stop => stop.email + stop.at)).size, new Set(repeats.map(stop => stop.email)).size)
+  assert.equal(new Set(repeats.map(stop => stop.email + stop.at)).size, new Set(repeats.map(stop => stop.email)).size + 2)
 
   // A restored shop knows the same people.
   const lines = await archive(h)

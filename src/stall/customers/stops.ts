@@ -15,12 +15,15 @@ const ways: Record<string, string> = {
 }
 const yes = (email: string) => `FROM st_customer_consents y WHERE y.email=${email} AND y.channel='email' AND y.subscribed=1`
 /** A row `c` that says stop and that no later yes has lifted. */
-const said = `c.channel='email' AND c.subscribed=0 AND NOT EXISTS(SELECT 1 ${yes('c.email')} AND y.seq>c.seq)
- AND (c.source IN ('stop','relay','import_unsubscribed','checkout_recovery_unsubscribe')
-  OR (c.source IN ('account','checkout','newsletter','contact','popup') AND EXISTS(SELECT 1 ${yes('c.email')} AND y.seq<c.seq)))`
-/** One row for each person who stands stopped. SQLite takes the other columns from the row with the lowest seq: the first record keeps its day and words. */
-const standing = (where = '') => `SELECT MIN(c.seq) AS seq,c.id,c.email,c.source,json_extract(c.proof_json,'$.source') AS told_as,
- COALESCE(json_extract(c.proof_json,'$.at'),c.created_at) AS at FROM st_customer_consents c WHERE ${said} ${where} GROUP BY c.email`
+const saidBy = (c: string) => `${c}.channel='email' AND ${c}.subscribed=0 AND NOT EXISTS(SELECT 1 ${yes(c + '.email')} AND y.seq>${c}.seq)
+ AND (${c}.source IN ('stop','relay','import_unsubscribed','checkout_recovery_unsubscribe')
+  OR (${c}.source IN ('account','checkout','newsletter','contact','popup') AND EXISTS(SELECT 1 ${yes(c + '.email')} AND y.seq<${c}.seq)))`
+/** An owner's list names no day, and a box left empty in a form again says nothing new. Neither makes a stop that stands a later one. */
+const said = `${saidBy('c')} AND NOT (c.source IN ('import_unsubscribed','checkout','newsletter','contact','popup')
+  AND EXISTS(SELECT 1 FROM st_customer_consents b WHERE b.email=c.email AND b.seq<c.seq AND ${saidBy('b')}))`
+/** One row for each person who stands stopped. SQLite takes the other columns from the row with the latest time: when and where they last said it. */
+const standing = (where = '') => `SELECT MAX(COALESCE(json_extract(c.proof_json,'$.at'),c.created_at)) AS at,c.seq,c.id,c.email,c.source,
+ json_extract(c.proof_json,'$.source') AS told_as FROM st_customer_consents c WHERE ${said} ${where} GROUP BY c.email`
 type Row = { seq: number; id: string; email: string; source: string; told_as: string | null; at: string }
 const view = ({ email, at, source, told_as }: Row): Stop => ({ email, at, said_to: told_as ?? ways[source] })
 /** Every row that turned email off shares its moment with the one-way mark it wrote. A mark without such a row has lost its address. */
@@ -44,15 +47,21 @@ const markOnly = `(EXISTS(SELECT 1 FROM st_customer_suppressions s WHERE s.email
 const held = `(EXISTS(SELECT 1 FROM st_customer_consents c WHERE c.email=${field('email')} AND ${said}) OR ${markOnly})`
 const yesAt = `(SELECT MAX(COALESCE(json_extract(y.proof_json,'$.at'),y.created_at)) ${yes(field('email'))})`
 
-/** Record stops said elsewhere. Only ever adds: a stop that stands keeps its day, and a yes given here after `at` stays. */
-export async function addStops(env: Bindings, stops: readonly Stop[], source: 'stop' | 'relay', reference: string, write: (statements: D1PreparedStatement[]) => Promise<unknown>) {
+/** Said after the stop that stands, so a yes given to another tool in between ends too. Not when nobody named the day, nor when the same words come again. */
+const later = `(${field('given')} IS NOT NULL AND ${field('at')}>(SELECT at FROM (${standing(`AND c.email=${field('email')}`)}))
+  AND NOT EXISTS(SELECT 1 FROM st_customer_consents c WHERE c.email=${field('email')} AND ${said} AND json_extract(c.proof_json,'$.given')=${field('given')}))`
+
+/** `given` is the time as it was given, when `at` had to stop at now: today as a day would be later at each repeat. Null when nobody named one. */
+type GivenStop = Stop & { given?: string | null }
+/** Record stops said elsewhere. Only ever adds: a later stop is a new row, the same or an earlier one is none, and a yes given here after `at` stays. */
+export async function addStops(env: Bindings, stops: readonly GivenStop[], source: 'stop' | 'relay', reference: string, write: (statements: D1PreparedStatement[]) => Promise<unknown>) {
  await nameOldStops(env)
  const recorded = new Date().toISOString(), verification = source === 'stop' ? 'carried_by_agent' : 'mail_relay'
- const rows: Given[] = await Promise.all(stops.map(async ({ email, at, said_to }) => ({ id: crypto.randomUUID(), email, hash: await digest(email), at, recorded,
-  proof: { source: said_to, at, reference, verification } })))
+ const rows: Given[] = await Promise.all(stops.map(async ({ email, at, said_to, given = at }) => ({ id: crypto.randomUUID(), email, hash: await digest(email), at, given, recorded,
+  proof: { source: said_to, at, reference, verification, ...(given && given !== at ? { given } : {}) } })))
  const given = JSON.stringify(rows), added = `EXISTS(SELECT 1 FROM st_customer_consents n WHERE n.id=${field('id')})`
  await write([
-  append(env.DB, source, given, `NOT ${held} AND COALESCE(${yesAt},'')<=${field('at')}`),
+  append(env.DB, source, given, `(NOT ${held} OR ${later}) AND COALESCE(${yesAt},'')<=${field('at')}`),
   env.DB.prepare(`INSERT OR IGNORE INTO st_customer_suppressions SELECT ${field('hash')},'email',${field('recorded')} FROM json_each(?) j WHERE ${added}`).bind(given),
   // Held again at the moment of sending. Removing the reminder ends one that is already prepared or due.
   env.DB.prepare(`DELETE FROM st_cart_recovery WHERE email_hash IN (SELECT ${field('hash')} FROM json_each(?) j WHERE ${added})`).bind(given),
@@ -131,10 +140,10 @@ export async function tellForErased(env: Bindings, stops: readonly Stop[]) {
  return !results.length || !('problem' in await relay.tell(results))
 }
 
-/** Keep what the relay said about these people. A day it does not name counts as now. */
+/** Keep what the relay said about these people. A day it does not name counts as now, but never as later than a stop that stands. */
 export function learnStops(env: Bindings, stops: readonly { email: string; at: string | null }[]) {
  const now = Date.now()
- return addStops(env, stops.map(({ email, at }) => ({ email: email.toLowerCase(), at: stopTime(at, now) ?? new Date(now).toISOString(), said_to: relaySaid })), 'relay', '',
+ return addStops(env, stops.map(({ email, at }) => ({ email: email.toLowerCase(), at: stopTime(at, now) ?? new Date(now).toISOString(), given: at, said_to: relaySaid })), 'relay', '',
   statements => env.DB.batch([...statements, systemAudit(env.DB, 'mail-relay', 'customer.stops-learned', 'scheduler')]))
 }
 
