@@ -386,7 +386,8 @@ async function copyShop(t, onStock) {
  return { ...fixture, writer, scope, live, copy, refresh, inspect, publishCopy }
 }
 
-test('An agent can read and refresh a product that came in through Move in', async t => {
+/** An agent can read and refresh a product that came in through Move in. */
+async function movedInProduct(t) {
  const { shop, sku, storefront, context, rpc } = await publishingShop(t)
  const csv = `Handle,Title,Body (HTML),Published,Status,Option1 Name,Option1 Value,Variant SKU,Variant Price\nblue-mug,Blue mug,Stoneware mug,TRUE,active,Title,Default Title,${sku},24.50\n`
  const review = await shop.api('/api/stall/imports/preview', { csv })
@@ -399,7 +400,7 @@ test('An agent can read and refresh a product that came in through Move in', asy
  const drafted = (await ask('stall.catalog.refresh', { sku, revision: seen.revision, description: 'Blue glazed stoneware mug', idempotency_key: randomUUID() })).structuredContent
  assert.equal((await ask('stall.catalog.inspect', { sku })).structuredContent.draft.description, 'Blue glazed stoneware mug')
  assert.equal((await ask('stall.catalog.publish', { sku, revision: drafted.revision, idempotency_key: randomUUID() })).structuredContent?.status, 'published')
-})
+}
 
 test('Delegated copy refresh uses only published terms and recovers both lost replies across restarts', async t => {
  const { shop, context, token, scope, writer, live, sku, copy, refresh, inspect, publishCopy, call, args, rpc, storefront, stock, requests } = await copyShop(t)
@@ -448,6 +449,7 @@ test('Delegated copy refresh uses only published terms and recovers both lost re
  assert.deepEqual(state.audit.filter(row => row.actor === actor).map(row => [row.action, row.id]).sort(),
   [['product.prepared', draft.revision], ['product.published', published.revision]])
  assert.deepEqual([stock.orders.size, stock.shipments.size, stock.payments.size, shop.messages.length], [0, 0, 0, 0])
+ await movedInProduct(t)
 })
 
 test('Delegated copy refuses pending personal work, changed terms and intervening edits to held revisions', async t => {

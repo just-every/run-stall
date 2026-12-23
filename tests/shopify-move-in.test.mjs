@@ -10,6 +10,7 @@ import { company, csv } from '../examples/shopify-move-in/company.mjs'
 import { prepare, rows } from '../examples/shopify-move-in/prepare.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { installation } from './api/harness.mjs'
+import { etsyCountSheet, etsyShop } from './etsy-move-in.mjs'
 import { solidPng, stripeEdge } from './api/network.mjs'
 import { pierInstallation } from './api/pier.mjs'
 
@@ -46,6 +47,7 @@ test('An order the old shop still owes something on stays there, and opening sto
  const refused = prepare(abroad, [stay])
  assert.deepEqual([refused.open.length, refused.history.length, new Set(refused.finish.map(entry => entry.why))], [0, 0, new Set(['is not in US dollars'])])
  assert.ok(refused.left.some(entry => entry.what === 'orders in AUD' && entry.count === 908))
+ etsyCountSheet()
 })
 
 test('A whole Shopify shop moves in, its unsent orders ship once and its old addresses still lead somewhere', { timeout: 240_000 }, async t => {
@@ -239,4 +241,5 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  const settledReview = await shop.api('/api/stall/customers/history/preview', late)
  assert.deepEqual(await shop.api('/api/stall/customers/history/apply', { ...late, fingerprint: settledReview.fingerprint, confirmed: true }), { imported: 1, duplicates: 0 })
  t.diagnostic(JSON.stringify({ totals, redirects: moves.counts, sales: [sales.paidOrders, sales.netRecordedCents] }))
+ await etsyShop(t)
 })
