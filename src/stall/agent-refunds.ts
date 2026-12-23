@@ -1,8 +1,8 @@
-import { currencyCode } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema, type ToolDefinition } from '../modules/agent-door/index.ts'
 import { businessActor, type BusinessDoor } from './agent-authority'
+import { refundSummary } from './agent-order-summary'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { canceledOrder, Problem } from './model'
 import { noticeSchema, noticeView } from './order-notices'
@@ -38,10 +38,6 @@ async function paidOrder(db: D1Database, id: string) {
  if (order.erasedAt || !order.payment) throw missingOrder()
  return order
 }
-
-/** The approver reads the order's own currency. A reference that matches no order is refused when the call runs. */
-const currencyOf = async (db: D1Database, id: string) => (await db.prepare("SELECT upper(json_extract(value_json,'$.currency')) AS code FROM st_orders WHERE id=?")
- .bind(id).first<{ code: string }>())?.code ?? currencyCode
 
 export function refundTools(env: Bindings, door: BusinessDoor) {
  const proposal = surface.tools.find(tool => tool.name === 'stall.refund.prepare')!
@@ -83,9 +79,7 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
     oneOf: [{ required: ['amountCents'] }, { required: ['lines'] }],
    },
    outputSchema: fields({ orderId: uuid, revision: uuid, ...receipt }),
-   summary: async (args, { db }) => ({ target: { id: String(args.orderId) }, ...(Array.isArray(args.lines)
-    ? { items: (args.lines as { sku: string; quantity: number }[]).map(line => `Refund ${line.quantity} × ${line.sku} at the price paid`) }
-    : { amount: { value: Number(args.amountCents) / 100, currency: await currencyOf(db, String(args.orderId)) } }) }),
+   summary: (args, { db }) => refundSummary(db, args),
    async run(args, ctx) {
     const { db } = ctx
     const actor = await businessActor(door, ctx, proposal)

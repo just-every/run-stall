@@ -47,6 +47,16 @@ receipt once it has run. The yes is checked against the policy in force then. No
 Pause, Stop, unpairing and retiring the agent, its access or its key end a waiting
 request at once. A later Resume or new access does not bring it back.
 
+When only the owner can answer, the held answer also carries \`business_request\`.
+Pass its \`arguments\` once, unchanged, to the Business tool it names. The request then
+stands on the owner's Today with the order, the customer, the sum, what changes and
+the \`reason\` you gave, so write that reason for the owner. They answer on this shop's
+page. A No reaches you as \`approval_rejected\` with the reason they typed. A yes runs
+the call once, also when it is pressed twice or you repeat the call. If the order,
+product or charge changed meanwhile the call does not run: read it again and ask
+again with a new key. A yes to a refund call only drafts the refund. A person then
+approves the payment in Stall.
+
 A refused call says what to correct. \`invalid_arguments\` lists each wrong place in
 \`problems\` with what fits there. \`undeclared_arguments\` means the tool does not take a
 name you sent on a write. Nothing ran. \`accepts\` lists the names it takes. Correct the
@@ -300,6 +310,21 @@ asks for, and \`returns:prepare\` to draft a refund. Each needs its own consent.
    when the refund is \`succeeded\`, and that an order is canceled only when its
    \`status\` is \`canceled\`. \`stall.order.list\` and \`stall.order.read\` show the same status.
 
+## Mail to customers
+
+None of these tools sends mail to a customer of your choosing, so no call asks the
+owner for a first message of its kind. Each mail below follows from something else.
+
+| Mail | What sends it |
+| --- | --- |
+| Order confirmation | The customer paid, or a person recorded the payment. |
+| Tracking for a parcel you sent with \`stall.shipment.dispatch\` | A person, from the order. Or Stall, if the owner chose once that it sends the mail about agents' work. |
+| Return you accepted with \`stall.return.accept\` | The same as tracking. |
+| Refund, or cancellation paid back | A person approved the refund. |
+| Ready for pickup | A person marked the order ready. |
+| Link to a guest's own orders | The customer asked for it. |
+| Reminder about a basket | The customer asked for one at checkout. |
+
 ## Fulfillment and returns
 
 ### Before upgrading
@@ -325,6 +350,10 @@ asks for, and \`returns:prepare\` to draft a refund. Each needs its own consent.
    Business calls first. After that update a call held by the older version is
    refused with \`approval_unbound\`, so its agent needs a person's word to ask
    again. Held personal reads and open reviews carry over.
+   An update that adds migration 0068 changes what the owner reads before a yes.
+   Answer waiting requests before it. After it a No still works on the shop's page.
+   A yes to an older request answers \`approval_evidence_changed\` and runs nothing.
+   The agent then asks again with a new key, and that request reaches the owner's Today.
    Check \`RER_BUSINESS_TRUST\` too. If its \`audience\` is \`self-host\`, Business
    agents get HTTP 401 after the update until the audience is the shop's own
    origin and Business has sent settings signed for it. Then policy can arrive.
@@ -490,8 +519,8 @@ Stop the app (locally \`rer dev --stop\`). Switch the code back to the recorded
 pre-update revision including owner changes. For an unmodified v0.1.12 shop
 use \`git switch --detach c546c60e7214c2af01857c8baeb6adac63f343d5\` in the
 clean installation checkout. Run \`rer install\` and \`rer dev\` locally with
-the original store, origin and settings. Keep migration 0067. The older version
-works with it.
+the original store, origin and settings. Keep migrations 0067 and 0068. The older
+version works with them.
 The older version can answer \`revocation_mismatch\` when it retires access that
 has a held call. The access is retired. Send the same retirement again to confirm.
 Keep the current database and Pier history. Restoring an older snapshot could lose later decisions and dispatch evidence.

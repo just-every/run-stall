@@ -9,6 +9,7 @@ import { customerErasureStatements } from './customers'
 import { workflowErasureStatements } from './workflows'
 import { headlessErasureStatements } from './headless'
 import type { Bindings } from '../auth.server'
+import { heldCallErasure } from '../modules/agent-door/index.ts'
 import { createPortability } from '@runeditrun/rer/modules/portability'
 import { portabilityPolicy } from './portability-policy.mjs'
 import { audit, changed, commit, digest } from './access'
@@ -49,6 +50,9 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   for (const line of order.lines) for (const answer of line.personalization ?? []) if (answer.fileId) { answer.value = 'Erased with customer files'; delete answer.fileId; delete answer.fileName }
   return [env.DB.prepare('UPDATE st_orders SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(order), crypto.randomUUID(), row.id, row.revision), changed(env.DB)]
  })
+ // An agent's waiting request can name this customer, their orders or their returns.
+ const owned = "SELECT id FROM st_orders WHERE lower(json_extract(value_json,'$.customerEmail'))=?1"
+ const named = (await env.DB.prepare(`${owned} UNION SELECT id FROM st_return_cases WHERE order_id IN (${owned})`).bind(address).all<{ id: string }>()).results.map(row => row.id)
  await commit(env.DB, actor, [
   env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN NOT EXISTS (${unsettled}) THEN 1 ELSE 0 END`).bind(address),
   env.DB.prepare("DELETE FROM st_order_drafts WHERE json_extract(value_json,'$.customerEmail')=?").bind(address),
@@ -73,6 +77,7 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
   env.DB.prepare("DELETE FROM st_uploads WHERE order_id IN (SELECT id FROM st_orders WHERE json_extract(value_json,'$.customerEmail')=?)").bind(address),
   ...await portability.invalidateTransfersStatements(),
   ...await portability.redactionStatements(),
+  ...heldCallErasure(env.DB, [address, ...named]),
   // Rebuild annotations from their attribution fields only: even a redaction
   // reason can contain customer details. The transaction also fences old writes.
   env.DB.prepare(`UPDATE st_orders SET value_json=json_remove(json_set(value_json,
