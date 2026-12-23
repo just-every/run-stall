@@ -252,7 +252,7 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
   const waiting=await confirm({transferKey});
   assert.equal(waiting.status,'awaiting_payment');
   assert.equal(waiting.summary.totalCents,3075);
-  assert.deepEqual(waiting.bankTransfer,{instructions,reference:orderId});
+  assert.deepEqual(waiting.bankTransfer,{instructions,reference:orderId.slice(0,8)});
   assert.equal(waiting.summary.shippingCents,625);
   assert.ok(!JSON.stringify(waiting).includes(address.line1));
   const pending=await order(h,orderId);

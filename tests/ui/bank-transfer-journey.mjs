@@ -91,7 +91,7 @@ try {
   await instructions.getByText(/Synthetic test beneficiary/).waitFor()
   await instructions.getByText('$30.75 USD', { exact: true }).waitFor()
   const orderUrl = new URL(page.url()), orderId = orderUrl.searchParams.get('orderId')
-  await instructions.getByText(orderId, { exact: true }).waitFor()
+  await instructions.getByText(orderId.slice(0, 8), { exact: true }).waitFor()
   await capture('instructions', instructions)
   assert.equal(stock.orders.size, 0)
 
