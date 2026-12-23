@@ -81,6 +81,13 @@ test('STORE-003 network limits hold excess senders and an unconfirmed email is n
   assert.equal(byId.get(rejected.submissionId).mailStatus, 'failed')
   assert.equal(byId.get(limited.submissionId).reviewReason, 'client_limit')
   assert.equal(h.messages.length, 2)
+  let refused
+  for (let i = 0; i < 70 && !refused; i++) {
+   const response = await h.request(contact, { method: 'POST', as: '', headers: { 'cf-connecting-ip': '192.0.2.2' }, body: submission(`many${i}@example.test`) })
+   if (response.status !== 202) refused = response
+  }
+  assert.equal(refused?.status, 429, 'one address can store only so many messages a minute')
+  await h.api(contact, submission('neighbour@example.test'), { as: '', status: 202, headers: { 'cf-connecting-ip': '192.0.2.3' } })
  } finally { await h.close() }
 })
 

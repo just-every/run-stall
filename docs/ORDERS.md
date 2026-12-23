@@ -6,7 +6,7 @@ Order, payment, approval and shipment times show their time-zone abbreviation. T
 
 ## Follow payment and stock
 
-Customers select products at `/shop`, enter their email, select **Review order**, then **Pay … with Stripe**. Stripe hosts payment and collects delivery details. Card details never enter Stall. Returning to `/order` does not mark an order paid. That page shows what was bought in the browser that checked out and to the signed-in buyer. Any other browser sees only whether the order is paid. One internet address can start 30 baskets and 30 checkouts a minute. Stall emails the owner's address once for each order paid in the shop, with the items, the total and a warning when the stock does not cover it.
+Customers select products at `/shop`, enter their email, select **Review order**, then **Pay … with Stripe**. Stripe hosts payment and collects delivery details. Card details never enter Stall. Returning to `/order` does not mark an order paid. That page shows what was bought in the browser that checked out and to the signed-in buyer. Any other browser sees only whether the order is paid. One internet address can start 30 baskets and 30 checkouts and send 30 contact messages a minute. Stall emails the owner's address once for each order paid in the shop, with the items, the total and a warning when the stock does not cover it.
 
 | State | What to do |
 | --- | --- |
