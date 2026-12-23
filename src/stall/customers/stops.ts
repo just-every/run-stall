@@ -39,9 +39,9 @@ const append = (db: D1Database, source: 'stop' | 'relay', rows: string, where = 
   (SELECT COALESCE(MAX(seq),0) FROM st_customer_consents)+j.key+1 FROM json_each(?) j WHERE ${where}`).bind(source, rows)
 
 // An erased person has a mark and no history. The mark already holds, and their address is not written down again.
-const held = `(EXISTS(SELECT 1 FROM st_customer_consents c WHERE c.email=${field('email')} AND ${said})
- OR (EXISTS(SELECT 1 FROM st_customer_suppressions s WHERE s.email_hash=${field('hash')} AND s.channel='email')
-  AND NOT EXISTS(SELECT 1 FROM st_customer_consents c WHERE c.email=${field('email')} AND c.channel='email')))`
+const markOnly = `(EXISTS(SELECT 1 FROM st_customer_suppressions s WHERE s.email_hash=${field('hash')} AND s.channel='email')
+  AND NOT EXISTS(SELECT 1 FROM st_customer_consents c WHERE c.email=${field('email')} AND c.channel='email'))`
+const held = `(EXISTS(SELECT 1 FROM st_customer_consents c WHERE c.email=${field('email')} AND ${said}) OR ${markOnly})`
 const yesAt = `(SELECT MAX(COALESCE(json_extract(y.proof_json,'$.at'),y.created_at)) ${yes(field('email'))})`
 
 /** Record stops said elsewhere. Only ever adds: a stop that stands keeps its day, and a yes given here after `at` stays. */
@@ -110,6 +110,25 @@ export async function tellStops(env: Bindings) {
   ;({ mark, more } = next)
   await save(env.DB, 'stops:told', { to, mark }).run()
  }
+}
+
+/** An erasure leaves only a one-way mark, so the relay hears this person's stop first. False when it did not answer. */
+export async function tellBeforeErasure(env: Bindings, email: string) {
+ const relay = relayStops(env)
+ if (!relay) return true
+ await nameOldStops(env)
+ const stop = await env.DB.prepare(standing('AND c.email=?')).bind(email).first<Row>()
+ return !stop || stop.source === 'relay' || !('problem' in await relay.tell([{ email: spelled(email), at: stop.at }]))
+}
+
+/** A stop of an erased person is not written down here again, so the relay hears it at once. False when it did not answer. */
+export async function tellForErased(env: Bindings, stops: readonly Stop[]) {
+ const relay = relayStops(env)
+ if (!relay || !stops.length) return true
+ const given = JSON.stringify(await Promise.all(stops.map(async ({ email, at }) => ({ email, at, hash: await digest(email) }))))
+ const { results } = await env.DB.prepare(`SELECT ${field('email')} AS email,${field('at')} AS at FROM json_each(?) j
+  WHERE ${markOnly}`).bind(given).all<{ email: string; at: string }>()
+ return !results.length || !('problem' in await relay.tell(results))
 }
 
 /** Keep what the relay said about these people. A day it does not name counts as now. */

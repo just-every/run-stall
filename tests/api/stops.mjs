@@ -188,11 +188,21 @@ export async function stopsJourney() {
   // After an erasure only a one-way mark is left. A stop that comes later does not bring the address back.
   const paul = 'paul@example.test'
   assert.equal((await agent.take([{ email: paul, at: '2026-04-01', said_to: buoy }], '')).taken, 1)
+  relay.up = false
+  assert.equal((await h.command('customer.erase', { email: paul, confirm: 'ERASE' }, { status: 503 })).error.code, 'RELAY_UNAVAILABLE')
+  assert.ok((await agent.read()).stops.some(stop => stop.email === paul), 'nothing goes before the relay has the stop')
+  relay.up = true
+  await minute()
   await h.command('customer.erase', { email: paul, confirm: 'ERASE' })
-  assert.equal(toldOf(paul).length, 1, 'the relay was told before the address went')
   const erased = await agent.read()
   assert.ok(erased.address_unknown === 1 && !erased.stops.some(stop => stop.email === paul))
-  assert.equal((await agent.take([{ email: paul, at: '2026-05-01', said_to: buoy }])).already, 1)
+  // Only the relay can keep it for the other tools, so the call waits for its answer.
+  relay.up = false
+  const later = { stops: [{ email: paul, at: '2026-05-01', said_to: buoy }] }, { result: unheard } = await agent.rpc('tools/call', { name: 'stall.stops.take', arguments: { ...later, idempotency_key: randomUUID() } })
+  assert.ok(unheard.isError && JSON.stringify(unheard).includes('relay_unavailable'), JSON.stringify(unheard))
+  relay.up = true
+  assert.equal((await agent.take(later.stops)).already, 1)
+  assert.deepEqual(toldOf(paul).map(stop => stop.at.slice(0, 10)), ['2026-04-01', '2026-04-01', '2026-05-01'])
   assert.ok(!JSON.stringify(await archive(h)).includes(paul))
   assert.ok(!JSON.stringify((await h.db.prepare('SELECT * FROM st_customer_consents').all()).results).includes(paul))
 
@@ -205,14 +215,25 @@ export async function stopsJourney() {
   await minute(); await minute()
   assert.equal(relay.told.flat().filter(stop => stop.email.startsWith('old-')).length, 1000)
   // The erased person's row was the last one told, so the telling began again. A repeat always carries the same time.
-  assert.equal(new Set(relay.told.flat().map(stop => stop.email + stop.at)).size, new Set(relay.told.flat().map(stop => stop.email)).size)
+  const repeats = relay.told.flat().filter(stop => stop.email !== paul)
+  assert.equal(new Set(repeats.map(stop => stop.email + stop.at)).size, new Set(repeats.map(stop => stop.email)).size)
 
   // A restored shop knows the same people.
   const lines = await archive(h)
   copy = await installation(settings)
   await restore(copy, lines)
-  const { stops: kept, address_unknown } = await (await agentOf(copy, { stops: true })).read(one.mark)
+  const carrier = await agentOf(copy, { stops: true }), { stops: kept, address_unknown } = await carrier.read(one.mark)
   assert.deepEqual([kept, address_unknown], [two.stops, 1])
+
+  // A call that waits for the owner's approval keeps its addresses. An erasure takes that call away, and the agent gives the stops again.
+  const { document } = await copy.api('/agents/api/policy'), gone = 'gone@example.test', held = { name: 'stall.stops.take', arguments: { stops: [{ email: gone, at: said, said_to: buoy }], idempotency_key: randomUUID() } }
+  await copy.api('/agents/api/policy', { document: { ...document, rules: [{ id: 'hold', class: 'standard', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }, ...document.rules] } }, { method: 'PUT' })
+  assert.match(JSON.stringify(await carrier.rpc('tools/call', held)), /\/agents\/approvals\//)
+  const waiting = async () => JSON.stringify((await copy.db.prepare('SELECT * FROM agent_door_approvals').all()).results).includes(gone)
+  assert.equal(await waiting(), true)
+  await copy.command('customer.erase', { email: gone, confirm: 'ERASE' })
+  assert.equal(await waiting(), false)
+  assert.match(JSON.stringify(await carrier.rpc('tools/call', held)), /approval_expired/)
 
   // A shop from before this version: an imported stop looked like an unknown, and a relay refusal had left only a mark.
   const past = '2025-11-02T08:00:00.000Z', [listed, refused, nobody] = ['listed@example.test', 'refused@example.test', 'nobody@example.test']

@@ -4,8 +4,8 @@ import { defineTool, ToolRefusal, type ToolContext, type ToolDefinition } from '
 import { audit, commit, live, personalAgentById } from './access'
 import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
 import { readStops, STOP_CALLS } from './customers/company-stops'
-import { addStops, stopsSince } from './customers/stops'
-import type { Actor } from './model'
+import { addStops, stopsSince, tellForErased } from './customers/stops'
+import { fail, type Actor } from './model'
 import { personalAgentPrefix } from './personal-grants'
 
 const read = surface.tools.find(tool => tool.name === 'stall.stops.read')!
@@ -39,6 +39,8 @@ export function stopTools(env: Bindings, door: BusinessDoor) {
     const actor = await carrier(env, door, ctx, take)
     const { stops, unreadable } = readStops(rows as unknown[], Date.now())
     try {
+     await live(env, actor)
+     if (!await tellForErased(env, stops)) fail('RELAY_UNAVAILABLE', 'The company’s mail relay did not answer, and one of these stops can only be kept there. Nothing was recorded. Repeat the call later with a new idempotency_key.', 503)
      const answer = await addStops(env, stops, 'stop', ctx.operationId, statements =>
       commit(env.DB, actor, stops.length ? [...statements, audit(env.DB, actor, ctx.operationId, 'customer.stops-taken')] : []))
      return { result: { ...answer, unreadable, ...(since === undefined ? {} : await stopsSince(env, since as string, stops.map(stop => stop.email))) } }
