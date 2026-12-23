@@ -68,6 +68,23 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   assert.ok(waiting.row.token_hash === null && waiting.row.due_at > Date.now() && !waiting.stopped)
   assert.deepEqual(await remind('basket-stop@example.test', { code: 'business_mail_recipient_opted_out' }), { row: null, stopped: true })
 
+  // A label bought at the counter gives Pier no tracking code. The person who sent the parcel tells the customer, once.
+  let parcel = await buy('counter@example.test')
+  parcel = await h.command('shipment.prepare', { orderId: parcel.id, revision: parcel.revision, reference: 'USPS 9400 1111' })
+  const quiet = h.messages.length
+  parcel = await h.command('shipment.approve', { orderId: parcel.id, revision: parcel.revision })
+  assert.deepEqual([parcel.status, h.messages.length], ['shipped', quiet], 'approving a parcel mails nobody by itself')
+  const tell = (value, options) => h.command('order.mail.send', { orderId: value.id, revision: value.revision, notice: 'tracking', dispatchId: value.shipment.dispatches[0].id }, options)
+  refusal = { code: 'business_mail_recipient_forbidden', reason: 'outside_mail_off' }
+  parcel = await tell(parcel)
+  assert.equal(parcel.shipment.dispatches[0].trackingNotice.status, 'failed')
+  refusal = undefined
+  parcel = await tell(parcel)
+  assert.equal(parcel.shipment.dispatches[0].trackingNotice.status, 'submitted')
+  const mail = h.messages.at(-1)
+  assert.deepEqual([mail.to, mail.subject, mail.text], ['counter@example.test', 'Your order is on its way', 'Your shipment USPS 9400 1111 is on its way.'])
+  assert.equal((await tell(parcel, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
+
   // A code nobody has met yet stays readable, and nothing but the code is kept.
   const unknown = await buy('unknown@example.test', { code: 'business_mail_new_rule', detail: 'private words' })
   assert.deepEqual(unknown.confirmation.refusal, { code: 'business_mail_new_rule' })

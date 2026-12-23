@@ -182,7 +182,8 @@ async function readWork(env: Bindings) {
    if (started && kept > 0 && !refund && (order.status !== 'shipped' && order.status !== 'picked_up' || !order.refunds.some(entry => entry.status === 'succeeded')
      && !cases.results.some(row => row.order_id === order.id && row.kind !== 'cancellation'))) add('settle_refund', order, since, more)
   }
-  const [unsentMail] = mailOn ? sendableNotices(order) : []
+  // A person who sent a parcel by hand sees its unsent mail on the order. Only an agent's parcel needs handing over.
+  const [unsentMail] = mailOn ? sendableNotices(order).filter(entry => !entry.byHand) : []
   if (unsentMail && unsentMail.at >= new Date(now - 30 * day).toISOString()) {
    const refused = unsentMail.refusal && explainRefusal(unsentMail.refusal)
    add('tell_customer', order, unsentMail.at, refused ? { why: `The ${unsentMail.notice} mail was not sent. ${refused.why} ${refused.next}` } : {})
