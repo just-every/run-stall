@@ -91,8 +91,9 @@ recorded. In a US dollar shop an omitted one is 0.
 An open order keeps its Shopify number, date, prices, discount, shipping, tax
 and note. No confirmation is sent. Moving the same order again returns the
 order that is already here; different details are refused, and so is an order
-that is also in the history. Its money stays with Shopify Payments: **refund it
-in Shopify** and record that refund in Stall.
+that is also in the history. For a present, add `"giftReceipt": true` inside
+`movedFrom`; its packing slip then shows no prices. Its money stays with
+Shopify Payments: **refund it in Shopify** and record that refund in Stall.
 
 These finish in Shopify: orders to a country the shop does not deliver to, orders in another currency, unpaid orders even when
 already sent, partly sent or partly refunded orders, cancelled orders whose
@@ -463,8 +464,10 @@ the three exports and the files made from them.
    `report.json` lists each yes with the date and source Squarespace shows. The
    owner decides whether that is proof before anyone is marked subscribed.
 8. **Cut over.** Close the goods pages in Squarespace, export once more and
-   prepare again. Move `open-orders.json` in **Open orders**. From then on send
-   those orders only from Stall. Point the domain last.
+   prepare again. Read the notes in `open-orders.json`: when one says the order is
+   a present, add `"giftReceipt": true` inside its `movedFrom`, so that its
+   packing slip shows no prices. Move the file in **Open orders**. From then on
+   send those orders only from Stall. Point the domain last.
 
 A product keeps its slug, so `/<store page>/p/<slug>` leads to the same product
 here once the domain points to Stall. If classes stay in Squarespace, give that

@@ -111,7 +111,7 @@ async function resumePaid(db:D1Database,id:string,requestDigest:string) {
  * One source order can exist here once, so repeating the same facts recovers the first record. */
 async function moveOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
  const from=p.movedFrom
- if(!from||typeof from!=='object'||Array.isArray(from)||Object.keys(from).some(key=>!['system','recordId','placedAt','currency','shippingCents','discountCents','taxCents','shippingName','note'].includes(key))) fail('INPUT','Use only the documented fields of an order that moves.',400)
+ if(!from||typeof from!=='object'||Array.isArray(from)||Object.keys(from).some(key=>!['system','recordId','placedAt','currency','shippingCents','discountCents','taxCents','shippingName','note','giftReceipt'].includes(key))) fail('INPUT','Use only the documented fields of an order that moves.',400)
  const ref={system:text(from.system,'Source system',100),recordId:text(from.recordId,'Source order number',200)}
  requireShopCurrency(from.currency,`${ref.system} order ${ref.recordId}`)
  const placedAt=stamp(from.placedAt),selection=selectLines(p.lines),{customerEmail,shippingDetails}=recipient(p)
@@ -124,10 +124,13 @@ async function moveOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
  const totalCents=integer(p.expectedTotalCents,'Total paid in cents',50,99999999)
  if(discountCents>goodsCents||goodsCents-discountCents+shippingCents+(taxCents??0)!==totalCents) fail('TOTAL_MISMATCH',`Order ${ref.recordId}: lines, shipping and tax, less the discount on the items, must equal the total paid.`,400)
  const note=from.note?text(from.note,'Order note',2000):undefined,shippingName=from.shippingName?text(from.shippingName,'Shipping service',80):'Shipping'
+ // A gift leaves the prices off its packing slip, as it does for an order placed here.
+ if(from.giftReceipt!==undefined&&typeof from.giftReceipt!=='boolean') fail('INPUT','Say true or false for the gift receipt.',400)
+ const gift=from.giftReceipt?{giftReceipt:true}:{}
  const receivedOn=new Intl.DateTimeFormat('en-CA',{timeZone:await businessTimeZone(env.DB),year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(placedAt))
  const payment:PaymentInput={method:'other',receivedOn,amountCents:totalCents,reference:`${ref.system} ${ref.recordId}`}
  const checkoutKey=await digest('moved:'+sourceKey(ref))
- const requestDigest=await digest(JSON.stringify({ref:sourceKey(ref),placedAt,lines:selection.map(line=>[line.sku,line.quantity,paid.get(line.sku)]),customerEmail,shippingDetails,shippingCents,discountCents,taxCents,totalCents,note,shippingName}))
+ const requestDigest=await digest(JSON.stringify({ref:sourceKey(ref),placedAt,lines:selection.map(line=>[line.sku,line.quantity,paid.get(line.sku)]),customerEmail,shippingDetails,shippingCents,discountCents,taxCents,totalCents,note,shippingName,...gift}))
  const existing=()=>env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<{id:string}>()
  const prior=await existing()
  const recorded=async(id:string)=>{
@@ -144,7 +147,7 @@ async function moveOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
   shipping:{service:{code:'moved',name:shippingName,kind:'ship'},...countryPart(shippingDetails.address.country as Country),postalCode:shippingDetails.address.postal_code.slice(0,5),quote:requestDigest,profiles:[]}},payment,checkoutKey,requestDigest)
  let order:Order={...base,createdAt:placedAt,payment:{source:'staff',label:staffPaymentLabel,paidAt:placedAt},movedFrom:{...ref,discountCents,taxCents},...(taxCents?{}:{taxTreatment}),
   ...(discountCents?{promotion:{id:'moved',revision:requestDigest,kind:'discounts',originalShippingCents:shippingCents,discountCents,lineDiscounts}}:{}),
-  ...(note?{shopper:{note,answers:{},fieldLabels:{},fieldsRevision:'moved'}}:{})}
+  ...(note||from.giftReceipt?{shopper:{...(note?{note}:{}),...gift,answers:{},fieldLabels:{},fieldsRevision:'moved'}}:{})}
  try {await commit(env.DB,actor,[notInHistory(env.DB,ref),...insertPaid(env.DB,actor,order)])}
  catch(error) {
   const winner=await existing()

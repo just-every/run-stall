@@ -89,8 +89,11 @@ export async function squarespaceMove(t) {
  for (const rows of ready.customers) await shop.api('/api/stall/customers/import/apply', { rows, fingerprint: (await shop.api('/api/stall/customers/import/preview', { rows })).fingerprint, confirmed: true })
  for (const rows of ready.consent) await shop.api('/api/stall/customers/consent/import', { rows, confirmed: true })
  for (const rows of ready.history) assert.equal((await shop.api('/api/stall/customers/history/apply', { source: 'Squarespace', rows, confirmed: true, fingerprint: (await shop.api('/api/stall/customers/history/preview', { source: 'Squarespace', rows })).fingerprint })).imported, 3)
+ ready.open[0].movedFrom.giftReceipt = true
  for (const entry of [...ready.open, ...ready.open]) assert.equal((await shop.command('order.manual', entry)).status, 'reserved', entry.movedFrom.recordId)
- assert.equal((await shop.api('/api/stall/state')).orders.length, 2, 'each order is here once, however often the list is sent')
+ const moved = (await shop.api('/api/stall/state')).orders, slip = async number => (await shop.request('/api/stall/packing-slip?orderId=' + moved.find(entry => entry.movedFrom.recordId === number).id)).text()
+ assert.equal(moved.length, 2, 'each order is here once, however often the list is sent')
+ assert.deepEqual((await Promise.all(['01004', '01005'].map(slip))).map(page => /Unit price/.test(page)), [false, true], 'a present leaves its prices off the slip')
  assert.equal(shop.messages.length, 0, 'nobody is told anything twice')
  const shelf = new Map((await shop.api('/api/stall/catalogue')).items.map(item => [item.sku, Number(item.available)]))
  assert.deepEqual(['MUG-OAT', 'MUG-FERN', 'PLATTER', 'MOON'].map(sku => shelf.get(sku)), [4, 3, 2, 1], 'what can be sold is what Squarespace calls Stock')
