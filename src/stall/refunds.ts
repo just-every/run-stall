@@ -15,6 +15,7 @@ import { fulfillmentStarted } from './returns/eligibility'
 import { observeShipment } from './shipment-sync'
 import { refundCredit } from './customers/balances'
 import { sendNotices,withRefund } from './customer-notices'
+import { refuseRefundedSince } from './stripe-refunds'
 function refundResult(order:Order,r:Refund,result:any):Refund {
  if(typeof result?.id!=='string'||!/^re_[A-Za-z0-9_]+$/.test(result.id)||result.object!=='refund'||result.amount!==r.amountCents||result.currency!==order.currency||result.payment_intent!==order.payment?.intentId||result.metadata?.stall_order_id!==order.id||result.metadata?.stall_refund_id!==r.id||(r.stripeId&&r.stripeId!==result.id)||!['pending','requires_action','succeeded','failed','canceled'].includes(result.status)) fail('REFUND_MISMATCH','Stripe refund does not match this approved refund.',502)
  return {...r,stripeId:result.id,status:result.status==='requires_action'?'pending':result.status}
@@ -120,6 +121,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  if(refund.status==='draft') {
   exactRevision(order,p)
   refuseUnrecorded(order)
+  await refuseRefundedSince(env,order)
   if(refund.kind==='cancellation') order=await unsent(env,actor,order)
   if(refund.kind==='address_change')await requireUnrecordable(env,order)
   refund={...refund,status:'pending',approval:approval(actor,order.revision),startedAt:new Date().toISOString()}

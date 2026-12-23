@@ -300,7 +300,7 @@
       "executable": false
     },
     "docs/ORDERS.md": {
-      "sha256": "1bdda869d066bb473a068799416b0e3fbb8163d6863f4c2d407d6d77d4f8d902",
+      "sha256": "a3398b89f17daec975f7fd510234e5b4fc741b7b32316dfe781486ca7dfa1077",
       "executable": false
     },
     "docs/PRODUCTS.md": {
@@ -4604,7 +4604,7 @@
       "executable": false
     },
     "src/stall/refunds.ts": {
-      "sha256": "7cb45247676326c34c5705a156b5586456bad61447b06dd9cb84a3c6ca931905",
+      "sha256": "04bb5d3e92fe467b7108c5cb3e168cbf0ea452b970e74492e64b58ee4bcaba81",
       "executable": false
     },
     "src/stall/returns/attachments.ts": {
@@ -4740,7 +4740,7 @@
       "executable": false
     },
     "src/stall/stripe-refunds.ts": {
-      "sha256": "88057e8c4e0be0ee8efc82577a5b0748771d0c312fb1820dac5d27dba0d0b618",
+      "sha256": "a2d9f8142d18da37ccd0fd26c09c30b45d86c826780ba2b7419aa11ca49a1985",
       "executable": false
     },
     "src/stall/stripe.ts": {
@@ -5592,7 +5592,7 @@
       "executable": false
     },
     "tests/api/shipping.test.mjs": {
-      "sha256": "39e2d2d65760d36842f6340554b3b87b2e23bde731257a4455df6e2f426a7f0e",
+      "sha256": "348d29fa67485d6bfefcb20376e745cb99b758551fe6a5a6d9b205dda030d887",
       "executable": false
     },
     "tests/api/squarespace-imports.mjs": {

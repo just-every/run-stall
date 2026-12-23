@@ -532,7 +532,8 @@ test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines 
 
 test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own currency at each country’s rate, with GST in its prices',async()=>{
  const stock=volumeStock(['WOOL-KELP']),currency='aud',edge=stripeEdge({forward:stock.forward,livemode:true,currency,countries:['AU','NZ']}),secret=randomBytes(32).toString('hex');
- const h=await installation({market:{currency,shipsTo:['AU','NZ'],includedTax:{name:'GST',percent:10,number:'ABN 12 345 678 901'}},bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ const setup={market:{currency,shipsTo:['AU','NZ'],includedTax:{name:'GST',percent:10,number:'ABN 12 345 678 901'}},bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle};
+ const h=await installation(setup);let copy;
  try {
   await publish(h,'WOOL-KELP','Hand-dyed wool',3200);
   // One flat charge can differ by country, through the same command an agent's shipping tool runs.
@@ -681,10 +682,17 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   assert.equal((await h.command('refund.record',{orderId:sent.id,revision:sent.revision,reason:'Twice'},{status:409})).error.code,'STRIPE_REFUND');
   // The carrier lost it: the rest goes back under that name. The only GST left is A$6.72 in the A$73.95 the staff recorded.
   sent=await h.command('refund.prepare',{orderId:sent.id,revision:sent.revision,kind:'goodwill',cause:'lost_parcel',amountCents:6395,reason:'Never arrived'});
+  const drafted=await archive(h),approval={orderId:sent.id,revision:sent.revision};
   sent=await h.command('refund.approve',{orderId:sent.id,revision:sent.revision});
   assert.deepEqual([sent.refunds.at(-1).status,sent.refunds.at(-1).cause],['succeeded','lost_parcel']);
   const kept=(await tool('stall.sales.reconcile')).currencies.find(entry=>entry.currency==='AUD');
   assert.deepEqual([kept.successfulRefundsCents,kept.taxCents],[500+1000+6755+6395,672]);
+  // A shop restored from before that approval sees the refund in Stripe and records it instead of paying it again.
+  copy=await installation(setup);await restore(copy,drafted);
+  const paidBack=edge.refunds.size;
+  assert.equal((await copy.command('refund.approve',approval,{status:409})).error.code,'STRIPE_REFUND');
+  const inCopy=(await state(copy)).orders.find(entry=>entry.id===sent.id),settled=await copy.command('refund.record',{orderId:sent.id,revision:inCopy.revision,reason:'Paid before the restore'});
+  assert.deepEqual([settled.refunds.map(refund=>[refund.status,refund.amountCents]),edge.refunds.size],[[['succeeded',1000],['succeeded',6395]],paidBack]);
 
   // A bank takes a payment back. Nothing leaves while it decides. A lost one is recorded like a refund, without a mail that promises money.
   const [post2]=await offered(tas),{orderId:disputed}=await checkout(tas,{...place(tas),service:post2.code,quote:post2.quote});
@@ -698,5 +706,5 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   const over=await h.command('refund.record',{orderId:disputed,revision:(await order(disputed)).revision,reason:'The bank decided for the customer'});
   assert.deepEqual([over.refunds.map(refund=>[refund.kind,refund.amountCents]),h.messages.length],[[['cancellation',7395]],mails]);
   await h.api('/api/stall/customer-balances',{commandId:randomUUID(),type:'issue',email:'buyer@example.test',kind:'credit',amountCents:500,currency:'usd',revision:'initial',reason:'Test',confirmed:true},{status:409});
- }finally{await h.close()}
+ }finally{await copy?.close();await h.close()}
 });

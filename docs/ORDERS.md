@@ -75,7 +75,7 @@ If Stripe refuses the refund, no money moved and the order says so. Settle the c
 
 ## Settle a refund made in Stripe
 
-If you refund a payment in Stripe's own dashboard, Stall notices within a few minutes. The order says **Refunded in Stripe**, with the amount, and Stall refuses to ship it or refund more until you settle it.
+If you refund a payment in Stripe's own dashboard, Stall notices within a few minutes. The order says **Refunded in Stripe**, with the amount, and Stall refuses to ship it or refund more until you settle it. A shop restored from an archive treats a refund its former installation paid later in the same way.
 
 1. Open the order, enter the **Reason for the refund** and select **Record the refund from Stripe**. Only an owner or administrator can. No money moves.
 2. Stall reads the payment's refunds from Stripe and records those the order does not have. If nothing was sent and the whole payment went back, the order closes as **canceled**. Release its stock in Pier, as in step 3 above.

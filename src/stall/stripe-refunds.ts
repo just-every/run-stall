@@ -34,12 +34,13 @@ async function disputed(env: Bindings, intentId?: string): Promise<any[]> {
  if (answer?.object !== 'list' || !Array.isArray(answer.data)) fail('STRIPE_RESPONSE', 'Stripe did not return a readable list of disputes.', 502)
  return answer.data.filter((entry: any) => entry?.object === 'dispute').map((entry: any) => ({ object: 'refund', id: entry.id, payment_intent: entry.payment_intent, currency: entry.currency, amount: entry.amount, created: entry.created, status: disputeStates[entry.status], dispute: true }))
 }
-/** The refunds and disputes of this order's payment that did not start on this order and are not recorded on it. */
+/** The refunds and disputes of this order's payment that did not start on this order and are not recorded on it.
+ * A draft was never sent to Stripe from here: one that Stripe has made is the work of the shop this order was restored from. */
 function unrecorded(order: Order, refunds: any[]): StripeRefund[] {
  const found: StripeRefund[] = refunds.flatMap(refund => {
   if (refund?.object !== 'refund' || refund.payment_intent !== order.payment?.intentId || refund.currency !== order.currency
    || !/^(re|du|dp)_[A-Za-z0-9_]+$/.test(refund.id) || !Number.isSafeInteger(refund.amount) || refund.amount <= 0 || !['succeeded', 'pending', 'requires_action'].includes(refund.status)
-   || order.refunds.some(known => known.stripeId === refund.id || known.id === refund.metadata?.stall_refund_id)) return []
+   || order.refunds.some(known => known.stripeId === refund.id || known.id === refund.metadata?.stall_refund_id && known.status !== 'draft')) return []
   return [{ stripeId: refund.id as string, amountCents: refund.amount as number, at: new Date(refund.created * 1000).toISOString(), ...(refund.status === 'succeeded' ? {} : { pending: true as const }), ...(refund.dispute ? { dispute: true as const } : {}) }]
  }).sort((a, b) => a.at.localeCompare(b.at) || a.stripeId.localeCompare(b.stripeId))
  // A dispute names the whole charge, also when part of it was refunded before.
@@ -74,6 +75,13 @@ export async function noteStripeRefunds(env: Bindings) {
   // Another write came first. The next minute reads the order again.
   catch (error) { if ((await readOrder(env.DB, id)).revision === order.revision) throw error }
  }
+}
+
+/** Before the first refund of an order from an archive: the shop it was copied from may have paid one since, which the minute's job has not seen yet. */
+export async function refuseRefundedSince(env: Bindings, order: Order) {
+ if (!order.trackingMailRestored || !order.payment?.intentId) return
+ const found = unrecorded(order, (await listed(env, order.payment.intentId)).refunds)
+ if (found.length) refuseUnrecorded(await saveOrder(env, noted(order, found), 'refund.seen-in-stripe'))
 }
 
 /** The same refund at Stripe always gets the same ID here. */
