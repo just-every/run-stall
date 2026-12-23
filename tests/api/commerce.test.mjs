@@ -146,6 +146,10 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   dispatch(asked.native,'pier-dispatch-12','WAREHOUSE-TWELVE',[{trackingCode:'TRACK-TWELVE'}]).recordedBy='agent';
   assert.equal((await order(h,asked.id)).shipment.dispatches[0].trackingNotice.status,'suppressed');
   assert.equal(messages().length,9);
+  // Mail was off for weeks. Turned on, it does not announce parcels that arrived long ago.
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.shipment.dispatches[0].trackingNotice',json(?)) WHERE id=?").bind(JSON.stringify({status:'queued',at:new Date(Date.now()-4*86_400_000).toISOString()}),covered.id).run();
+  await minute();await order(h,covered.id);
+  assert.equal(messages().length,9);
  } finally { release.resolve();await h.close(); }
 });
 test('MAIL-001 restores tracking and notice history without granting mail authority',async()=>{
@@ -168,6 +172,12 @@ test('MAIL-001 restores tracking and notice history without granting mail author
   assert.equal(before.shipment.dispatches[0].trackingNotice.status,'queued');
   assert.equal(before.shipment.dispatches[1].trackingNotice,undefined);
   assert.deepEqual(source.messages,[]);
+  const refund=async h=>{
+   const {revision}=await order(h,id),draft=await h.command('refund.prepare',{orderId:id,revision,lines:[{sku:'MUG-BLUE',quantity:1}],reason:'One arrived chipped.'});
+   return h.command('refund.approve',{orderId:id,revision:draft.revision,refundId:draft.refunds.at(-1).id});
+  };
+  assert.deepEqual((await refund(source)).customerNotices.map(({status,off})=>[status,off]),[['suppressed',true]]);
+  await source.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.customerNotices[0].status','queued') WHERE id=?").bind(id).run();
   const saved=await archive(source);
 
   laterDispatch.tracking=[{trackingUrl:'https://carrier.example.test/second-parcel'}];
@@ -178,7 +188,13 @@ test('MAIL-001 restores tracking and notice history without granting mail author
   assert.deepEqual(result.shipment.dispatches[1].tracking,laterDispatch.tracking);
   assert.equal(result.shipment.dispatches[1].trackingNotice,undefined);
   await order(destination,id);
+  const minute=async()=>assert.equal((await (await destination.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok');
+  await minute();
   assert.deepEqual(destination.messages,[]);
+  // What happens after the move is told as usual. The mail that was waiting at the time of the copy stays unsent.
+  assert.deepEqual((await refund(destination)).customerNotices.map(({status})=>status),['suppressed','submitted']);
+  await minute();
+  assert.deepEqual(destination.messages.map(message=>[message.to[0],message.subject]),[[recipient,'Your refund']]);
  } finally { await destination?.close();await source.close(); }
 });
 test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers one stock reservation',async()=>{

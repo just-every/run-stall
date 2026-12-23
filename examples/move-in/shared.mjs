@@ -32,8 +32,21 @@ export const mail = text => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? text.toLow
 /** "#1901" and "1901" are one order. */
 export const orderNumber = name => name.trim().replace(/^#/, '')
 export const usableSku = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
+export const refusedSku = 'its SKU holds a space or another sign Stall refuses. Use letters, digits, dot, underscore, colon or dash, change it in the old shop and export again.'
+/** The SKUs that Stall takes and that only one product or variant has. */
+export const ownSkus = skus => new Set(skus.filter((sku, _, all) => usableSku.test(sku) && all.indexOf(sku) === all.lastIndexOf(sku)))
 export const sum = (list, value) => list.reduce((total, item) => total + value(item), 0)
-export const chunk = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+/** Files of at most `size` rows. Long customer notes start a new file sooner, because Stall reads up to 1 MB at once. */
+export function chunk(list, size, bytes = 900_000) {
+ const parts = []
+ let used = 0
+ for (const item of list) {
+  const length = Buffer.byteLength(JSON.stringify(item)) + 1
+  if (!parts.length || parts.at(-1).length === size || used + length > bytes) { parts.push([]); used = 0 }
+  parts.at(-1).push(item); used += length
+ }
+ return parts
+}
 
 export const currencyWords = { usd: 'US dollars', aud: 'Australian dollars', nzd: 'New Zealand dollars' }
 const countryNames = { US: 'the United States', AU: 'Australia', NZ: 'New Zealand' }

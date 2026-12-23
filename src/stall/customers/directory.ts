@@ -41,9 +41,10 @@ export async function preview(env:Bindings,a:Actor,p:any) {
  const rows=importRows(p),existing=(await env.DB.prepare('SELECT email,customer_id FROM st_customer_emails ORDER BY email').all<any>()).results
  const revisions=(await env.DB.prepare('SELECT id,revision FROM st_customers ORDER BY id').all()).results
  // An order opens a customer record with a mailbox and nothing else. Someone who
- // ordered before the old list arrived still gets the name and tags on that list.
+ // ordered before the old list arrived still gets the name and tags on that list,
+ // once: two of its rows can be mailboxes of one merged customer.
  const blank=new Set((await env.DB.prepare("SELECT id FROM st_customers WHERE json_extract(value_json,'$.name')='' AND json_array_length(value_json,'$.tags')=0").all<{id:string}>()).results.map(r=>r.id))
- const seen=new Set<string>(),result=rows.map((row,index)=>{const known=existing.find(e=>e.email===row.email),repeated=seen.has(row.email);seen.add(row.email);return {row:index,...row,status:repeated?'duplicate':!known?'new':blank.has(known.customer_id)&&(row.name||row.tags.length||row.notes?.length)?'complete':'duplicate',...(known?{customerId:known.customer_id as string}:{})}})
+ const seen=new Set<string>(),result=rows.map((row,index)=>{const known=existing.find(e=>e.email===row.email),repeated=seen.has(row.email);seen.add(row.email);return {row:index,...row,status:repeated?'duplicate':!known?'new':(row.name||row.tags.length||row.notes?.length)&&blank.delete(known.customer_id)?'complete':'duplicate',...(known?{customerId:known.customer_id as string}:{})}})
  await live(env,a)
  return {rows:result,fingerprint:await digest(JSON.stringify({rows,existing,revisions})),newCount:result.filter(r=>r.status==='new').length,completedCount:result.filter(r=>r.status==='complete').length,duplicateCount:result.filter(r=>r.status==='duplicate').length}
 }

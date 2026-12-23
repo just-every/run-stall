@@ -130,8 +130,10 @@ async function recordApproval(env:Bindings,actor:Actor,batch:ShippingBatch) {
   const observed=await observeShipment(env,actor,order,snapshot)
   exactRevision(observed,entry)
   checkReservation(observed,snapshot)
+  // The number typed with a prepared parcel goes along, as long as it is still that parcel.
+  const draft=observed.shipment?.status==='draft'&&observed.shipment.reference===entry.reference?observed.shipment:undefined
   const shipment:Shipment={id:crypto.randomUUID(),batchId:batch.id,reference:entry.reference,status:'pending',
-   preparedBy:batch.preparedBy,approval:{...granted,revision:entry.revision}}
+   preparedBy:batch.preparedBy,approval:{...granted,revision:entry.revision},...(draft?.tracking?{tracking:draft.tracking}:{})}
   entries.push({...entry,shipment,nextRevision:crypto.randomUUID(),auditId:crypto.randomUUID()})
  }
  const db=env.DB

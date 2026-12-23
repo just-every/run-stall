@@ -1,6 +1,6 @@
 // Squarespace's Orders CSV, split into finished orders, orders Stall can still send,
 // and orders that finish in Squarespace.
-import { cents, currencyWords, elsewhere, finishedOrder, iso, mail, openOrder, stayingOrders, sum } from '../move-in/shared.mjs'
+import { cents, currencyWords, elsewhere, finishedOrder, iso, mail, openOrder, ownSkus, stayingOrders, sum } from '../move-in/shared.mjs'
 import { need, table } from './tables.mjs'
 
 const noted = { 'PARTIALLY REFUNDED': 'PARTIALLY_REFUNDED', CANCELLED: 'CANCELED' }
@@ -13,7 +13,7 @@ export function orders(text, stays, catalog, leave, { currency = 'usd', shipsTo 
  const grouped = new Map(), history = [], open = [], finish = [], source = { orders: 0, paidCents: 0, refundedCents: 0 }, books = { orders: 0, paidCents: 0 }
  for (const row of need(table(text), 'orders.csv', columns)) grouped.set(row['Order ID'], [...grouped.get(row['Order ID']) ?? [], row])
  const staying = stayingOrders(stays, grouped.keys())
- const sold = new Set(catalog.flatMap(product => product.variants.map(variant => variant.sku)).filter(Boolean))
+ const sold = ownSkus(catalog.flatMap(product => product.variants.map(variant => variant.sku)))
  // An order placed before its product had a SKU is matched by the product's exact title and options.
  const named = (title, variant) => { const match = catalog.filter(product => product.title === title).flatMap(product => product.variants).filter(entry => entry.values.join(', ') === variant && entry.sku); return match.length === 1 ? match[0].sku : '' }
 
@@ -48,7 +48,7 @@ export function orders(text, stays, catalog, leave, { currency = 'usd', shipsTo 
    else if (!address) stay('has no delivery address, such as a pickup')
    else if (!shipsTo.includes(country)) stay(elsewhere(country, shipsTo))
    else if (!email) stay('has no email address')
-   else if (new Set(lines.map(line => line.sku)).size !== lines.length || lines.some(line => !sold.has(line.sku))) stay('has an item without its own SKU in the products export')
+   else if (new Set(lines.map(line => line.sku)).size !== lines.length || lines.some(line => !sold.has(line.sku))) stay('has an item without its own SKU in the products export, or with one Stall refuses')
    else open.push(openOrder({ ...order(), shippingName: first['Shipping Method'], note: first['Private Notes'] }))
    continue
   }

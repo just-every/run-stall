@@ -5,7 +5,7 @@
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { cents, chunk, currencyWords, elsewhere, finishedOrder, iso, mail, openOrder, pierFiles, promisedUnits, rows, stayingOrders, sum, usableSku } from '../move-in/shared.mjs'
+import { cents, chunk, currencyWords, elsewhere, finishedOrder, iso, mail, openOrder, pierFiles, promisedUnits, refusedSku, rows, stayingOrders, sum, usableSku } from '../move-in/shared.mjs'
 
 const unquote = text => text.replace(/^'/, '')
 const column = (row, ...names) => names.map(name => row[name]).find(value => value !== undefined) ?? ''
@@ -105,7 +105,7 @@ export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd
  }
  for (const { sku, name, handles, available } of counts.values()) {
   // The product import and Pier refuse these too. Shopify is the place to change one, before the files are made.
-  if (!usableSku.test(sku)) { leave(`stock of ${sku}`, 'its SKU holds a space or another sign Stall refuses. Use letters, digits, dot, underscore, colon or dash, change it in Shopify and export again.'); continue }
+  if (!usableSku.test(sku)) { leave(`stock of ${sku}`, refusedSku); continue }
   if (handles.length > 1) { leave(`stock of ${sku}`, `counted under ${handles.join(' and ')}. Give each its own SKU first.`); continue }
   const opening = available + promised(sku)
   if (opening < 0) leave(`stock of ${sku}`, `Shopify shows ${available} available. Count the shelf; it opens at zero.`)

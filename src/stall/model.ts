@@ -31,7 +31,7 @@ export function refuseUnrecorded(order:Pick<Order,'stripeRefunds'>) {
 }
 export type TrackingNotice={refusal?:MailRefusal;status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}
 /** One mail about money or an accepted return. `id` is the refund or the return case, so each has one mail. */
-export type CustomerNotice={id:string;kind:'refund'|'cancellation'|'return';day:string;amountCents:number;status:TrackingNotice['status'];at:string;byAgent?:true;off?:true;refusal?:MailRefusal}
+export type CustomerNotice={id:string;kind:'refund'|'cancellation'|'return';day:string;amountCents:number;status:TrackingNotice['status'];at:string;byAgent?:true;off?:true;restored?:true;refusal?:MailRefusal}
 export type ShipmentLine={orderLineId:string;itemId:string;quantity:string}
 export type ParcelTracking={trackingCode:string;trackingUrl?:string}
 export type PierDispatch={id:string;reference:string;shippedAt?:string;deliveryStatus?:string;tracking:{carton?:number;trackingCode?:string;trackingUrl?:string}[];trackingNotice?:TrackingNotice;lines?:ShipmentLine[];recordedBy?:'agent';parcel?:{id:string;preparedBy:string;approval:Approval;batchId?:string;tracking?:ParcelTracking}}

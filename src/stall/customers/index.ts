@@ -9,7 +9,9 @@ import { directory,importCustomers,preview,customerCommand,directoryAuthority } 
 import { merchantAddress } from './merchant-address'
 import { submitPurchaseReview } from '../reviews/purchases'
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
-async function input(request:Request) {try{const p=JSON.parse(await rawBody(request,100000));if(!p||typeof p!=='object'||Array.isArray(p))fail('INPUT','Supply a JSON object.',400);return p}catch(error){if(error instanceof Problem)throw error;return fail('INPUT','Invalid JSON.',400)}}
+/** Two hundred customers with their notes, as much as one file of past orders may hold. */
+const importBytes=1_000_000
+async function input(request:Request,limit=100000) {try{const p=JSON.parse(await rawBody(request,limit));if(!p||typeof p!=='object'||Array.isArray(p))fail('INPUT','Supply a JSON object.',400);return p}catch(error){if(error instanceof Problem)throw error;return fail('INPUT','Invalid JSON.',400)}}
 export async function customerResponse(request:Request,env:Bindings):Promise<Response|null> {
  const path=new URL(request.url).pathname
  if(path==='/api/stall/account'||path.startsWith('/api/stall/account/')) {
@@ -40,8 +42,8 @@ export async function customerResponse(request:Request,env:Bindings):Promise<Res
   const historical=await historyImportResponse(request,env,actor);if(historical)return historical
   if(path==='/api/stall/customers'&&request.method==='GET')return json(await directory(env,actor))
   if(path==='/api/stall/customers/addresses'&&['POST','DELETE'].includes(request.method))return json(await merchantAddress(env,actor,await input(request),request.method==='DELETE'))
-  if(path==='/api/stall/customers/import/preview'&&request.method==='POST')return json(await preview(env,actor,await input(request)))
-  if(path==='/api/stall/customers/import/apply'&&request.method==='POST')return json(await importCustomers(env,actor,await input(request)))
+  if(path==='/api/stall/customers/import/preview'&&request.method==='POST')return json(await preview(env,actor,await input(request,importBytes)))
+  if(path==='/api/stall/customers/import/apply'&&request.method==='POST')return json(await importCustomers(env,actor,await input(request,importBytes)))
   if(path==='/api/stall/customers'&&request.method==='POST')return json(await customerCommand(env,actor,await input(request)))
   return fail('NOT_FOUND','Unknown customer directory door.',404)
  }

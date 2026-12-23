@@ -27,6 +27,7 @@ export const portabilityPolicy = {
    const value=JSON.parse(row.value_json)
    // A snapshot can predate a source-shop send. Keep the notice history without transferring send authority.
    value.trackingMailRestored=true
+   if(value.customerNotices)value.customerNotices=value.customerNotices.map(notice=>({...notice,restored:true,...(notice.status==='queued'?{status:'suppressed'}:{})}))
    if(value.bankTransfer&&!value.payment)value.bankTransferArchived=true
    if(value.analytics)value.analytics={...value.analytics,visitorHash:undefined,restored:true}
    return {...row,value_json:JSON.stringify(value)}

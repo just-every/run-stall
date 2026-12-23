@@ -26,13 +26,18 @@ export function explainRefusal(refusal: MailRefusal) {
 }
 
 type MailedOrder = Pick<Order, 'confirmation' | 'pickup' | 'shipment' | 'erasedAt' | 'customerEmail' | 'trackingMailRestored' | 'customerNotices'> & { status: string }
-type Notice = { notice: NoticeKind; status: 'sent' | 'not_sent' | 'unconfirmed' | 'waiting'; at: string; dispatchId?: string; noticeId?: string; parcel?: string; refusal?: MailRefusal; byAgent?: true; byHand?: true; off?: true; tracked?: boolean; tellable?: boolean; typed?: true }
+type Notice = { notice: NoticeKind; status: 'sent' | 'not_sent' | 'unconfirmed' | 'waiting'; at: string; dispatchId?: string; noticeId?: string; parcel?: string; refusal?: MailRefusal; byAgent?: true; byHand?: true; off?: true; restored?: true; tracked?: boolean; tellable?: boolean; typed?: true }
 const trackingStatus: Record<TrackingNotice['status'], Notice['status']> = { queued: 'waiting', submitted: 'sent', failed: 'not_sent', uncertain: 'unconfirmed', suppressed: 'not_sent' }
 
 /** Whether a mail about this parcel has something to say: Pier's tracking, or the reference of a
  * parcel a person sent themselves. A label bought at the counter never gets a tracking code in Pier. */
 export const isTracked = ({ tracking }: Pick<PierDispatch, 'tracking'>) => tracking.some(entry => entry.trackingCode || entry.trackingUrl)
 export const canTell = (dispatch: PierDispatch) => isTracked(dispatch) || (!!dispatch.parcel && !sentByAgent(dispatch))
+
+/** A tracking mail waits while customer mail is off. After three days the parcel is no news, so turning mail on later
+ * does not announce every old one at once. */
+export const newsSince = () => new Date(Date.now() - 3 * 86_400_000).toISOString()
+export const isStale = (notice: Pick<TrackingNotice, 'status' | 'at'>) => notice.status === 'queued' && notice.at < newsSince()
 
 /** Every order mail Stall has recorded, sent or not. */
 export function orderNotices(order: MailedOrder): Notice[] {
@@ -47,12 +52,13 @@ export function orderNotices(order: MailedOrder): Notice[] {
    const { id, trackingNotice, parcel } = dispatch, tracked = isTracked(dispatch), tellable = canTell(dispatch)
    const about = { notice: 'tracking' as const, dispatchId: id, parcel: dispatch.reference, tracked, tellable, ...(tracked || sentByAgent(dispatch) ? {} : { typed: true as const }) }
    if (!trackingNotice) return parcel && tellable && !tracked ? [{ ...about, at: dispatch.shippedAt ?? parcel.approval.at, status: 'not_sent', byHand: true }] : []
+   if (isStale(trackingNotice)) return [{ ...about, at: trackingNotice.at, status: 'not_sent', off: true }]
    return [{ ...about, at: trackingNotice.at, status: trackingStatus[trackingNotice.status],
     ...(trackingNotice.refusal ? { refusal: trackingNotice.refusal } : {}),
     ...(trackingNotice.status === 'suppressed' && sentByAgent(dispatch) ? { byAgent: true as const } : {}) }]
   }),
-  ...(order.customerNotices ?? []).map(({ id, kind, at, status, refusal, off, byAgent }) => ({ notice: kind, noticeId: id, at, status: trackingStatus[status],
-   ...(refusal ? { refusal } : {}), ...(off ? { off } : {}), ...(byAgent && status === 'suppressed' && !off ? { byAgent } : {}) })),
+  ...(order.customerNotices ?? []).map(({ id, kind, at, status, refusal, off, restored, byAgent }) => ({ notice: kind, noticeId: id, at, status: trackingStatus[status],
+   ...(refusal ? { refusal } : {}), ...(off ? { off } : {}), ...(restored ? { restored } : {}), ...(byAgent && status === 'suppressed' && !off ? { byAgent } : {}) })),
  ]
 }
 
@@ -61,7 +67,7 @@ export function sendableNotices(order: MailedOrder) {
  const notices = orderNotices(order)
  if (order.erasedAt || !order.customerEmail || notices.some(entry => isStop(entry.refusal))) return []
  return notices.filter(entry => entry.status === 'not_sent' && (canWait(entry.refusal) || entry.byAgent || entry.byHand)
-  && (entry.notice !== 'tracking' || entry.tellable) && (!(entry.dispatchId || entry.noticeId) || !order.trackingMailRestored)
+  && (entry.notice !== 'tracking' || entry.tellable) && !(entry.dispatchId && order.trackingMailRestored) && !entry.restored
   && (entry.notice !== 'pickup' || order.status === 'reserved'))
 }
 

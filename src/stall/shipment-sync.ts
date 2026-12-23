@@ -4,6 +4,7 @@ import { assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from '
 import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
 import { sendTrackingNotices } from './order-mail'
+import { newsSince } from './order-notices'
 import { mailsForAgents } from './customer-mail-rule'
 import { tellableTracking, trackingCode, trackingUrl, typedTracking } from './parcel-tracking'
 
@@ -169,7 +170,8 @@ export async function refreshShipments(env:Bindings,actor:Actor|undefined,histor
 export async function refreshWaitingShipments(env:Bindings) {
  // Every waiting order, not the oldest ones only: a few that never ship would keep the later parcels from being seen.
  const rows=(await env.DB.prepare(`SELECT value_json,revision FROM st_orders WHERE json_extract(value_json,'$.reservation') IS NOT NULL AND json_extract(value_json,'$.pickup') IS NULL
-  AND (json_extract(value_json,'$.status')='reserved' OR instr(value_json,'"trackingNotice":{"status":"queued"')>0) ORDER BY json_extract(value_json,'$.createdAt')`).all<{value_json:string;revision:string}>()).results
+  AND (json_extract(value_json,'$.status')='reserved' OR json_extract(value_json,'$.trackingMailRestored') IS NULL AND json_extract(value_json,'$.erasedAt') IS NULL
+   AND EXISTS(SELECT 1 FROM json_each(value_json,'$.shipment.dispatches') WHERE json_extract(value,'$.trackingNotice.status')='queued' AND json_extract(value,'$.trackingNotice.at')>=?)) ORDER BY json_extract(value_json,'$.createdAt')`).bind(newsSince()).all<{value_json:string;revision:string}>()).results
  const waiting:Order[]=rows.map(row=>({...JSON.parse(row.value_json),revision:row.revision}))
  if(waiting.length) await refreshShipments(env,undefined,waiting)
 }

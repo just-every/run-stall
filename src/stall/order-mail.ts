@@ -6,7 +6,7 @@ import { shopName } from './storefront-brand'
 import { inShopCurrency, money, namesCountry } from './market'
 import { includedTaxLine } from './included-tax'
 import { orderSums } from './order-sums'
-import { canTell, stopCodes, type MailRefusal } from './order-notices'
+import { canTell, isStale, stopCodes, type MailRefusal } from './order-notices'
 import { physicalLines, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
@@ -138,7 +138,7 @@ async function changeTrackingNotice(env: Bindings, order: Order, dispatchId: str
  * uncertain attempt stays visible and a later reconciliation cannot send it again. */
 export async function sendTrackingNotices(env: Bindings, order: Order, actor?: Actor): Promise<Order> {
  if (actor?.agent || order.trackingMailRestored || order.erasedAt || !order.customerEmail) return order
- const queued = order.shipment?.dispatches?.filter(dispatch => dispatch.trackingNotice?.status === 'queued')
+ const queued = order.shipment?.dispatches?.filter(({ trackingNotice }) => trackingNotice?.status === 'queued' && !isStale(trackingNotice))
  if (!queued?.length) return order
  if (!operatorMail(env) || !env.MAIL_FROM) return order
  for (const dispatch of queued) order = await sendTracking(env, order, dispatch.id, 'queued', actor)

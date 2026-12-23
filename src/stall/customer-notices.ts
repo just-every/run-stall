@@ -60,8 +60,10 @@ async function message(env: Bindings, order: Order, notice: CustomerNotice) {
 
 async function change(env: Bindings, order: Order, id: string, from: CustomerNotice['status'], to: Partial<CustomerNotice>, actor?: Actor) {
  for (let attempt = 0; attempt < 3; attempt++) {
-  if (order.customerNotices?.find(notice => notice.id === id)?.status !== from) break
-  if (from !== 'uncertain' && (order.trackingMailRestored || order.erasedAt || !order.customerEmail)) break
+  const current = order.customerNotices?.find(notice => notice.id === id)
+  if (current?.status !== from) break
+  // The shop this order was copied from may have sent it. What happens after the copy is told as usual.
+  if (from !== 'uncertain' && (current.restored || order.erasedAt || !order.customerEmail)) break
   const customerNotices = order.customerNotices!.map(({ refusal, off, ...notice }) => notice.id === id ? { ...notice, ...to, at: new Date().toISOString() }
    : { ...notice, ...(refusal ? { refusal } : {}), ...(off ? { off } : {}) })
   try { return { order: await saveOrder(env, { ...order, customerNotices }, `customer-mail.${to.status}`, actor, 'mail'), changed: true } }
@@ -96,7 +98,7 @@ export async function sendNotices(env: Bindings, order: Order): Promise<Order> {
 }
 /** Part of the minute's job: mails whose event was recorded just before the work stopped. */
 export async function sendWaitingNotices(env: Bindings) {
- const { results } = await env.DB.prepare(`SELECT id FROM st_orders WHERE json_extract(value_json,'$.trackingMailRestored') IS NULL AND json_extract(value_json,'$.erasedAt') IS NULL
+ const { results } = await env.DB.prepare(`SELECT id FROM st_orders WHERE json_extract(value_json,'$.erasedAt') IS NULL
   AND EXISTS(SELECT 1 FROM json_each(value_json,'$.customerNotices') WHERE json_extract(value,'$.status')='queued') LIMIT 20`).all<{ id: string }>()
  for (const { id } of results) await sendNotices(env, await readOrder(env.DB, id))
 }

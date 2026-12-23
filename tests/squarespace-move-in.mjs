@@ -3,7 +3,7 @@
 // shopify-move-in.test.mjs runs it.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { lines } from '../examples/move-in/shared.mjs'
+import { chunk, lines } from '../examples/move-in/shared.mjs'
 import { prepare } from '../examples/squarespace-move-in/prepare.mjs'
 import { installation } from './api/harness.mjs'
 import { solidPng, stripeEdge } from './api/network.mjs'
@@ -55,6 +55,10 @@ export async function squarespaceMove(t) {
  assert.throws(() => prepare({ ...source, orders: orders.replace('Lineitem sku', 'Item code') }), /orders.csv has no column called Lineitem sku/)
  const shared = prepare({ ...source, products: products.replace('OLD-MUG', 'MOON') })
  assert.ok(shared.left.some(entry => entry.what === 'stock of Moon jar' && /is on Old mug and Moon jar/.test(entry.why)))
+ const spaced = prepare({ ...source, products: products.replaceAll('PLATTER', 'BIG PLATTER'), orders: orders.replaceAll('PLATTER', 'BIG PLATTER') })
+ assert.ok(spaced.left.some(entry => entry.what === 'stock of BIG PLATTER' && /Stall refuses/.test(entry.why)) && !spaced.pier.items.includes('BIG PLATTER'))
+ for (const [files, id] of [[shared, '01005'], [spaced, '01004']]) assert.ok(files.finish.some(entry => entry.order === id && /without its own SKU/.test(entry.why)), 'an order for goods that stay behind stays too')
+ assert.deepEqual(chunk(Array(3).fill('n'.repeat(400_000)), 200).map(part => part.length), [2, 1], 'long notes start a new file before Stall refuses it')
 
  const pier = await pierInstallation({ stock: [] })
  t.after(() => pier.close())

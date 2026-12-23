@@ -37,7 +37,8 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   let shipment=await getOrder(alreadyShipped.orderId);
   shipment=await h.command('shipment.prepare',{orderId:shipment.id,revision:shipment.revision,reference:'ALREADY-SHIPPED'});
   await h.command('shipment.approve',{orderId:shipment.id,revision:shipment.revision});
-  const warehouseReference='UPS <PACK-002>';
+  const warehouseReference='UPS <PACK-002>',prepared=await getOrder(second.orderId);
+  await h.command('shipment.prepare',{orderId:prepared.id,revision:prepared.revision,reference:warehouseReference,tracking:{trackingCode:'1Z-TYPED'}});
   const selection=[first,unpaid,second,alreadyShipped,noStock,pickup].map(bought=>({orderId:bought.orderId}));
   const review=orders=>h.command('shipment.batch.review',{orders});
   const unfinished=await review(selection);
@@ -120,6 +121,7 @@ test('SHIP-005: staff review skipped orders, print one packing batch and recover
   assert.deepEqual([...stock.shipments.values()].slice(1).map(shipment=>shipment.lines[0].quantity),['2','3']);
   const after=await state(h);
   assert.equal(after.audit.filter(event=>event.subject===batch.id&&event.action==='shipment.batch.approved').length,1);
+  assert.deepEqual(after.orders.find(order=>order.id===second.orderId).shipment.dispatches[0].tracking,[{trackingCode:'1Z-TYPED'}],'the number typed with the parcel is kept');
   for(const entry of batch.eligible) {
    const order=after.orders.find(order=>order.id===entry.orderId);
    assert.equal(order.shipment.approval.revision,entry.revision);
