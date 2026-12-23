@@ -1,4 +1,5 @@
 import { taxName } from '../market'
+import { refundedLineCents } from '../promotions/paid-values'
 import { refundTaxAllocation } from '../tax/transactions-refunds'
 import { Notice } from './primitives'
 import { useState, type FormEvent } from 'react'
@@ -33,7 +34,7 @@ export function RefundForm({ order, busy, run, initial, onCancel }: { order: Ord
  const line = refundableLines.find(item => item.sku === sku)
  const quantityLeft = (line?.quantity ?? 0) - committed.reduce((sum, refund) => sum + (refund.lines.find(item => item.sku === sku)?.quantity ?? 0), 0)
  const addressRemedy = !!order.tax && !order.tax.transactionId && !!order.payment && !order.reservation && order.shipment?.status !== 'shipped' && !committed.length
- const baseTotal = kind === 'lines' ? Number(quantity) * (line?.unitCents ?? 0) : kind === 'address_change' ? order.totalCents : cents(amount)
+ const baseTotal = kind === 'lines' ? line ? refundedLineCents(order, sku, Number(quantity)) : 0 : kind === 'address_change' ? order.totalCents : cents(amount)
  let taxCents=0,taxProblem=''
  const taxed=!!order.tax||!!order.movedFrom?.taxCents&&kind==='lines'
  if(taxed&&kind!=='address_change'&&Number.isSafeInteger(baseTotal)&&baseTotal>0)try {taxCents=refundTaxAllocation(order,{kind,lines:kind==='lines'?[{sku,quantity:Number(quantity)}]:[],amountCents:baseTotal})?.taxCents??0}catch(error){taxProblem=error instanceof Error?error.message:'The original tax allocation needs reconciliation.'}
