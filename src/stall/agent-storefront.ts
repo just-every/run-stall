@@ -8,6 +8,7 @@ import { collectionCommand, publishedMembership, type Collection } from './colle
 import { connectionDetails, withConnections } from './connections'
 import { authorizeCommand } from './permissions'
 import { pierConfigured } from './pier'
+import { businessTimeZone } from './preferences'
 import { configureShipping, countryRates, simpleFlatCents, type CountryRate } from './shipping-charge'
 import { shippingProfiles } from './shipping-profiles'
 import { paymentsReady } from './stripe'
@@ -57,15 +58,16 @@ export function storefrontTools(env: Bindings, door: BusinessDoor) {
    ...surface.tools.find(t => t.name === 'stall.storefront.inspect')!, classes: ['standard'], target, untrusted: true,
    classify: () => [{ class: 'standard', facts: { measure: 1 } }],
    inputSchema: { type: 'object', additionalProperties: false, properties: { handle } },
-   outputSchema: { type: 'object', additionalProperties: false, required: ['publishedId', 'hasDraft', 'heroTitle', 'heroText', 'selling'],
-    properties: { publishedId, hasDraft: { type: 'boolean' }, ...copy, collection: { type: 'object' }, selling } },
+   outputSchema: { type: 'object', additionalProperties: false, required: ['shopUrl', 'timeZone', 'publishedId', 'hasDraft', 'heroTitle', 'heroText', 'selling'],
+    properties: { shopUrl: { type: 'string' }, timeZone: { type: 'string' }, publishedId, hasDraft: { type: 'boolean' }, ...copy, collection: { type: 'object' }, selling } },
    async run({ handle }, { db }) {
     const { published, draft } = await themeEditorState(db)
     const { heroTitle, heroText } = published.theme
     const row = typeof handle === 'string' && await db.prepare('SELECT revision,value_json FROM st_collections WHERE id=?').bind(handle)
      .first<{ revision: string; value_json: string }>()
     const value: Collection | undefined = row ? JSON.parse(row.value_json) : undefined
-    return { result: { publishedId: published.id, heroTitle, heroText, hasDraft: !!draft, selling: await sellingState(env),
+    return { result: { shopUrl: new URL('/shop', env.AUTH_ORIGIN).href, timeZone: await businessTimeZone(db),
+     publishedId: published.id, heroTitle, heroText, hasDraft: !!draft, selling: await sellingState(env),
      ...(row && value?.published && value.kind === 'manual' &&
       await publishedMembership(db, value.skus ?? []).first('visible')
       ? { collection: { revision: row.revision, handle: value.handle, title: value.title, description: value.description, skus: value.skus ?? [], ...(value.sort ? { sort: value.sort } : {}) } } : {}) } }

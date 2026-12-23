@@ -199,6 +199,12 @@ Supply \`revision\` for an existing public manual collection. Inspect again and
 compare the receipt with the live revision, then verify \`/shop\` or
 \`/shop?collection=cups\`.
 
+The same read gives two facts that other tools ask for. \`shopUrl\` is the shop's
+public address, such as a partner programme needs for its links. \`timeZone\` decides on
+which day a sale, a refund and a sales period fall. Compare it with the books before
+the first sale: a late sale otherwise lands on another day, or in another month. Only
+the owner changes it, on Settings.
+
 With \`shipping:publish\`, set the flat charge that the owner authorized. Pass \`selling.shippingRevision\` as read. A new shop returns
 \`unsaved\`. Open checkout quotes are reviewed again by the shopper and paid orders keep
 their charge. When \`selling.shippingCents\` is null the shop has its own services
