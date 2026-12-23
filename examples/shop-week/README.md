@@ -17,6 +17,7 @@ wrong. All names, addresses and money are made up.
 | Thu 12:00 | Elin Strand asks to return a towel | The agent accepts it. The owner inspects it on Friday and the agent drafts $18.00 |
 | Fri 12:00 | A 10% weekend offer starts | The owner switches it on in Promotions |
 | Fri 16:30 | The agent reports the week to the owner | |
+| Fri, after the report | The owner sold two of a piece at a market and says so twice | The agent takes them off the shelf once |
 
 ## Run it
 

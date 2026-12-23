@@ -146,8 +146,17 @@ morning, and again after each batch, with this call.
   paid order, or holds less than its last seven days of sales. If \`read\` is false the
   stock is unknown, not zero. \`available\` is what the next buyer can have.
   \`heldAtPayment\` pieces are with buyers who are paying, until \`heldUntil\`. They are
-  still in Pier's count and come back when a payment is given up. To record a sale made
-  elsewhere, such as on Etsy, follow [these steps](MOVE-IN.md#record-an-etsy-sale-as-an-agent).
+  still in Pier's count and come back when a payment is given up. A sale made elsewhere,
+  such as on Etsy, is recorded with [one call](#record-a-sale-made-in-another-place).
+- \`stock.notInShop\` names what lies on the shelf in Pier and is not for sale here. Such
+  a piece is held back for another place or was forgotten. Ask the owner once which it is, and
+  remember the answer.
+- \`stock.elsewhere\` appears once a sale from another place is recorded. \`show\` gives the
+  most every other place may offer now, for each piece sold here or there in the last
+  seven days. Pass it to the owner. If a place shows fewer, never have that number raised:
+  something sold there that you have not recorded. Ask for it. Before that first sale,
+  take \`available\` in \`products\`. \`notSent\` names parcels for those places that nobody
+  has marked as sent.
 
 For the owner's weekly report call \`stall.sales.reconcile\` with \`from\` and \`to\`,
 and \`stall.work.list\` for what is owed and what to restock. \`netRecordedCents\` is
@@ -161,11 +170,55 @@ postage. Stall reads the fees from Stripe within minutes of a payment. If
 \`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage is incomplete.
 \`taxCents\` is the tax held in those sales after refunds. It is part of
 \`netRecordedCents\` and is not income, so take it off too. Item costs are not included.
+To say what was sold before refunds, add \`successfulRefundsCents\` to \`netRecordedCents\`:
+\`shippingCollectedCents\` is already without refunded postage.
 Refunds count against the period of their original order. \`earlierSaleRefunds\` names
 money this shop gave back in the period for sales before it. Take that off too when
 you say what the week kept.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
+
+### Record a sale made in another place
+
+When the owner says something sold on Etsy, at a market or over a counter, take it off
+the shelf at once. Request \`stock:elsewhere\` and make one call for each order there.
+
+\`\`\`json
+{"name":"stall.sale.elsewhere","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","quantity":1}],"idempotency_key":"<fresh UUID>"}}
+\`\`\`
+
+- \`reference\` is the order number in that place. A market has none: use its date, and
+  add a word for a second list of the same day. If the owner cannot look a number up now,
+  use the day and the piece, such as \`2027-01-12 blue mug\`, and keep to that for this sale
+  even when the number is known. Add a word if a second order that day has the same piece.
+  The goods must come off first.
+- Place and number identify the sale. If the owner tells you twice, call again: the answer
+  says \`alreadyRecorded\` and nothing changes. Capital letters make no difference.
+- Once a week, ask for that place's list of orders or its statement and look for numbers you
+  have not recorded. Leave out orders cancelled there and those from before the shelf was
+  counted for the move. Ask the owner what was in each of the others. If you recorded that
+  sale by its day, leave it. Record the rest: nobody told you of them. When a list covers one
+  month, ask for the last month's list once more after it has ended.
+- \`left\` is what is free now, and the most every other place may offer. Pieces that buyers
+  here are paying for are already taken off it.
+- A sale there counts, also when a buyer here is at the payment for the same piece. If that
+  buyer pays, their order becomes a shortfall: Stall drafts the whole refund, tells the owner
+  and puts the order first in \`stall.work.list\`.
+- Once the parcel has left, make the same call with \`"sent":true\`. Goods sold at a market are
+  sent straight away. The tracking number stays in that place.
+- \`ELSEWHERE_SOLD_OUT\` means that the goods are not free: a paid order in this shop has them,
+  or waits for them. Nothing is recorded. If you have not recorded the same sale by its day,
+  tell the owner at once: one buyer has to be told.
+  If the owner cancels the order here, make the call again straight away, or this shop
+  offers the goods once more. \`short\` in \`status\` means the same after the sale was
+  recorded.
+- \`ELSEWHERE_IN_PIER\` means that Pier already has an order with this place and number, entered
+  there by a person or with Pier's own tools. The goods are off the shelf. Leave it, and mark
+  that parcel as sent in Pier.
+- The sale stays out of this shop's orders and sales figures. A person cancels it or records
+  its return in Pier, which puts the goods back. Then the owner corrects the other place.
+- The personal credential of a standalone shop only reads. There a person enters the sale in
+  Pier, as [Selling in both places](MOVE-IN.md#selling-in-both-places) describes.
 
 ## Prepare a product
 

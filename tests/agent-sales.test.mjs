@@ -5,6 +5,7 @@ import { checkNarrowGrants } from './agent-scopes.mjs'
 import surface from '../agent-surface.json' with { type: 'json' }
 import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { checkApprovalWait } from './agent-approval-wait.mjs'
+import { checkSoldElsewhere } from './agent-elsewhere.mjs'
 import { checkOwnerRequest } from './agent-owner-request.mjs'
 import { checkCodeSales } from './agent-code-sales.mjs'
 import { checkPayouts } from './agent-payouts.mjs'
@@ -13,8 +14,8 @@ import { installation } from './api/harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './api/network.mjs'
 import { volumeStock } from './api/volume-stock.mjs'
 
-async function signedShop(t, onStock, clock) {
- const sku = 'MUG-BLUE', stock = volumeStock([sku]), secret = randomUUID()
+async function signedShop(t, onStock, clock, counts) {
+ const sku = 'MUG-BLUE', stock = volumeStock([sku], counts), secret = randomUUID()
  const edge = stripeEdge({ forward: stock.forward, livemode: true })
  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
  const kid = 'shop', keys = { [kid]: await crypto.subtle.exportKey('jwk', publicKey) }
@@ -222,8 +223,8 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  t.diagnostic(JSON.stringify(final))
 })
 
-async function publishingShop(t, onStock, clock) {
- const fixture = await signedShop(t, onStock, clock)
+async function publishingShop(t, onStock, clock, counts) {
+ const fixture = await signedShop(t, onStock, clock, counts)
  const { context, shop, sku, rpc } = fixture
  const token = await accessToken(context, { scope: 'catalog:publish' })
  const name = 'stall.catalog.publish'
@@ -566,8 +567,8 @@ test('Delegated copy cannot publish after a sponsor change during the stock read
 
 const write = args => ({ ...args, idempotency_key: randomUUID() })
 
-async function operationsShop(t, onStock, clock) {
- const fixture = await publishingShop(t, onStock, clock)
+async function operationsShop(t, onStock, clock, counts) {
+ const fixture = await publishingShop(t, onStock, clock, counts)
  const { context, rpc, shop, sku } = fixture
  const token = scope => accessToken(context, { scope })
  const operator = await token('catalog:prepare catalog:publish orders:list fulfillment:dispatch returns:read returns:accept')
@@ -875,6 +876,7 @@ async function supportShop(t) {
 }
 
 test('The work list follows a cancellation and an item refund without a refused call or a debt counted twice', async t => {
+ await checkSoldElsewhere(await operationsShop(t, undefined, undefined, { reserveAvailable: true }))
  const { shop, stock, edge, sku, act, order, buy, at, ask, caseRow, accept, send, leave, approve, work } = await supportShop(t)
  const ana = await buy('ana@example.test')
  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])

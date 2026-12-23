@@ -24,11 +24,11 @@ The order of the whole move is in [Move a whole shop](../../docs/MOVE-IN.md#move
 | SKU | Etsy's own when it is there, is legal and belongs to one listing. Otherwise a suggestion. |
 | Price, On the shelf | Empty for a piece with choices. Etsy's file has one price and one count for all of them. |
 | Cost | Optional, in US dollars. Pier uses it for what was earned. |
-| Move | `no` leaves the row on Etsy. `draft` on one row brings the piece in unpublished, for example until it can ask for an initial. |
+| Move | `etsy` counts the piece in Pier and keeps it for sale on Etsy alone. `no` leaves the row on Etsy and out of the count. `draft` on one row brings the piece in unpublished, for example until it can ask for an initial. |
 | Check | Why the row needs a look. |
 
 The second run stops with a list while anything is missing. Then it writes
 `products.csv` for **Shop desk → Move in**, `pier-items.csv`,
 `pier-locations.csv` and `pier-positions.csv` for Pier's reviewed import, and
-`report.json`: the totals to check, what stays on Etsy, which texts mention Etsy
+`report.json`: the totals to check, what stays on Etsy, counted or not, which texts mention Etsy
 (those products arrive as drafts), and where Etsy's count differs from the shelf.

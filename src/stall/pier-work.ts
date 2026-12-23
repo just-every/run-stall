@@ -1,9 +1,9 @@
 import type { Bindings } from '../auth.server'
 import { digest } from './access'
-import { fail, Problem } from './model'
+import { elsewherePrefix, fail, Problem } from './model'
 
 type Command =
- | { commandId:string; type:'order.create'; payload:{customerId:string;channel:'stall';currency?:string;lines:{itemId:string;quantity:string;price?:string}[]} }
+ | { commandId:string; type:'order.create'; payload:{customerId:string;channel:string;customerPO?:string;currency?:string;lines:{itemId:string;quantity:string;price?:string}[]} }
  | { commandId:string; type:'order.channelPayment'; payload:{orderId:string;payment:{provider:'stripe';reference:string;amount:string;currency:string;paidAt:string;orderReference:string}} }
  | { commandId:string; type:'dispatch.create'; payload:{orderId:string;shipmentReference:string;lines:{orderLineId:string;quantity:string}[]} }
 export const originalReservationWork=(orderId:string)=>`stall-reserve-${orderId}`
@@ -23,6 +23,11 @@ function canonical(value:unknown):string {
 export async function pierWork(db:D1Database,limit?:number) {
  const query=`SELECT ${columns} FROM st_pier_work ORDER BY attempted_at DESC,id${limit===undefined?'':' LIMIT ?'}`
  return (await (limit===undefined?db.prepare(query):db.prepare(query).bind(limit)).all<PierWork>()).results
+}
+/** Sales made in another place. Their order is the place and its own order number, not an order of this shop. */
+export async function elsewhereWork(db:D1Database,id?:string) {
+ return (await db.prepare(`SELECT ${columns} FROM st_pier_work WHERE kind='order.create' AND ${id===undefined?'substr(id,1,?)=?':'id=?'}`)
+  .bind(...(id===undefined?[elsewherePrefix.length,elsewherePrefix]:[id])).all<PierWork>()).results
 }
 // Explicit fields for both operations and commercial CSV/JSON exports.
 export const pierWorkFields=['id','orderId','kind','pierOrigin','pierCustomerId','providerCorrelation','status','attempts','attemptedAt','observedAt','providerId','errorCode'] as const

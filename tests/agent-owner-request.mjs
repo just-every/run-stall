@@ -65,6 +65,12 @@ export async function checkOwnerRequest({ shop, edge, secret, sku, context, prod
  const charge = await ask('shipping.set', { revision: 'unsaved', shippingCents: 750 })
  assert.deepEqual((await charge.read()).ask.lines, ['New orders pay this shipping charge at once.', 'Each order: USD 0.00 now, USD 7.50 after'])
 
+ // A sale made in another place says what leaves the shelf, by the names the owner knows.
+ const elsewhere = await ask('sale.elsewhere', { place: 'Etsy', reference: '3344556677', items: [{ sku, quantity: 1 }, { sku: 'ONLY-ETSY', quantity: 2 }] })
+ assert.deepEqual((await elsewhere.read()).ask, { title: 'Take a sale made in another place off the shelf', subject: 'Sold at Etsy, 3344556677', lines: [
+  'A yes takes these goods off the shelf in Pier, so nobody can buy them here. The sale stays out of this shop’s orders and figures.',
+  '1 × Blue cup, MUG-BLUE', '2 × ONLY-ETSY', 'The goods still have to be sent.', 'Until you answer, this shop goes on selling them.'] })
+
  // The tools for stops and sales tax ask in the same way, and the owner reads what the agent would learn or change.
  const nothing = 'Nothing changes in Stall.', asked = async (name, args) => (await (await ask(name, args)).read()).ask
  assert.deepEqual(await asked('stops.read', {}), { title: 'Read who said stop', lines: ['The agent reads the email address of every person who said stop, with the day and where they said it.', nothing] })

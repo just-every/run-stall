@@ -45,6 +45,7 @@ async function call(env:Bindings,path:string,body?:unknown):Promise<any> {
  return value
 }
 export const pierState=(env:Bindings)=>call(env,'/api/pier/state')
+export const pierCommand=(env:Bindings,command:Parameters<typeof pierWrite>[2])=>call(env,'/api/pier/commands',command)
 /** `ownCount` leaves out what buyers at the payment hold: Pier's stock, not what the next buyer can have. `except` is the order that is asking. */
 type StockView={snapshot?:any;ownCount?:true;except?:string}
 export async function catalogue(env:Bindings,view:StockView={}) {
@@ -82,6 +83,8 @@ export async function catalogueForPricing(env:Bindings,skus?:string[],view:Stock
  const entries=listings.map(p=>listingEntries(p.value,stock)).filter(entry=>entry.items.length)
  return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env),read}
 }
+/** The same count for goods the shop may not offer. */
+export const freeStock=(env:Bindings,state:any,holds:Awaited<ReturnType<typeof readHolds>>)=>netStock(stockLookup(env,state),applyHolds(holds,state))
 /** What the next buyer can have: Pier's count less what other orders hold (stock-holds.ts). */
 function netStock(count:ReturnType<typeof stockLookup>,{units,read}:ReturnType<typeof applyHolds>) {
  return (sku:string)=>{

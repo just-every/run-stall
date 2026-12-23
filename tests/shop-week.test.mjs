@@ -130,5 +130,23 @@ test('An agent runs a shop for a week from its tools and tells the owner what so
   assert.equal(product.restock, product.available < sold, product.sku)
  }
  assert.equal(products[0].sku, 'JUG-SAND', 'what paid orders are short of comes first')
+
+ // The owner also sells at a market and says so twice. One call takes the goods off the shelf, once, and the shop's own figures stay as they are.
+ const { sku: bowl, name: bowlName, available } = products.find(product => product.available > 2), left = available - 2
+ const sale = { place: 'Market', reference: '#' + to, items: [{ sku: bowl, quantity: 2 }] }, seen = { place: 'Market', reference: to, items: [{ sku: bowl, quantity: 2, left }] }
+ assert.deepEqual(await tool('stall.sale.elsewhere', sale), { ...seen, alreadyRecorded: false, status: 'set_aside' })
+ assert.deepEqual((await work()).stock.elsewhere.notSent, [`Market ${to}`])
+ assert.deepEqual(await tool('stall.sale.elsewhere', { ...sale, sent: true }), { ...seen, alreadyRecorded: true, status: 'sent' })
+ assert.equal((await tool('stall.sale.elsewhere', { ...sale, items: [{ sku: bowl, quantity: 1 }] })).refused, 'elsewhere_different')
+ assert.equal((await tool('stall.sale.elsewhere', { ...sale, reference: 'next', items: [{ sku: bowl, quantity: left + 1 }] })).refused, 'elsewhere_sold_out')
+ assert.equal((await tool('stall.sale.elsewhere', { ...sale, reference: 'next', items: [{ sku: 'NO-SUCH', quantity: 1 }] })).refused, 'elsewhere_item')
+ // A piece the owner keeps for another place stays on the list, so nobody forgets it.
+ const kept = (await shop.state()).products.find(product => product.value.sku === bowl), { name: itsName, description: itsText, unitCents: itsPrice } = kept.value
+ const { revision: withdrawn } = await shop.shop.command('product.prepare', { sku: bowl, revision: kept.revision, name: itsName, description: itsText, unitCents: itsPrice, active: false })
+ await shop.shop.command('product.approve', { sku: bowl, revision: withdrawn })
+ const { stock } = await work()
+ assert.deepEqual(stock.notInShop, { count: 1, products: [{ sku: bowl, name: bowlName, available: left }] })
+ assert.deepEqual([stock.elsewhere.places, stock.elsewhere.notSent, stock.elsewhere.show.find(item => item.sku === bowl)], [['Market'], [], { sku: bowl, name: bowlName, available: left }])
+ assert.deepEqual((await tool('stall.sales.reconcile', { from, to })).currencies, [sales])
  t.diagnostic(JSON.stringify({ sales, owed: report.owedToCustomers, stock: products, calls: shop.calls }))
 })

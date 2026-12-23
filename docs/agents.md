@@ -77,6 +77,7 @@ out in `_notice`.
 | `stall.return.list` | `returns:read` | Page through request IDs, order IDs, revisions, case and inspection states. Use caseId for one request. Keep exceptions with staff. |
 | `stall.return.prepare_refund` | `returns:prepare` | Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment. |
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
+| `stall.sale.elsewhere` | `stock:elsewhere` | Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names. |
 | `stall.sales.by_code` | `sales:codes` | List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export. |
 | `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. grossSalesCents and products hold no tax added at checkout; recorded and refund amounts do, and taxCents is the part owed to the state. Test payments appear only in testCurrencies. netRecordedCents includes store credit and orders paid elsewhere; stripeNetCents is only what Stripe collected less its refunds. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
@@ -89,7 +90,7 @@ out in `_notice`.
 | `stall.tax.inspect` | `tax:read` | Read whether taxed sales are on, what is missing before they can be, who does each step, products without a Stripe tax code, orders whose tax is open, the price and the limits. Only the owner turns taxed sales on, at decision.at. This tool changes nothing. |
 | `stall.tax.prepare` | `tax:prepare` | Save the US address the goods leave from, Stripe tax codes for SKUs, or both, against configurationRevision from stall.tax.inspect. Works only while taxed sales are off, and never turns them on: only the owner does. Use an address the owner gave you. The owner answers for each code; Stall checks only its form. |
 | `stall.tax.report` | `tax:read` | Add up recorded US sales tax for each month, state and channel: sales before tax, tax collected, tax given back in refunds and net tax, in cents. Tax is owed to the state and is not income. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. No customer or order details. |
-| `stall.work.list` | `work:read` | List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts and stock to reorder. No buyer details. |
+| `stall.work.list` | `work:read` | List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts, stock to reorder, pieces on the shelf this shop does not offer, and the most other places may offer. No buyer details. |
 
 ## From a new shop to its first sale
 
@@ -170,8 +171,17 @@ morning, and again after each batch, with this call.
   paid order, or holds less than its last seven days of sales. If `read` is false the
   stock is unknown, not zero. `available` is what the next buyer can have.
   `heldAtPayment` pieces are with buyers who are paying, until `heldUntil`. They are
-  still in Pier's count and come back when a payment is given up. To record a sale made
-  elsewhere, such as on Etsy, follow [these steps](MOVE-IN.md#record-an-etsy-sale-as-an-agent).
+  still in Pier's count and come back when a payment is given up. A sale made elsewhere,
+  such as on Etsy, is recorded with [one call](#record-a-sale-made-in-another-place).
+- `stock.notInShop` names what lies on the shelf in Pier and is not for sale here. Such
+  a piece is held back for another place or was forgotten. Ask the owner once which it is, and
+  remember the answer.
+- `stock.elsewhere` appears once a sale from another place is recorded. `show` gives the
+  most every other place may offer now, for each piece sold here or there in the last
+  seven days. Pass it to the owner. If a place shows fewer, never have that number raised:
+  something sold there that you have not recorded. Ask for it. Before that first sale,
+  take `available` in `products`. `notSent` names parcels for those places that nobody
+  has marked as sent.
 
 For the owner's weekly report call `stall.sales.reconcile` with `from` and `to`,
 and `stall.work.list` for what is owed and what to restock. `netRecordedCents` is
@@ -185,11 +195,55 @@ postage. Stall reads the fees from Stripe within minutes of a payment. If
 `dispatchedOrdersWithoutShippingCost` is above zero, say the postage is incomplete.
 `taxCents` is the tax held in those sales after refunds. It is part of
 `netRecordedCents` and is not income, so take it off too. Item costs are not included.
+To say what was sold before refunds, add `successfulRefundsCents` to `netRecordedCents`:
+`shippingCollectedCents` is already without refunded postage.
 Refunds count against the period of their original order. `earlierSaleRefunds` names
 money this shop gave back in the period for sales before it. Take that off too when
 you say what the week kept.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
+
+### Record a sale made in another place
+
+When the owner says something sold on Etsy, at a market or over a counter, take it off
+the shelf at once. Request `stock:elsewhere` and make one call for each order there.
+
+```json
+{"name":"stall.sale.elsewhere","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","quantity":1}],"idempotency_key":"<fresh UUID>"}}
+```
+
+- `reference` is the order number in that place. A market has none: use its date, and
+  add a word for a second list of the same day. If the owner cannot look a number up now,
+  use the day and the piece, such as `2027-01-12 blue mug`, and keep to that for this sale
+  even when the number is known. Add a word if a second order that day has the same piece.
+  The goods must come off first.
+- Place and number identify the sale. If the owner tells you twice, call again: the answer
+  says `alreadyRecorded` and nothing changes. Capital letters make no difference.
+- Once a week, ask for that place's list of orders or its statement and look for numbers you
+  have not recorded. Leave out orders cancelled there and those from before the shelf was
+  counted for the move. Ask the owner what was in each of the others. If you recorded that
+  sale by its day, leave it. Record the rest: nobody told you of them. When a list covers one
+  month, ask for the last month's list once more after it has ended.
+- `left` is what is free now, and the most every other place may offer. Pieces that buyers
+  here are paying for are already taken off it.
+- A sale there counts, also when a buyer here is at the payment for the same piece. If that
+  buyer pays, their order becomes a shortfall: Stall drafts the whole refund, tells the owner
+  and puts the order first in `stall.work.list`.
+- Once the parcel has left, make the same call with `"sent":true`. Goods sold at a market are
+  sent straight away. The tracking number stays in that place.
+- `ELSEWHERE_SOLD_OUT` means that the goods are not free: a paid order in this shop has them,
+  or waits for them. Nothing is recorded. If you have not recorded the same sale by its day,
+  tell the owner at once: one buyer has to be told.
+  If the owner cancels the order here, make the call again straight away, or this shop
+  offers the goods once more. `short` in `status` means the same after the sale was
+  recorded.
+- `ELSEWHERE_IN_PIER` means that Pier already has an order with this place and number, entered
+  there by a person or with Pier's own tools. The goods are off the shelf. Leave it, and mark
+  that parcel as sent in Pier.
+- The sale stays out of this shop's orders and sales figures. A person cancels it or records
+  its return in Pier, which puts the goods back. Then the owner corrects the other place.
+- The personal credential of a standalone shop only reads. There a person enters the sale in
+  Pier, as [Selling in both places](MOVE-IN.md#selling-in-both-places) describes.
 
 ## Prepare a product
 

@@ -991,7 +991,7 @@ test('SHIP-003: the order desk approves two exact parcels and recovers a lost fi
 
 test('a payment with another ZIP code than was quoted gets its stock at once and waits for a person before it is sent',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
- const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1311',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1311',STRIPE_WEBHOOK_SECRET:secret,MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://mail-relay.example.test/send'},outboundService:edge.handle});
  try {
   await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
   await h.command('shipping.place',{kind:'delivery',value:{zipPrefixes:['100'],feeCents:500,minimumCents:0,instructions:'synthetic-stall-1312'}});

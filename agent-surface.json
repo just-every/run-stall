@@ -162,6 +162,15 @@
       "clauses": ["RETURN-001", "AGENT-001"]
     },
     {
+      "name": "stall.sale.elsewhere",
+      "title": "Take a sale made in another place off the shelf",
+      "description": "Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names.",
+      "scope": "stock:elsewhere",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["STOCK-001", "AGENT-001"]
+    },
+    {
       "name": "stall.sales.by_code",
       "title": "List sales by checkout code",
       "description": "List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export.",
@@ -272,7 +281,7 @@
     {
       "name": "stall.work.list",
       "title": "See what to do first",
-      "description": "List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts and stock to reorder. No buyer details.",
+      "description": "List open shop work in the order to do it, with the reason, who acts and the exact call. Shows what customers are owed, unpaid checkouts, stock to reorder, pieces on the shelf this shop does not offer, and the most other places may offer. No buyer details.",
       "scope": "work:read",
       "readOnly": true,
       "classes": ["standard"],
@@ -379,6 +388,11 @@
       "args": { "handle": { "$fixture": "newProduct", "pointer": "/handle" }, "title": "Ceramics", "description": "Tableware", "skus": ["DOOR-MUG"] },
       "target": { "kind": "collection", "id": { "$fixture": "newProduct", "pointer": "/handle" } },
       "expect": [{ "class": "external", "facts": { "counterparty": "public", "measure": 1 } }]
+    },
+    {
+      "id": "elsewhere", "tool": "stall.sale.elsewhere",
+      "args": { "place": "Market", "reference": { "$fixture": "newProduct", "pointer": "/handle" }, "items": [{ "sku": "DOOR-MUG", "quantity": 1 }] },
+      "expect": [{ "class": "standard" }]
     },
     { "id": "payouts", "tool": "stall.payout.list", "args": { "from": "2026-04-10", "to": "2026-04-10" }, "expect": [{ "class": "standard" }] },
     { "id": "payout", "tool": "stall.payout.read", "args": { "payoutId": { "$from": "payouts", "pointer": "/payouts/0/id" } }, "expect": [{ "class": "standard" }] },
