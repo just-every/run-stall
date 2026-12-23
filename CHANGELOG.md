@@ -12,6 +12,8 @@ A bank transfer that never comes can be closed: Stop waiting for this transfer. 
 
 Somebody who says stop a second time, after a new yes, is stopped again everywhere: the relay and your other tools hear it, with the right day.
 
+The homepage promises only what Stall does today, and names what it leaves to you.
+
 Updating from an old version has its own page now, UPGRADING.md. It says what to do in which order, what only you decide, and how to go back over several versions.
 
 What an agent can now do: with the new grant stock:elsewhere, stall.sale.elsewhere records a sale made in another place. No existing grant or credential gains it: you give it in the Business. stall.shipment.dispatch takes a trackingNumber, and refuses one that another order already has. stall.return.list names the items a customer asks to return or exchange. stall.sales.reconcile always gives four more fields: storeCreditOrders, storeCreditNetCents, stripeNetCents and refundsToRecordCents. Use stripeNetCents to match payouts. It also names money that came in for older orders. Agent clients should list the tools again.

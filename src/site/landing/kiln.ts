@@ -2,8 +2,8 @@
 // Carolina, through one kiln batch in October 2026. Every section reads its
 // records from here, so an order, a mug or a dollar figure is the same
 // wherever it appears. Weekdays follow the 2026 calendar; times are Eastern,
-// 12-hour. All money is USD cents. No sales tax is drawn: Stall collects none
-// on live payments. An order's code is the start of its ID, four characters on
+// 12-hour. All money is USD cents. No sales tax is drawn: Stall adds none
+// until the owner turns it on. An order's code is the start of its ID, four characters on
 // the shop's screens and eight in the shopper's account.
 
 export const usd = (cents: number) => `${cents < 0 ? '−' : ''}$${(Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`

@@ -603,7 +603,7 @@ CHANNEL-004 supplies the distinct `buy_button` and `checkout_link` values in cur
 
 ## Honest boundaries
 
-These say where Stall's part ends once its clauses are built. Today it has no live US sales tax, carrier rates or labels, stock holds at checkout, gift cards or QuickBooks posting; [Status](#status) gives the state of each clause.
+These say where Stall's part ends once its clauses are built. Today it has no sales tax filing, carrier rates or labels, gift cards or QuickBooks posting. US sales tax on live orders is off until the owner turns it on; [Status](#status) gives the state of each clause.
 
 - **Money and tax infrastructure:** Stripe/PayPal and wallets hold payment credentials and move funds; Stall owns checkout, permissions and reconciliation (PAY-001/002/003). Tax calculation connects Stripe Tax, Avalara or TaxJar (TAX-001); merchant registration, legal nexus decisions and tax filing remain with the merchant, adviser or contracted filing partner. Those are provider handoffs, not reasons to omit calculated checkout tax or refund adjustments.
 - **Physical operations:** USPS/UPS/FedEx and shipping providers supply rates, labels and tracking (SHIP-001/002/003). Staff or fulfillment partners confirm physical receipt and condition (RETURN-002). A database status alone is not proof of delivery, returned goods or safe merchandise.
@@ -619,7 +619,7 @@ The target adapters must verify the merchant-specific source version, permission
 
 ## Homepage claims
 
-Every capability claim on the homepage built on the owner-approved structure page-s1 (`src/site/landing/`, 18 October 2026; one shop, Fog & Clay, through one kiln batch) maps to the clauses that promise it, with the code that backs it today. A claim's status is `done` when every mapped clause is done (backed by code), `missing` when every one is missing (contract, not yet in code), and `partial` otherwise (partly in code). The sample shop, orders and figures in the drawings (kiln.ts) are illustrations, not claims; the honest-limits strip ("No live US sales tax, carrier rates or labels, stock holds at checkout, gift cards, QuickBooks posting, warehouse purchasing, live chat or Etsy listings.") states what Stall does not do today, or leaves to Pier and the help desk ([Honest boundaries](#honest-boundaries), BOUNDARY-001). 40 claims: 14 done, 26 partial, 0 missing.
+Every capability claim on the homepage built on the owner-approved structure page-s1 (`src/site/landing/`, 18 October 2026; one shop, Fog & Clay, through one kiln batch) maps to the clauses that promise it, with the code that backs it today. A claim's status is `done` when every mapped clause is done (backed by code), `missing` when every one is missing (contract, not yet in code), and `partial` otherwise (partly in code). The sample shop, orders and figures in the drawings (kiln.ts) are illustrations, not claims; the honest-limits strip ("No sales tax filing, carrier rates or labels, gift cards, QuickBooks posting, warehouse purchasing, live chat or Etsy listings.") states what Stall does not do today, or leaves to Pier and the help desk ([Honest boundaries](#honest-boundaries), BOUNDARY-001). 40 claims: 14 done, 26 partial, 0 missing.
 
 | # | Section | Claim | Clause(s) | Backing in code today | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -641,7 +641,7 @@ Every capability claim on the homepage built on the owner-approved structure pag
 | 16 | Friday 9:40 PM · New batch | "set to go live on its own" (scheduled publishing) | CATALOG-001 | `src/stall/listing.ts` (a publish time); `src/stall/products.ts` | done |
 | 17 | Friday 9:40 PM · New batch | "Stock lives in Pier, our free stock desk, which you run beside Stall." | STOCK-001 | `src/stall/pier.ts`; `src/stall/ui/connect-forms.tsx` | partial |
 | 18 | Friday 10:00 PM · The drop | "Cards and discount codes." | PAY-001, PROMO-001 | `src/stall/stripe.ts`; `src/stall/promotions/index.ts` (bounded free-shipping codes only) | partial |
-| 19 | Friday 10:00 PM · The drop | "Stock is checked again before payment and reserved after it." | STOCK-002 | `src/stall/checkout.ts`; `src/stall/payments.ts` (check before checkout, reservation after payment; no hold) | partial |
+| 19 | Friday 10:00 PM · The drop | "Stock is checked again before payment and reserved after it." | STOCK-002 | `src/stall/checkout.ts`; `src/stall/payments.ts` `src/stall/stock-holds.ts` (check before checkout, a 35-minute hold while the buyer pays, reservation after payment) | partial |
 | 20 | Friday 10:00 PM · The drop | "Payment runs through your own Stripe account, with Apple Pay and Google Pay where Stripe offers them." | PAY-001 | `src/stall/stripe.ts` (Stripe hosted Checkout; wallets untested) | partial |
 | 21 | Friday 10:00 PM · The drop | Drawn: the collection page | STORE-002 | `src/stall/discover.ts`; `src/stall/collections.ts`; `src/stall/ui/shop.tsx` | done |
 | 22 | Friday 10:00 PM · The drop | Drawn: discount and shipping rate in the checkout total | CART-001, PROMO-001, SHIP-001 | `src/stall/ui/storefront-checkout.tsx`; `src/stall/customers/cart.ts` (reviewed USD totals) | partial |
