@@ -1,6 +1,5 @@
 // A WooCommerce product export with variable products, read against a real Pier.
 import assert from 'node:assert/strict'
-import test from 'node:test'
 import { installation } from './harness.mjs'
 import { solidPng } from './network.mjs'
 import { pierInstallation } from './pier.mjs'
@@ -26,7 +25,8 @@ const file = csv([
  variation('60', 'GONE', 'GONE-1', { Size: 'S' }),
 ])
 
-test('A WooCommerce shop with sizes and colours moves in, and what cannot is named', { timeout: 120_000 }, async t => {
+/** A WooCommerce shop with sizes and colours moves in, and what cannot is named. */
+export async function checkWooCommerceVariants(t) {
  const pier = await pierInstallation({ stock: ['BAG-RED', 'BAG-MOSS', 'CLIP'].map(sku => [sku, sku, '40', 5]) })
  t.after(() => pier.close())
  const photo = solidPng(8, 8, [90, 120, 80])
@@ -68,4 +68,4 @@ test('A WooCommerce shop with sizes and colours moves in, and what cannot is nam
   assert.deepEqual([answer.status, answer.headers.get('location')], [301, to], from)
  }
  assert.notEqual((await shop.request('/product/old-model/', { as: '' })).status, 301, 'a draft has no public address')
-})
+}

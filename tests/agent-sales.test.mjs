@@ -104,10 +104,10 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
   products: [{ sku, name: 'Blue mug', unitsSold: 2, unitsRefunded: 0, netSalesCents: 4900 }] }
  await check(sale)
  let order = (await shop.api('/api/stall/state')).orders.find(row => row.id === orderId)
- for (const reference of ['First', 'Second']) {
+ for (const reference of ['Handed to Pat Jones', 'Second']) {
   order = await shop.command('shipment.prepare', { orderId, revision: order.revision, reference, lines: [{ sku, quantity: 1 }] })
   order = await shop.command('shipment.approve', { orderId, revision: order.revision })
-  if (reference === 'First') await check({ ...sale, dispatchedUnits: 1, outstandingReservedUnits: 1, dispatchedOrdersWithoutShippingCost: 1 })
+  if (reference !== 'Second') await check({ ...sale, dispatchedUnits: 1, outstandingReservedUnits: 1, dispatchedOrdersWithoutShippingCost: 1 })
  }
  const shipped = { ...sale, dispatchedUnits: 2, outstandingReservedUnits: 0, dispatchedOrdersWithoutShippingCost: 1 }
  const lookup = async (args = { orderId }) => (await rpc(reader, 'tools/call', { name: read, arguments: args })).result
@@ -116,7 +116,11 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const snapshot = { orderId, revision: order.revision, currency: 'USD', status: 'shipped',
   totalCents: 4900, netRecordedCents: 4900, pendingRefundsCents: 0, refunds: [], test: false,
   lines: [{ sku, quantity: 2, unitCents: 2450, refundedQuantity: 0 }],
-  mail: [{ notice: 'confirmation', status: 'sent', at: order.confirmation.at }] }
+  // The customer knows of neither parcel. What a person typed as the reference may name somebody, so it is not repeated.
+  mail: [{ notice: 'confirmation', status: 'sent', at: order.confirmation.at }, ...order.shipment.dispatches.map(({ shippedAt }) => ({
+   notice: 'tracking', status: 'not_sent', at: shippedAt, why: 'A person sent this parcel and Pier has no tracking code for it.',
+   next: 'A person can send the customer its shipping reference from the order.' }))] }
+ assert.equal(order.shipment.dispatches.length, 2)
  assert.equal(error(await lookup({ email: 'buyer@example.test' })), 'invalid_arguments')
  assert.equal(error(await lookup({ orderId: randomUUID() })), 'not_found')
  assert.equal(error(await lookup({ orderId: unpaid.orderId })), 'not_found')
@@ -1418,13 +1422,8 @@ test('A new shop reaches its first test sale, one refunded item, readable totals
   products: [{ sku, name: 'Blue cup', unitsSold: 2, unitsRefunded: 1, netSalesCents: 2450 }] }])
  assert.equal(stock.shipments.size, 1)
  await reachesBookkeeping(t)
-})
-
-test('A partner programme gets the sales and refunds of its checkout codes, and learns when a partner bought for itself', async t => {
+ // The same sales reach a partner programme by checkout code, and a card payout is explained line by line.
  await checkCodeSales(await operationsShop(t))
-})
-
-test('An agent reads a card payout with every line in it, or is refused', async t => {
  await checkPayouts(await operationsShop(t))
 })
 

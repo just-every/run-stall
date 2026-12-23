@@ -148,7 +148,7 @@ test('AI-001: a verified shopper accepts one exact stock substitution after staf
   const mine=(await h.api('/api/stall/account',undefined,{as:shopper})).returnCases.find(entry=>entry.orderId===short.id)
   assert.equal(mine.decision,'The last pink mug sold a moment before yours.')
   assert.equal((await lateCase()).channel,'shop')
-  const files=await h.api('/api/stall/exports/records'),exported=list=>list.find(entry=>(entry.orderId??entry.id)===short.id).status
-  assert.deepEqual([exported(files.orders),exported(files.reconciliation)],['canceled','canceled'],'nobody ships it from an exported file')
+  const files=await h.api('/api/stall/exports/records'),statusIn=list=>list.find(entry=>(entry.orderId??entry.id)===short.id).status
+  assert.deepEqual([statusIn(files.orders),statusIn(files.reconciliation)],['canceled','canceled'],'nobody ships it from an exported file')
  } finally { await h.close() }
 })

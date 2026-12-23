@@ -6,6 +6,7 @@ import { installation, archive, restore } from './harness.mjs';
 import { pierInstallation } from './pier.mjs';
 import { stripeEdge, deliverWebhook, purchase } from './network.mjs';
 import './squarespace-imports.mjs';
+import { checkWooCommerceVariants } from './woocommerce-variants.mjs';
 const base = '/api/stall/imports';
 const csvFor = (sku, title = 'A product', published = 'TRUE') => `Handle,Title,Body (HTML),Variant SKU,Variant Price,Published\n${sku.toLowerCase()},${title},<p>Product description</p>,${sku},12.34,${published}\n`;
 const product = async (h, sku) => {
@@ -188,6 +189,7 @@ test('WooCommerce Products CSV isolates bad rows and protects native listing cla
   assert.equal(await product(h, 'TAKEN'), null);
   const journal = await h.api(`${base}/${job.id}`);
   assert.equal(journal.rejectedRows[0].sourceId, '1');
+  await checkWooCommerceVariants(t);
 });
 
 test('WooCommerce Products CSV resume preserves a same-revision native edit to a pending SKU', async t => {

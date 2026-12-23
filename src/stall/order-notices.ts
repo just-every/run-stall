@@ -26,7 +26,7 @@ export function explainRefusal(refusal: MailRefusal) {
 }
 
 type MailedOrder = Pick<Order, 'confirmation' | 'pickup' | 'shipment' | 'erasedAt' | 'customerEmail' | 'trackingMailRestored'> & { status: string }
-type Notice = { notice: NoticeKind; status: 'sent' | 'not_sent' | 'unconfirmed' | 'waiting'; at: string; dispatchId?: string; parcel?: string; refusal?: MailRefusal; byAgent?: true; byHand?: true; off?: true; tracked?: boolean; tellable?: boolean }
+type Notice = { notice: NoticeKind; status: 'sent' | 'not_sent' | 'unconfirmed' | 'waiting'; at: string; dispatchId?: string; parcel?: string; refusal?: MailRefusal; byAgent?: true; byHand?: true; off?: true; tracked?: boolean; tellable?: boolean; typed?: true }
 const trackingStatus: Record<TrackingNotice['status'], Notice['status']> = { queued: 'waiting', submitted: 'sent', failed: 'not_sent', uncertain: 'unconfirmed', suppressed: 'not_sent' }
 
 /** Whether a mail about this parcel has something to say: Pier's tracking, or the reference of a
@@ -45,7 +45,7 @@ export function orderNotices(order: MailedOrder): Notice[] {
    status: ready.notice === 'sent' ? 'sent' as const : ['failed', 'off'].includes(ready.notice) ? 'not_sent' as const : 'unconfirmed' as const }] : []),
   ...(order.shipment?.dispatches ?? []).flatMap((dispatch): Notice[] => {
    const { id, trackingNotice, parcel } = dispatch, tracked = isTracked(dispatch), tellable = canTell(dispatch)
-   const about = { notice: 'tracking' as const, dispatchId: id, parcel: dispatch.reference, tracked, tellable }
+   const about = { notice: 'tracking' as const, dispatchId: id, parcel: dispatch.reference, tracked, tellable, ...(tracked || sentByAgent(dispatch) ? {} : { typed: true as const }) }
    if (!trackingNotice) return parcel && tellable && !tracked ? [{ ...about, at: dispatch.shippedAt ?? parcel.approval.at, status: 'not_sent', byHand: true }] : []
    return [{ ...about, at: trackingNotice.at, status: trackingStatus[trackingNotice.status],
     ...(trackingNotice.refusal ? { refusal: trackingNotice.refusal } : {}),
@@ -63,10 +63,11 @@ export function sendableNotices(order: MailedOrder) {
   && (entry.notice !== 'pickup' || order.status === 'reserved'))
 }
 
-/** The same record for an agent: what the customer was told, and what happens next when they were not. */
+/** The same record for an agent: what the customer was told, and what happens next when they were not.
+ * A reference a person typed is free text and may name the customer, so it stays with the shop. */
 export function noticeView(order: MailedOrder) {
  return orderNotices(order).map(entry => {
-  const { notice, status, at, parcel, refusal, byAgent, byHand, off, tracked } = entry
+  const { notice, status, at, refusal, byAgent, byHand, off, tracked } = entry, parcel = entry.typed ? undefined : entry.parcel
   const told = refusal ? explainRefusal(refusal) : byAgent ? { why: 'An agent sent this parcel, and agents do not mail customers.', next: tracked ? 'A person sends the tracking mail from the order.' : 'Pier has no tracking for this parcel yet. A person can send the tracking mail once it has.' }
    : byHand ? { why: 'A person sent this parcel and Pier has no tracking code for it.', next: 'A person can send the customer its shipping reference from the order.' }
    : off ? { why: 'This shop runs without outbound mail.', next: 'A person tells the customer another way.' } : null

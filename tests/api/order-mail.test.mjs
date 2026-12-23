@@ -4,9 +4,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { installation } from './harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './network.mjs'
+import { checkAddressCorrection } from './order-address.mjs'
+import { checkOrderLinkMail } from './order-link-mail.mjs'
 import { volumeStock } from './volume-stock.mjs'
 
-test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 120_000 }, async () => {
+test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 240_000 }, async () => {
  const stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
  let refusal
  const h = await installation({ outboundService: edge.handle, mailResponse: () => refusal && Response.json(refusal, { status: 403 }), bindings: {
@@ -101,5 +103,9 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   const unknown = await buy('unknown@example.test', { code: 'business_mail_new_rule', detail: 'private words' })
   assert.deepEqual(unknown.confirmation.refusal, { code: 'business_mail_new_rule' })
   assert.equal((await send(unknown, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
+  refusal = undefined
+
+  await checkOrderLinkMail({ h, edge, secret, refuse: answer => { refusal = answer } })
+  await checkAddressCorrection({ h, edge, secret })
  } finally { await h.close() }
 })
