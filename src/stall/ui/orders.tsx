@@ -16,6 +16,7 @@ import { Readiness } from './readiness'
 import { Icon } from './icons'
 import { noFilters, OrderFilterBar, useFilteredIds, type OrderFilters } from './order-filters'
 import { BatchPacking } from './batch-packing'
+import { customerName } from '../model'
 import { shippingBatchLimit } from '../shipping-batch-model'
 
 const urgency = ['Shortfall', 'Refund failed', 'Refund draft', 'Shipping draft', 'Not reserved']
@@ -34,7 +35,7 @@ function OrderRow({ order, selected, now, onSelect, batch }: { order: Order; sel
       checked={batch.checked} disabled={batch.disabled} onClick={event => event.stopPropagation()} onChange={batch.toggle} />}
       <button className="st-order-id" aria-pressed={selected} onClick={event => { event.stopPropagation(); onSelect() }}>{flagged && <span className="st-flag" title="Needs a person" aria-hidden="true" />}<span className="st-sr-only">Order </span>{shortId(order.id)}</button>{order.movedFrom?.recordId && <small>{order.movedFrom.recordId}</small>}</td>
     <td data-label="Time" className="st-muted-cell"><time dateTime={order.createdAt} title={businessTime(order.createdAt)}>{whenLabel(order.createdAt, now)}<small>{timeZoneLabel(order.createdAt)}</small></time></td>
-    <td data-label="Customer" className="st-customer"><span className="st-customer-name">{order.shippingDetails?.name ?? (order.customerEmail ? <EmailLines email={order.customerEmail} /> : 'Customer details erased')}</span>{!pickupPlace && <small>{placeLine(order.shippingDetails?.address) || (order.shippingDetails ? '' : order.customerEmail ? 'No address yet' : '')}</small>}{order.payment?.source==='staff'&&<small>{staffPaymentLabel}</small>}</td>
+    <td data-label="Customer" className="st-customer"><span className="st-customer-name">{customerName(order) ?? (order.customerEmail ? <EmailLines email={order.customerEmail} /> : 'Customer details erased')}</span>{!pickupPlace && <small>{placeLine(order.shippingDetails?.address) || (order.shippingDetails ? '' : order.customerEmail ? 'No address yet' : '')}</small>}{order.payment?.source==='staff'&&<small>{staffPaymentLabel}</small>}</td>
     <td data-label="Items" className="st-muted-cell">{itemCount(order)}</td>
     <td data-label="Total" className="st-num st-money">{money(order.totalCents, order.currency)}</td>
     <td data-label="Payment"><Badge value={payment} tone={paymentTone}>{payment}</Badge></td>

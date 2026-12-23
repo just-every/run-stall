@@ -2,7 +2,7 @@
 // recorded state (src/stall/model.ts); nothing here changes an order.
 import type { Order } from './types'
 import { humanLabel } from './presentation'
-import { canceledOrder } from '../model'
+import { canceledOrder, customerName } from '../model'
 import { pickupLabels, pickupSummary } from '../pickup'
 
 export function unresolvedRefund(order: Order) {
@@ -86,7 +86,7 @@ export function matches(order: Order, query: string) {
   const q = query.trim().toLowerCase()
   if (!q) return true
   const address = order.shippingDetails?.address
-  return [order.id.replaceAll('-', '').slice(0, 4), order.movedFrom?.recordId, order.customerEmail, order.shippingDetails?.name, address?.city, address?.state, order.shipment?.reference, ...order.lines.flatMap(line => [line.name, line.sku])]
+  return [order.id.replaceAll('-', '').slice(0, 4), order.movedFrom?.recordId, order.customerEmail, customerName(order), address?.city, address?.state, order.shipment?.reference, ...order.lines.flatMap(line => [line.name, line.sku])]
     .some(value => value?.toLowerCase().includes(q))
 }
 /** The order's next step, in one sentence. */
