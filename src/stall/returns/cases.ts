@@ -81,7 +81,7 @@ export async function openCase(env:Bindings,who:Requester,p:any) {
    seen.add(sku)
    if(!line.eligible)fail('NOT_ELIGIBLE',`${line.name}: ${line.reasons[0]}`)
    if(quantity>line.remaining)fail('NOT_ELIGIBLE',`${line.name}: only ${line.remaining} unit${line.remaining===1?'':'s'} can still be requested.`)
-   if(typeof raw.reason!=='string'||!(raw.reason in reasons))fail('INPUT','Choose a reason for each line.',400)
+   if(typeof raw.reason!=='string'||!Object.hasOwn(reasons,raw.reason))fail('INPUT','Choose a reason for each line.',400)
    if(kind==='return')return {sku,name:line.name,quantity,reason:raw.reason}
    const option=line.exchangeOptions.find(o=>o.sku===raw.toSku)
    if(!option)fail('NOT_ELIGIBLE',`${line.name}: choose a replacement that is currently in stock.`)

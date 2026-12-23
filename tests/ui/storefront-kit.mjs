@@ -1,6 +1,6 @@
 // Keep real browser cookie behavior when bridging the storefront to the test Worker.
 export function routeStorefront(target, h, headers) {
-  return target.route(/\/api\/stall\/(?:cart(?:\/[^?]+)?|shipping\/quote|promotions\/quote|tax\/(?:mode|quote))(?:\?|$)/, async route => {
+  return target.route(/\/api\/stall\/(?:cart(?:\/[^?]+)?|checkout\/confirm|shipping\/quote|promotions\/quote|tax\/(?:mode|quote))(?:\?|$)/, async route => {
     const request = route.request(), url = new URL(request.url())
     const response = await h.request(url.pathname + url.search, {
       method: request.method(),
@@ -8,7 +8,7 @@ export function routeStorefront(target, h, headers) {
       as: await request.headerValue('cookie') ?? '',
       ...(request.postData() ? { body: request.postDataJSON() } : {}),
     })
-    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+    await route.fulfill({ status: response.status, headers: { ...Object.fromEntries(response.headers), 'set-cookie': response.headers.getSetCookie().join('\n') }, body: Buffer.from(await response.arrayBuffer()) })
   })
 }
 

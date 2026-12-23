@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.19 — 2026-12-23
+## 0.1.20 — 2026-12-23
 
 A call that needs your yes now reaches you, a US shop can take live orders with sales tax, and a buyer who paid gets the goods or the money back.
 
@@ -22,7 +22,7 @@ What you still do by hand: register with each state, file each return and pay th
 
 One limit: Stall holds the mail for a parcel that an agent recorded in Pier only when Pier says an agent did it. Pier does not say so yet, so that parcel's tracking mail goes out by itself, once.
 
-If you go back to v0.1.18, first turn taxed sales off, or checkout takes no payment there. Then wait 35 minutes for open payment pages, or a day if you sell downloads. Settle orders with open sales tax, drafted refunds of taxed orders, orders that say Check address, and requests that wait for you. On v0.1.18 approve no refund of an order with live sales tax: it pays nothing and stays pending. Refund it in Stripe instead, and record it after you come forward again. docs/agents.md says how to free one that is stuck.
+If you go back to v0.1.19, first turn taxed sales off, or checkout takes no payment there. Then wait 35 minutes for open payment pages, or a day if you sell downloads. Settle orders with open sales tax, drafted refunds of taxed orders, orders that say Check address, and requests that wait for you. On v0.1.19 approve no refund of an order with live sales tax: it pays nothing and stays pending. Refund it in Stripe instead, and record it after you come forward again. docs/agents.md says how to free one that is stuck.
 
 Known faults that can cost money or lose a record:
 
@@ -38,7 +38,33 @@ Known faults that can cost money or lose a record:
 
 Back up both stores and keys. One additive migration, 0068. No setting or binding change.
 
-Undo is signed v0.1.18 on the same store. Keep migration 0068: the older version works with it. Follow docs/agents.md.
+Undo is signed v0.1.19 on the same store. Keep migration 0068: the older version works with it. Follow docs/agents.md.
+
+## 0.1.19 — 2026-12-23
+
+- **Update today.** This version only mends: it closes faults in who can read an order, in discount codes, in limits for one visitor, and in goods and downloads after a refund. There is no migration and nothing new to grant.
+- **Look once, after the update:**
+  - digital orders that were refunded in full, also in Stripe itself: until this update their files stayed open for up to seven days after the payment;
+  - short discount codes that can be guessed: replace them with generated ones;
+  - that no public shop runs on a Stripe test key.
+- **What honest buyers notice:** who opens an order in another browser signs in or asks for a link. So does who placed the order before the update, also in the same browser. An order's link is mailed at most three times a day.
+- A Cloudflare rate rule in front of the shop still helps against somebody with many addresses.
+
+What is now right:
+
+- The order page shows what was bought to the browser that checked out and to the signed-in buyer. Any other browser sees only whether the order is paid.
+- A client may try ten unknown discount codes a minute. A code that exists does not count.
+- One internet address can start 30 baskets and 30 checkouts and send 30 contact messages a minute, and a basket holds a limited amount of text. Buyers behind one shared address share these.
+- A download closes once the whole payment went back, here or in Stripe. After a partial refund it stays open.
+- An approved parcel that has not left waits when Stripe shows a refund, until a person records that refund.
+- Every unpaid checkout of the last day gets its turn when Stall asks Stripe for late payments.
+- The state an agent reads says which order text customers typed. Return reasons and upload file types are taken only from their lists.
+
+No tool, grant or credential changes. The known faults listed under 0.1.18 stay as they are. If you come from v0.1.17 or earlier, read the notes of 0.1.18 first.
+
+Back up both stores and keys; docs/BACKUP-RESTORE.md says how for a hosted shop. No migration, setting or binding change.
+
+Undo is signed v0.1.18 on the same store. There is nothing to undo in the database, and every order, link and basket stays. None of these mends holds while you are back, so come forward again soon. Follow docs/agents.md.
 
 ## 0.1.18 — 2026-12-23
 

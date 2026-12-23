@@ -32,5 +32,13 @@ export async function checkOrderLinkMail({ h, edge, secret, refuse }) {
  for (const email of ['stranger@example.test', 'unpaid@example.test', 'guest@example.test']) assert.deepEqual(await ask(email), reply)
  assert.equal(h.messages.length, count)
  assert.equal((await open(token)).orderId, orderId, 'the mailed link still works')
+
+ // Asked for again and again, also at the same moment, an order has three of these mails a day, and the last link keeps working.
+ for (let press = 0; press < 4; press++) {
+  await h.db.prepare('UPDATE st_guest_order_links SET expires_at=expires_at-700000 WHERE order_id=?').bind(orderId).run()
+  for (const answer of await Promise.all([1, 2, 3, 4].map(client => h.api('/api/stall/guest-order/mail', { email: 'guest@example.test' }, { as: '', status: 202, headers: { 'cf-connecting-ip': '192.0.2.' + client } })))) assert.deepEqual(answer, reply)
+ }
+ assert.equal(h.messages.length, count + 2)
+ assert.equal((await open(tokens(h.messages.at(-1))[0])).orderId, orderId)
  await ask('no address', 400)
 }

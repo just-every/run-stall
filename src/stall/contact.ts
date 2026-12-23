@@ -2,6 +2,7 @@ import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs'
 import { clientKey, live } from './access'
+import { rate } from './headless/auth'
 import { fail, requirePerson, text, type Actor } from './model'
 import { authorize } from './permissions'
 
@@ -37,6 +38,8 @@ export async function submitContact(env: Bindings, request: Request, input: Reco
   ? null : text(input.orderReference, 'Order reference', 100)
  const trapped = Number(input.website !== undefined && input.website !== '')
  const client = request.headers.has('CF-Connecting-IP') ? await clientKey(env, request) : null
+ // Held messages are stored too, so one address has an allowance here, like at every other public door.
+ await rate(env, 'contact:' + await clientKey(env, request), 30)
  const now = Date.now()
  const suppressed = env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true'
  const sender = !suppressed && env.MAIL_FROM ? operatorMail(env) : undefined

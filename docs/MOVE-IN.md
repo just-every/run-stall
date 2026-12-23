@@ -277,7 +277,7 @@ customers, orders and reviews leave as ordinary CSV files. Product imports can
 also be undone from their journal. Moved orders and imported history have no bulk
 undo, and importing them again adds nothing twice.
 
-**To an earlier version of Stall.** v0.1.18 runs on the same store and changes no
+**To an earlier version of Stall.** v0.1.19 runs on the same store and changes no
 data by itself. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
 says what to do first and what it shows of each new record.
 

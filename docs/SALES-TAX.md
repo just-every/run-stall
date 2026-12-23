@@ -19,7 +19,7 @@ Open **Settings → Taxed sales**. It lists what is still missing. An agent can 
 
 Then select **Review connected account**, read what you agree to, and select **Enable taxed sales**. Your yes covers one Stripe account and one kind of key, test or live.
 
-A payment page that a buyer opened before you turned taxed sales on stays payable without tax: for up to 35 minutes, or a day when the order is downloads only. A page opened on Stall 0.1.18 or older stays open for up to a day.
+A payment page that a buyer opened before you turned taxed sales on stays payable without tax: for up to 35 minutes, or a day when the order is downloads only. A page opened on Stall 0.1.19 or older stays open for up to a day.
 
 ## What Stripe charges
 
