@@ -1,7 +1,7 @@
 import { analyticsLabels } from './analytics/model'
 import { businessExtensions } from './business-extensions'
 import { staffPaymentLabel,staffRefundLabel,storeCreditRefundLabel } from './payment-labels'
-import { fail, shopCurrency, type Approval, type Order, type ProductValue, type ShipmentLine, type Substitution } from './model'
+import { canceledOrder, fail, shopCurrency, type Approval, type Order, type ProductValue, type ShipmentLine, type Substitution } from './model'
 import { orders, products } from './store'
 import { productDetails } from './product-details'
 import { businessTimeZone } from './preferences'
@@ -49,6 +49,8 @@ function commercialSubstitution(offer?:Substitution) {
   }}:{}),
  }
 }
+// Whoever ships from the file must see that a refunded, never sent order is over.
+const exportedStatus = (order: Order) => canceledOrder(order) ? 'canceled' : order.status
 function commercialOrder(order: Order) {
  const shipment = order.shipment, shipping = order.shippingDetails, pickup = order.pickup
  return {
@@ -56,7 +58,7 @@ function commercialOrder(order: Order) {
   movedFrom: order.movedFrom ? fields(order.movedFrom, ['system', 'recordId', 'discountCents', 'taxCents']) : undefined,
   notes: order.notes?.map(note=>({...note,at:utc(note.at)})), tags: order.tags,
   manualPayment: order.manualPayment ? {...order.manualPayment,at:utc(order.manualPayment.at)} : undefined,
-  totalCents: order.totalCents, shippingCents: order.shippingCents ?? 0, shipping: order.shipping, currency: order.currency, status: order.status,
+  totalCents: order.totalCents, shippingCents: order.shippingCents ?? 0, shipping: order.shipping, currency: order.currency, status: exportedStatus(order),
   pierOrigin: order.pierOrigin, pierCustomerId: order.pierCustomerId,
   assignments: order.assignments?.map(change=>({...fields(change,['id','assigneeId','by']),at:utc(change.at)})),
   createdAt: utc(order.createdAt), erasedAt: utc(order.erasedAt),
@@ -106,7 +108,7 @@ function reconciliation(order: Order) {
  const succeeded = order.refunds.filter(refund => refund.status === 'succeeded').reduce((sum, refund) => sum + refund.amountCents, 0)
  const pending = order.refunds.filter(refund => refund.status === 'pending').reduce((sum, refund) => sum + refund.amountCents, 0)
  const paid = order.payment ? order.totalCents : 0
- return { orderId: order.id, currency: order.currency, status: order.status, totalCents: order.totalCents,
+ return { orderId: order.id, currency: order.currency, status: exportedStatus(order), totalCents: order.totalCents,
   paidCents: paid, succeededRefundCents: succeeded, pendingRefundCents: pending, netRecordedCents: paid - succeeded,
   checkoutSessionId: order.checkout?.id, paymentIntentId: order.payment?.intentId,
   reservationId: order.reservation?.id, shipmentStatus: order.shipment?.status,

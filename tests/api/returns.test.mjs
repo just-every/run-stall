@@ -138,6 +138,8 @@ test('RETURN-001: eligible-line requests, policy, human decisions, exchange rese
   assert.equal((await h.command('shipment.prepare',{orderId:soldTwice,revision:unsendable.revision,reference:'synthetic-stall-1312'},{status:409})).error.code,'CANCELLATION_ACCEPTED')
   const owed=await h.command('refund.prepare',{orderId:soldTwice,revision:unsendable.revision,reason:'Sold elsewhere',caseId:own.id})
   assert.equal((await h.command('refund.approve',{orderId:soldTwice,revision:owed.revision})).refunds[0].amountCents,unsendable.totalCents)
+  const files=await h.api('/api/stall/exports/records'),listed=list=>list.find(entry=>(entry.orderId??entry.id)===soldTwice).status
+  assert.deepEqual([listed(files.orders),listed(files.reconciliation)],['canceled','canceled'],'nobody ships it from an exported file')
  } finally { await destination?.close();await h.close();await pier.close() }
 })
 
