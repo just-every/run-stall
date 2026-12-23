@@ -437,6 +437,28 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.17 to v0.1.16 changes no data. Before you do:
+
+- Approve each drafted refund that you mean to pay. The older version can approve it,
+  but the customer then gets no mail about it, also not after coming forward.
+- Send each prepared parcel that has a typed tracking number, or note the number. The
+  older version forgets it when it sends the parcel.
+- Wait two minutes for mail that is due. A mail still waiting then stays unsent on the
+  older version and goes out after coming forward again.
+- Finish moving in. The older version counts `#1901` and `1901` from one old shop as
+  two past orders, and both stay.
+
+The older version keeps every new record. It ships, refunds and lists moved orders,
+gifts and corrected addresses as they are, and still refuses to ship a canceled one.
+It does not show the mail about a refund, a cancellation or an accepted return, nor a
+tracking number that a person typed. Both are there again after coming forward. So is
+the owner's yes to mail about agents' work, which the older version does not know: it
+mails a parcel that an agent recorded in Pier by itself, and leaves a return or refund
+untold. Its desk has no way to cancel a moved order. It has no
+`stall.payout.list`, `stall.payout.read` or `stall.sales.by_code`, and old
+WooCommerce and Squarespace product addresses answer 404. An archive made on v0.1.17
+can be restored there.
+
 Going back from v0.1.16 to v0.1.15 changes no data. First have an owner or
 administrator record every refund made in Stripe: each order that says **Refunded in
 Stripe**. The older version ignores that mark, so it would ship such an order or

@@ -1,5 +1,41 @@
 # Changes
 
+## 0.1.17 — 2026-12-23
+
+Read this first if you sell in the United States: Stall collects no sales tax on live payments. It works in Stripe's test mode only. A shop that must collect it pays it from its own pocket on every sale. Decide with your accountant before the first sale. The desk now says so before you connect Stripe and in the readiness list.
+
+You can bring a whole shop over from Shopify, WooCommerce, Squarespace or Etsy: products with variants and photos, stock, customers with their notes and tags, dated marketing choices, past orders, and the paid orders you still have to send. One guide, docs/MOVE-IN.md, holds for all four. It says how to lose no sale on the day of the change, what does not come along, and how to go back. For Shopify, Squarespace and Etsy a script writes every file; for WooCommerce an agent does. The same old order is counted once, however its number is spelled and however often you import it. Old product and collection addresses from Shopify, WooCommerce and Squarespace lead to the same product here.
+
+You can also leave. Customers, orders and reviews go out as ordinary CSV files, and one press prepares the full archive.
+
+Customers now hear about their money. Stall sends one mail when a refund has gone through, when an order was canceled and paid back, and when a return or exchange is accepted, with the amount and the day. Each goes out once. While customer mail is off none is sent, and the order says so.
+
+One yes covers the mails about agents' work. Before, you pressed once for each parcel an agent sent. Say yes on an order or in Settings and Stall sends the later ones by itself. Take it back in Settings. Tracking mail that waited more than three days, because customer mail was off, is no longer sent when you turn mail on.
+
+Also new: tracking mail for a parcel number you type yourself, sent within minutes with no desk open; a mail to you for each order paid in the shop; a guest can ask for a link to their own orders; you can correct a mistyped address before the parcel leaves; pickup without a delivery address; a moved order can be canceled and closed. Reports shows apart what another shop was paid and what was paid with store credit.
+
+What an agent can now do: with the new grant payouts:read, stall.payout.list and stall.payout.read give each Stripe payout line by line for the books. With the new grant sales:codes, stall.sales.by_code lists sales and refunds by checkout code for a partner programme, with no name or address. No existing grant or credential gains either. stall.sales.reconcile now gives money another shop was paid and refunds for earlier sales, stall.storefront.inspect gives the shop's address and time zone, and stall.order.read lists the new mails and whether each was sent. An agent's accepted return gives the order a new revision. Agents still cannot approve a refund, cancel an order, or say yes to customer mail. Agent clients should list the tools again.
+
+One limit: Stall holds the mail for a parcel that an agent recorded in Pier only when Pier says an agent did it. Pier does not say so yet, so that parcel's tracking mail goes out by itself, once.
+
+What you still do by hand: collect and pay US sales tax, release the stock of a canceled order in Pier, press Send for mail about agents' work until you say yes once, enter the postage you paid, and set the shipping rates, discounts and pages that no export of the old shop holds. A gift card balance from the old shop cannot pay here: give Goodwill credit instead, which pays for a whole order or not at all.
+
+Known faults that can cost money or lose a record:
+
+- If the buyer types another ZIP code at Stripe than in the basket, the order is paid but no stock is set aside, because postage was worked out for the first one. Open the order, choose Cancel this order and approve the refund. The buyer then orders again.
+- Two people can pay for the last piece within the same minutes. The second order says that stock is short. Send another piece or cancel it.
+- Pier's address must stay the same while moved orders are open. If it changes, they cannot be sent from Stall.
+- Stall does not warn when you type one tracking number on two orders. Check it before you approve the parcel.
+- Stall reads Stripe's refunds once a minute. If you refund part of a payment in Stripe and approve another refund in Stall within that minute, both are paid. Refund in one place only.
+- Until you record a refund made in Stripe, Reports and the sales tools count that money as kept. If one you recorded fails in Stripe later, Stall does not learn of it. Recording it does not reverse tax that Stripe Tax recorded.
+- In a US dollar shop, a moved or imported order that leaves out taxCents counts its tax as 0. Send taxCents: null when the tax is not known.
+- A promotion's budget counts cents whatever the currency. If you change the market, end the old promotions and create new ones.
+- netRecordedCents in stall.sales.reconcile still includes store credit, which never reaches a payout. Use the sales export to match payouts.
+
+Back up both stores and keys. No migration, setting or binding change. After the update the mails above start by themselves for new events; nothing is sent for older ones.
+
+Undo is signed v0.1.16 on the same store. There is nothing to undo in the database. First approve the drafted refunds you mean to pay, send parcels prepared with a typed tracking number, and wait two minutes for mail that is due. v0.1.16 keeps every record, but does not show the new mails, does not send them for what happens there, and cannot cancel a moved order from its desk. All of it is there again when you come forward. Follow docs/agents.md.
+
 ## 0.1.16 — 2026-12-23
 
 You can see what you kept. Reports and the sales tool now show the fees Stripe took and the tax held in your prices, after refunds. A fee Stripe took in another currency, or has not booked yet, is counted as unknown, never as zero.

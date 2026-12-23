@@ -5,7 +5,7 @@
   "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
   "verification": {
     "fixtures": { "module": "tests/agent-fixture.mjs" },
-    "network": { "module": "tests/agent-stock.mjs", "origins": ["https://stock.example.test"] }
+    "network": { "module": "tests/agent-stock.mjs", "origins": ["https://stock.example.test", "https://api.stripe.com"] }
   },
   "tools": [
     {
@@ -335,6 +335,8 @@
       "target": { "kind": "collection", "id": { "$fixture": "newProduct", "pointer": "/handle" } },
       "expect": [{ "class": "external", "facts": { "counterparty": "public", "measure": 1 } }]
     },
+    { "id": "payouts", "tool": "stall.payout.list", "args": { "from": "2026-04-10", "to": "2026-04-10" }, "expect": [{ "class": "standard" }] },
+    { "id": "payout", "tool": "stall.payout.read", "args": { "payoutId": { "$from": "payouts", "pointer": "/payouts/0/id" } }, "expect": [{ "class": "standard" }] },
     { "id": "codes", "tool": "stall.sales.by_code", "args": { "codes": [{ "code": "PARTNER5" }] }, "expect": [{ "class": "standard" }] },
     { "id": "export", "tool": "stall.sales.export", "args": {}, "expect": [{ "class": "standard" }] },
     { "id": "sales", "tool": "stall.sales.reconcile", "args": {}, "expect": [{ "class": "standard" }] },

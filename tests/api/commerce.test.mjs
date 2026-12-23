@@ -825,7 +825,10 @@ test('shop purchase, signed paid reservation, shipment and partial refund reconc
    value=await h.command('refund.prepare',{orderId:value.id,revision:value.revision,kind:'shipping',amountCents:625,reason:'Record remaining shipping refund'});
    value=await h.command('refund.approve',{orderId:value.id,revision:value.revision});
    assert.equal(value.refunds.reduce((sum,refund)=>sum+refund.amountCents,0),3075);
-   assert.equal(edge.calls.length,stripeCalls);assert.equal(h.messages.length,messages);
+   assert.equal(edge.calls.length,stripeCalls);
+   // One mail for each refund staff recorded, and none for the refused or repeated ones.
+   assert.deepEqual(h.messages.slice(messages).map(({to,subject,text})=>[to[0],subject,text.match(/\$[\d.]+ was refunded/)?.[0],text.includes('paid it back to you directly')]),
+    ['$24.50 was refunded','$6.25 was refunded'].map(amount=>[payload.customerEmail,'Your refund',amount,true]));
    for(const text of ['synthetic-stall-204','synthetic-stall-205','synthetic-stall-206']) assert.ok(!outbound.some(body=>body.includes(text)),'internal text never crosses provider boundary');
    const exported=await h.api('/api/stall/exports/records'),record=exported.orders.find(order=>order.id===value.id);
    assert.equal(record.payment.label,'Payment recorded by staff, not confirmed by a payment provider');assert.equal(record.payment.source,'staff');assert.equal(record.payment.method,'check');assert.equal(record.taxTreatment,'no_tax_recorded');
