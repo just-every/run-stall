@@ -805,6 +805,8 @@ test('An agent answers one customer, records a cancellation and drafts its whole
  await shop.command('refund.approve', approval)
  const [done] = (await find()).orders
  assert.deepEqual([done.status, done.refundedCents, done.refunds[0].status], ['canceled', order.totalCents, 'succeeded'])
+ const [figures] = (await invoke('sales.reconcile', {}, await token('sales:read'))).result.structuredContent.currencies
+ assert.equal(figures.outstandingReservedUnits, 2, 'only the other order still waits for its parcel')
  // The owner hears once of each paid order. Nobody hears of the request, the decision or the refund.
  assert.deepEqual(shop.messages.map(m => [String(m.to), m.subject.split(':')[0]]).sort(), [ana, 'ben@example.test', 'owner@example.test', 'owner@example.test']
   .map(to => [to, to.startsWith('owner') ? 'New order' : shop.messages.find(m => /confirmed/.test(m.subject)).subject]))

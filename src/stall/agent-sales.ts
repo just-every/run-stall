@@ -5,7 +5,7 @@ import { orderMoney, sumMoney } from './analytics/money'
 import { paidOrders, reportWindow } from './analytics/report'
 import type { CostRecord } from './analytics/report-model'
 import { analyticsTestOrder } from './analytics/test-mode'
-import { physicalLines, type Order } from './model'
+import { canceledOrder, physicalLines, type Order } from './model'
 import { decimal, SCALE } from './pier'
 import { orders } from './store'
 
@@ -40,7 +40,8 @@ function stockTotals(rows: Order[]) {
    dispatched += quantity
    shipped.set(line.orderLineId, (shipped.get(line.orderLineId) ?? 0n) + quantity)
   }
-  for (const line of order.reservation?.lines ?? []) {
+  // A canceled order is owed no parcel, whatever Pier held when it was reserved.
+  if (!canceledOrder(order)) for (const line of order.reservation?.lines ?? []) {
    const remaining = decimal(line.reserved) - (shipped.get(line.id) ?? 0n)
    if (remaining > 0n) outstanding += remaining
   }
