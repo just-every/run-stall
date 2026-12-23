@@ -27,7 +27,7 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.equal(resource.resource, shop.origin + '/mcp')
  assert.deepEqual(resource.scopes_supported, ['catalog:prepare', 'catalog:publish', 'catalog:read', 'catalog:refresh',
   'collections:publish', 'fulfillment:dispatch', 'orders:find', 'orders:list', 'orders:read', 'refunds:prepare', 'returns:accept', 'returns:prepare', 'returns:read', 'returns:request', 'sales:export', 'sales:read',
-  'shipping:publish', 'storefront:read', 'storefront:refresh', 'work:read'])
+  'shipping:publish', 'stops:read', 'stops:write', 'storefront:read', 'storefront:refresh', 'work:read'])
  t.diagnostic('Anonymous /mcp returned 401 with the resource-metadata challenge')
 
  const grant = await shop.api('/api/stall/agent-token', {})

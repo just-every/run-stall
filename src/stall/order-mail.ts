@@ -6,7 +6,8 @@ import { shopName } from './storefront-brand'
 import { inShopCurrency, money, namesCountry } from './market'
 import { includedTaxLine } from './included-tax'
 import { orderSums } from './order-sums'
-import { stopCodes, type MailRefusal } from './order-notices'
+import { learnRefusal } from './customers/stops'
+import { isStop, stopCodes, type MailRefusal } from './order-notices'
 import { type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
@@ -37,7 +38,10 @@ async function deliver(env: Bindings, order: Order, message: OrderMessage) {
  if (!sender || !env.MAIL_FROM || !order.customerEmail) return { status: 'rejected' as const, refusal: undefined }
  const refusal = await priorStop(env, order.customerEmail)
  if (refusal) return { status: 'rejected' as const, refusal }
- return sender.send({ ...message, from: env.MAIL_FROM, to: [order.customerEmail], headers: { 'Auto-Submitted': 'auto-generated' } })
+ const result = await sender.send({ ...message, kind: 'transactional', from: env.MAIL_FROM, to: [order.customerEmail], headers: { 'Auto-Submitted': 'auto-generated' } })
+ // The refusal also holds back letters. The outcome of this mail stands even if that cannot be recorded, and the relay is asked again before each letter.
+ if (isStop(result.refusal)) await learnRefusal(env, order.customerEmail).catch(() => {})
+ return result
 }
 
 type PickupNotice = { notice: 'sent' | 'failed' | 'uncertain' | 'off'; refusal?: MailRefusal }

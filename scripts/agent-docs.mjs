@@ -15,7 +15,9 @@ the owner ticks **Let this agent read the sales report and today’s work list**
 for a new credential, it also covers \`sales:read\` and \`work:read\`. Use
 \`stall.sales.reconcile\` for what sold and what was kept after fees, and
 \`stall.work.list\` for what to send today. Both only read. Prepare the drafts
-with the [agent commands](COMMANDS.md); a person approves them.
+with the [agent commands](COMMANDS.md); a person approves them. When the owner
+ticks **Let this agent read who said stop to marketing mail**, it covers
+\`stops:read\` and \`stops:write\`.
 For a paired Business, request the required scope with \`rer business call app.access\`
 for the installation. Keep the short-lived bearer in memory. Active owner
 sponsorship and consent are required. Use \`/agents\` to inspect activity and
@@ -436,6 +438,36 @@ Verify Pause, owner access, accepted cases, original parcels, tracking
 suppression and open reviews. In v0.1.12 routine acceptance and reserved
 dispatch still run before review. Cached successes can still replay. Downgrading leaves effects, grants and approvals in place. Keep
 unwanted grants withdrawn and obtain owner confirmation before resuming.
+
+## Carry stops between tools
+
+A person who tells one tool of the company not to write to them should hear from
+none. Call \`stall.stops.take\` with the stops you have and the \`mark\` from Stall's
+last answer as \`since\`:
+
+\`\`\`json
+{"name":"stall.stops.take","arguments":{"stops":[{"email":"buyer@example.test","at":"2026-03-31","said_to":"A phone call with the owner"}],"since":"","idempotency_key":"<fresh UUID>"}}
+\`\`\`
+
+The answer lists the stops Stall learned of since that mark, without the ones you
+just gave. Take them to the other tools with \`at\` and \`said_to\` unchanged. When
+\`more\` is true, call again with the new mark. An empty mark means from the start.
+
+- Stall has one kind of marketing mail, the basket reminder. After a stop it is
+  not sent, also when it was already prepared. Mail about the person's own order
+  and sign-in links still go.
+- A stop is a marketing yes the person took back, the unsubscribe link, an
+  imported \`unsubscribed\` or a refusal by the company's mail relay. A marketing
+  box that was never ticked holds mail back in this shop but is not listed.
+- \`newer_yes\` lists people who allowed marketing mail here after that stop. It
+  was not applied. Only the person lifts a stop, by choosing marketing mail again.
+- \`address_unknown\` counts erased people. They stay stopped, and Stall does not
+  store their address again.
+
+A shop that sends through the company's mail relay tells it each stop on the next
+scheduled run, and asks it before each reminder. An opt-out at the relay cannot be
+taken back: after a new yes in the shop the relay still refuses the reminder, and
+the shop's history records \`cart.reminder-refused\`.
 
 ## Reconcile sales
 

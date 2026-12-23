@@ -6,17 +6,20 @@ import { homeCountry } from '../market'
 import { email,fail,integer,requirePerson,text,type Actor } from '../model'
 import { rawBody } from '../stripe'
 import { account,customerActor,customerCommit } from './account'
+import { relayStops } from './company-stops'
 import { cancelReminders } from './recovery'
 const json=(value:unknown,status=200,headers:Record<string,string>={})=>Response.json(value,{status,headers:{'cache-control':'no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff',...headers}})
 async function input(r:Request) {let value:any;try{value=JSON.parse(await rawBody(r,100000))}catch{fail('INPUT','Supply a JSON object.',400)}if(!value||typeof value!=='object'||Array.isArray(value))fail('INPUT','Supply a JSON object.',400);return value}
 function origin(r:Request,env:Bindings) {if(r.headers.get('origin')!==env.AUTH_ORIGIN)fail('ORIGIN','Use this shop’s privacy controls.',403)}
 async function owner(r:Request,env:Bindings) {const a=await current(r,env);requirePerson(a);if(!['owner','admin'].includes(a.role))fail('FORBIDDEN','Only an owner or administrator may manage customer privacy.',403);if(r.method!=='GET')origin(r,env);await live(env,a);return a}
 async function config(env:Bindings) {const r=await env.DB.prepare('SELECT revision,value_json FROM st_customer_privacy_config WHERE id=1').first<any>();return r?{revision:r.revision,...JSON.parse(r.value_json)}:{revision:'initial',policyVersion:'1',mode:'notice_opt_out',optInRegions:[]}}
+/** Where a stop goes from here by itself. Without the company's mail relay an agent carries it to the other tools. */
+const downstream=(env:Bindings)=>relayStops(env)?'company_mail_relay':'not_connected'
 export async function consentHistory(env:Bindings,a:Actor) {
  const email=a.email.toLowerCase(),history=(await env.DB.prepare('SELECT id,channel,subscribed,source,policy_version AS policyVersion,proof_json,created_at AS createdAt FROM st_customer_consents WHERE email=? ORDER BY seq DESC').bind(email).all<any>()).results.map(({proof_json,...r})=>({...r,subscribed:!!r.subscribed,...(proof_json?{proof:JSON.parse(proof_json)}:{})}))
  const suppressed=(await env.DB.prepare('SELECT channel FROM st_customer_suppressions WHERE email_hash=?').bind(await digest(email)).all<{channel:string}>()).results.map(r=>r.channel)
  await customerCommit(env,a)
- return {email,history,emailMarketing:!suppressed.includes('email')&&(history.find(r=>r.channel==='email')?.subscribed??false),smsMarketing:!suppressed.includes('sms')&&(history.find(r=>r.channel==='sms')?.subscribed??false),necessaryOrderNotices:'separate',downstreamSuppression:'not_connected'}
+ return {email,history,emailMarketing:!suppressed.includes('email')&&(history.find(r=>r.channel==='email')?.subscribed??false),smsMarketing:!suppressed.includes('sms')&&(history.find(r=>r.channel==='sms')?.subscribed??false),necessaryOrderNotices:'separate',downstreamSuppression:downstream(env)}
 }
 function choices(p:any) {if(Object.keys(p).some(k=>!['emailMarketing','smsMarketing'].includes(k))||typeof p.emailMarketing!=='boolean'||typeof p.smsMarketing!=='boolean')fail('INPUT','Explicitly choose email and SMS marketing separately.',400)}
 async function capture(env:Bindings,a:Actor,p:any,source:string) {
@@ -63,14 +66,14 @@ async function importConsent(request:Request,env:Bindings,p:any) {
   const hash=await digest(address),suppressed=!!await env.DB.prepare('SELECT 1 FROM st_customer_suppressions WHERE email_hash=? AND channel=?').bind(hash,channel).first(),subscribed=row.status==='subscribed'&&!suppressed,stamp=new Date().toISOString()
   // Repeat the suppression fence inside the transaction; an erasure racing
   // this reviewed import cannot reactivate old marketing authority.
-  statements.push(env.DB.prepare(`INSERT INTO st_customer_consents SELECT ?,?,?,CASE WHEN ?=1 AND NOT EXISTS(SELECT 1 FROM st_customer_suppressions WHERE email_hash=? AND channel=?) THEN 1 ELSE 0 END,'import',?,?,?,COALESCE((SELECT MAX(seq) FROM st_customer_consents),0)+1`).bind(crypto.randomUUID(),address,channel,Number(subscribed),hash,channel,cfg.policyVersion,proof?JSON.stringify(proof):null,stamp))
+  statements.push(env.DB.prepare(`INSERT INTO st_customer_consents SELECT ?,?,?,CASE WHEN ?=1 AND NOT EXISTS(SELECT 1 FROM st_customer_suppressions WHERE email_hash=? AND channel=?) THEN 1 ELSE 0 END,?,?,?,?,COALESCE((SELECT MAX(seq) FROM st_customer_consents),0)+1`).bind(crypto.randomUUID(),address,channel,Number(subscribed),hash,channel,row.status==='unsubscribed'?'import_unsubscribed':'import',cfg.policyVersion,proof?JSON.stringify(proof):null,stamp))
   if(row.status==='unsubscribed'){
    statements.push(env.DB.prepare('INSERT OR IGNORE INTO st_customer_suppressions VALUES(?,?,?)').bind(hash,channel,stamp))
    if(channel==='email')statements.push(cancelReminders(env.DB,hash))
   }
  }
  await commit(env.DB,a,[...statements,audit(env.DB,a,crypto.randomUUID(),'customer.consent-imported')])
- return {imported:p.rows.length,downstream:'not_connected',proofLabel:'Owner supplied; not provider verified'}
+ return {imported:p.rows.length,downstream:downstream(env),proofLabel:'Owner supplied; not provider verified'}
 }
 async function privacyRequest(env:Bindings,a:Actor,p:any) {
  if(!['export','erasure'].includes(p.kind)||Object.keys(p).some(k=>k!=='kind'))fail('INPUT','Choose an export or erasure request.',400)

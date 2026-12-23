@@ -81,7 +81,9 @@ recorded. In a US dollar shop an omitted one is 0.
    each promotion by hand, then the redirect file.
 7. **Customers.** Customers, consent, then history, in files of up to 200 rows.
    Shopify's export has no date for a yes to marketing. Carry every no. Ask the
-   owner for dated proof before anyone is marked subscribed.
+   owner for dated proof before anyone is marked subscribed. The example writes
+   each no as `unsubscribed`; use that only for people who said stop, and change
+   a no that may be a box left empty to `unknown` before you import the file.
 8. **Cut over.** Close Shopify's checkout, export orders and inventory once
    more, and prepare again from those files. In **Open orders**, check the
    order numbers and the total, and move them. From then on send those orders

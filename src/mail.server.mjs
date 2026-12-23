@@ -8,17 +8,20 @@ async function refusalOf(response) {
  return code && { code, ...(reason ? { reason } : {}) }
 }
 
+/** `kind` tells the managed relay that a mail is no letter: `auth` for a sign-in link, `transactional` for the person's
+ * own order. These still reach a person who said stop. A mail without a kind is a letter. Other providers never see it. */
 export function operatorMail(env) {
  if (env.RER_DEMO === '1' || env.AUTH_LOCAL === 'true') {
-  return createMailSender({ provider: 'development', mode: 'development' })
+  const sender = createMailSender({ provider: 'development', mode: 'development' })
+  return { send: ({ kind: _, ...message }) => sender.send(message) }
  }
  // MAIL_PROVIDER=none: the shop runs without outbound mail; no sender exists and nothing is sent (mail_off).
  if (!env.MAIL_PROVIDER || env.MAIL_PROVIDER === 'development' || env.MAIL_PROVIDER === 'none') return undefined
  return {
-  async send(message) {
+  async send({ kind, ...message }) {
    let refusal
    const relay = env.MAIL_PROVIDER === 'rer' ? { fetch: async (url, init) => {
-    const response = await fetch(url, init)
+    const response = await fetch(url, kind ? { ...init, body: JSON.stringify({ ...JSON.parse(init.body), kind }) } : init)
     if (response.status === 403) refusal = await refusalOf(response.clone())
     return response
    } } : {}

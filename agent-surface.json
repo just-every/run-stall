@@ -180,6 +180,24 @@
       "clauses": ["SHIP-004", "AGENT-001"]
     },
     {
+      "name": "stall.stops.read",
+      "title": "Read who said stop",
+      "description": "List the people who said not to write to them, as this tool knows them, since a mark: when and where they said it, to this tool or elsewhere. In the order this tool learned of them, so one that comes late is not missed. address_unknown counts stops kept only as a one-way mark, whose address this tool cannot tell. Read again with the returned mark next time; when more is true, at once.",
+      "scope": "stops:read",
+      "readOnly": true,
+      "classes": ["standard"],
+      "clauses": ["CUSTOMER-002", "AGENT-001"]
+    },
+    {
+      "name": "stall.stops.take",
+      "title": "Take stops said elsewhere",
+      "description": "Give this tool the people who told the company, or another tool, not to write to them. From then on it sends them no letter, also none that is already prepared, approved or queued. Their own bills, receipts, sign-in codes, orders and appointments still go. It only ever adds a stop. The same stop again changes nothing, and a yes the person gave to this tool after the stop stays and is listed in newer_yes. Works for addresses this tool has never seen. An empty list is fine. Give since as well to get, in the same answer, the stops this tool learned of since that mark, without those you just gave: then one call to each tool is the whole round. When an answer brings a stop that an earlier tool does not have, call that tool once more. If a tool does not answer, keep its mark and repeat later: nothing is lost and nothing counts twice.",
+      "scope": "stops:write",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["CUSTOMER-002", "AGENT-001"]
+    },
+    {
       "name": "stall.storefront.inspect",
       "title": "Inspect the storefront and what it needs to sell",
       "description": "Read live shop headings, theme revision, draft presence, provider connections and the flat shipping charge. Include handle to check a public manual collection.",
@@ -307,6 +325,12 @@
       "args": { "handle": { "$fixture": "newProduct", "pointer": "/handle" }, "title": "Ceramics", "description": "Tableware", "skus": ["DOOR-MUG"] },
       "target": { "kind": "collection", "id": { "$fixture": "newProduct", "pointer": "/handle" } },
       "expect": [{ "class": "external", "facts": { "counterparty": "public", "measure": 1 } }]
+    },
+    { "id": "stops", "tool": "stall.stops.read", "args": {}, "expect": [{ "class": "standard" }] },
+    {
+      "id": "stop", "tool": "stall.stops.take",
+      "args": { "stops": [{ "email": "no-more@example.test", "at": "2025-01-01", "said_to": "A phone call with the shop" }], "since": { "$from": "stops", "pointer": "/mark" } },
+      "expect": [{ "class": "standard" }]
     },
     { "id": "export", "tool": "stall.sales.export", "args": {}, "expect": [{ "class": "standard" }] },
     { "id": "sales", "tool": "stall.sales.reconcile", "args": {}, "expect": [{ "class": "standard" }] },

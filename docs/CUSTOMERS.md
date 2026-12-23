@@ -29,7 +29,7 @@ Owner business JSON exports include `customerDirectory` profiles, email associat
 
 ## Consent and privacy HTTP slice
 
-CUSTOMER-002 remains PARTIAL. There is no consent-capture or banner UI, delivered-message unsubscribe, geolocation, installed pixel or connected marketing adapter in this slice. CT’s 23 October rider requires denied categories until a current-policy choice, consent wording version/time, preserved import suppression and owner-reviewed privacy requests. Verified-session-only public capture and visitor-selected region defaults still await ct approval.
+CUSTOMER-002 remains PARTIAL. There is no consent-capture or banner UI, geolocation, installed pixel or connected marketing adapter in this slice. CT’s 23 October rider requires denied categories until a current-policy choice, consent wording version/time, preserved import suppression and owner-reviewed privacy requests. Verified-session-only public capture and visitor-selected region defaults still await ct approval.
 
 Verified customers GET or POST `/api/stall/<source>/consent`, where source is `account`, `checkout`, `newsletter`, `contact` or `popup`. POST requires both `{emailMarketing:boolean,smsMarketing:boolean}`; no identity/source/timestamp may be supplied. The trusted route records source, the current policy version identifying the consent wording, capture time and a stable append sequence. Email and SMS withdrawals are separate from necessary order notices. Explicit new native opt-in may lift that channel's local suppression; an import cannot. No capture sends mail or updates an outside provider.
 
@@ -41,7 +41,13 @@ Owner/admin GET/POST `/api/stall/privacy/config` reviews and saves `{revision,mo
 
 GET `/api/stall/account/export` returns only the verified mailbox's own account and consent history, excluding all staff annotations and other mailbox records. POST `/api/stall/account/privacy-requests` with `{kind:'export'|'erasure'}` creates audited owner work with retained financial order IDs and explicit separate Stripe/Pier follow-up. This request sends no provider command and performs no automatic account or financial deletion. Customers GET their own requests; owner or administrator GET `/api/stall/customers/privacy-requests` for review. The existing owner-confirmed erasure command scrubs consent/contact data, marks erasure requests complete and keeps channel suppression hashes. An old backup with the later erasure journal is refused instead of reactivating marketing or contact data.
 
-Future STORE-003, MARKET-001, RECOVERY-001, MAIL-001 and CHANNEL-003 doors must use these current verified-channel, suppression and policy gates. There is currently no downstream suppression delivery claim.
+Future STORE-003, MARKET-001, RECOVERY-001, MAIL-001 and CHANNEL-003 doors must use these current verified-channel, suppression and policy gates.
+
+### Stops across the company's tools
+
+A marketing yes the person took back, the unsubscribe link in a reminder, an imported `unsubscribed` and a refusal by the company's mail relay are stops. `stall.stops.read` lists them and `stall.stops.take` adds stops said elsewhere ([agent tools](agents.md#carry-stops-between-tools)). They stay in the consent history with their day and place. A marketing box that was never ticked, or an imported `unknown`, still holds marketing mail back but is no stop, and no other tool hears of it.
+
+With `MAIL_PROVIDER=rer` at the relay's `/api/managed-mail/send`, the scheduled run tells the relay each stop, tries again until the relay answers, and asks it before each reminder. Consent answers then show `downstreamSuppression:"company_mail_relay"`; otherwise `not_connected`. Order mail and sign-in links are sent to the relay as `transactional` and `auth`, so a stop does not hold them back. An opt-out at the relay is permanent, so import `unsubscribed` only for people who said so. There is no suppression delivery to other marketing systems.
 
 ## Native persistent cart HTTP slice
 

@@ -9,10 +9,10 @@ import { checkoutSession, validateSession } from '../stripe'
 import { cartCreate, cartPublic, type CartContext, type NativeCart } from './cart'
 import { customerCommit } from './account'
 import { canWait, isStop, type MailRefusal } from '../order-notices'
+import { askRelay, learnRefusal, policy, stopOf } from './stops'
 
 const day = 24 * 60 * 60 * 1000
 const linkLifetime = 7 * day
-const policy = `COALESCE((SELECT json_extract(value_json,'$.policyVersion') FROM st_customer_privacy_config WHERE id=1),'1')`
 const allowed = `r.policy_version=${policy} AND NOT EXISTS (
  SELECT 1 FROM st_customer_suppressions WHERE email_hash=r.email_hash AND channel='email'
 )`
@@ -46,6 +46,8 @@ export function findReminderCart(env: Bindings, address: string, lines: Selected
 
 export async function prepareReminder(env: Bindings, ctx: CartContext, address: string, version: unknown, lines: Selected[]) {
  const options = await reminderOptions(env, ctx)
+ const stop = !options && ctx.actor?.email.toLowerCase() === address ? await stopOf(env.DB, address) : null
+ if (stop) fail('RECOVERY_CONSENT', `You asked on ${stop.at.slice(0, 10)} not to be written to (${stop.said_to}). No reminder will be sent. To get one, first allow email in your privacy preferences.`, 403)
  if (!options || address !== options.email) fail('RECOVERY_CONSENT', 'Use your verified sign-in email and allow email in your privacy preferences to request a reminder.', 403)
  if (version !== options.policyVersion) fail('REVIEW_CHANGED', 'Reload the shop to review the current reminder policy.')
  const snapshot = (await priceLines(env, lines)).map(({ sku, unitCents, quantity }) => ({ sku, unitCents, quantity }))
@@ -93,11 +95,10 @@ const noPayment = `NOT EXISTS (SELECT 1 FROM st_orders WHERE
 
 /** The relay sent nothing. Someone who said stop gets no more marketing; a mail the owner's settings held back waits a day. */
 async function refusedReminder(env: Bindings, row: Recovery, refusal: MailRefusal, now: number) {
- if (isStop(refusal)) await env.DB.batch([
-  env.DB.prepare("INSERT OR IGNORE INTO st_customer_suppressions VALUES(?,'email',?)").bind(row.email_hash, new Date(now).toISOString()),
-  cancelReminders(env.DB, row.email_hash),
- ])
- else if (canWait(refusal)) await env.DB.prepare('UPDATE st_cart_recovery SET token_hash=NULL,due_at=?,expires_at=? WHERE cart_id=?').bind(now + day, row.expires_at, row.cart_id).run()
+ if (isStop(refusal)) {
+  await learnRefusal(env, row.owner_email)
+  await cancelReminders(env.DB, row.email_hash).run()
+ } else if (canWait(refusal)) await env.DB.prepare('UPDATE st_cart_recovery SET token_hash=NULL,due_at=?,expires_at=? WHERE cart_id=?').bind(now + day, row.expires_at, row.cart_id).run()
 }
 
 export async function sendCartReminders(env: Bindings, now: number) {
@@ -107,7 +108,13 @@ export async function sendCartReminders(env: Bindings, now: number) {
  const { results } = await env.DB.prepare(`SELECT r.*,c.owner_email,c.revision,c.checkout_key,c.order_id,c.value_json
   FROM ${source} WHERE r.token_hash IS NULL AND r.cart_revision=c.revision AND r.due_at<=? AND ${allowed}
   ORDER BY r.due_at LIMIT 20`).bind(now).all<Recovery>()
+ const stopped = await askRelay(env, results.map(row => row.owner_email))
  for (const row of results) {
+  // A newer yes given to this shop stays on record, but the relay would still refuse the letter.
+  if (stopped.has(row.owner_email)) {
+   await env.DB.batch([cancelReminders(env.DB, row.email_hash), systemAudit(env.DB, row.cart_id, 'cart.reminder-refused', 'scheduler')])
+   continue
+  }
   const checkout = await checkoutRecoveryState(env, row)
   if (checkout === 'closed') {
    await env.DB.prepare('DELETE FROM st_cart_recovery WHERE cart_id=? AND cart_revision=? AND token_hash IS NULL').bind(row.cart_id, row.revision).run()

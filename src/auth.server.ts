@@ -4,7 +4,7 @@ import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { firstRunResponse } from './base/setup'
 import { fontDocumentResponse } from './base/font-response'
-import { createOperatorAuth, createAuthHandler, createSignInHandler, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { createOperatorAuth, createAuthHandler, createSignInHandler, type AuthConfig, type MailSender } from './modules/operator-auth/index.mjs'
 import { operatorMail } from './mail.server.mjs'
 import branding from './branding.json'
 import { demoPierCustomer, demoPierOrigin } from './stall/demo/providers'
@@ -63,12 +63,17 @@ export function runtimeBindings(env: Bindings): Bindings {
  return env.RER_DEMO === '1' ? { ...local, ...demoConnections } : local
 }
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_FROM, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
+/** Sign-in links, invitations and the owner's mail check. */
+function authMail(env: Bindings): MailSender | undefined {
+ const sender = operatorMail(env)
+ return sender && { send: message => sender.send({ ...message, kind: 'auth' }) }
+}
 export function operatorAuth(env: Bindings) {
- return createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: operatorMail(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
+ return createOperatorAuth({ db: env.DB, config: authConfig(env), mailSender: authMail(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '' })
 }
 
 const ownerMailProof = createOwnerMailProofHandler((env: Bindings) => ({
- db: env.DB, config: authConfig(env), mailSender: operatorMail(env), mailProofDeployment: env,
+ db: env.DB, config: authConfig(env), mailSender: authMail(env), mailProofDeployment: env,
 }))
 
 const privateHeaders = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow' }

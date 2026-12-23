@@ -4,9 +4,10 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { installation } from './harness.mjs'
 import { deliverWebhook, publish, purchase, stripeEdge } from './network.mjs'
+import { stopsJourney } from './stops.mjs'
 import { volumeStock } from './volume-stock.mjs'
 
-test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 120_000 }, async () => {
+test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 300_000 }, async () => {
  const stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
  let refusal
  const h = await installation({ outboundService: edge.handle, mailResponse: () => refusal && Response.json(refusal, { status: 403 }), bindings: {
@@ -73,4 +74,5 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   assert.deepEqual(unknown.confirmation.refusal, { code: 'business_mail_new_rule' })
   assert.equal((await send(unknown, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
  } finally { await h.close() }
+ await stopsJourney()
 })
