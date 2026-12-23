@@ -178,6 +178,13 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
   [final.paidOrders, final.grossSalesCents, final.successfulRefundsCents, final.netRecordedCents])
  assert.deepEqual((await call({})).structuredContent.currencies, [final])
  assert.deepEqual((await call({ from: '2019-01-01', to: '2019-01-01' })).structuredContent.currencies, [])
+ // Money given back this week for an older sale is named, or the week reads as better than it was.
+ assert.equal((await call({})).structuredContent.earlierSaleRefunds, undefined)
+ const placed = at => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.createdAt',?) WHERE id=?").bind(at, orderId).run()
+ await placed(new Date(Date.now() - 40 * 86_400_000).toISOString())
+ const later = (await call({})).structuredContent
+ assert.deepEqual([later.currencies, later.earlierSaleRefunds], [[], [{ currency: 'USD', count: 1, cents: 500 }]])
+ await placed(order.createdAt)
  assert.equal(edge.refunds.size, 1)
  assert.equal(stock.orders.size, 1)
  const [line] = stock.orders.values().next().value.lines

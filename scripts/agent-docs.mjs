@@ -121,12 +121,15 @@ For the owner's weekly report call \`stall.sales.reconcile\` with \`from\` and \
 and \`stall.work.list\` for what is owed and what to restock. \`netRecordedCents\` is
 paid sales with shipping collected, less completed refunds. When \`paidElsewhereOrders\`
 is above zero, take \`paidElsewhereNetCents\` off first: those orders moved here from
-another shop, and that shop has the money. Subtract \`paymentFeesCents\` and \`shippingCostCents\` for what is left after card fees and
-postage. Stall reads the fees from Stripe within minutes of a payment. If
-\`cardOrdersWithoutFee\` is above zero, say the fees are incomplete. A person records
-postage in Reports, so if \`dispatchedOrdersWithoutShippingCost\` is above zero, say
-the postage is incomplete. \`taxCents\` is the tax held in those sales after refunds.
-Item costs are not included. Refunds count against the period of their original order.
+another shop, and that shop has the money. Subtract \`paymentFeesCents\` and
+\`shippingCostCents\` for what is left after card fees and postage. Stall reads the
+fees from Stripe within minutes of a payment. If \`cardOrdersWithoutFee\` is above
+zero, say the fees are incomplete. A person records postage in Reports, so if
+\`dispatchedOrdersWithoutShippingCost\` is above zero, say the postage is incomplete.
+\`taxCents\` is the tax held in those sales after refunds. Item costs are not included.
+Refunds count against the period of their original order. \`earlierSaleRefunds\` names
+money this shop gave back in the period for sales before it. Take that off too when
+you say what the week kept.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
 

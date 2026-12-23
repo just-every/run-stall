@@ -155,7 +155,7 @@
     {
       "name": "stall.sales.reconcile",
       "title": "Reconcile recorded sales",
-      "description": "Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
+      "description": "Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. A refund counts with its sale; earlierSaleRefunds adds what was given back in the period for sales before it. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days.",
       "scope": "sales:read",
       "readOnly": true,
       "classes": ["standard"],
