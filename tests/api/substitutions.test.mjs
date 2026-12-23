@@ -115,5 +115,28 @@ test('AI-001: a verified shopper accepts one exact stock substitution after staf
   assert.equal(confirmed.order.substitution.status,'accepted')
   await h.command('order.reconcile',{orderId:delayed.orderId})
   assert.equal(edge.pierCalls.length,reserveWrites)
+
+  // Two buyers paid for the last piece. The page tells the second one, and the owner cancels and refunds everything.
+  stockUnavailable=false;stock.setAvailable('ALTERNATE-B','1')
+  const late=await purchase(h,edge,{skus:['ALTERNATE-B'],quantities:[1],email})
+  stock.setAvailable('ALTERNATE-B','0');edge.pay(late.session.id)
+  const told=await h.api('/api/stall/checkout/confirm',{orderId:late.orderId},{as:''})
+  assert.deepEqual([told.status,told.short],['paid',true])
+  const lateOrder=async()=>(await h.api('/api/stall/state')).orders.find(record=>record.id===late.orderId)
+  const short=await lateOrder(),cancel=(payload={},options)=>h.command('order.cancel',{orderId:short.id,revision:short.revision,reason:'The last pink mug sold a moment before yours.',...payload},options)
+  // The work list says that this order was paid with a test key, so nobody posts goods for it.
+  const reports=await h.api('/api/stall/agent-token',{reports:true})
+  const listed=await h.api('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'stall.work.list',arguments:{}}},{as:'',headers:{accept:'application/json, text/event-stream',authorization:`Bearer ${reports.token}`}})
+  const step=listed.result.structuredContent.steps.find(entry=>entry.orderId===short.id);assert.deepEqual([step.do,step.by,step.test],['resolve_shortfall','person',true])
+  await cancel({},{...agent,status:403});await cancel({reason:''},{status:400})
+  assert.equal((await cancel({revision:paid.revision},{status:409})).error.code,'CHANGED')
+  const canceled=await cancel()
+  assert.deepEqual(canceled.refunds.map(refund=>[refund.kind,refund.status,refund.amountCents]),[['cancellation','draft',short.totalCents]])
+  await cancel({revision:canceled.revision},{status:409})
+  const settled=await h.command('refund.approve',{orderId:short.id,revision:canceled.revision})
+  assert.deepEqual([settled.refunds[0].status,edge.refunds.size],['succeeded',1])
+  const mine=(await h.api('/api/stall/account',undefined,{as:shopper})).returnCases.find(entry=>entry.orderId===short.id)
+  assert.equal(mine.decision,'The last pink mug sold a moment before yours.')
+  assert.equal((await h.api('/api/stall/returns')).cases.find(entry=>entry.orderId===short.id).channel,'shop')
  } finally { await h.close() }
 })

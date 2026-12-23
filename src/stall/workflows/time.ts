@@ -5,6 +5,8 @@ export function localParts(at:number,zone:string) {
  const p=Object.fromEntries(partsFormat(zone).formatToParts(at).map(p=>[p.type,p.value]))
  return {date:`${p.year}-${p.month}-${p.day}`,minute:Number(p.hour)*60+Number(p.minute)}
 }
+/** The shop's wall clock as a date-and-time field holds it: "2027-01-11T00:00". */
+export const shopTime=(at:number,zone:string)=>{const p=localParts(at,zone);return `${p.date}T${String(Math.floor(p.minute/60)).padStart(2,'0')}:${String(p.minute%60).padStart(2,'0')}`}
 export function date(value:unknown) {
  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(Date.parse(value+'T00:00:00Z'))||new Date(value+'T00:00:00Z').toISOString().slice(0,10)!==value) fail('INPUT','Use a real calendar date as YYYY-MM-DD.',400)
  return value

@@ -100,7 +100,7 @@ export function statusLine(order: Order) {
     : order.bankTransfer && order.status === 'paid' ? 'Receipt recorded. Retry the bank transfer reservation to confirm stock with Pier.'
     : order.bankTransfer && order.status === 'shortfall' ? 'Receipt recorded. Resolve the shortfall in Pier, then retry the bank transfer reservation.'
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
-    : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order.'
+    : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order. If you cannot fill it, open More actions and cancel it to refund the customer.'
     : order.status === 'paid' && digitalOnly(order) ? 'Payment received. Downloads are delivered through the buyer’s order page.'
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'
     : order.pickup?.collection?.completedAt ? 'The order has been collected.'

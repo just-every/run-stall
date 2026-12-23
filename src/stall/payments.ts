@@ -1,4 +1,6 @@
-import { postalName } from './market'
+import { money,postalName } from './market'
+import { includedTaxLine } from './included-tax'
+import { orderSums } from './order-sums'
 import { transferInstructions } from './bank-transfer'
 import { analyticsTestSession } from './analytics/test-mode'
 import { paidTaxAddress,requireTaxDestination } from './tax/commerce-provider'
@@ -137,7 +139,7 @@ export async function confirmReturn(env:Bindings,orderId:string,customer?:()=>Pr
    if(!order.payment) throw error
   }
  }
- return {status:order.payment?'paid':'awaiting_payment',...(order.bankTransfer?{paymentMethod:'bank_transfer',...(!order.payment?{bankTransfer:{instructions,reference:order.id}}:{})}:{}),summary:{currency:order.currency,lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line,order.currency),...(line.digitalFile?{digital:true}:{})})),shippingCents:(order.shippingCents??0)+(order.bankTransfer?(order.promotion?.shippingDiscountCents??0):0),...(order.bankTransfer&&order.promotion?{discountCents:order.promotion.discountCents}:{}),...(order.tax?{taxCents:order.tax.taxCents}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
+ return {status:order.payment?'paid':'awaiting_payment',...(order.status==='shortfall'?{short:true}:{}),...(order.bankTransfer?{paymentMethod:'bank_transfer',...(!order.payment?{bankTransfer:{instructions,reference:order.id}}:{})}:{}),summary:{currency:order.currency,lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line,order.currency),...(line.digitalFile?{digital:true}:{})})),...orderSums(order),...(order.tax?{taxCents:order.tax.taxCents}:{}),...(order.includedTax?{includedTax:includedTaxLine(order.includedTax,order.totalCents,cents=>money(cents,order.currency))}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
 }
 /** The scheduled check (every minute, also under rer dev): orders still awaiting
  * payment from the last day, while their Checkout Sessions can still be paid. */

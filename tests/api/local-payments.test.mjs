@@ -26,6 +26,8 @@ test('a local shop connects Stripe from the page alone and confirms payments by 
   assert.equal((await h.api('/api/stall/checkout/confirm',{orderId:first.orderId},{as:''})).status,'paid');
   const reserved=(await h.api('/api/stall/state')).orders.find(o=>o.id===first.orderId);
   assert.equal(reserved.status,'reserved');
+  // This shop sends no mail, so its record never says the customer was told.
+  assert.deepEqual([reserved.confirmation.status,reserved.confirmation.code],['failed','mail_off']);
   let stock=await pier.api('/api/pier/state');
   const priced=stock.orders.find(o=>o.id===reserved.reservation.id);
   assert.deepEqual([priced.pricingStatus,priced.lines[0].price,Number(priced.total)],['priced','24.5',49]);

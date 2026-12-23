@@ -19,6 +19,7 @@ const totals = {
  grossSalesCents: cents, grossRecordedCents: cents, successfulRefundsCents: cents,
  pendingRefundsCents: cents, netRecordedCents: cents, dispatchedUnits: units, outstandingReservedUnits: units,
  discountsCents: cents, shippingCollectedCents: cents, shippingCostCents: cents, dispatchedOrdersWithoutShippingCost: { type: 'integer', minimum: 0 },
+ paymentFeesCents: cents, cardOrdersWithoutFee: { type: 'integer', minimum: 0 }, taxCents: cents, ordersWithoutTaxRecord: { type: 'integer', minimum: 0 },
  products: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['sku', 'name', 'unitsSold', 'unitsRefunded', 'netSalesCents'],
   properties: { sku: { type: 'string' }, name: { type: 'string' }, unitsSold: units, unitsRefunded: units, netSalesCents: cents } } },
 }
@@ -74,6 +75,10 @@ function summarize(currency: string, rows: Order[], costs: Map<string, CostRecor
   // A missing cost is counted, never read as free postage.
   shippingCostCents: reports.reduce((sum, report) => sum + (report.money.shippingCostCents ?? 0), 0),
   dispatchedOrdersWithoutShippingCost: rows.filter((order, i) => wasDispatched(order) && reports[i].money.shippingCostCents === null).length,
+  paymentFeesCents: reports.reduce((sum, report) => sum + (report.money.feesCents ?? 0), 0),
+  cardOrdersWithoutFee: rows.filter((order, i) => !!order.payment?.sessionId && reports[i].money.feesCents === null).length,
+  taxCents: reports.reduce((sum, report) => sum + (report.money.taxCents ?? 0), 0),
+  ordersWithoutTaxRecord: reports.filter(report => report.money.taxCents === null).length,
   products: [...products.values()].sort((a, b) => b.unitsSold - a.unitsSold || a.sku.localeCompare(b.sku)),
  }
 }

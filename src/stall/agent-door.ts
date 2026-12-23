@@ -14,6 +14,7 @@ import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
 import { salesExportTool } from './agent-sales-export'
 import { workTool } from './agent-work'
+import { personalAgentPrefix, personalScopes } from './personal-grants'
 import { permits } from './permissions'
 
 function ownerClaimTrust(env: Bindings): Trust | null {
@@ -24,10 +25,6 @@ function ownerClaimTrust(env: Bindings): Trust | null {
  if (!issuer || !installationId || !publicKeys) throw new Error('Incomplete owner claim trust for Stall agents')
  return { issuer, installationId, appOrigin: env.AUTH_ORIGIN, publicKeys: JSON.parse(publicKeys) }
 }
-
-const personalAgentPrefix = 'stall-local:'
-// Personal grants have no per-scope consent. New Business tools must not widen them.
-const personalAgentScopes = ['catalog:read']
 
 const agentSponsor = (person: Person | null) =>
  person?.active && permits({ role: person.role, agent: true }, 'catalog') ? person : null
@@ -72,7 +69,8 @@ export async function agentResponse(request: Request, original: Bindings) {
    return grant ? {
     sponsor: { id: grant.id },
     agent: { id: personalAgentPrefix + grant.grantId, name: 'Stall personal agent', specialist: surface.specialist },
-    scopes: personalAgentScopes,
+    // Only what the owner chose for this credential. New Business tools must not widen it.
+    scopes: personalScopes(grant.grantId),
    } : null
   },
   async currentScopes(principal) {
@@ -94,7 +92,7 @@ export async function agentResponse(request: Request, original: Bindings) {
    if (!grantId) return []
    // Native revocation deletes the grant row. A held approval retains only its stable id.
    const grant = await personalAgentById(env.DB, grantId, principal.person.id)
-   return grant ? personalAgentScopes : []
+   return grant ? personalScopes(grantId) : []
   },
  }).handle(request)
 }

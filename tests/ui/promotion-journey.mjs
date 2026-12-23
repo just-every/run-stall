@@ -6,6 +6,8 @@ import { startJourney } from './journey-kit.mjs'
 import { publish, deliverWebhook } from '../api/network.mjs'
 
 // Campaign management, checkout and refund reports through the actual merchant desk.
+const shopTime = (at, timeZone) => new Date(at).toLocaleString('sv-SE', { timeZone }).slice(0, 16).replace(' ', 'T')
+const limits = async form => { await form.getByLabel('Maximum checkouts per customer', { exact: true }).fill('1'); await form.getByLabel('Maximum checkouts in total', { exact: true }).fill('10') }
 let journey, journeyError
 try {
   journey = await startJourney({ name: 'promotions', skus: ['MUG-BLUE'], stock: await pierInstallation() })
@@ -21,10 +23,11 @@ try {
     await page.getByRole('button', { name: 'New promotion', exact: true }).click()
     const form = page.getByRole('form', { name: 'New promotion', exact: true }), code = `SYNTHETIC-STALL-${width}`
     await form.getByLabel('Code', { exact: true }).fill(code)
-    await form.getByLabel('Starts at · UTC', { exact: true }).fill(new Date(Date.now() - 3600000).toISOString().slice(0, 16))
-    await form.getByLabel('Ends at · UTC', { exact: true }).fill(new Date(Date.now() + 86400000).toISOString().slice(0, 16))
+    await form.getByLabel('Starts at · America/Chicago', { exact: true }).fill(shopTime(Date.now() - 3600000, 'America/Chicago'))
+    await form.getByLabel('Ends at · America/Chicago', { exact: true }).fill(shopTime(Date.now() + 86400000, 'America/Chicago'))
     await form.getByLabel('Minimum merchandise subtotal · USD', { exact: true }).fill('50.00')
     await form.getByLabel('Total shipping discount budget · USD', { exact: true }).fill('12.50')
+    await limits(form)
     await capture(`PROMO-001-editor-${width}`, form)
     const save = page.waitForResponse(r => new URL(r.url()).pathname === '/api/stall/promotions' && r.request().method() === 'POST')
     await form.getByRole('button', { name: 'Save promotion', exact: true }).click()
@@ -110,8 +113,8 @@ try {
     await form.getByLabel('Application',{exact:true}).selectOption(method)
     await form.getByLabel('Discount type',{exact:true}).selectOption(type)
     if(code)await form.getByLabel('Code',{exact:true}).fill(code)
-    await form.getByLabel('Starts at · UTC',{exact:true}).fill(new Date(Date.now()-3600000).toISOString().slice(0,16))
-    await form.getByLabel('Minimum merchandise subtotal · USD',{exact:true}).fill('0')
+    await form.getByLabel('Starts at · America/Chicago',{exact:true}).fill(shopTime(Date.now()-3600000,'America/Chicago'))
+    await form.getByLabel(/budget · USD$/).fill('100');await limits(form)
     if(type==='product')await form.getByLabel('Discounted items · product SKUs',{exact:true}).fill('MUG-BLUE')
     if(percent)await form.getByLabel('Percentage off',{exact:true}).fill(percent)
     if(amount){await form.getByLabel('Discount unit',{exact:true}).selectOption('amount');await form.getByLabel('Amount off · USD',{exact:true}).fill(amount)}

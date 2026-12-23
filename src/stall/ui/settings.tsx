@@ -1,4 +1,4 @@
-import { currencyCode, shopCurrency } from '../market'
+import { currencyCode, shopCurrency, taxInPrices } from '../market'
 import { permits } from '../permissions'
 import { StorefrontThemeEditor } from './theme-editor'
 import { BankTransferSettings } from './bank-transfer'
@@ -48,7 +48,7 @@ export function Settings({ state, owner, busy, run, reload }: { state: State; ow
     {!state.actor.agent && <ShopTimeZone timeZone={state.timeZone ?? defaultTimeZone} busy={busy} run={run} />}
     {owner && (state.shippingCents == null ? <Section title="Shipping charge"><p>Shipping is priced by profiles. <a href="#shipping">Edit shipping profiles</a>.</p></Section> : <ShippingCharge shippingCents={state.shippingCents} busy={busy} run={run} />)}
     {owner && state.bankTransferSettings && <BankTransferSettings settings={state.bankTransferSettings} busy={busy} run={run} />}
-    {owner && (shopCurrency === 'usd' ? <><TaxSettings /><TaxCommerceControls /><TaxReports /></> : <Section title="Tax settings"><p>Stripe Tax calculates US sales tax in US dollars, so a shop that sells in {currencyCode} cannot use it. Customers pay the prices you enter, and no tax is recorded on their orders.</p></Section>)}
+    {owner && (shopCurrency === 'usd' ? <><TaxSettings /><TaxCommerceControls /><TaxReports /></> : <Section title="Tax settings"><p>Stripe Tax calculates US sales tax in US dollars, so a shop that sells in {currencyCode} cannot use it. {taxInPrices ? `Your prices include ${taxInPrices.name}, number ${taxInPrices.number}. Each order records the ${taxInPrices.name} it holds, and the receipt shows it.` : 'Customers pay the prices you enter, and no tax is recorded on their orders. If your prices include a tax such as GST, ask your agent to name it in src/branding.json, as Extend your shop describes. Orders and receipts then record it.'}</p></Section>)}
     <RiskReview state={state} busy={busy} run={run} />
     <ReturnPolicy busy={busy} run={run} />
     <Workflows settings={state} />

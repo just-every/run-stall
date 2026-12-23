@@ -7,25 +7,30 @@ import { errorMessage, money, request } from './api'
 import { PromotionReport } from './promotion-report'
 import { Notice } from './primitives'
 import { HydrationUnit } from '../../base/hydration/unit'
-import { shortId, When } from './presentation'
+import { shortId, useBusinessTime, When } from './presentation'
+import { localInstant, minute, shopTime } from '../workflows/time'
 
 type Promotion = { rule:Rule;id: string; revision: string; startsAt: string; endsAt: string; minimumBasketCents: number; maxUsesPerCustomer: number; maxTotalUses: number; maxShippingDiscountCents: number; revokedAt: string | null; reservedUses: number; usedUses: number; reservedDiscountCents: number; usedDiscountCents: number }
 type Data = { promotions: Promotion[]; budgetPolicy: string }
 const dollars = (cents: number) => (cents / 100).toFixed(2)
-const utc = (instant: string) => instant.slice(0, 16)
 function PromotionEditor({ editing, busy, save, close }: { editing?: Promotion; busy: boolean; save: (body: unknown) => Promise<boolean>; close: () => void }) {
+  const { timeZone } = useBusinessTime(), week = 7 * 86400000
   const [rule,setRule]=useState<Rule>(editing?.rule??initialRule)
-  const [code, setCode] = useState(''), [starts, setStarts] = useState(utc(editing?.startsAt ?? new Date().toISOString())), [ends, setEnds] = useState(utc(editing?.endsAt ?? new Date(Date.now() + 86400000).toISOString()))
-  const [minimum, setMinimum] = useState(dollars(editing?.minimumBasketCents ?? 5000)), [budget, setBudget] = useState(dollars(editing?.maxShippingDiscountCents ?? 10000)), [customer, setCustomer] = useState(String(editing?.maxUsesPerCustomer ?? 1)), [total, setTotal] = useState(String(editing?.maxTotalUses ?? 10))
+  const [code, setCode] = useState(''), [starts, setStarts] = useState(shopTime(editing ? Date.parse(editing.startsAt) : Date.now(), timeZone)), [ends, setEnds] = useState(shopTime(editing ? Date.parse(editing.endsAt) : Date.now() + week, timeZone))
+  // A new promotion's limits stay blank, so nobody saves a cap they did not choose.
+  const [minimum, setMinimum] = useState(dollars(editing?.minimumBasketCents ?? 0)), [budget, setBudget] = useState(editing ? dollars(editing.maxShippingDiscountCents) : ''), [customer, setCustomer] = useState(editing ? String(editing.maxUsesPerCustomer) : ''), [total, setTotal] = useState(editing ? String(editing.maxTotalUses) : '')
+  // An untouched time keeps its exact instant, also in the hour a clock change repeats.
+  const instant = (value: string, saved?: string) => saved && value === shopTime(Date.parse(saved), timeZone) ? saved : new Date(localInstant(value.slice(0, 10), minute(value.slice(11, 16)), timeZone)).toISOString()
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (await save({ rule,...(editing ? { id: editing.id, revision: editing.revision } : {}), ...(rule.method==='code'&&(!editing || code.trim()) ? { code: code.trim() } : {}), startsAt: starts + ':00.000Z', endsAt: ends + ':00.000Z', minimumBasketCents: Math.round(Number(minimum) * 100), maxShippingDiscountCents: Math.round(Number(budget) * 100), maxUsesPerCustomer: Number(customer), maxTotalUses: Number(total) })) close()
+    if (await save({ rule,...(editing ? { id: editing.id, revision: editing.revision } : {}), ...(rule.method==='code'&&(!editing || code.trim()) ? { code: code.trim() } : {}), startsAt: instant(starts, editing?.startsAt), endsAt: instant(ends, editing?.endsAt), minimumBasketCents: Math.round(Number(minimum) * 100), maxShippingDiscountCents: Math.round(Number(budget) * 100), maxUsesPerCustomer: Number(customer), maxTotalUses: Number(total) })) close()
   }
   return <form className="st-stack st-editor" aria-label={editing ? 'Edit promotion' : 'New promotion'} onSubmit={event => void submit(event)}>
     <h3>{editing ? `Edit promotion ${shortId(editing.id)}` : 'New promotion'}</h3>
     <PromotionRuleFields rule={rule} change={setRule} busy={busy}/>{rule.method==='code'&&<label>{editing ? 'Replacement code (leave blank to keep the current code)' : 'Code'}<input required={!editing} pattern="[A-Za-z0-9][A-Za-z0-9_-]{2,63}" maxLength={64} autoComplete="off" value={code} disabled={busy} onChange={event => setCode(event.target.value)} /></label>}
     <p className="st-small">Keep a copy to share with shoppers. Saved codes cannot be read back.</p>
-    <div className="st-form-grid"><label>Starts at · UTC<input required type="datetime-local" value={starts} disabled={busy} onChange={event => setStarts(event.target.value)} /></label><label>Ends at · UTC<input required type="datetime-local" value={ends} disabled={busy} onChange={event => setEnds(event.target.value)} /></label><label>Minimum merchandise subtotal · {currencyCode}<input required type="number" min="0" max="999999.99" step="0.01" value={minimum} disabled={busy} onChange={event => setMinimum(event.target.value)} /></label><label>{rule.type==='free_shipping'?`Total shipping discount budget · ${currencyCode}`:`Total promotion budget · ${currencyCode}`}<input required type="number" min="0.01" max="999999.99" step="0.01" value={budget} disabled={busy} onChange={event => setBudget(event.target.value)} /></label><label>Maximum checkouts per customer<input required type="number" min="1" max="1000000" step="1" value={customer} disabled={busy} onChange={event => setCustomer(event.target.value)} /></label><label>Maximum checkouts in total<input required type="number" min="1" max="1000000" step="1" value={total} disabled={busy} onChange={event => setTotal(event.target.value)} /></label></div>
+    <div className="st-form-grid"><label>Starts at · {timeZone}<input required type="datetime-local" value={starts} disabled={busy} onChange={event => setStarts(event.target.value)} /></label><label>Ends at · {timeZone}<input required type="datetime-local" value={ends} disabled={busy} onChange={event => setEnds(event.target.value)} /></label><label>Minimum merchandise subtotal · {currencyCode}<input required type="number" min="0" max="999999.99" step="0.01" value={minimum} disabled={busy} onChange={event => setMinimum(event.target.value)} /></label><label>{rule.type==='free_shipping'?`Total shipping discount budget · ${currencyCode}`:`Total promotion budget · ${currencyCode}`}<input required type="number" min="0.01" max="999999.99" step="0.01" value={budget} disabled={busy} onChange={event => setBudget(event.target.value)} /></label><label>Maximum checkouts per customer<input required type="number" min="1" max="1000000" step="1" value={customer} disabled={busy} onChange={event => setCustomer(event.target.value)} /></label><label>Maximum checkouts in total<input required type="number" min="1" max="1000000" step="1" value={total} disabled={busy} onChange={event => setTotal(event.target.value)} /></label></div>
+    <p className="st-small">Set the budget and both checkout limits. They cap what this promotion can cost you if it spreads further than you meant.</p>
     <div className="st-actions"><button disabled={busy}>Save promotion</button><button type="button" className="st-secondary" disabled={busy} onClick={close}>Cancel</button></div>
   </form>
 }
@@ -47,7 +52,7 @@ export function Promotions() {
     <p>Create code or automatic promotions with exact budgets, eligible items and combination rules. Paid use is retained after refunds and cancellations.</p><PromotionCampaign/>
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
     {!data && !error && <p role="status">Loading promotions…</p>}
-    {data && <><Notice>{data.budgetPolicy}</Notice><p>Windows below use your shop time zone. The editor uses explicitly labeled UTC times.</p>
+    {data && <><Notice>{data.budgetPolicy}</Notice><p>All times use your shop time zone. A window ends at the moment you enter, so end a week’s sale at 12:00 AM on the day after.</p>
       <div className="st-actions"><button disabled={busy} onClick={() => { setEditing(null); setNotice('') }}>New promotion</button><button className="st-secondary" disabled={busy} onClick={() => { setError(''); void load().catch(error => setError(errorMessage(error))) }}>Refresh promotions</button></div>
       {editing !== undefined && <PromotionEditor key={editing?.revision ?? 'new'} editing={editing ?? undefined} busy={busy} close={() => setEditing(undefined)} save={body => run('/api/stall/promotions', body)} />}
       {!data.promotions.length && <p>No promotions yet.</p>}

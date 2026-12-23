@@ -1,4 +1,5 @@
 import { anAddress,countryPart,currencyWords,postalLabel,shipsTo,unnamedTax,type Country } from './market'
+import { includedTaxTo } from './included-tax'
 import { placeValue } from './delivery-address'
 import type { Bindings } from '../auth.server'
 import { audit,changed,commit,digest,live } from './access'
@@ -93,8 +94,8 @@ async function priceManual(env:Bindings,selection:ReturnType<typeof selectLines>
 }
 
 function paidOrder(actor:Actor,details:Recipient&Pick<DraftValue,'lines'|'shippingCents'|'totalCents'|'shipping'|'pierOrigin'|'pierCustomerId'>,payment:PaymentInput,checkoutKey:string,requestDigest:string,draftId?:string):Order {
- const at=new Date().toISOString()
- return {id:crypto.randomUUID(),revision:crypto.randomUUID(),...details,...(draftId?{draftId}:{}),channel:'manual',currency:shopCurrency,status:'paid',createdAt:at,requestDigest,checkoutKey,payment:{source:'staff',label:staffPaymentLabel,paidAt:at},manualPayment:{...payment,label:staffPaymentLabel,by:actorLabel(actor),at},taxTreatment:'no_tax_recorded',refunds:[]}
+ const at=new Date().toISOString(),included=includedTaxTo(details.shippingDetails.address.country)
+ return {id:crypto.randomUUID(),revision:crypto.randomUUID(),...details,...included,...(draftId?{draftId}:{}),channel:'manual',currency:shopCurrency,status:'paid',createdAt:at,requestDigest,checkoutKey,payment:{source:'staff',label:staffPaymentLabel,paidAt:at},manualPayment:{...payment,label:staffPaymentLabel,by:actorLabel(actor),at},...(included.includedTax?{}:{taxTreatment:'no_tax_recorded' as const}),refunds:[]}
 }
 
 function insertPaid(db:D1Database,actor:Actor,order:Order) {
@@ -140,9 +141,10 @@ async function moveOrder(env:Bindings,actor:Actor,p:any):Promise<Order> {
  const lines=(await priceLines(env,selection,true)).map(({addOnCents,...line})=>({...line,unitCents:paid.get(line.sku)!}))
  if(lines.some(line=>line.digitalFile)) fail('DIGITAL_CHECKOUT','Digital files are delivered through verified Stripe checkout.',400)
  const shares=allocate(discountCents,goods),lineDiscounts=selection.map((line,index)=>({sku:line.sku,discountCents:shares[index]}))
- const {taxTreatment,...base}=paidOrder(actor,{customerEmail,shippingDetails,lines,shippingCents,totalCents,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,
+ // The old shop's own tax record stands. This shop's tax is not read into a price it never set.
+ const {taxTreatment,includedTax,...base}=paidOrder(actor,{customerEmail,shippingDetails,lines,shippingCents,totalCents,pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,
   shipping:{service:{code:'moved',name:shippingName,kind:'ship'},...countryPart(shippingDetails.address.country as Country),postalCode:shippingDetails.address.postal_code.slice(0,5),quote:requestDigest,profiles:[]}},payment,checkoutKey,requestDigest)
- let order:Order={...base,createdAt:placedAt,payment:{source:'staff',label:staffPaymentLabel,paidAt:placedAt},movedFrom:{...ref,discountCents,taxCents},...(taxCents?{}:{taxTreatment}),
+ let order:Order={...base,createdAt:placedAt,payment:{source:'staff',label:staffPaymentLabel,paidAt:placedAt},movedFrom:{...ref,discountCents,taxCents},...(taxCents?{}:{taxTreatment:'no_tax_recorded'}),
   ...(discountCents?{promotion:{id:'moved',revision:requestDigest,kind:'discounts',originalShippingCents:shippingCents,discountCents,lineDiscounts}}:{}),
   ...(note?{shopper:{note,answers:{},fieldLabels:{},fieldsRevision:'moved'}}:{})}
  try {await commit(env.DB,actor,[notInHistory(env.DB,ref),...insertPaid(env.DB,actor,order)])}

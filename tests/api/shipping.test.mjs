@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { extractText } from 'unpdf';
 import { installation,archive,restore } from './harness.mjs';
 import { stripeEdge,deliverWebhook,publish,purchase } from './network.mjs';
 import { volumeStock } from './volume-stock.mjs';
@@ -524,9 +525,9 @@ test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines 
  }finally{if(destination)await destination.close();await h.close()}
 });
 
-test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own currency at each country’s rate',async()=>{
- const stock=volumeStock(['WOOL-KELP']),currency='aud',edge=stripeEdge({forward:stock.forward,currency,countries:['AU','NZ']}),secret=randomBytes(32).toString('hex');
- const h=await installation({market:{currency,shipsTo:['AU','NZ']},bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own currency at each country’s rate, with GST in its prices',async()=>{
+ const stock=volumeStock(['WOOL-KELP']),currency='aud',edge=stripeEdge({forward:stock.forward,livemode:true,currency,countries:['AU','NZ']}),secret=randomBytes(32).toString('hex');
+ const h=await installation({market:{currency,shipsTo:['AU','NZ'],includedTax:{name:'GST',percent:10,number:'ABN 12 345 678 901'}},bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
  try {
   await publish(h,'WOOL-KELP','Hand-dyed wool',3200);
   // One flat charge can differ by country, through the same command an agent's shipping tool runs.
@@ -561,7 +562,7 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   const offered=async to=>(await h.api('/api/stall/shipping/quote',{lines,...place(to)},{as:''})).services;
   const [post]=await offered(tas),[abroad]=await offered(nz);
   assert.deepEqual([post.code,post.cents,abroad.code,abroad.cents],['au-post',995,'nz-post',1995]);
-  const checkout=(address,shipping,options={})=>h.api('/api/stall/checkout',{customerEmail:'buyer@example.test',lines,idempotencyKey:randomUUID(),shipping,shopper:{address}},{as:'',...options});
+  const checkout=(address,shipping,{reviewed={},...options}={})=>h.api('/api/stall/checkout',{customerEmail:'buyer@example.test',lines,idempotencyKey:randomUUID(),shipping,shopper:{address},...reviewed},{as:'',...options});
   await checkout(texas,place(texas),{status:400});
   assert.equal((await checkout(nz,place(tas),{status:400})).error.code,'DESTINATION_UNAVAILABLE','a New Zealand parcel cannot take the Australian rate');
 
@@ -580,6 +581,27 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   }
   assert.equal(stock.payments.size,0);
   assert.match(h.messages.find(message=>message.text?.includes('payment is confirmed')).text,/Total: A\$73\.95/);
+
+  // GST is inside the price at home and absent from an export. Stripe's own fee is noted without disturbing the order.
+  const confirmed=total=>h.messages.find(message=>message.text?.includes('payment is confirmed')&&message.text.includes(total)).text;
+  assert.match(confirmed('A$73.95'),/Includes GST: A\$6\.72\n.*ABN 12 345 678 901/);
+  assert.match(confirmed('A$83.95'),/No GST charged on this delivery/);
+  const shopTotals=async()=>(await h.api('/api/stall/analytics/report?from=2020-01-01&to=2099-12-31')).totals;
+  assert.deepEqual([(await shopTotals()).taxCents,(await shopTotals()).feesCents],[672,null],'a fee Stripe has not named is not zero');
+  assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok');
+  const noted=await Promise.all(paid.map(({id})=>order(id)));
+  assert.deepEqual(noted.map(({payment,revision})=>[payment.feeCents,revision]),[[156,paid[0].revision],[173,paid[1].revision]]);
+  assert.equal((await shopTotals()).feesCents,329);
+  const signedIn=await h.signIn('buyer@example.test'),receiptText=async({id})=>(await extractText(new Uint8Array(await (await h.request(`/api/stall/account/orders/${id}/receipt.pdf`,{as:signedIn})).arrayBuffer()),{mergePages:true})).text;
+  const [invoice,exported]=await Promise.all(paid.map(receiptText));
+  assert.match(invoice,/Tax invoice.*ABN 12 345 678 901/s);assert.match(invoice,/GST included in the total\s*A\$6\.72/);
+  assert.match(exported,/Payment receipt/);
+
+  // Goods, postage and the discount add up to the total the buyer reads.
+  const [discounted]=await offered(tas),{orderId:reducedId}=await checkout(tas,{...place(tas),service:discounted.code,quote:discounted.quote},{reviewed:{promotionCode:'WOOL10',expectedTotalCents:6755}});
+  const reduced=[...edge.sessions.values()].find(entry=>entry.client_reference_id===reducedId),{name:_,...home}=tas;
+  await deliverWebhook(h,secret,edge.pay(reduced.id,home));
+  assert.match(confirmed('A$67.55'),/— A\$64\.00\n\nShipping: A\$9\.95\nDiscount: -A\$6\.40\nTotal: A\$67\.55\nIncludes GST: A\$6\.14/);
 
   const sale=(address,total)=>({idempotencyKey:randomUUID(),customerEmail:'staff-sale@example.test',name:address.name,address,lines,expectedTotalCents:total,amountCents:total,method:'cash',receivedOn:new Date(Date.now()-86400000).toISOString().slice(0,10)});
   await h.command('order.manual',sale(texas,8395),{status:400});

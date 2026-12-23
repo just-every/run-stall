@@ -18,6 +18,7 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 | `refund.prepare` | `orderId,revision,lines:[{sku,quantity}],reason` | Prepare an exact partial refund, bounded by unrefunded paid quantities. |
 | `refund.prepare` | `orderId,revision,caseId,reason,retryRefundId?` | Staff prepare a refund using the approved quantities from a return inspection. To replace a confirmed failed or canceled refund, pass that refund’s ID and the current order revision. Repeat either request to retrieve the existing result. |
 | `refund.approve` | `orderId,revision,refundId?` | Person approves the amount and lines, then requests the Stripe refund once or records the refund of a staff-paid sale without a processor call. |
+| `order.cancel` | `orderId,revision,reason` | Owner or administrator cancels a paid order that has not been sent. The customer reads the reason, nothing ships, and the whole refund is drafted for `refund.approve`. |
 | `shop.configure` | `timeZone` | Person saves a canonical IANA time zone for business displays; timestamp fields remain UTC. |
 | `order.mail.send` | `orderId,revision,notice:"confirmation"\|"pickup"\|"tracking",dispatchId?` | Person sends one order mail that is known not to have gone out: the tracking mail of a parcel an agent sent, or a mail the managed relay refused for a reason the owner has since cleared. A mail that went out, or may have, is refused. |
 | `order.assign` | `orderId,revision,assigneeId` | Person assigns active staff, or passes null to unassign. Responsibility is revision-checked and grants no access; history is retained. |
@@ -30,9 +31,20 @@ Use `POST /api/stall/commands` with JSON `{ "type": "…", "payload": { … } }`
 | `order.reconcile` | `orderId` | Person resumes or refreshes the same payment, reservation, shipping or refund effect. |
 | `customer.erase` | `email,confirm:"ERASE"` | Owner erases shipped customers' contact details and fences earlier backups. |
 
+A product with sizes is one `product.prepare` whose `details` name the options and one variant per size. Each variant SKU must be an item in Pier. Leave `unitCents` out of a variant to use the product's price, and `costCents` or `weightGrams` out to use the product's own:
+
+```json
+{"type":"product.prepare","payload":{"sku":"TEE","name":"Workshop tee","description":"Organic cotton.","unitCents":4200,"active":true,
+ "details":{"handle":"workshop-tee","categories":["Wear"],"options":[{"name":"Size","values":["S","M"]}],
+  "variants":[{"sku":"TEE-S","options":{"Size":"S"},"costCents":1400,"weightGrams":180},
+   {"sku":"TEE-M","options":{"Size":"M"},"costCents":1450,"weightGrams":190,"unitCents":4400}]}}}
+```
+
+`GET /api/stall/state` lists each product by `id`, which is its SKU. A new draft without `publishAt` keeps the date an earlier draft set. Send `"publishAt": null` to publish on approval.
+
 To invite an administrator or member, a signed-in owner posts `/auth/invite` with `{email,displayName,role:"admin"}` or `role:"member"`, the native session and same-origin header. The recipient confirms the one-time email link. `GET /auth/operators` lists current operators; `/auth/operator/status` and `/auth/operator/role` change access and invalidate old sessions.
 
-Read current revisions with `GET /api/stall/state`. A stale revision is refused. Agent state and draft responses exclude internal notes/tags; staff payments are omitted from the provider-payment projection. Search/history require a human owner/admin. Agent keys can prepare drafts only; they cannot approve or call reconciliation, erasure, exports, restores, grants or import application. `POST /api/stall/agent-token` grants a preparation key to the signed-in owner. The optional `expiresInDays` is a positive whole number and defaults to seven. Existing expiries stay fixed. The [signed Business tools](agents.md) use separate grants on `/mcp`. Only a person can issue or revoke personal credentials. Use `POST /api/stall/agent-token/revoke` to revoke the owner's grants. Tokens are returned once and should never enter source, logs or tickets.
+Read current revisions with `GET /api/stall/state`. A stale revision is refused. Agent state and draft responses exclude internal notes/tags; staff payments are omitted from the provider-payment projection. Search/history require a human owner/admin. Agent keys can prepare drafts only; they cannot approve or call reconciliation, erasure, exports, restores, grants or import application. `POST /api/stall/agent-token` grants a preparation key to the signed-in owner. The optional `expiresInDays` is a positive whole number and defaults to seven. Existing expiries stay fixed. `"reports": true` also lets the key read the [sales report and today's work list](agents.md) on `/mcp`; it adds no write. The [signed Business tools](agents.md) use separate grants on `/mcp`. Only a person can issue or revoke personal credentials. Use `POST /api/stall/agent-token/revoke` to revoke the owner's grants. Tokens are returned once and should never enter source, logs or tickets.
 
 State reads refresh actual Pier dispatches for paid, linked orders. `shipment.dispatches` preserves the references, quantities, times, tracking and delivery states Pier supplies, along with any matching Stall approval. A partial dispatch leaves the order open for another parcel. An active parcel records its own `draft` or `pending` shipment status while earlier dispatches stay visible. All purchased quantities must have dispatched before the order becomes `shipped`. `shipmentSync.checkedAt` records a successful check. `shipmentSync.error` names a failed check while leaving recorded orders available. Reconcile performs the same readback before resuming pending work.
 

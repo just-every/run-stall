@@ -33,6 +33,16 @@ export function ShipForm({ order, busy, run, initial, onCancel }: { order: Order
   </form>
 }
 
+/** The shop cancels an order it cannot send: one reason for the customer, then the whole refund waits for approval. */
+export function CancelForm({ order, busy, run }: { order: Order; busy: boolean; run: Run }) {
+  const [reason, setReason] = useState('')
+  return <form className="st-stack" onSubmit={event => { event.preventDefault(); void run('order.cancel', { orderId: order.id, revision: order.revision, reason }) }}>
+    <p className="st-small">Use this when you cannot send the order. It stops shipping and prepares a refund of the whole payment, {money(order.totalCents, order.currency)} with postage. No money moves until a person approves that refund.</p>
+    <label>Reason the customer will read<input required maxLength={500} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} /></label>
+    <div><button disabled={busy || !reason.trim()}>Cancel order and prepare refund</button></div>
+  </form>
+}
+
 export function RecoverForm({ order, busy, run }: { order: Order; busy: boolean; run: Run }) {
   const [sessionId, setSessionId] = useState(''), [refundId, setRefundId] = useState(''), [stripeRefundId, setStripeRefundId] = useState('')
   return <form className="st-stack" onSubmit={event => { event.preventDefault(); void run('order.reconcile', { orderId: order.id, ...(sessionId.trim() ? { checkoutSessionId: sessionId.trim() } : {}), ...(refundId ? { refundId } : {}), ...(stripeRefundId.trim() ? { stripeRefundId: stripeRefundId.trim() } : {}) }) }}>

@@ -3,6 +3,7 @@ import { defineTool, ToolRefusal, type JsonSchema } from '../modules/agent-door/
 import { reportWindow } from './analytics/report'
 import type { ReportOrder } from './analytics/report-model'
 import { analyticsTestOrder } from './analytics/test-mode'
+import { includedTaxRefunded, shareTax, taxInside } from './included-tax'
 import type { Order, RefundKind } from './model'
 import { decimal, SCALE } from './pier'
 import { netLineCents, refundedLineCents } from './promotions/paid-values'
@@ -68,6 +69,13 @@ function refundParts(order: Order, index: number): Part[] {
  })
 }
 
+/** The lines of one record with its tax: the tax inside the shop's prices when the order holds one, else the tax added at checkout. */
+function taxedLines({ includedTax }: Order, parts: Part[], total: number, insideCents: () => number, addedCents?: number) {
+ if (!includedTax) return exactLines(parts, total, addedCents)
+ const tax = insideCents()
+ return exactLines(shareTax(parts, tax, includedTax), total, tax)
+}
+
 /** The record's own total says whether its tax was added to the prices or was already inside them. */
 function exactLines(parts: Part[], total: number, tax = 0) {
  const cents = parts.reduce((sum, part) => sum + part.cents, 0)
@@ -103,12 +111,13 @@ function orderEntries(order: ReportOrder, dayOf: (at: string) => string): Entry[
  const entry = (kind: 'sale' | 'refund', id: string, date: string, lines: ReturnType<typeof exactLines>, record: object, reason = lines ? undefined : notExact): Entry => ({
   key: `${date}_${id}`, ...(reason ? { leftOut: { kind, id, reason } } : { [kind]: { id, date, currency, lines, ...record } }),
  })
- const sale = entry('sale', id, date, exactLines(saleParts(order), order.totalCents, order.tax?.taxCents),
+ const sale = entry('sale', id, date, taxedLines(order, saleParts(order), order.totalCents, () => taxInside(order.totalCents, order.includedTax!), order.tax?.taxCents),
   { number, payment: { provider, reference: payment.intentId ?? null }, total: order.totalCents }, barred)
  return [sale, ...order.refunds.flatMap((refund, index) => {
   if (refund.status !== 'pending' && refund.status !== 'succeeded') return []
   const kind = refund.kind ?? 'lines', whole = kind === 'address_change' || kind === 'cancellation'
-  const lines = exactLines(whole ? saleParts(order) : refundParts(order, index), refund.amountCents, whole ? order.tax?.taxCents : refund.taxAllocation?.taxCents)
+  const lines = taxedLines(order, whole ? saleParts(order) : refundParts(order, index), refund.amountCents,
+   () => includedTaxRefunded(order, order.includedTax!, index), whole ? order.tax?.taxCents : refund.taxAllocation?.taxCents)
   const problem = barred ?? (refund.status === 'pending' ? 'This refund is still pending. Read this period again when it is complete.'
    : refund.startedAt ? undefined : 'The day of this refund was not recorded.')
   return [entry('refund', refund.id, refund.startedAt ? dayOf(refund.startedAt) : date, lines, {

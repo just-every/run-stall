@@ -1,3 +1,4 @@
+import { includedTaxLeft } from '../included-tax'
 import type { CostRecord,Money,ReportLine,ReportOrder } from './report-model'
 
 /** Integer largest remainder allocation keeps every cent in the report. */
@@ -26,9 +27,14 @@ export function orderMoney(order:ReportOrder,cost:CostRecord|null,costEnabled:bo
  const direct=allocate(Math.min(merchandiseRefund,itemRefunds),itemWeights),other=allocate(Math.max(0,merchandiseRefund-itemRefunds),order.lines.map(line=>line.quantity*line.unitCents))
  const allocated=direct.map((value,i)=>value+other[i])
  const lines=order.lines.map((line,i)=>({sku:line.sku,productSku:line.productSku??line.sku,name:line.name,quantity:line.quantity,unitCents:line.unitCents,refundedQuantity:lineRefunds[i],grossSalesCents:line.quantity*line.unitCents,netSalesCents:line.quantity*line.unitCents-(order.promotion?.lineDiscounts?.find(l=>l.sku===line.sku)?.discountCents??0)-allocated[i]}))
- const shippingCollectedCents=shipping-refundedShipping,saleTax=order.tax?.taxCents??order.movedFrom?.taxCents,taxCents=saleTax==null?null:saleTax-refundedTax
- const shippingCostCents=costEnabled?(cost?.shippingCostCents??null):null,feesCents=costEnabled?(cost?.feesCents??null):null,itemCostCents=costEnabled?(cost?.itemCostCents??null):null
- return {lines,money:{grossSalesCents,discountsCents,netSalesCents,taxCents,shippingCollectedCents,refundsCents,netCollectedCents:order.totalCents-refundsCents,shippingCostCents,feesCents,itemCostCents,contributionMarginCents:shippingCostCents===null||feesCents===null||itemCostCents===null?null:netSalesCents+shippingCollectedCents-shippingCostCents-feesCents-itemCostCents,giftLiabilityCents:costEnabled?(cost?.giftLiabilityCents??null):null}}
+ const shippingCollectedCents=shipping-refundedShipping,saleTax=order.tax?.taxCents??order.movedFrom?.taxCents
+ // Tax inside the prices is part of net sales and postage, so it comes off the margin. Added tax never was.
+ const heldTax=order.includedTax?includedTaxLeft(order,order.includedTax,refundsCents):0
+ const taxCents=order.includedTax?heldTax:saleTax==null?null:saleTax-refundedTax
+ // Stripe's own record of its fee needs no owner to enter it. An amount the owner did enter stands.
+ const paidFee=order.payment?.sessionId?order.payment.feeCents??null:null
+ const shippingCostCents=costEnabled?(cost?.shippingCostCents??null):null,feesCents=(costEnabled?cost?.feesCents:null)??paidFee,itemCostCents=costEnabled?(cost?.itemCostCents??null):null
+ return {lines,money:{grossSalesCents,discountsCents,netSalesCents,taxCents,shippingCollectedCents,refundsCents,netCollectedCents:order.totalCents-refundsCents,shippingCostCents,feesCents,itemCostCents,contributionMarginCents:shippingCostCents===null||feesCents===null||itemCostCents===null?null:netSalesCents+shippingCollectedCents-heldTax-shippingCostCents-feesCents-itemCostCents,giftLiabilityCents:costEnabled?(cost?.giftLiabilityCents??null):null}}
 }
 export function sumMoney(rows:Money[]):Money {
  const sum=(key:keyof Money)=>rows.reduce((n,row)=>n+(row[key]??0),0)

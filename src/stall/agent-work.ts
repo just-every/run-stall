@@ -6,6 +6,7 @@ import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
 import { physicalLines, Problem, type Order } from './model'
+import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { catalogue, decimal, SCALE } from './pier'
 import { explainRefusal, sendableNotices } from './order-notices'
@@ -25,7 +26,7 @@ const day = 24 * 60 * 60 * 1000
 const work = {
  read_message: 'This customer wrote to the shop after paying and the order has not been sent. Do not dispatch it yet. A person reads the message in the desk under Requests, because it may change the order or its address.',
  check_risk: 'A risk hold or an unfinished risk check stops this order from being sent. The owner or an administrator reviews it in the desk.',
- resolve_shortfall: 'This order is paid and Pier could not hold all of its units. A person restocks in Pier and reconciles the order, or agrees something else with the customer. Do not dispatch it.',
+ resolve_shortfall: 'This order is paid and Pier could not hold all of its units. A person restocks in Pier and reconciles the order, agrees something else with the customer, or cancels the order under More actions, which drafts the whole refund. Do not dispatch it.',
  reserve_stock: 'This order is paid and its stock is not reserved. A person reconciles it in the desk.',
  resolve_claim: 'A parcel claim is open and the customer has neither a refund nor a replacement recorded against it. A person closes it on the order.',
  finish_refund: 'This refund is recorded and the customer has not been paid. A person approves, reconciles or retries it on the order.',
@@ -40,7 +41,7 @@ const work = {
 } as const
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
-type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string }
+type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string; test?: true }
 type Call = (step: Step) => { tool: string; arguments: Record<string, string> }
 // Steps an agent may take, as the exact call. Every other step belongs to a person.
 const agentCalls: Partial<Record<Kind, Call>> = {
@@ -48,6 +49,14 @@ const agentCalls: Partial<Record<Kind, Call>> = {
  refund_cancellation: step => ({ tool: 'stall.return.prepare_refund', arguments: { caseId: step.caseId!, orderId: step.orderId, revision: step.orderRevision } }),
  accept_return: step => ({ tool: 'stall.return.accept', arguments: { caseId: step.caseId!, revision: step.caseRevision!, orderRevision: step.orderRevision } }),
  dispatch: step => ({ tool: 'stall.shipment.dispatch', arguments: { orderId: step.orderId, revision: step.orderRevision } }),
+}
+
+// A shop's own credential drafts through the command API and never sends, accepts or pays.
+const ownAgent: Partial<Record<Kind, string>> = {
+ dispatch: 'Draft the parcel with the shipment.prepare command. A person approves it on the order.',
+ prepare_refund: 'Draft the refund with the refund.prepare command. A person approves it on the order.',
+ refund_cancellation: 'A person drafts and approves the whole refund on the order.',
+ accept_return: 'A person accepts it in the desk under Requests.',
 }
 
 const uuid = { type: 'string', format: 'uuid' }
@@ -130,7 +139,7 @@ async function readWork(env: Bindings) {
  const cancellations = new Map(cases.results.filter(row => row.kind === 'cancellation').map(row => [row.order_id, row]))
  const steps: Step[] = [], mailOn = reminderMailEnabled(env)
  const add = (kind: Kind, order: Order, since: string, more: Partial<Step> = {}) =>
-  steps.push({ do: kind, since, orderId: order.id, orderRevision: order.revision, ...(inShopCurrency(order) ? {} : { currency: order.currency.toUpperCase() }), ...more })
+  steps.push({ do: kind, since, orderId: order.id, orderRevision: order.revision, ...(inShopCurrency(order) ? {} : { currency: order.currency.toUpperCase() }), ...(analyticsTestOrder(order) ? { test: true } : {}), ...more })
  // One sum for each currency. A shop whose market changed can still owe money in the old one.
  const owed = new Map([[currencyCode, nothingOwed()]])
  const owe = (key: keyof ReturnType<typeof nothingOwed>, order: Order, cents: number) => {
@@ -218,9 +227,10 @@ async function readWork(env: Bindings) {
  }
 }
 
-function present(step: Step) {
- const { do: kind, since, orderId, caseId, amountCents, currency } = step, call = agentCalls[kind]?.(step)
- return { do: kind, by: call ? 'agent' : 'person', why: step.why ?? work[kind], since, orderId, ...(caseId ? { caseId } : {}),
+function present(step: Step, personal: boolean) {
+ const { do: kind, since, orderId, caseId, amountCents, currency } = step, call = personal ? undefined : agentCalls[kind]?.(step)
+ const why = [step.why ?? work[kind], personal && ownAgent[kind]].filter(Boolean).join(' ')
+ return { do: kind, by: call ? 'agent' : 'person', why, since, orderId, ...(step.test ? { test: true } : {}), ...(caseId ? { caseId } : {}),
   ...(amountCents === undefined ? {} : { amountCents, ...(currency ? { currency } : {}) }), ...(call ? { call } : {}) }
 }
 
@@ -232,7 +242,7 @@ export function workTool(env: Bindings) {
   outputSchema: fields({
    observedAt: instant, total: count,
    steps: { type: 'array', items: fields({
-    do: { enum: kinds }, by: { enum: ['agent', 'person'] }, why: string, since: instant, orderId: uuid, caseId: uuid, amountCents: count, currency: code,
+    do: { enum: kinds }, by: { enum: ['agent', 'person'] }, why: string, since: instant, orderId: uuid, caseId: uuid, amountCents: count, currency: code, test: { const: true },
     call: fields({ tool: string, arguments: fields({ orderId: uuid, caseId: uuid, revision: uuid, orderRevision: uuid }, ['revision']) }),
    }, ['do', 'by', 'why', 'since', 'orderId']) },
    owedToCustomers: owedFields({ const: currencyCode }), owedInOtherCurrencies: { type: 'array', items: owedFields(code) },
@@ -241,9 +251,9 @@ export function workTool(env: Bindings) {
     sku: string, name: string, available: units, soldLast7Days: units, shortForPaidOrders: units, restock: { type: 'boolean' },
    }) } }, ['read', 'products']),
   }, ['observedAt', 'total', 'steps', 'owedToCustomers', 'unpaidCheckouts', 'messagesLast7Days', 'stock']),
-  async run({ by, limit = 50 }) {
+  async run({ by, limit = 50 }, { agent }) {
    const { steps, observedAt, ...rest } = await readWork(env)
-   const rows = steps.map(present).filter(step => by === undefined || step.by === by)
+   const rows = steps.map(step => present(step, agent.id.startsWith(personalAgentPrefix))).filter(step => by === undefined || step.by === by)
    return { result: { observedAt, total: rows.length, steps: rows.slice(0, Number(limit)), ...rest } }
   },
  })

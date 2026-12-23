@@ -1,5 +1,6 @@
 import type { Country,Currency } from './market'
 import type { DigitalFile } from './listing'
+import type { IncludedTax } from './included-tax'
 import type { TaxSnapshot } from './tax/commerce-provider'
 import type { TaxRefundAllocation } from './tax/transactions'
 import type { ShopperDetails } from './customers/checkout-details'
@@ -40,7 +41,8 @@ export type OrderPickup={
 export type Assignment={id:string;assigneeId:string|null;by:string;at:string}
 export type OrderNote={id:string;text:string;by:string;at:string;redaction?:{by:string;at:string;reason:string}}
 export type ManualPayment={label:string;method:'cash'|'check'|'bank_transfer'|'other';amountCents:number;receivedOn:string;reference?:string;by:string;at:string}
-export type Payment={source?:'stripe';sessionId:string;intentId:string;paidAt:string}|{source:'staff';label:string;sessionId?:never;intentId?:never;paidAt:string}|{source:'store_credit';remainingCreditCents:number;sessionId?:never;intentId?:never;paidAt:string}
+/** `feeCents` is what Stripe kept, read from Stripe after the payment; null when it took the fee in another currency. */
+export type Payment={source?:'stripe';sessionId:string;intentId:string;paidAt:string;feeCents?:number|null}|{source:'staff';label:string;sessionId?:never;intentId?:never;paidAt:string}|{source:'store_credit';remainingCreditCents:number;sessionId?:never;intentId?:never;paidAt:string}
 export type SubstitutionLine=Pick<Extract<Line, {itemId:string}>,'sku'|'itemId'|'name'|'quantity'|'unitCents'>
 export type SubstitutionChange={original:SubstitutionLine;replacement:SubstitutionLine}
 export type Substitution={
@@ -52,7 +54,7 @@ export type Substitution={
 )
 /** A paid order another shop took and this one fulfils. Its tax and discount are what the customer paid there. */
 export type MovedFrom={system:string;recordId?:string;discountCents:number;taxCents:number|null}
-export type Order={movedFrom?:MovedFrom;bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off';refusal?:MailRefusal};trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:Currency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[]}
+export type Order={movedFrom?:MovedFrom;bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;includedTax?:IncludedTax;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off';refusal?:MailRefusal};trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:Currency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[]}
 // Imported history, staff-recorded sales and store-credit orders carry no processor payment confirmation.
 export function hasReceipt(order: Order): order is Order & { payment: Extract<Payment, { sessionId: string }> } {
  return !!order.payment && typeof order.payment.sessionId === 'string'

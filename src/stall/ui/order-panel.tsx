@@ -9,8 +9,10 @@ import { money as inCurrency } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
 import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund } from './order-status'
-import { parcelQuantity, RecoverForm, remainingQuantity, ShipForm } from './order-forms'
+import { CancelForm, parcelQuantity, RecoverForm, remainingQuantity, ShipForm } from './order-forms'
+import { includedTaxLine } from '../included-tax'
 import { caseRefundDraft, type ShipmentLine } from '../model'
+import { orderSums } from '../order-sums'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
 import { OrderAssignment } from './order-assignment'
@@ -168,7 +170,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
   const hasPhysical = order.lines.some(line => !line.digitalFile)
   const shipmentDraft = order.shipment?.status === 'draft'
   const activeParcel = shipmentDraft || order.shipment?.status === 'pending'
-  const canPrepare = can('shipment.prepare')
+  const canPrepare = can('shipment.prepare'), sums = orderSums(order)
   return <>
     <div className="st-panel-customer"><div><h3>{details?.name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{details?.name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
     <NextStep order={order} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
@@ -178,12 +180,15 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
     <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : order.confirmation.refusal ? '' : `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
     <UnsentMail order={order} busy={busy} run={run} canApprove={canApprove} />
     <section className="st-panel-block st-sums">
-      <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(order.shippingCents ?? 0)}</span></p>
+      <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(sums.shippingCents)}</span></p>
+      {!!sums.discountCents && <p><span>Discount</span><span className="st-money">−{money(sums.discountCents)}</span></p>}
       {order.shipping?.estimate && <p className="st-small">Estimated delivery at checkout {deliveryEstimateLabel(order.shipping.estimate)}</p>}
       {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ${placeName(order.shipping.country ?? 'US', order.shipping.postalCode)}`, !!order.shipping.profiles.length && `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}
       {order.tax&&<><p><span>Sales tax</span><span className="st-money">{money(order.tax.taxCents)}</span></p><details><summary>Tax calculation and transaction</summary><dl className="st-definition"><div><dt>Calculation</dt><dd>{order.tax.calculationId}</dd></div><div><dt>Tax transaction</dt><dd>{order.tax.transactionId??'Awaiting original transaction evidence'}</dd></div></dl></details></>}
-      {order.movedFrom&&<>{!!order.movedFrom.discountCents&&<p><span>Discount</span><span className="st-money">−{money(order.movedFrom.discountCents)}</span></p>}{!!order.movedFrom.taxCents&&<p><span>{taxName} collected in {order.movedFrom.system}</span><span className="st-money">{money(order.movedFrom.taxCents)}</span></p>}<p className="st-small">Moved from {order.movedFrom.system}{order.movedFrom.recordId&&` order ${order.movedFrom.recordId}`}. The payment is there, so refund it there and record the refund here.</p></>}
+      {order.movedFrom&&<>{!!order.movedFrom.taxCents&&<p><span>{taxName} collected in {order.movedFrom.system}</span><span className="st-money">{money(order.movedFrom.taxCents)}</span></p>}<p className="st-small">Moved from {order.movedFrom.system}{order.movedFrom.recordId&&` order ${order.movedFrom.recordId}`}. The payment is there, so refund it there and record the refund here.</p></>}
       <p><span>Order total · {order.currency.toUpperCase()}</span><strong>{money(order.totalCents)}</strong></p>
+      {order.includedTax && <p className="st-small">{includedTaxLine(order.includedTax, order.totalCents, money)}</p>}
+      {!!order.payment?.sessionId && typeof order.payment.feeCents === 'number' && <p><span>Stripe’s fee</span><span className="st-money">−{money(order.payment.feeCents)}</span></p>}
       <p><span>Payment</span><span>{order.payment?.source==='staff' ? `Recorded ${shortTime(order.payment.paidAt)}` : order.payment ? `Paid ${shortTime(order.payment.paidAt)} · ${order.payment.source==='store_credit'?'Store credit':'Stripe'}` : order.bankTransferArchived ? 'Historical unpaid bank transfer' : order.bankTransfer ? 'Awaiting bank transfer' : humanLabel(order.status)}</span></p>
       {order.payment?.source==='staff'&&<p className="st-small">{staffPaymentLabel}</p>}
       {order.manualPayment&&<p><span>{order.manualPayment.method.replace('_',' ')} · received {order.manualPayment.receivedOn}</span><span>{order.manualPayment.reference}</span></p>}
@@ -211,6 +216,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, footer }: Or
     {footer}
     <details className="st-more"><summary>More actions</summary>
       {!!order.payment && can('refund.prepare') && !caseRefundDraft(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
+      {!!order.payment && can('order.cancel') && !order.erasedAt && !order.movedFrom && !order.shipment && !order.pickup && !order.refunds.some(refund => ['draft', 'pending', 'succeeded'].includes(refund.status)) && <details><summary>Cancel this order</summary><CancelForm order={order} busy={busy} run={run} /></details>}
       {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />
     </details>

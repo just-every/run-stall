@@ -26,6 +26,12 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
   calls.push({path:url.pathname,method:request.method,query:url.search});
   if(request.method==='GET') {
    if(url.pathname==='/v1/balance') return Response.json({object:'balance',available:[],pending:[]});
+   if(url.pathname.startsWith('/v1/payment_intents/')) {
+    // What Stripe kept of the payment is on its balance transaction, once booked: here 1.7% and 30 cents.
+    const id=url.pathname.split('/').at(-1),paid=[...sessions.values()].find(value=>value.payment_intent===id);
+    assert.ok(paid);assert.equal(url.searchParams.get('expand[]'),'latest_charge.balance_transaction');
+    return Response.json({id,object:'payment_intent',latest_charge:{object:'charge',balance_transaction:{object:'balance_transaction',currency,fee:Math.round(paid.amount_total*0.017)+30}}});
+   }
    if(['/v1/checkout/sessions','/v1/refunds'].includes(url.pathname)) {
     let values=[...(url.pathname==='/v1/refunds'?refunds:sessions).values()].reverse();
     if(url.searchParams.has('payment_intent'))values=values.filter(value=>value.payment_intent===url.searchParams.get('payment_intent'));

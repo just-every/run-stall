@@ -12,7 +12,7 @@ Customers select products at `/shop`, enter their email, select **Review order**
 | --- | --- |
 | **checkout pending** or **awaiting payment** | Payment is not confirmed. Use **Reconcile** to check the existing Stripe operation. |
 | **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. |
-| **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier and reconcile, or review a replacement offer when zero units were reserved. |
+| **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier and reconcile, review a replacement offer when zero units were reserved, or [cancel the order](#cancel-an-order-you-cannot-send). |
 | **reserved** | The paid order's stock is reserved in Pier. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping in Stall. |
 | **shipped** | Pier has confirmed dispatch. Review shipping or prepare a partial refund. |
 
@@ -44,13 +44,23 @@ Before preparing or approving, Stall checks Pier for an existing dispatch. An or
 3. The shopper signs in at `/order` with their verified order email and selects **Accept replacement**. If stock or price changed, review a new offer in the order desk.
 4. The **Replacement shipment draft** shows the goods the shopper accepted and when Pier stock was rechecked. Staff use this record to arrange reservation and fulfillment.
 
+## Cancel an order you cannot send
+
+When two buyers pay for the last piece at once, one order becomes a **shortfall**. If you cannot fill it:
+
+1. Open **More actions → Cancel this order**, enter the **Reason the customer will read** and select **Cancel order and prepare refund**.
+2. Read the refund. It covers the whole payment, postage included. Select **Approve … refund · revision …**.
+3. In Pier, open the order under **Sales orders** and select **Cancel unshipped demand and release reservations**. Until then a backorder there can claim the next stock you receive.
+
+This works for any paid order that has not been sent. Stall checks Pier first and refuses if a parcel has left. The reason shows on the customer's order page. Stall sends no mail about it, so write to the customer yourself.
+
 ## Refund one line
 
-Refunds require a paid order with confirmed shipping. The desk prepares a partial refund for one line and quantity; the amount must be less than the order total.
+These refunds require a paid order with confirmed shipping. Choose **Purchased items** for one line and quantity, **Shipping only** for postage, or **Goodwill** for any other amount. Together they cannot exceed what the customer paid. For a parcel that never came, one **Goodwill** refund of the order total returns the items and the postage. If Stripe Tax recorded sales tax on the order, refund the items and then the postage instead, because goodwill leaves that tax unchanged.
 
-1. Open **More actions → Prepare a one-line partial refund** on the shipped order.
-2. Choose **Order line**, enter **Refund quantity** and a **Reason**, and inspect **Refund · …**. Stall checks the remaining unrefunded quantity and paid amount.
-3. Select **Prepare partial refund**, then review the saved line, quantity, reason and amount.
+1. Open **More actions → Prepare a refund** on the shipped order.
+2. Choose the **Refund type** and **Order line**, enter **Refund quantity** and a **Reason**, and inspect **Refund · …**. Stall checks the remaining unrefunded quantity and paid amount.
+3. Select **Prepare refund**, then review the saved line, quantity, reason and amount.
 4. Select **Approve … refund · revision …**. This records your approval and asks Stripe for that refund.
 5. Check the refund state. **succeeded** confirms completion. Use reconciliation to retrieve a pending operation's latest result; resolve a pending refund before preparing another. For **failed** or **canceled**, inspect the existing operation in Stripe before deciding whether to prepare another refund.
 

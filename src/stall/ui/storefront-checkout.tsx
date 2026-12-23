@@ -26,6 +26,7 @@ type Review = {
     shippingCents: number
     taxStatus: string
     taxCents: number
+    includedTax?: string
     payableCents: number
     paymentMethod?: 'bank_transfer'
   }
@@ -272,8 +273,9 @@ function ReviewedOrder({ data, heading }: { data: Review['review']; heading: Rea
     <div className="st-row"><span>Gift cards · unavailable</span><strong>{money(data.giftCardCents)}</strong></div>
     <div className="st-row"><span>Shipping · {data.shipping.service.name}</span><strong>{money(data.shippingCents)}</strong></div>
     {data.shipping.estimate && <p className="st-small">Estimated delivery {deliveryEstimateLabel(data.shipping.estimate)}</p>}
-    <div className="st-row"><span>Tax · {data.taxStatus === 'calculated' ? 'calculated' : 'no tax recorded'}</span><strong>{money(data.taxCents)}</strong></div>
+    {!data.includedTax && <div className="st-row"><span>Tax · {data.taxStatus === 'calculated' ? 'calculated' : 'no tax recorded'}</span><strong>{money(data.taxCents)}</strong></div>}
     <div className="st-total"><span>Total · {currencyCode}</span><strong>{money(data.payableCents)}</strong></div>
+    {data.includedTax && <p className="st-small">{data.includedTax}</p>}
     <p className="st-small">{data.paymentMethod === 'bank_transfer'
       ? 'Transfer instructions appear after you place your order. The shop records receipt before preparing your order.'
       : 'Payment opens on Stripe’s secure checkout. Your order is confirmed after payment is verified.'}</p>

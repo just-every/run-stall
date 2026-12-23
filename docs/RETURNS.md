@@ -20,6 +20,10 @@ A signed-in account (the verified native email) or a private order link opens on
 
 With `returns:request`, a signed Business agent can record a cancellation or return that a customer asked for in a support message, under the same rules as the order page. The case says that the shop's agent recorded it. It decides nothing. See [Answer a customer's order question](agents.md#answer-a-customers-order-question).
 
+## Cancel from the shop
+
+An owner or administrator can cancel a paid, unsent order from its panel under **More actions → Cancel this order**. It records an accepted cancellation with the shop's reason and drafts the whole refund in one step. The case says the shop opened it. If the customer already asked to cancel, their request is accepted instead.
+
 ## Refund a cancellation
 
 On an accepted cancellation in `/app#requests`, prepare the refund, then review and approve it on the order. It returns the whole payment, including shipping and tax. Stall checks Pier again at both steps and refuses the refund if goods have left; use a return or refund the items instead. Stall cannot release the stock Pier still holds for the order, so release it in Pier before you approve. A payment that is already partly refunded cannot use this refund and needs its remainder settled by a person.

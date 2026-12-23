@@ -42,6 +42,10 @@ Use **Products** to [prepare and publish each product](PRODUCTS.md), or use **Mo
 4. At **Shop desk → Orders**, select **Reconcile** when it shows (it appears only while payment, stock or a provider result is still pending). Continue when the order is **reserved**. Resolve a **shortfall** in Pier, then reconcile the same order.
 5. Prepare a shipping reference, review the saved draft and approve shipping. Check for **shipped**, then try a one-line partial refund. The [orders guide](ORDERS.md) explains each step and pending results.
 
+A test order holds real stock in Pier. If you do not send it, [cancel it and release its stock in Pier](ORDERS.md#cancel-an-order-you-cannot-send). Do this before you change to your live Stripe key, because a live key cannot refund a test payment.
+
+A shop running on your own computer sends no mail, and customers cannot reach it. The order says **outbound mail is off**. Deploy the shop before you open it.
+
 Before relying on the installation, [save a private backup](BACKUP-RESTORE.md). For hosting, see [Deploy your shop](../README.md#deploy-your-shop); a workers.dev origin is sufficient.
 
 ## Business time

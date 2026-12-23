@@ -59,6 +59,20 @@ test('Stall MCP challenges anonymous clients and offers its declared catalog rea
  assert.equal(first.products[0].hasDraft, true)
  assert.equal(first.products[0].unitCents, 1500)
 
+ // The owner may let one credential read the sales report and the work list. It still sends, pays and publishes nothing.
+ await shop.api('/api/stall/agent-token', { reports: 'yes' }, { status: 400 })
+ const reports = await shop.api('/api/stall/agent-token', { reports: true })
+ const elected = (await (await rpc(shop, 'tools/list', {}, reports.token)).json()).result.tools.map(tool => tool.name)
+ assert.deepEqual(elected, ['stall.catalog.list', 'stall.catalog.read', 'stall.sales.reconcile', 'stall.work.list'])
+ assert.deepEqual([reports.tools, grant.tools], [elected, names])
+ const read = async (name, args) => (await (await rpc(shop, 'tools/call', { name, arguments: args }, reports.token)).json()).result
+ assert.equal((await read('stall.sales.reconcile', { from: '2026-12-01', to: '2026-12-07' })).isError, false)
+ assert.equal((await read('stall.work.list', {})).structuredContent.total, 0)
+ for (const name of ['stall.shipment.dispatch', 'stall.catalog.publish', 'stall.sales.export', 'stall.order.find']) assert.equal((await rpc(shop, 'tools/call', { name, arguments: {} }, reports.token)).status, 403)
+ assert.deepEqual((await shop.api('/api/stall/agent-token')).grants.map(row => row.reports).sort(), [false, true])
+ await shop.api('/api/stall/agent-token/revoke', { grantId: reports.id })
+ assert.equal((await rpc(shop, 'tools/list', {}, reports.token)).status, 401)
+
  await shop.api('/api/stall/agent-token/revoke', { grantId: grant.id })
  assert.equal((await rpc(shop, 'tools/list', {}, grant.token)).status, 401)
  t.diagnostic('Catalog reads returned the stored drafts, and a revoked grant returned 401')

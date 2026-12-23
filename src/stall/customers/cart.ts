@@ -14,7 +14,8 @@ import { checkoutDownloadCookie } from '../downloads'
 import { purchasePromotion } from '../promotions/eligibility'
 import { promotionCode } from '../promotions/model'
 import { customerCommit,customerSessionGuard,requireProvenEmail } from './account'
-import { adjectives,countryName,currencyCode,delivers,shipsTo,shopCurrency } from '../market'
+import { includedTaxLine,includedTaxTo } from '../included-tax'
+import { adjectives,countryName,currencyCode,delivers,money,shipsTo,shopCurrency } from '../market'
 import { creditBalance } from './balances'
 import { paidCheckoutResult } from '../payments'
 import { readOrder } from '../store'
@@ -123,7 +124,8 @@ export async function cartQuote(env:Bindings,ctx:CartContext,row:NativeCart) {
  }
  const bankTransfer=value.paymentMethod==='bank_transfer'
  if(bankTransfer&&!await bankTransferAvailable(env))fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for this checkout.',409)
- const shopper=details?{...value.shopper,fieldsRevision:details.fieldsRevision}:undefined,review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,totalCents,payableCents:credit?0:totalCents,...(bankTransfer?{paymentMethod:'bank_transfer' as const}:{}),shopper:details,promotion:promotion?.snapshot??null,...(credit?{storeCredit:{appliedCents:totalCents,remainingCents:credit.creditCents-totalCents}}:{})}
+ const held=includedTaxTo(priced.shipping.country).includedTax
+ const shopper=details?{...value.shopper,fieldsRevision:details.fieldsRevision}:undefined,review={cartId:row.id,revision:row.revision,customerEmail,lines:priced.lines,shipping:priced.shipping,subtotalCents:priced.totalCents-priced.shippingCents,discountCents:promotion?.discountCents??0,giftCardCents:0,giftCardsStatus:'not_available',shippingCents:priced.shippingCents,taxStatus:tax?'calculated':'no_tax_recorded',taxCents:tax?.taxCents??0,...(held?{includedTax:includedTaxLine(held,totalCents,cents=>money(cents))}:{}),totalCents,payableCents:credit?0:totalCents,...(bankTransfer?{paymentMethod:'bank_transfer' as const}:{}),shopper:details,promotion:promotion?.snapshot??null,...(credit?{storeCredit:{appliedCents:totalCents,remainingCents:credit.creditCents-totalCents}}:{})}
  return {review,credit,digest:await digest(JSON.stringify(credit?{review,credit}:review)),intent:{...(bankTransfer?{paymentMethod:'bank_transfer' as const}:{}),...(tax?{taxQuoteId:tax.quoteId}:{}),customerEmail,lines:selected,shipping:{service:priced.shipping.service.code,...(priced.shipping.country?{country:priced.shipping.country}:{}),postalCode:priced.shipping.postalCode,quote:priced.shipping.quote},...(shopper?{shopper}:{}),...(value.promotionCode?{promotionCode:value.promotionCode}:{})}}
 }
 async function review(env:Bindings,ctx:CartContext,p:any) {

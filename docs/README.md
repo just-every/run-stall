@@ -1,6 +1,6 @@
 # Stall guides
 
-Stall is a shop of your own for a US maker or small shop whose stock lives in Pier. Customers pay through your Stripe account; you manage products, orders, shipping and refunds at the Shop desk.
+Stall is a shop of your own for a maker or small shop whose stock lives in Pier. It starts in US dollars; an Australian or New Zealand shop [sets its currency, delivery countries and GST](EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries) before its first price. Customers pay through your Stripe account; you manage products, orders, shipping and refunds at the Shop desk.
 
 | Start here | What it covers |
 | --- | --- |

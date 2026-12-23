@@ -2,7 +2,7 @@
 
 ![Stall](public/brand/mark.svg)
 
-Your stall never closes. Stall is a free, open source online shop for US makers and small shops whose stock lives in [Pier](https://github.com/just-every/run-pier). Today it publishes products, takes US dollar payments through your own Stripe Checkout or an optional bank transfer, reserves stock in Pier, ships and makes partial refunds, with a recorded approval at each step. The [product contract](CONTRACT.md) is the Shopify replacement it is being built towards; [first-release scope](ACCEPTANCE.md) is what runs now. MIT licensed.
+Your stall never closes. Stall is a free, open source online shop for makers and small shops whose stock lives in [Pier](https://github.com/just-every/run-pier). It sells in US dollars within the United States, or in [Australian or New Zealand dollars](docs/EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries) with GST in the prices. Today it publishes products, takes payments through your own Stripe Checkout or an optional bank transfer, reserves stock in Pier, ships and makes partial refunds, with a recorded approval at each step. The [product contract](CONTRACT.md) is the Shopify replacement it is being built towards; [first-release scope](ACCEPTANCE.md) is what runs now. MIT licensed.
 
 [Read the owner guides](docs/README.md): [getting started](docs/GETTING-STARTED.md), [products](docs/PRODUCTS.md), [orders, shipping and refunds](docs/ORDERS.md), [Shopify and WooCommerce move-in](docs/MOVE-IN.md), and [backup and restore](docs/BACKUP-RESTORE.md).
 
@@ -55,7 +55,7 @@ bottle shop to exercise those steps locally.
 
 ## Agent preparation and data
 
-The owner chooses the lifetime of a personal preparation credential in **Settings → Agent access**, copies it once into their agent's secret store and can revoke it there. [The agent API](docs/COMMANDS.md) prepares product, shipment and refund drafts and proposes same-price stock substitutions. It cannot approve, export, erase, restore, grant access or spend. Approvals of personal drafts require a current native human session and the exact reviewed revision.
+The owner chooses the lifetime of a personal preparation credential in **Settings → Agent access**, copies it once into their agent's secret store and can revoke it there. [The agent API](docs/COMMANDS.md) prepares product, shipment and refund drafts and proposes same-price stock substitutions. The owner can also let it read the sales report and today's work list. It cannot approve, export, erase, restore, grant access or spend. Approvals of personal drafts require a current native human session and the exact reviewed revision.
 
 In **Settings → Your installation, your data**, export a private archive or restore one into an empty installation. The [backup and restore guide](docs/BACKUP-RESTORE.md) covers the desk controls, archive contents and customer erasure. CLI backups also work; stop the app first:
 

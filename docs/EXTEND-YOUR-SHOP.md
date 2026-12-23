@@ -43,8 +43,30 @@ the old promotions and create new ones.
 
 Outside US dollars, Pier reserves and dispatches the stock without a price or
 payment, because it keeps sales in US dollars. Stripe Tax and store credit are
-also US-dollar only and refuse to start. Stall records no GST and its receipt is
-not a tax invoice.
+also US-dollar only and refuse to start.
+
+### Prices that already hold GST
+
+If the shop charges GST inside its prices, name it in the same `market`:
+
+```json
+"market": {
+  "currency": "aud",
+  "shipsTo": ["AU", "NZ"],
+  "includedTax": { "name": "GST", "percent": 10, "number": "ABN 12 345 678 901" }
+}
+```
+
+No price changes. Each new order delivered in the shop's home country records the
+GST inside its total, goods and postage together, and an order sent abroad records
+none. Name other `countries` only if they are charged it too. The checkout, order
+mail and Shop desk show the amount, and the customer's PDF receipt becomes a tax
+invoice with the shop's name and `number`. Reports and the agent's sales tools
+count the GST left after refunds. Orders placed before the change keep what they
+recorded. Leave `includedTax` out if the shop is not registered for GST.
+
+Stall applies one rate to the whole order. It does not handle GST-free products,
+file a return or pay the tax office. Ask an accountant which sales need GST.
 
 Give a new shop its time zone in the setup answers, as `company.timeZone` with an
 IANA name such as `Australia/Melbourne`. When `company` leaves it out, setup uses

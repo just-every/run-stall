@@ -15,14 +15,28 @@ const rules: Record<Country, Rules> = {
 export const currencyWords: Record<Currency, string> = { usd: 'US dollars', aud: 'Australian dollars', nzd: 'New Zealand dollars' }
 const currencies: Currency[] = ['usd', 'aud', 'nzd'], destinations: Country[] = ['US', 'AU', 'NZ']
 
-function market(input: { currency?: string; shipsTo?: string[] } = {}) {
+/** A tax the shop's prices already hold, such as GST. It applies to deliveries in `countries` and is shown under the seller's `number`. */
+type TaxInPrices = { name: string; percent: number; number: string; countries: Country[] }
+type MarketFile = { currency?: string; shipsTo?: string[]; includedTax?: Partial<TaxInPrices> }
+
+function taxInside({ includedTax: tax, currency }: MarketFile, shipsTo: Country[]): TaxInPrices | undefined {
+ if (tax === undefined) return
+ const words = (value: unknown, limit: number) => typeof value === 'string' && !!value.trim() && value.length <= limit
+ const { name, percent, number, countries = [shipsTo[0]] } = tax
+ if (currency === undefined || currency === 'usd') throw Error('src/branding.json market.includedTax is for prices that already hold a tax. US prices do not: use Stripe Tax.')
+ if (!words(name, 20) || !words(number, 60) || typeof percent !== 'number' || !(percent > 0 && percent <= 50) || !Array.isArray(countries) || !countries.length || countries.some(code => !shipsTo.includes(code)))
+  throw Error('src/branding.json market.includedTax needs a name such as "GST", a percent above 0, the seller\'s tax number as customers should read it, and optional countries from market.shipsTo.')
+ return { name: name!, percent, number: number!, countries }
+}
+
+function market(input: MarketFile = {}) {
  const { currency = 'usd', shipsTo = ['US'] } = input
  if (!currencies.includes(currency as Currency)) throw Error(`src/branding.json market.currency must be one of ${currencies.join(', ')}.`)
  if (!Array.isArray(shipsTo) || !shipsTo.length || new Set(shipsTo).size !== shipsTo.length || shipsTo.some(code => !destinations.includes(code as Country)))
   throw Error(`src/branding.json market.shipsTo must list each delivery country once, home first, from ${destinations.join(', ')}.`)
- return { currency: currency as Currency, shipsTo: shipsTo as Country[] }
+ return { currency: currency as Currency, shipsTo: shipsTo as Country[], taxInPrices: taxInside(input, shipsTo as Country[]) }
 }
-export const { currency: shopCurrency, shipsTo } = market((branding as { market?: { currency?: string; shipsTo?: string[] } }).market)
+export const { currency: shopCurrency, shipsTo, taxInPrices } = market((branding as { market?: MarketFile }).market)
 export const currencyCode = shopCurrency.toUpperCase()
 export const homeCountry = shipsTo[0]
 /** A US shop's customers may also keep a Canadian address in their address book. */

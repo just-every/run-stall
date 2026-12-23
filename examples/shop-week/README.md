@@ -51,7 +51,9 @@ Create `test-results` first. The week always starts next Monday.
 | Owed to customers | $594.60: nine unsent orders $522.60, Elin's refund $18.00, Gus's claim $54.00 |
 | Restock first | Sand jug: none left and one owed. Oak spoon: 4 left, 8 sold. Blue mug: 5 left, 25 sold |
 
-Item costs and payment fees are not in these figures.
+Item costs are not in these figures. Stripe's fees are not either: this test does not
+run the minute's job that reads them, so the report counts all 50 orders in
+`cardOrdersWithoutFee`.
 
 ## Try another agent on it
 

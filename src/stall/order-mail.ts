@@ -4,6 +4,8 @@ import { digest } from './access'
 import { readOrder, saveOrder } from './store'
 import { shopName } from './storefront-brand'
 import { inShopCurrency, money, namesCountry } from './market'
+import { includedTaxLine } from './included-tax'
+import { orderSums } from './order-sums'
 import { stopCodes, type MailRefusal } from './order-notices'
 import { type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
@@ -13,13 +15,13 @@ export const lineDetail = (line: Line, currency: string) => [...(line.variant ? 
  ...(line.personalization ?? []).map(answer => `${answer.label}: ${answer.value}${answer.addOnCents ? ` (+${money(answer.addOnCents, currency)} each)` : ''}`)]
 /** One plain-text confirmation once payment is verified. Durable outbox, delivery and bounce evidence belong to MAIL-001. */
 export function confirmationText(order: Order) {
- const promotion=order.bankTransfer?order.promotion:undefined
- const shippingCents=(order.shippingCents??0)+(promotion?.shippingDiscountCents??0)
+ const { shippingCents, discountCents } = orderSums(order), tax = order.includedTax
  const amount = (cents: number) => money(cents, order.currency)
  // "$" alone reads as Australian dollars to an Australian buyer.
  const named = namesCountry && order.currency === 'usd' && inShopCurrency(order) ? ' USD' : ''
  return [shopName === 'Stall' ? 'Thank you. Your payment is confirmed.' : `Thank you for shopping with ${shopName}. Your payment is confirmed.`, '', ...order.lines.flatMap(line => [`${line.quantity} × ${line.name} — ${amount(line.quantity * line.unitCents)}`, ...lineDetail(line, order.currency).map(detail => `   ${detail}`)]),
-  '', `Shipping: ${amount(shippingCents)}`, ...(promotion?[`Discount: ${amount(-promotion.discountCents)}`]:[]), `Total: ${amount(order.totalCents)}${named}`,
+  '', `Shipping: ${amount(shippingCents)}`, ...(discountCents ? [`Discount: ${amount(-discountCents)}`] : []), ...(order.tax?.taxCents ? [`Sales tax: ${amount(order.tax.taxCents)}`] : []), `Total: ${amount(order.totalCents)}${named}`,
+  ...(tax ? [includedTaxLine(tax, order.totalCents, amount), `${shopName}, ${tax.number}`] : []),
   ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${amount(order.totalCents)}`, `Store credit remaining after purchase: ${amount(order.payment.remainingCreditCents)}`] : [])].join('\n')
 }
 /** What an earlier order mail to this mailbox was told, when that was to stop. The quotes keep a customer's own text from matching. */
@@ -52,7 +54,9 @@ export async function sendPickupReady(env: Bindings, order: Order): Promise<Pick
    '', `Order: ${order.id}`,
   ].filter(entry => entry !== undefined).join('\n')
   const result = await deliver(env, order, { deliveryId: `stall-pickup-ready-${order.id}`, subject: 'Your order is ready for pickup', text, html: plainHtml(text) })
-  if (result.status === 'accepted' || result.status === 'development') return { notice: 'sent' }
+  if (result.status === 'accepted') return { notice: 'sent' }
+  // A shop on the owner's computer sends no mail, so the customer was not told.
+  if (result.status === 'development') return { notice: 'off' }
   return result.status === 'uncertain' ? { notice: 'uncertain' } : { notice: 'failed', ...(result.refusal ? { refusal: result.refusal } : {}) }
  } catch {
   return { notice: 'uncertain' }
@@ -67,7 +71,8 @@ export async function sendConfirmation(env: Bindings, order: Order): Promise<Ord
   if (sender && env.MAIL_FROM) {
    const text = confirmationText(order), html = `<pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`
    const result = await deliver(env, order, { deliveryId: `stall-confirmation-${order.id}`, subject: shopName === 'Stall' ? 'Your order is confirmed' : `Your ${shopName} order is confirmed`, text, html })
-   if (result.status === 'accepted' || result.status === 'development') status = 'sent'
+   if (result.status === 'accepted') status = 'sent'
+   off = result.status === 'development'
    refusal = result.refusal
   }
  } catch { /* The order stays paid; the recorded status shows the notice did not go out. */ }

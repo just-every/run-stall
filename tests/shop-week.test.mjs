@@ -82,6 +82,7 @@ test('An agent runs a shop for a week from its tools and tells the owner what so
  const thursday = await morning('Thu')
  const friday = await morning('Fri')
  const soldOut = week.orders.filter(([, , items]) => items['JUG-SAND']).at(-1)[1]
+ assert.ok(friday.list.steps.every(step => !('test' in step)), 'orders paid with real money carry no test mark')
  for (const { after } of [thursday, friday]) assert.deepEqual(people(after), [['resolve_shortfall', soldOut], ['resolve_claim', week.lostParcel.who]])
  assert.equal(friday.list.steps.filter(step => step.do === 'accept_return').length, 1)
 
