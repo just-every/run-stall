@@ -52,8 +52,15 @@ export function sendableNotices(order: MailedOrder) {
  const notices = orderNotices(order)
  if (order.erasedAt || !order.customerEmail || notices.some(entry => isStop(entry.refusal))) return []
  return notices.filter(entry => entry.status === 'not_sent' && (canWait(entry.refusal) || entry.byAgent)
-  && (entry.notice !== 'tracking' || (entry.tracked && !order.trackingMailRestored))
+  && (entry.notice !== 'tracking' || ((entry.tracked || !entry.byAgent) && !order.trackingMailRestored))
   && (entry.notice !== 'pickup' || order.status === 'reserved'))
+}
+
+/** Parcels Pier holds no tracking for, so Stall wrote to nobody. Their reference is what someone typed, often
+ * the carrier and number, so a person reads it and may send it. Stall never does so by itself. */
+export function untoldParcels(order: MailedOrder) {
+ if (order.erasedAt || !order.customerEmail || order.trackingMailRestored || orderNotices(order).some(entry => isStop(entry.refusal))) return []
+ return (order.shipment?.dispatches ?? []).filter(dispatch => !dispatch.trackingNotice && !dispatch.tracking.some(entry => entry.trackingCode || entry.trackingUrl))
 }
 
 /** The same record for an agent: what the customer was told, and what happens next when they were not. */

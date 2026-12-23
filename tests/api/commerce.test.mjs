@@ -43,6 +43,18 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   assert.equal(result.shipment.dispatches[0].trackingNotice,undefined);
   assert.equal(messages().length,0);
 
+  // A number typed by hand is only a reference: Stall stays quiet until a person sends it, once.
+  const typed=await paid('typed@example.test',1);
+  dispatch(typed.native,'pier-typed','USPS 9400 1000');
+  const shipped=await h.command('order.reconcile',{orderId:typed.id});
+  assert.equal(shipped.shipment.dispatches[0].trackingNotice,undefined);
+  const tell={orderId:typed.id,notice:'tracking',dispatchId:'pier-typed'};
+  const told=await h.command('order.mail.send',{...tell,revision:shipped.revision});
+  assert.equal(told.shipment.dispatches[0].trackingNotice.status,'submitted');
+  const wrote=h.messages.filter(message=>[message.to].flat().includes('typed@example.test')&&message.subject==='Your order is on its way');
+  assert.deepEqual(wrote.map(message=>message.text),['Your shipment USPS 9400 1000 is on its way.']);
+  assert.equal((await h.command('order.mail.send',{...tell,revision:told.revision},{status:409})).error.code,'MAIL_NOT_WAITING');
+
   first.tracking=[{carton:1,trackingCode:'TRACK-ONE',trackingUrl:'https://carrier.example.test/one?shipment=1&carton=1'},{carton:2,trackingCode:'TRACK-ONE-B',trackingUrl:'http://carrier.example.test/invalid'}];
   result=await reconcile();
   assert.equal(result.shipment.dispatches[0].trackingNotice.status,'submitted');
