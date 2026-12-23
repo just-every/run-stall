@@ -26,7 +26,7 @@ export function confirmationText(order: Order) {
   ...(order.payment?.source==='store_credit' ? [`Paid with store credit: ${amount(order.totalCents)}`, `Store credit remaining after purchase: ${amount(order.payment.remainingCreditCents)}`] : [])].join('\n')
 }
 /** A guest has no account to look in. This is how they name the order and reach the shop about it. */
-export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
+export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slice(0, 8)}\nSee it, or ask to cancel, return or exchange: ${env.AUTH_ORIGIN}/order\nQuestions? Write to us: ${env.AUTH_ORIGIN}/shop/contact`
 /** How to pay a bank transfer order, sent once when it is placed: the page with the details is easily closed before the
  * money is sent. Anyone can type this address, so the mail repeats no words of the buyer. */
 export async function sendTransferInstructions(env: Bindings, order: Order, instructions: string, page: string) {

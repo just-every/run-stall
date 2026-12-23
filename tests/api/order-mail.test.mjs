@@ -42,7 +42,7 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   assert.equal(held.confirmation.status, 'sent')
 
   // A guest has only this mail: it names the order and says where to write.
-  assert.ok(h.messages.at(-1).text.endsWith(`Order: ${held.id.slice(0, 8)}\nQuestions, a cancellation or a return? Write to us: ${h.origin}/shop/contact`))
+  assert.ok(h.messages.at(-1).text.endsWith(`Order: ${held.id.slice(0, 8)}\nSee it, or ask to cancel, return or exchange: ${h.origin}/order\nQuestions? Write to us: ${h.origin}/shop/contact`))
 
   // The owner hears of each paid order once, however often Stripe repeats itself.
   const told = () => h.messages.filter(entry => entry.to === 'owner@example.test' && entry.subject.startsWith('New order')), before = told().length

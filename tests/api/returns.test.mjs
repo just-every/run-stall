@@ -170,7 +170,7 @@ test('RETURN-002: inspected quantities produce one reconciled refund on the shop
   }
   const mails=()=>h.messages.filter(message=>/^Your (return|refund|order)/.test(message.subject)).map(message=>[message.to[0],message.subject,message.text])
   await accept(await staffCase(id),order)
-  const day=new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'America/Chicago'}).format(new Date()),help=bought=>`\n\nOrder: ${bought.id.slice(0,8)}\nQuestions, a cancellation or a return? Write to us: ${h.origin}/shop/contact`
+  const day=new Intl.DateTimeFormat('en-US',{dateStyle:'long',timeZone:'America/Chicago'}).format(new Date()),help=bought=>`\n\nOrder: ${bought.id.slice(0,8)}\nSee it, or ask to cancel, return or exchange: ${h.origin}/order\nQuestions? Write to us: ${h.origin}/shop/contact`
   assert.deepEqual(mails(),[[email,'Your return is accepted',`The shop accepted your return on ${day}.\n\n2 × Blue ceramic mug\n\nYou paid for these items: $49.00\nSend the items back as the return policy describes. The shop decides about the refund once it has received and checked them.\n\nThe shop says: Please send the goods back for inspection.${help(order)}`]])
   inspect.revision=(await staffCase(id)).revision
   const prepare={caseId:id,orderId:order.id,revision:order.revision,reason:'One received mug approved after inspection.'}
