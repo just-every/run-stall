@@ -953,6 +953,9 @@ test('stock is reserved only for the delivery ZIP code the shopper was quoted',a
   const paid=await order(h,elsewhere.client_reference_id);
   assert.equal(paid.status,'paid');assert.equal(paid.reservation,undefined);assert.equal(paid.shippingDetails.address.postal_code,'90210');
   assert.equal((await h.command('order.reconcile',{orderId:paid.id},{status:409})).error.code,'DESTINATION_CHANGED');
+  // The shop gives the whole payment back from the order itself, though nothing was ever set aside for it.
+  const canceled=await h.command('order.cancel',{orderId:paid.id,revision:paid.revision,reason:'We do not deliver there.'});
+  assert.deepEqual((await h.command('refund.approve',{orderId:paid.id,revision:canceled.revision,refundId:canceled.refunds[0].id})).refunds.map(refund=>[refund.status,refund.amountCents]),[['succeeded',2950]]);
   const reviewed=await buy();
   assert.equal((await deliverWebhook(h,secret,edge.pay(reviewed.id,address('10001-2345')))).value.status,'reserved');
  }finally {await h.close();await pier.close();}

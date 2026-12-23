@@ -35,6 +35,7 @@ function Sales({ report }: { report: AnalyticsReport }) {
   ['Gross item sales', totals.grossSalesCents], ['Discounts', totals.discountsCents], ['Refunds', totals.refundsCents], ['Net item sales', totals.netSalesCents],
   ['Tax collected', totals.taxCents], ['Shipping collected', totals.shippingCollectedCents], ['Net collected', totals.netCollectedCents],
   ...(report.paidElsewhere.orders ? [['Of that, paid in another shop', report.paidElsewhere.netCollectedCents]] as [string, number][] : []),
+  ...(report.paidWithStoreCredit.orders ? [['Of that, paid with store credit', report.paidWithStoreCredit.netCollectedCents]] as [string, number][] : []),
   ['Item cost', totals.itemCostCents], ['Shipping cost', totals.shippingCostCents], ['Payment fees', totals.feesCents], ['Gift liability', totals.giftLiabilityCents], ['Contribution margin', totals.contributionMarginCents],
  ]
  return <section className="st-stack" aria-labelledby="report-sales-title"><h2 id="report-sales-title">Sales & contribution</h2><dl className="st-report-amounts">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{amount(value)}</dd></div>)}</dl><details><summary>Margin and missing costs</summary><p>Unknown amounts have no complete recorded evidence. Contribution margin is shown only when the required item costs, shipping costs and payment fees are known. Record actual order costs in <a href="#settings">Settings</a>.</p></details></section>

@@ -55,6 +55,8 @@ test('PROMO-002: two $12 credit checkouts against $20 pay once and refund once',
   assert.equal(orders.length,1);
   assert.equal(orders[0].payment.source,'store_credit');
   assert.equal(orders[0].status,'reserved');
+  const report=await h.api('/api/stall/analytics/report');
+  assert.deepEqual([report.totals.netCollectedCents,report.paidWithStoreCredit],[1200,{orders:1,netCollectedCents:1200}],'store credit does not read as new money');
   const history=await h.api('/api/stall/orders/history?orderId='+orderId);
   assert.equal(history.references.payment,undefined);
   assert.ok(history.events.some(event=>event.action==='payment.store-credit-confirmed'));
