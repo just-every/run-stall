@@ -8,6 +8,7 @@ import { orders } from '../store'
 export type Profile={name:string;tags:string[];notes:{id:string;text:string;by:string;at:string}[]}
 const optional=(value:unknown,label:string,max:number)=>value===undefined||value===''?'':text(value,label,max)
 function tags(value:any) {if(!Array.isArray(value)||value.length>50)fail('INPUT','Use at most 50 customer tags.',400);return [...new Set(value.map(v=>text(v,'Tag',40)))]}
+function oldNotes(value:any) {if(!Array.isArray(value)||value.length>20)fail('INPUT','Bring at most 20 notes for one customer.',400);return value.map(v=>text(v,'Note',2000))}
 export function directoryAuthority(a:Actor,owner=false) {requirePerson(a);authorize(a,'support');if(owner&&!['owner','admin'].includes(a.role))fail('FORBIDDEN','Only an owner or administrator may import, merge or manage customer addresses.',403)}
 async function profile(env:Bindings,id:string) {
  const r=await env.DB.prepare('SELECT * FROM st_customers WHERE id=?').bind(id).first<any>()
@@ -33,7 +34,7 @@ export async function directory(env:Bindings,a:Actor) {
 }
 function importRows(p:any) {
  if(!Array.isArray(p.rows)||!p.rows.length||p.rows.length>200)fail('INPUT','Import 1 to 200 customer rows.',400)
- return p.rows.map((r:any)=>({email:email(r.email),name:optional(r.name,'Name',200),tags:tags(r.tags??[])})) as {email:string;name:string;tags:string[]}[]
+ return p.rows.map((r:any)=>({email:email(r.email),name:optional(r.name,'Name',200),tags:tags(r.tags??[]),...(r.notes===undefined?{}:{notes:oldNotes(r.notes)})})) as {email:string;name:string;tags:string[];notes?:string[]}[]
 }
 export async function preview(env:Bindings,a:Actor,p:any) {
  directoryAuthority(a,true)
@@ -42,7 +43,7 @@ export async function preview(env:Bindings,a:Actor,p:any) {
  // An order opens a customer record with a mailbox and nothing else. Someone who
  // ordered before the old list arrived still gets the name and tags on that list.
  const blank=new Set((await env.DB.prepare("SELECT id FROM st_customers WHERE json_extract(value_json,'$.name')='' AND json_array_length(value_json,'$.tags')=0").all<{id:string}>()).results.map(r=>r.id))
- const seen=new Set<string>(),result=rows.map((row,index)=>{const known=existing.find(e=>e.email===row.email),repeated=seen.has(row.email);seen.add(row.email);return {row:index,...row,status:repeated?'duplicate':!known?'new':blank.has(known.customer_id)&&(row.name||row.tags.length)?'complete':'duplicate',...(known?{customerId:known.customer_id as string}:{})}})
+ const seen=new Set<string>(),result=rows.map((row,index)=>{const known=existing.find(e=>e.email===row.email),repeated=seen.has(row.email);seen.add(row.email);return {row:index,...row,status:repeated?'duplicate':!known?'new':blank.has(known.customer_id)&&(row.name||row.tags.length||row.notes?.length)?'complete':'duplicate',...(known?{customerId:known.customer_id as string}:{})}})
  await live(env,a)
  return {rows:result,fingerprint:await digest(JSON.stringify({rows,existing,revisions})),newCount:result.filter(r=>r.status==='new').length,completedCount:result.filter(r=>r.status==='complete').length,duplicateCount:result.filter(r=>r.status==='duplicate').length}
 }
@@ -53,12 +54,13 @@ export async function importCustomers(env:Bindings,a:Actor,p:any) {
  // Preview state is transaction-fenced. Concurrent imports cannot silently
  // overwrite a reviewed duplicate or attach an email to another profile.
  statements.push(env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN (SELECT COUNT(*) FROM st_customer_emails)=? THEN 1 ELSE 0 END').bind((await env.DB.prepare('SELECT COUNT(*) AS n FROM st_customer_emails').first<{n:number}>())!.n))
+ const kept=(notes?:string[]):Profile['notes']=>(notes??[]).map(text=>({id:crypto.randomUUID(),text,by:a.id,at:stamp}))
  for(const r of checked.rows.filter(r=>r.status==='new')) {
   const id=crypto.randomUUID()
-  statements.push(env.DB.prepare('INSERT INTO st_customers VALUES(?,?,?,?)').bind(id,crypto.randomUUID(),JSON.stringify({name:r.name,tags:r.tags,notes:[]}),stamp),env.DB.prepare('INSERT INTO st_customer_emails VALUES(?,?)').bind(r.email,id),audit(env.DB,a,id,'customer.imported'))
+  statements.push(env.DB.prepare('INSERT INTO st_customers VALUES(?,?,?,?)').bind(id,crypto.randomUUID(),JSON.stringify({name:r.name,tags:r.tags,notes:kept(r.notes)}),stamp),env.DB.prepare('INSERT INTO st_customer_emails VALUES(?,?)').bind(r.email,id),audit(env.DB,a,id,'customer.imported'))
  }
  for(const r of checked.rows.filter(r=>r.status==='complete')) {
-  statements.push(env.DB.prepare("UPDATE st_customers SET value_json=json_set(value_json,'$.name',?,'$.tags',json(?)),revision=? WHERE id=? AND json_extract(value_json,'$.name')='' AND json_array_length(value_json,'$.tags')=0").bind(r.name,JSON.stringify(r.tags),crypto.randomUUID(),r.customerId!),changed(env.DB),audit(env.DB,a,r.customerId!,'customer.imported'))
+  statements.push(env.DB.prepare("UPDATE st_customers SET value_json=json_set(value_json,'$.name',?,'$.tags',json(?),'$.notes',json(CASE WHEN json_array_length(value_json,'$.notes')=0 THEN ? ELSE json_extract(value_json,'$.notes') END)),revision=? WHERE id=? AND json_extract(value_json,'$.name')='' AND json_array_length(value_json,'$.tags')=0").bind(r.name,JSON.stringify(r.tags),JSON.stringify(kept(r.notes)),crypto.randomUUID(),r.customerId!),changed(env.DB),audit(env.DB,a,r.customerId!,'customer.imported'))
  }
  await commit(env.DB,a,statements)
  return {imported:checked.newCount,completed:checked.completedCount,duplicates:checked.duplicateCount,...await directory(env,a)}
