@@ -183,6 +183,8 @@ try {
  shopper.on('pageerror', error => errors.push(error.message))
  await shopper.goto(ready.url + '/shop')
  await addShopItem(shopper, 'Linen tee')
+ // Nothing is chosen for the shopper, and the page says what is missing.
+ await shopper.getByText('Choose a delivery option to review your order.', { exact: true }).waitFor()
  // Whoever collects an order gives an email and no address.
  await shopper.getByLabel('Email for your order', { exact: true }).fill('pickup@example.test')
  await shopper.getByRole('radio', { name: /^Local pickup/ }).check()
