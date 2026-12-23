@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { installation,archive,restore } from './harness.mjs'
 import { pierInstallation } from './pier.mjs'
+import { readCsv } from './csv-reader.mjs'
 import { stripeEdge,deliverWebhook,publish,purchase } from './network.mjs'
 
 test('reviewed historical imports preserve exact facts without live effects and belong only to a newly proven native mailbox',async()=>{
@@ -97,6 +98,11 @@ test('reviewed historical imports preserve exact facts without live effects and 
   assert.equal(business.customerOrderHistory.find(record=>record.id===imported.id).value.source.recordId,row.recordId)
   assert.equal(business.customerOrderHistory.find(record=>record.id===imported.id).value.totalCents,2800)
   assert.ok(!JSON.stringify(business).includes(erased))
+  // A shop that leaves takes the orders it once brought along, under their own numbers.
+  const past=readCsv(await (await h.request('/api/stall/exports/past-orders')).text())
+  assert.equal(past.length,business.customerOrderHistory.length)
+  const leaving=past.find(record=>record.recordId===row.recordId)
+  assert.deepEqual([leaving.source,leaving.email,leaving.totalCents,leaving.refundedCents,JSON.parse(leaving.lines)[0].quantity],['Synthetic legacy source',email,'2800','500',2])
   const lines=await archive(h),snapshot={calls:edge.calls.length,mail:h.messages.length}
   destination=await installation()
   await restore(destination,lines)

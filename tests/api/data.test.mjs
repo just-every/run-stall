@@ -657,6 +657,10 @@ test('customer consent is explicit at every HTTP capture door and privacy refusa
   assert.deepEqual([(await h.api('/api/stall/account/consent',undefined,{as:alice})).emailMarketing,(await h.api('/api/stall/account/consent',undefined,{as:alice})).smsMarketing],[false,false])
   await h.api('/api/stall/customers/consent/import',{rows:[{email:otherEmail,channel:'email',status:'subscribed'}]},{status:400})
   await h.api('/api/stall/customers/consent/import',{rows:[{email:otherEmail,channel:'email',status:'subscribed',proof:{source:'synthetic-stall-1023',at:new Date(Date.now()-86400000).toISOString(),reference:'synthetic-stall-1024'}}]})
+  // The leaving file carries each choice as given: unknown never becomes a yes.
+  const choices=async()=>new Map(readCsv(await (await h.request('/api/stall/exports/customer-book')).text()).map(person=>[person.email,[person.emailMarketing,person.smsMarketing]]))
+  let book=await choices()
+  assert.deepEqual([book.get(email),book.get(otherEmail)],[['unknown','unsubscribed'],['subscribed','unknown']])
   assert.equal((await h.api('/api/stall/account/consent',undefined,{as:bob})).emailMarketing,true)
   for(const source of ['account','checkout','newsletter','contact','popup']) {
    const path='/api/stall/'+source+'/consent'
@@ -672,6 +676,8 @@ test('customer consent is explicit at every HTTP capture door and privacy refusa
    await h.api(path,{emailMarketing:true,smsMarketing:true},{as:'',status:401})
   }
   assert.equal((await h.api('/api/stall/account/consent',undefined,{as:bob})).emailMarketing,true,'another mailbox choice is unchanged')
+  book=await choices()
+  assert.deepEqual([book.get(email),book.get(otherEmail)],[['unsubscribed','unsubscribed'],['subscribed','unknown']])
   let response=await h.request('/api/stall/privacy',{as:''}),privacy=await response.json()
   let visitor=response.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
   assert.deepEqual([privacy.mode,privacy.analyticsAllowed,privacy.advertisingAllowed],['notice_opt_out',false,false])

@@ -14,6 +14,9 @@ Supported kinds:
 | --- | --- |
 | `products` | Every product, including inactive products, with separate `current` and pending `draft` rows and their shared revision. Categories, attributes and custom fields are in the JSON `details` cell. |
 | `customers` | Contact email and order history derived from locally retained, unerased orders; order IDs, first/last order time and recorded paid/refunded totals. |
+| `customer-book` | Everyone in the customer directory, whether or not they ordered here: name, tags, email and SMS marketing choice (`subscribed`, `unsubscribed` or `unknown`) with its time, goodwill credit, gift balance and saved addresses. |
+| `past-orders` | Every order brought from another service, with its original number, totals, address, lines and recorded refunds. These orders are not in `orders`. |
+| `reviews` | Every review with its product, rating, text, reviewer, date, reply, whether shoppers see it, and picture links. |
 | `orders` | Every order, including incomplete checkouts, with retained delivery details and nested local payment, reservation, shipment and refund records. |
 | `lines` | Every purchased line, its order ID, one-based line number, original SKU/name/description (when retained)/item ID, quantity and prices. |
 | `payments` | Locally confirmed Stripe payments or explicitly staff-recorded payments, with source, method, received date, optional reference, recorded author and label. Stripe payments retain their session/intent references. Staff records have no processor reference. Store credit uses source `store_credit` and records `remainingCreditCents` on the original receipt. |
@@ -71,8 +74,9 @@ remove exactly one only from cells covered by these rules when recovering raw
 text. Spreadsheet import settings may display or preserve the apostrophe. JSON
 preserves original text without spreadsheet escaping.
 
-Customer rows are derived contacts, not registered accounts or an independent
-customer book. No marketing consent or lawful basis is inferred. Erased contact
+The `customers` rows are derived contacts, not registered accounts or an independent
+customer book; use `customer-book` for that. No marketing consent or lawful basis is inferred:
+a mailbox with no recorded choice is `unknown`, and a refusal always wins. Erased contact
 details are not reconstructed; their opaque order/financial history remains.
 Customer paid totals include orders with local payment confirmation or a labelled staff record, and
 refunded totals only succeeded refunds. Reconciliation's `netRecordedCents` is
