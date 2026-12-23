@@ -81,6 +81,7 @@ export async function dispatchReserved(env:Bindings,actor:Actor,p:{orderId:strin
   const observed=await observeShipment(env,actor,order,state)
   if(observed.status==='shipped'&&observed.shipment?.dispatches?.some(d=>d.parcel?.id===existing.id)) return observed
   exactRevision(observed,p)
+  refuseUnrecorded(observed)
  }
  checkStock(state)
  const guard=(revision:string)=>db.prepare(`INSERT INTO st_guard(value) SELECT count(*) FROM st_orders
@@ -145,6 +146,8 @@ export async function finishShipment(env:Bindings,actor:Actor,order:Order) {
  await liveApproval(env,actor,order.shipment.approval)
  const observed=await observeShipment(env,actor,order)
  if(observed.shipment?.status!=='pending') return observed
+ // Pier has not sent this parcel yet, so a refund made in Stripe since its approval still holds it back.
+ refuseUnrecorded(observed)
  assertParcelAvailable(observed)
  await assertRiskClear(env,order.id)
  const result=await dispatchOrder(env,observed)
