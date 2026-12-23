@@ -26,6 +26,58 @@ restored, and the new claims table starts empty.
 
 For existing orders, retain the original Pier origin and Stripe account. Use one active shop against those providers; a second live copy can act on the same payments or stock. A restore does not transfer provider accounts or their credentials.
 
+## Back up a hosted shop before an update
+
+Do this before each update of a deployed shop. Pause agents and pick a quiet
+moment first.
+
+1. **The archive.** [Download it from the desk](#download-a-backup-from-the-desk).
+   It works on a hosted shop as well, and is the one to restore into another
+   installation.
+2. **The quick way back.** Note the restore point that this prints:
+
+   ```sh
+   npx wrangler d1 time-travel info stall-production-db
+   ```
+
+   `npx wrangler d1 time-travel restore stall-production-db --bookmark=BOOKMARK`
+   puts the same database back to that moment, and every order since then is
+   gone from it. A restore point lasts some days. It is not a copy to keep.
+3. **A copy of the whole database.** Run it from the checkout with the Cloudflare
+   credentials that deployed the shop, and use the day for `DATE`:
+
+   ```sh
+   umask 077
+   mkdir -p exports
+   npx wrangler d1 export stall-production-db --remote --output exports/DATE.sql
+   ```
+
+   The shop answers nothing while the export runs, so checkouts fail until it is
+   done.
+
+`rer deploy` names the database `stall-ENVIRONMENT-db`, and the environment is
+`production` unless you chose another. `npx wrangler d1 list` shows the name. The
+company's agent may run these commands itself, on the company's own Cloudflare
+account and on managed hosting.
+
+Keep the download link and the file private. The file holds customers' addresses,
+sign-in sessions and the sealed Pier and Stripe credentials. Stall uses no object
+storage: photos and download files are in the database. The secrets are not in it.
+Keep `SESSION_SECRET` and `INSTALLATION_KEY` with the other settings you deployed
+with, usually in `.rer/deploy/production.secrets.env`. Without them the saved
+connections cannot be opened.
+
+Put the file back into an **empty** database only, never over one that holds data:
+
+```sh
+npx wrangler d1 create stall-restored-db
+npx wrangler d1 execute stall-restored-db --remote --file exports/DATE.sql
+```
+
+Compare the number of orders and customers before a shop uses it. The export and
+the way back into an empty database were tried with a local copy, which came back
+complete. They have not been tried on a hosted shop.
+
 ## Local command-line backup and restore
 
 From your checkout, stop the app before a local CLI transfer:
@@ -48,7 +100,7 @@ rer setup
 rer dev
 ```
 
-Use setup's prompt to establish the destination owner and configuration. Re-enter provider credentials separately; they are excluded from the archive. Open the private `RER_OPEN` link and complete owner setup when required. These CLI transfers operate on local installation data; the maintained CLI does not support remote transfer.
+Use setup's prompt to establish the destination owner and configuration. Re-enter provider credentials separately; they are excluded from the archive. Open the private `RER_OPEN` link and complete owner setup when required. These CLI transfers operate on local installation data only. For a deployed shop see [Back up a hosted shop before an update](#back-up-a-hosted-shop-before-an-update).
 
 `rer reset --yes` destroys the local installation and settings. Restore needs an empty destination, but using a fresh checkout avoids resetting your working shop. Read the exact reset inventory and save any needed archive before choosing a reset.
 

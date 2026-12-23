@@ -155,6 +155,8 @@ on a hosted backup. A database-only dump leaves object storage behind.
   the shop's currency and optional `description`. Read `src/first-run.json` and `ONBOARDING.md`.
 - Finish setup as the owner at `/setup`, then open `/app#products` for the first
   drafts or `/shop` for the storefront. Keep the exact SKU through approval.
+- Before an update of a deployed shop, back up its database as in
+  [Back up a hosted shop](docs/BACKUP-RESTORE.md#back-up-a-hosted-shop-before-an-update).
 - Keep the catalogue id `stall`, the deployment project `commerce/stall` and
   the `DB` binding stable across updates. Preserve company branding and first
   content when applying a release to a customized shop.
