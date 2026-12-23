@@ -45,7 +45,7 @@ import { products,orders } from './store'
 import { productCommand } from './products'
 import { pickupCommand,shipmentCommand } from './fulfilment'
 import { substitutionCommand } from './substitutions'
-import { refreshShipments } from './shipment-sync'
+import { refreshShipments,refreshWaitingShipments } from './shipment-sync'
 import { refundCommand } from './refunds'
 import { reconcileOrder } from './orders'
 import { checkout } from './checkout'
@@ -347,6 +347,7 @@ export async function stallScheduled(original:Bindings,now=Date.now()) {
  await checkAwaitingPayments(env)
  await recordPaymentFees(env)
  await noteStripeRefunds(env)
+ await refreshWaitingShipments(env)
  await releaseExpiredHolds(env)
  await sendCartReminders(env,now)
  await runWorkflows(env)

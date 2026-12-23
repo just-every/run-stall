@@ -20,7 +20,7 @@ Stall checks the verified payment's session, amount and currency before recordin
 
 ## Ship a reserved order
 
-Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, pick, pack and dispatch the parcel there, then select **Refresh shop** in Stall. The open desk also checks every minute. The order shows Pier's shipment references, dispatch times, carrier tracking links and delivery status when Pier supplies them. It stays **Partly shipped** until Pier confirms dispatch of all purchased quantities.
+Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, pick, pack and dispatch the parcel there, then select **Refresh shop** in Stall. The open desk also checks every minute, and so does the shop itself while a paid order waits for its parcel. The order shows Pier's shipment references, dispatch times, carrier tracking links and delivery status when Pier supplies them. It stays **Partly shipped** until Pier confirms dispatch of all purchased quantities.
 
 For delivery you arrange yourself, prepare each parcel in Stall.
 
