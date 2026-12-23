@@ -56,6 +56,13 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   assert.match(told().at(-1).text, /^This is a test payment\. No money moved\.\n\n2 × Blue ceramic mug\n\nTotal: \$[\d.]+\nOrder: [0-9a-f]{8}\n\nOpen your shop desk: https:\/\/\S+\/app$/)
   assert.equal((await send(held, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
 
+  // A note left at checkout is announced, never quoted: anyone can write one.
+  const noted = await purchase(h, edge, { email: 'note@example.test', skus: ['MUG-BLUE'], quantities: [1] })
+  await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.shopper',json(?)) WHERE id=?").bind(JSON.stringify({ note: 'Please wrap it twice.', answers: {}, fieldLabels: {}, fieldsRevision: 'x' }), noted.orderId).run()
+  await deliverWebhook(h, secret, edge.pay(noted.session.id))
+  assert.match(told().at(-1).text, /\n\nThe customer left a note or gift wish\. Read it on the order or the packing slip before the parcel goes\.\n\n/)
+  assert.doesNotMatch(told().at(-1).text, /wrap it twice/)
+
   // A reply address the owner can fix behaves the same way.
   const address = await buy('address@example.test', { code: 'business_mail_reply_address_forbidden' })
   refusal = undefined

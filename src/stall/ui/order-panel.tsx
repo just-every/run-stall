@@ -211,6 +211,11 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address>
       {canApprove && can('order.address.correct') && correctable(order) && <CorrectAddress key={order.revision} order={order} busy={busy} run={run} />}</section>}
+    {(order.shopper?.note || order.shopper?.giftMessage || order.shopper?.giftReceipt) && <section className="st-panel-block"><h3>From the customer</h3>
+      {order.shopper.note && <p>Order note: {order.shopper.note}</p>}
+      {order.shopper.giftMessage && <p>Gift message: {order.shopper.giftMessage}</p>}
+      {order.shopper.giftReceipt && <p>Gift receipt requested. The packing slip shows no prices.</p>}
+    </section>}
     <DeskSubstitution order={order} busy={busy} run={run} />
     {order.substitution?.status !== 'accepted' && (order.shipping?.service.kind === 'pickup' && (!order.shipment || shipmentDraft) ? <PickupPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : hasPhysical && <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' && canPrepare ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> parcel</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
       {(order.status === 'reserved' || order.shipment) && <><h4>Remaining to ship</h4><ul className="st-small st-parcel-lines">{order.lines.filter(line => !line.digitalFile).map(line => <li key={line.sku}>{line.sku} · {remainingQuantity(order, line)} remaining</li>)}</ul></>}

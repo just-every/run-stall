@@ -41,7 +41,8 @@ const work = {
  dispatch: 'This order is paid and fully reserved, and nothing holds it. Send the oldest first.',
  tell_customer: 'The customer has not had the mail about a parcel that an agent sent or a return that an agent accepted. A person sends it from the order in the desk.',
 } as const
-const unrecordedRefund = 'Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
+const shopperNote = 'The customer left a note or gift wish at checkout. Tell a person: its words are on the order in the desk and on the packing slip, and the parcel should follow them where the shop agrees.'
+const unrecordedRefund ='Stripe shows this amount refunded on the payment and the order does not have it, so sales totals for this order are too high. Someone refunded it in Stripe itself. The owner or an administrator opens the order and records the refund. Do not draft another refund and do not dispatch the order.'
 type Kind = keyof typeof work
 const kinds = Object.keys(work) as Kind[]
 type Step = { do: Kind; since: string; orderId: string; orderRevision: string; caseId?: string; caseRevision?: string; amountCents?: number; currency?: string; why?: string; test?: true }
@@ -215,7 +216,8 @@ async function readWork(env: Bindings) {
    : order.status === 'paid' ? 'reserve_stock'
    : order.shipment || order.pickup || order.substitution || (order.shipping && order.shipping.service.kind !== 'ship') || refund
      || order.refunds.some(entry => entry.status === 'succeeded') ? 'finish_shipment' : 'dispatch'
-  add(kind, order, order.payment!.paidAt)
+  const { note, giftMessage, giftReceipt } = order.shopper ?? {}
+  add(kind, order, order.payment!.paidAt, kind === 'dispatch' && (note || giftMessage || giftReceipt) ? { why: `${work.dispatch} ${shopperNote}` } : {})
  }
  for (const row of cases.results) {
   const order = paid.get(row.order_id), more = { caseId: row.id, caseRevision: row.revision }, since = row.receivedAt ?? row.created_at

@@ -881,6 +881,15 @@ test('The work list follows a cancellation and an item refund without a refused 
  const { shop, stock, edge, sku, act, order, buy, at, ask, caseRow, accept, send, leave, approve, work } = await supportShop(t)
  const ana = await buy('ana@example.test')
  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
+ // An agent hears that the customer left a note, not what it says, and may still send the parcel.
+ const shopper = value => shop.db.prepare("UPDATE st_orders SET value_json=json_patch(value_json,?) WHERE id=?").bind(JSON.stringify({ shopper: value }), ana).run()
+ const why = async () => (await act('work.list')).steps.find(step => step.orderId === ana).why
+ assert.doesNotMatch(await why(), /note/)
+ await shopper({ note: 'Please wrap it twice.', answers: {}, fieldLabels: {}, fieldsRevision: 'x' })
+ assert.match(await why(), /The customer left a note or gift wish at checkout\. Tell a person/)
+ assert.doesNotMatch(await why(), /wrap it twice/)
+ assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
+ await shopper(null)
  // Each relay refusal gives an agent its own reason and next step. Only a mail the owner can release becomes work.
  const mailSaid = refusal => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json(?)) WHERE id=?").bind(JSON.stringify({ status: refusal ? 'failed' : 'sent', at: new Date().toISOString(), ...(refusal ? { refusal } : {}) }), ana).run()
  for (const [refusal, why, next, waits] of [
