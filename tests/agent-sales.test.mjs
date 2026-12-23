@@ -386,6 +386,21 @@ async function copyShop(t, onStock) {
  return { ...fixture, writer, scope, live, copy, refresh, inspect, publishCopy }
 }
 
+test('An agent can read and refresh a product that came in through Move in', async t => {
+ const { shop, sku, storefront, context, rpc } = await publishingShop(t)
+ const csv = `Handle,Title,Body (HTML),Published,Status,Option1 Name,Option1 Value,Variant SKU,Variant Price\nblue-mug,Blue mug,Stoneware mug,TRUE,active,Title,Default Title,${sku},24.50\n`
+ const review = await shop.api('/api/stall/imports/preview', { csv })
+ assert.equal((await shop.api('/api/stall/imports/apply', { csv, fingerprint: review.fingerprint, reviewedAt: review.reviewedAt })).state, 'completed')
+ assert.equal((await storefront())[0].name, 'Blue mug')
+ const writer = await accessToken(context, { scope: 'catalog:publish catalog:refresh' })
+ const ask = async (name, args) => (await rpc(writer, 'tools/call', { name, arguments: args })).result
+ const seen = (await ask('stall.catalog.inspect', { sku })).structuredContent
+ assert.deepEqual([seen?.sku, seen?.status], [sku, 'published'])
+ const drafted = (await ask('stall.catalog.refresh', { sku, revision: seen.revision, description: 'Blue glazed stoneware mug', idempotency_key: randomUUID() })).structuredContent
+ assert.equal((await ask('stall.catalog.inspect', { sku })).structuredContent.draft.description, 'Blue glazed stoneware mug')
+ assert.equal((await ask('stall.catalog.publish', { sku, revision: drafted.revision, idempotency_key: randomUUID() })).structuredContent?.status, 'published')
+})
+
 test('Delegated copy refresh uses only published terms and recovers both lost replies across restarts', async t => {
  const { shop, context, token, scope, writer, live, sku, copy, refresh, inspect, publishCopy, call, args, rpc, storefront, stock, requests } = await copyShop(t)
  assert.deepEqual((await rpc(writer, 'tools/list', {})).result.tools.map(tool => tool.name),

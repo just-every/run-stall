@@ -10,7 +10,8 @@ import { authorizeCommand } from './permissions'
 import { productCommand, readyForPublication } from './products'
 
 const sku = { type: 'string', minLength: 1, maxLength: 100, pattern: '^\\S(?:.*\\S)?$' }
-const revision = { type: 'string', format: 'uuid' }
+// Records made here have a UUID. Move in and archives keep other revisions, so the exact text decides.
+const revision = { type: 'string', minLength: 1, maxLength: 100, pattern: '^\\S+$' }
 const target: ToolDefinition['target'] = args => ({ kind: 'product', id: String(args.sku) })
 const publication = surface.tools.find(tool => tool.name === 'stall.catalog.publish')!
 const refresh = surface.tools.find(tool => tool.name === 'stall.catalog.refresh')!
