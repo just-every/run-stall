@@ -3,8 +3,8 @@
 // shopify-move-in.test.mjs runs it.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { lines } from '../examples/move-in/shared.mjs'
 import { prepare } from '../examples/squarespace-move-in/prepare.mjs'
-import { lines } from '../examples/squarespace-move-in/tables.mjs'
 import { installation } from './api/harness.mjs'
 import { solidPng, stripeEdge } from './api/network.mjs'
 import { pierInstallation } from './api/pier.mjs'
@@ -95,4 +95,11 @@ export async function squarespaceMove(t) {
  assert.equal(shop.messages.length, 0, 'nobody is told anything twice')
  const shelf = new Map((await shop.api('/api/stall/catalogue')).items.map(item => [item.sku, Number(item.available)]))
  assert.deepEqual(['MUG-OAT', 'MUG-FERN', 'PLATTER', 'MOON'].map(sku => shelf.get(sku)), [4, 3, 2, 1], 'what can be sold is what Squarespace calls Stock')
+
+ // A late sale took the platter. The moved order closes with its whole payment, tax included, and the customer hears it once.
+ const late = moved.find(entry => entry.movedFrom.recordId === '01004'), canceled = await shop.command('order.cancel', { orderId: late.id, revision: late.revision, reason: 'The last platter was sold twice.' }), [draft] = canceled.refunds
+ assert.deepEqual([draft.amountCents, draft.taxAllocation.taxCents, canceled.status], [19110, 390, 'reserved'])
+ const closed = await shop.command('refund.approve', { orderId: late.id, revision: canceled.revision, refundId: draft.id })
+ assert.deepEqual([closed.customerNotices.map(({ kind, status }) => [kind, status]), closed.refunds[0].status, closed.refunds[0].source, shop.messages.length], [[['cancellation', 'submitted']], 'succeeded', 'staff', 1])
+ assert.match(JSON.stringify(shop.messages[0]), /\$191\.10 was refunded on .*through Squarespace, where you paid.*sold twice.*Squarespace order: 01004/)
 }

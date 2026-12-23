@@ -30,7 +30,7 @@ New Zealand, add:
 shop's home country first. Set it before publishing the first price and keep it:
 saved prices are plain cents, and a change does not convert them. The market
 applies to the storefront, checkout, staff-recorded sales, refunds, order mail,
-receipts, the agent tools and [moving in](MOVE-IN.md#move-a-whole-shopify-shop),
+receipts, the agent tools and [moving in](MOVE-IN.md#move-a-whole-shop),
 which refuses orders in another currency. Stripe collects a delivery address only in the
 country the shopper was quoted for. Give a country its own rate under
 [Shipping profiles](SHIPPING.md#delivery-countries).

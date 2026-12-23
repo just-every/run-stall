@@ -2,6 +2,8 @@
 
 Start beside your existing shop with two products and a Stripe test payment. A fresh Stall installation has no sample products, stock or orders. You can open the desk before connecting providers; purchases need both Pier and Stripe.
 
+**Stall collects no US sales tax on live payments.** Stripe Tax works here in Stripe's test mode only. If you must collect sales tax, every live sale leaves you to pay it yourself. Decide this with your accountant before the first sale.
+
 ## Open your local installation
 
 One line, the same as [run-stall.com/run](https://run-stall.com/run), on macOS, Linux or Windows with WSL2. It installs rer, the tool that runs Stall (with its own Node if you have no Node 22 or later), then clones Stall into `run-stall`, installs everything, makes you the owner and prints a link that opens Stall signed in:
@@ -32,7 +34,7 @@ Pier owns stock, reservations and dispatch. Stall owns listing names, descriptio
 
 ## Prepare two products
 
-Use **Products** to [prepare and publish each product](PRODUCTS.md), or use **Move in** to [move from Shopify](MOVE-IN.md#move-a-whole-shopify-shop). Its full product export publishes what was live there once you approve the review; other files stay unpublished. Review their details and separately prepare and approve publication before opening the customer shop.
+Use **Products** to [prepare and publish each product](PRODUCTS.md), or use **Move in** to [move your shop from another service](MOVE-IN.md#move-a-whole-shop). A full product export publishes what was live there once you approve the review; other files stay unpublished. Review their details and separately prepare and approve publication before opening the customer shop.
 
 ## Take a test order
 

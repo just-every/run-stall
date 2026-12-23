@@ -2,7 +2,9 @@
 
 `company.mjs` writes everything one small shop would have on its last day in
 Shopify. `prepare.mjs` turns those exports into the files Stall and Pier take.
-Every name, address, order and product is made up.
+Every name, address, order and product is made up. The order of the whole move is
+in [Move a whole shop](../../docs/MOVE-IN.md#move-a-whole-shop). The rules that
+hold for every old shop are in [`../move-in/shared.mjs`](../move-in/shared.mjs).
 
 ```sh
 node examples/shopify-move-in/company.mjs /tmp/shop 2026-12-21        # the shop as it is

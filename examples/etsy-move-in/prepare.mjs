@@ -8,10 +8,8 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rows } from '../shopify-move-in/prepare.mjs'
+import { lines, pierFiles, rows, sum, usableSku } from '../move-in/shared.mjs'
 
-const cell = value => /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
-const table = (head, body) => [head, ...body].map(row => row.map(value => cell(String(value ?? ''))).join(',') + '\n').join('')
 const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const plain = text => text.replace(/&(#\d+|amp|lt|gt|quot|apos);/g, (_, code) => code[0] === '#' ? String.fromCodePoint(Number(code.slice(1))) : entities[code])
 const html = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/\r?\n/g, '<br>')
@@ -78,7 +76,7 @@ export function prepare(listings, sheet, warehouse = 'Main', { currency = 'usd' 
   handles.set(handle, name)
   for (const row of moving) {
    const label = [where, row.Value, row['Value 2']].filter(Boolean).join(' ')
-   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(row.SKU)) wrong.push(`${label}: the SKU "${row.SKU}" may use only letters, digits, dot, underscore, colon and dash.`)
+   if (!usableSku.test(row.SKU) || row.SKU.length > 100) wrong.push(`${label}: the SKU "${row.SKU}" may use only letters, digits, dot, underscore, colon and dash.`)
    if (skus.has(row.SKU)) wrong.push(`${label}: the SKU ${row.SKU} is also on ${skus.get(row.SKU)}.`)
    skus.set(row.SKU, label)
    if (row.Cost && Number.isNaN(money(row.Cost))) wrong.push(`${label}: Cost must be an amount such as 7.35, or empty.`)
@@ -101,16 +99,13 @@ export function prepare(listings, sheet, warehouse = 'Main', { currency = 'usd' 
   return [handle, first ? name : '', first ? html(listing.description) : '', first ? listing.tags.join(', ') : '', first ? 'TRUE' : '', first ? status : '',
    first ? row.Option : '', row?.Value, first ? row['Option 2'] : '', row?.['Value 2'], row?.SKU, row ? money2(money(row.Price)) : '', row?.Cost, photo, photo ? n + 1 : '', photo ? name : '']
  }))
- const pier = {
-  items: table(['key', 'sku', 'name', 'barcode', 'unit', 'packSize'], stock.map(row => [row.sku, row.sku, row.name, '', 'each', '1'])),
-  locations: table(['key', 'name', 'warehouse', 'kind'], [['shelf', 'Shelf', warehouse, 'bin']]),
-  positions: table(['key', 'itemKey', 'locationKey', 'status', 'quantity', 'unit', 'cost'], stock.filter(row => row.quantity).map(row => [row.sku, row.sku, 'shelf', 'sellable', row.quantity, 'each', currency === 'usd' ? row.cost || '0' : '0'])),
- }
+ // Pier keeps costs in US dollars.
+ const pier = pierFiles(stock.map(({ sku, name, quantity, cost }) => ({ sku, name, opening: quantity, cost: currency === 'usd' ? cost : '' })), warehouse)
  // What Etsy still offers and what the shelf holds are two counts of the same goods until someone corrects one of them.
  const counted = new Map(), corrections = []
  for (const row of stock) counted.set(row.listing, (counted.get(row.listing) ?? 0) + row.quantity)
  for (const { title, quantity } of listings) if (counted.has(title) && counted.get(title) !== Number(quantity)) corrections.push({ listing: title, etsyShows: Number(quantity), shelfHolds: counted.get(title) })
- return { products: table(head, body), pier, stock, left, mentions, corrections, totals: { listingsOnEtsy: listings.length, products: products.length, things: stock.length, units: stock.reduce((sum, row) => sum + row.quantity, 0), photos: products.reduce((sum, { listing }) => sum + listing.photos.length, 0) } }
+ return { products: lines(head, body), pier, stock, left, mentions, corrections, totals: { listingsOnEtsy: listings.length, products: products.length, things: stock.length, units: sum(stock, row => row.quantity), photos: sum(products, ({ listing }) => listing.photos.length) } }
 }
 
 /** What the sold-order files hold, and which orders Etsy still has to send. Nothing in them says how to write to a buyer. */
@@ -138,7 +133,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
  const filled = await readFile(sheet, 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error })
  if (filled === undefined) {
   const all = pieces(listings)
-  await writeFile(sheet, table(pieceColumns, all))
+  await writeFile(sheet, lines(pieceColumns, all))
   console.log(`${listings.length} listings are ${all.length} things to count. Fill in Price and On the shelf where they are empty in ${sheet}, look at every row with a Check, write no under Move for what stays on Etsy, then run this again.`)
  } else {
   let ready

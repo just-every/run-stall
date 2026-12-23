@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { csv } from '../examples/shopify-move-in/company.mjs'
 import { pieces, pieceColumns, prepare, readListings, sales } from '../examples/etsy-move-in/prepare.mjs'
-import { rows } from '../examples/shopify-move-in/prepare.mjs'
+import { rows } from '../examples/move-in/shared.mjs'
 import { installation } from './api/harness.mjs'
 import { solidPng } from './api/network.mjs'
 import { pierInstallation } from './api/pier.mjs'

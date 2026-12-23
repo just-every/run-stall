@@ -72,83 +72,101 @@ job. If a later product edit stops a partial apply, review undo for the existing
 job and run a new dry run with a new source namespace. A sample is in
 [fixtures/woocommerce-products.csv](../fixtures/woocommerce-products.csv).
 
-## Move a whole Shopify shop
+## Move a whole shop
 
-This is the order that keeps every paid order, count and old address. An agent
-can do the preparation and the checks from exported files. Each upload and
-approval is made by a signed-in owner or administrator, because it changes
+One order of work and one set of rules hold for every shop service. What differs
+is below, under [Shopify](#from-shopify), [WooCommerce](#from-woocommerce),
+[Squarespace](#from-squarespace) and [Etsy](#from-etsy).
+
+**First decide about sales tax.** Stall charges sales tax in Stripe's test mode
+only, so a shop taking real cards collects none. A shop that must collect US
+sales tax would pay it from its own pocket on every sale. Stay where you are, or
+settle with your accountant how you pay it, before anything else.
+
+An agent can do the preparation and the checks from exported files. Each upload
+and approval is made by a signed-in owner or administrator, because it changes
 customers, consent, money records or the public shop.
-
-[examples/shopify-move-in](../examples/shopify-move-in/README.md) holds an
-invented shop with 140 products and a script that turns Shopify's exports into
-the files named below.
 
 A shop outside the United States sets its
 [market](EXTEND-YOUR-SHOP.md#set-the-currency-and-delivery-countries) and its
-time zone before step 3. `prepare.mjs` reads that market. It writes the
+time zone before step 3. The scripts read that market. They write the
 currency on every order (`movedFrom.currency` on an open order, `currency` on a
 history row), and Stall refuses an order in any currency but the shop's own. An
-order without one is in US dollars. A Shopify price outside the United States
+order without one is in US dollars. A price outside the United States
 usually holds its tax already, such as GST. Those orders keep their full totals
 and say `taxCents: null`, which means not recorded; how much of each was tax stays
 in the export. A shop outside US dollars also reads an omitted `taxCents` as not
 recorded. In a US dollar shop an omitted one is 0.
 
-1. **Export.** Products, customers, orders, redirects and gift cards as "plain
-   CSV", and inventory with all states. No export holds collection membership, shipping
-   rates, discount rules, menus, pages or a return on its way: write those down.
-2. **Mend the source.** Give every variant its own SKU. The preview names each
-   row that has none, or that shares one.
-3. **Prepare.** Run `prepare.mjs`. Its totals must add up: paid money in the
-   order export equals history, open orders, orders that finish in Shopify and
-   orders without an email address.
+1. **Export** everything the old shop lets you have. Write down by hand what no
+   export holds: shipping rates, discount rules, who belongs to a collection,
+   pages, and returns on their way.
+2. **Mend the source.** Give every product and variant its own SKU, of letters,
+   digits, dot, underscore, colon and dash. The preview names each row that has
+   none, or that shares one.
+3. **Prepare** the files. The totals must add up: paid money in the old orders
+   equals history, open orders, orders that finish in the old shop and orders
+   without an email address.
 4. **Stock.** Import the `pier-*.csv` files through Pier's reviewed import.
-   Opening stock is what Shopify calls **Available**, plus the units in the
-   paid orders that move. Those orders reserve their own share, so what the
-   shop can sell stays Shopify's Available. A count below zero opens at zero.
-5. **Products.** Upload `products_export.csv` to **Shop desk → Move in**,
-   preview, copy the photos, preview again and apply. Then the collections as a
-   [native catalog file](#complete-native-catalog-files).
+   Opening stock is what the old shop could still sell, plus the units in the
+   paid orders that move. Those orders reserve their own share, so what can be
+   sold stays the same. A count below zero opens at zero. Count by hand whatever
+   the old shop did not count.
+5. **Products.** Upload the product file to **Shop desk → Move in**, preview,
+   copy the photos while the old shop still answers, preview again and apply.
+   Then the collections as a [native catalog file](#complete-native-catalog-files).
 6. **Rates, promotions, redirects.** One service per region under **Shipping**,
-   each promotion by hand, then the redirect file.
-7. **Customers.** In **Shop desk → Move in → Bring in customers, marketing
-   choices and past orders**, choose every `customers-N.json`, `consent-N.json`
-   and `history-N.json` together. Compare the counts with `report.json`, approve
-   once, and the files go in one after another. If one is refused, the page names
-   it and continues from there. Shopify's export has no date for a yes to
-   marketing. Carry every no. Ask the owner for dated proof before anyone is
-   marked subscribed.
-8. **Cut over.** Close Shopify's checkout, export orders and inventory once
-   more, and prepare again from those files. In **Open orders**, check the
-   order numbers and the total, and move them. From then on send those orders
-   only from Stall. Archive them in Shopify without fulfilling them there, so
-   Shopify sends no second shipping message.
-9. **Look for late orders.** Someone who had the payment page open can still pay
-   after your last export. Note its newest order number, and look in Shopify's
-   orders again the same day and the next mornings. Export a higher number once
-   more, prepare a file with only that order and record it the same way: the
-   ones already here are not doubled. Until then the new shop can sell the same
-   last piece, and then you decide whose order to cancel and refund.
-10. **Point the domain last.** Stall takes orders at its own address only. Let the
+   each promotion by hand, then the [redirect file](#import-shopify-product-redirects).
+7. **People and past orders.** In **Shop desk → Move in → Bring in customers,
+   marketing choices and past orders**, choose every `customers-N.json`,
+   `consent-N.json` and `history-N.json` together. Type the name of the old shop
+   system, and the same name each time. Compare the counts with `report.json`,
+   approve once, and the files go in one after another. If one is refused, the
+   page names it and continues from there. A customer is one email address,
+   however it is written. An order is one old number, with or without its `#`:
+   it comes in once, as history or as an open order, never as both.
+8. **Marketing.** Carry every no. A yes needs its date and place: the owner
+   reads them on that page and confirms them. Nobody is subscribed without.
+9. **Cut over.** Close the old checkout, export once more, and prepare again from
+   those files. In **Bring in paid orders still to be sent**, check the order
+   numbers and the total, and move them. From then on send those orders only from
+   Stall. Do not mark them sent in the old shop: that sends the customer a second
+   message.
+10. **Look for late orders.** Someone who had the payment page open can still pay
+    after your last export. Note its newest order number, and look in the old
+    shop again the same day and the next mornings. Export a higher number once
+    more, prepare a file with only that order and record it the same way: the
+    ones already here are not doubled. Until then the new shop can sell the same
+    last piece. If it does, decide whose order to
+    [cancel](ORDERS.md#cancel-an-order-you-cannot-send).
+11. **Move the address last.** Stall takes orders at its own address only. Let the
     old one, such as `www`, *forward* there and keep the rest of the address, so
-    old product and collection links lead on to the same product. Old `/pages/` and
-    `/blogs/` addresses end at a page that is not there.
+    old product and collection links lead on to the same product. When the shop
+    itself moves from a trial address to its own, connect it in Pier again under
+    the new address and save the new key in Stall. Register Stripe's webhook at
+    the final address, and pair the business's agent only then: a pairing made at
+    the trial address is refused at the new one. Pier itself needs its
+    final address before step 9: an order keeps the Pier it was reserved in, and
+    cannot be sent once that address changes.
 
-A moved order whose parcel number you type yourself sends no message by itself.
-Open the order and press **Email …** to tell the customer.
-
-An open order keeps its Shopify number, date, prices, discount, shipping, tax
+An open order keeps its old number, date, prices, discount, shipping, tax
 and note. No confirmation is sent. Moving the same order again returns the
-order that is already here; different details are refused, and so is an order
-that is also in the history. For a present, add `"giftReceipt": true` inside
-`movedFrom`; its packing slip then shows no prices. Its money stays with
-Shopify Payments: **refund it in Shopify** and record that refund in Stall.
+order that is already here; different details are refused. For a present, add
+`"giftReceipt": true` inside `movedFrom`; its packing slip then shows no prices.
+When you type its parcel number yourself and that number is not a carrier's, the
+order shows **Mail not sent**: press **Send tracking email**.
 
-These finish in Shopify: orders to a country the shop does not deliver to, orders in another currency, unpaid orders even when
-already sent, partly sent or partly refunded orders, cancelled orders whose
-money is not back with the customer, and any order with a return on its way.
-Name those last ones when you prepare; a name that is not in the export stops
-the script. Import each as history when it has settled. Leave Shopify open until then.
+Its money stays with the old shop's payment provider. **Refund or cancel it
+there first**, then record that in Stall, which mails the customer once and moves
+no money.
+
+These finish in the old shop: orders to a country this shop does not deliver to,
+orders in another currency, unpaid orders even when already sent, partly sent or
+partly refunded orders, cancelled orders whose money is not back with the
+customer, orders with an item without its own SKU, and any order with a return on
+its way. Name those last ones when you prepare; a name that is not in the export
+stops the script. Import each as history when it has settled. Keep the old shop
+open until then.
 
 ### What does not come across
 
@@ -156,13 +174,9 @@ the script. Import each as history when it has settled. Leave Shopify open until
   market, that is anywhere outside the United States, Canada included.
 - Outside US dollars, what each unit cost. Pier keeps costs in US dollars, so
   opening stock goes in at no cost.
-- Money. Payments and refunds of moved orders stay with Shopify Payments.
+- Money. Payments and refunds of moved orders stay with the old shop's provider.
 - A yes to marketing without dated proof. Every no comes along, for email and,
   when the customer export has that column, for texts.
-- **Sales tax at the checkout.** Stripe Tax works in Stripe's test mode only, so
-  a shop taking real cards charges no sales tax. A shop that must collect it
-  should stay in Shopify, or decide with its accountant to pay it out of its
-  prices.
 - Who has already used a discount code. A code for one use per customer starts
   again for everybody. Each promotion also needs an end date, a most uses and a
   most money to give away.
@@ -175,28 +189,31 @@ the script. Import each as history when it has settled. Leave Shopify open until
 - [Gift cards that still hold money](#gift-cards-that-still-hold-money), and
   selling new ones. Free products, and products without their own SKU.
 - Customer phone numbers and default addresses.
-- Redirects to other sites or to content pages. The preview names them.
+- Redirects to other sites or to content pages. The preview names them. Old page
+  and blog addresses end at a page that is not there.
 - Menus, pages, themes, apps, metafields and videos. Copy those by hand.
 
 Copying photos fetches public HTTPS addresses only and keeps images only. At
 most 2,000 copied photos, or 400 MiB, can wait for a product to use them. Apply
 the import, then copy the rest.
 
-This was tested with one invented shop. Its files follow Shopify's help pages.
-They are not a real export, so check the totals of your own before you cut over.
+Each kind of shop was tried with one invented shop. Its files follow what is
+published about the service's exports. They are not a real export, so check the
+totals of your own before you cut over.
 
 ### Gift cards that still hold money
 
 A sold gift card is money the shop owes. Stall sells none and has no field for
-their codes, and Shopify's export names each card by its last four characters
+their codes. Shopify's export names each card by its last four characters
 only. With `gift_cards_export.csv` beside the other exports, `report.json` lists
 every card that still holds money, who bought it, who it was sent to and what is
-left. Without that file the script says the amount is unknown.
+left. Without that file the script says the amount is unknown. No other
+service's export here names them: write down what is open yourself.
 
-Stop selling gift cards in Shopify before you cut over, and tell the customers on
-that list to write to you. The buyer is often not the person holding the card, so
-give nothing out from the list alone. When someone writes, ask for the code and
-find it in Shopify, which stays the record of what is left. Then either:
+Stop selling gift cards before you cut over, and tell the customers who hold one
+to write to you. The buyer is often not the person holding the card, so
+give nothing out from a list alone. When someone writes, ask for the code and
+find it in the old shop, which stays the record of what is left. Then either:
 
 - **Pay it back**, outside Stall or as a Stripe refund. This always works.
 - **Give store credit.** In **Customers**, find or add that mailbox and issue
@@ -206,80 +223,90 @@ find it in Shopify, which stays the record of what is left. Then either:
 - **For an order that costs more than the card**, let the customer pay it in full
   and refund the card's amount on that order.
 
-Deactivate the card in Shopify in the same minute, so it is not spent twice. Keep
-Shopify, or your last export, for as long as cards are open.
+Deactivate the card in the old shop in the same minute, so it is not spent twice.
+Keep the old shop, or your last export, for as long as cards are open.
 
 ### Going back after a move
 
-Product imports can be undone from their journal. Moved orders and imported
-history have no bulk undo. v0.1.12 runs on the same store with migration 0067
-kept, and sends a moved order from the same reservation. While it runs:
+**To the old shop.** Take the products here off sale, reopen the old checkout and
+point the old address back. Sales made here stay here: send and refund them from
+this desk. For each moved order, let one shop send it. If it left from here, mark
+it as sent in the old shop without telling the customer again. If it did not,
+send it there, and release its stock in Pier. Correct the old shop's counts from
+Pier. [Take your records along](BUSINESS-EXPORTS.md#leave-for-another-service):
+customers, orders and reviews leave as ordinary CSV files. Product imports can
+also be undone from their journal. Moved orders and imported history have no bulk
+undo, and importing them again adds nothing twice.
 
-- It shows Stall's own order IDs, not the Shopify numbers, and an agent cannot
-  find an order by its Shopify number.
-- A refund of items on a moved order leaves out the sales tax. Do not prepare
-  one there.
-- Every regional shipping rate is offered to every address. Keep one rate that
-  is right for everyone, or close checkout.
-- Old addresses that lead to a collection or the whole shop answer 404.
-- It does not know which history belongs to a moved order. Do not import history.
+**To an earlier version of Stall.** v0.1.16 runs on the same store and changes no
+data. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
+says what to do first and what it shows of each new record.
 
-After the return to v0.1.13 the numbers, rates and addresses are back, and
-moving the same order again still returns the one already here.
+### From Shopify
 
-## Move a whole WooCommerce shop
+[examples/shopify-move-in](../examples/shopify-move-in/README.md) holds an
+invented shop with 140 products and a script that writes the files named above.
 
-The order of work is the same as for Shopify, and the same limits hold. These
-are the parts that differ. An agent can prepare everything from a read-only
-WooCommerce key; the owner makes each upload and approval.
+- **Export** products, customers, orders, redirects and gift cards as "plain
+  CSV", and inventory with all states. The product file goes in as it is: see
+  [Move in from Shopify](#move-in-from-shopify).
+- **Stock** starts from what Shopify calls **Available**.
+- Shopify's customer export has no date for a yes to marketing, so ask for dated
+  proof from the mail service that kept it.
+- After the cut-over, archive the moved orders in Shopify without fulfilling them.
 
-1. **Tell the owner first what stops.** Stall charges sales tax in Stripe's test
-   mode only. A shop that collects US sales tax would owe it from its own pocket
-   on every live sale. Decide that before anything else.
-2. **Read the old shop.** Products come as the CSV export. WooCommerce has no
-   built-in file for orders and customers: read `orders`, `customers` and
-   `coupons` from its REST API (`/wp-json/wc/v3/…`, 100 to a page). Save the
-   sitemaps for the old addresses. Write down postage rules, pages and the
-   members of email-restricted coupons.
-3. **Mend the SKUs.** The dry run names each variation without its own SKU. An
-   order for such a variation shows the parent's SKU, or none: match order lines
-   by `variation_id`, not by SKU.
-4. **Stock into Pier.** Opening stock is WooCommerce's **Stock** plus the units in
-   the paid orders that move, because WooCommerce has already taken those out.
-   Count products that share one number between variations, and those without a
-   number. A negative number is owed to someone: open at zero.
-5. **Products**, then collections, postage, promotions and redirects. Upload the
-   export under **Move in**, copy the photos while the old site answers, preview
-   again and apply.
-6. **History and customers.** One history row for each finished order:
+### From WooCommerce
 
-   | Row | From the WooCommerce order |
-   | --- | --- |
-   | `recordId`, `createdAt` | `number`, `date_created_gmt` with a `Z` |
-   | `status` | `shipped` for completed, `partially_refunded` when it has refunds, `refunded`, `cancelled` |
-   | `lines` | `line_items`, with `unitCents` from `subtotal` divided by `quantity` |
-   | `shippingCents`, `taxCents`, `discountCents`, `totalCents` | `shipping_total`, `total_tax`, `discount_total`, `total` |
-   | `refunds` | `refunds`, each `total` without its minus sign |
+There is no script. An agent can write the files from a read-only WooCommerce
+key, in the shape the [Shopify example](../examples/shopify-move-in/README.md)
+writes them.
 
-   Failed orders stay behind. Orders without an email address cannot come in:
-   keep the export for the books.
-7. **Open orders** are those with status `processing`. Orders `on-hold` or
-   `pending` are not paid and finish in WooCommerce, like the others named under
-   [What does not come across](#what-does-not-come-across). Close the old
-   checkout, read the orders once more, then move them. Do not mark a moved
-   order completed in WooCommerce: that sends the customer a second message.
-8. **The address last.** Pier's connection holds the shop's address. When the shop
-   moves from a trial address to its own, connect it in Pier again under the new
-   address and save the new key in Stall. Register Stripe's webhook at the final
-   address. Pair the business's agent only then: a pairing made at the trial
-   address is refused at the new one. Keep the old shop reachable, for the
-   refunds of orders it was paid for and for the books.
+- **Read** products as the CSV export. WooCommerce has no built-in file for orders
+  and customers: read `orders`, `customers` and `coupons` from its REST API
+  (`/wp-json/wc/v3/…`, 100 to a page). Save the sitemaps for the old addresses,
+  and the members of email-restricted coupons.
+- **SKUs.** An order for a variation without its own SKU shows the parent's SKU,
+  or none: match order lines by `variation_id`, not by SKU.
+- **Stock** starts from WooCommerce's **Stock**. Count products that share one
+  number between variations.
+- **Open orders** are those with status `processing`. Orders `on-hold` or
+  `pending` are not paid. Failed orders stay behind.
+- **History** takes one row for each finished order:
 
-This was tried with one invented shop of 14 products and 904 orders. Its files
-follow WooCommerce's published export and API formats; they are not a real
-export.
+  | Row | From the WooCommerce order |
+  | --- | --- |
+  | `recordId`, `createdAt` | `number`, `date_created_gmt` with a `Z` |
+  | `status` | `shipped` for completed, `partially_refunded` when it has refunds, `refunded`, `cancelled` |
+  | `lines` | `line_items`, with `unitCents` from `subtotal` divided by `quantity` |
+  | `shippingCents`, `taxCents`, `discountCents`, `totalCents` | `shipping_total`, `total_tax`, `discount_total`, `total` |
+  | `refunds` | `refunds`, each `total` without its minus sign |
 
-## Coming from Etsy
+### From Squarespace
+
+[examples/squarespace-move-in](../examples/squarespace-move-in/README.md) names
+the three exports and holds the script.
+
+- **Decide what moves.** Goods that are sent in a parcel fit. A class, course
+  or appointment does not: it has a date and a limit on places, and Stall keeps
+  neither. Leave those in Squarespace, or in a booking service. While Squarespace
+  still sells them, keep paying for its plan and give that site its own address,
+  such as `classes.` in front of your domain, before you move the domain. A
+  download can be sold here, but Squarespace leaves downloads out of its export,
+  so add it by hand.
+- **Stock** starts from Squarespace's **Stock**. Count anything marked Unlimited.
+  The export has no cost, so stock opens at no cost.
+- **Products** go in as `products-for-stall.csv`. The file uses Shopify's column
+  layout, so the review calls it a Shopify file. Visible products with stock items
+  in Pier are published; hidden ones arrive as drafts. A product keeps its slug,
+  so `/<store page>/p/<slug>` leads to the same product here.
+- **Marketing.** `yes-to-confirm-N.json` lists each yes with the date and place
+  Squarespace noted. Choose it with the other files only if you accept that as
+  proof. A yes without a date is in `report.json` and stays out.
+- **Presents.** Read the notes in `open-orders.json` before you move them.
+- Classes, downloads, orders that mix them with goods, and pickups finish in
+  Squarespace. Weights stay behind too: the export does not name their unit.
+
+### From Etsy
 
 Etsy has no shop to copy, only downloads. Most sellers keep Etsy open and sell in
 both places, so read [what stays by hand](#selling-in-both-places) first.
@@ -309,7 +336,7 @@ both places, so read [what stays by hand](#selling-in-both-places) first.
 7. **Drafts.** Under **Products**, add the field for the name or initial, rewrite
    the texts that name Etsy, and publish each draft.
 
-### What does not come across from Etsy
+These do not come across from Etsy:
 
 - Customers. No Etsy download has a buyer's email address, and a purchase on Etsy
   is not a yes to marketing. The shop starts with an empty customer list.
@@ -318,7 +345,7 @@ both places, so read [what stays by hand](#selling-in-both-places) first.
 - Reviews, favorites, the star rating, sections, shipping profiles and policies.
 - Orders already paid on Etsy. Send and refund those on Etsy.
 
-### Selling in both places
+#### Selling in both places
 
 Stall and Pier have no connection to Etsy. The shelf is one, and the two counts
 agree only while someone corrects them:
@@ -331,14 +358,10 @@ agree only while someone corrects them:
 - After every sale here, lower the quantity on Etsy. `report.json` lists where
   Etsy's count and the shelf differ on the first day.
 - A piece there is only one of can be sold twice in the time between. Offer it in
-  one place, or be ready to [cancel the second order](RETURNS.md#cancel-an-order-you-cannot-send)
+  one place, or be ready to [cancel the second order](ORDERS.md#cancel-an-order-you-cannot-send)
   and refund it.
 - Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
   the fees of each.
-
-This was tested with one invented shop. Etsy's help pages were not read for it.
-The column names come from published copies of the files, so compare the totals
-with your own shop before you apply anything.
 
 ## Move in from Shopify
 
@@ -631,61 +654,8 @@ with a new source namespace. The new preview reflects the current catalog.
 
 The source export omits additional product information, reviews, featured
 images, image alt text and variant images. To bring variants, photos, customers,
-orders and stock too, use the next section instead.
-
-## Move a whole Squarespace shop
-
-An agent can do the preparation and the checks from exported files. Each upload
-and approval is made by a signed-in owner or administrator.
-[examples/squarespace-move-in](../examples/squarespace-move-in/README.md) names
-the three exports and the files made from them.
-
-1. **Decide what moves.** Goods that are sent in a parcel fit. A class, course
-   or appointment does not: it has a date and a limit on places, and Stall keeps
-   neither. Leave those in Squarespace, or in a booking service. While Squarespace
-   still sells them, keep paying for its plan. A download can be sold here, but
-   Squarespace leaves downloads out of its export, so add it by hand.
-2. **Mend the source.** Give every product and option its own SKU in Squarespace.
-   Two products must not share one.
-3. **Export and prepare.** Run `prepare.mjs` and check its totals: orders and
-   paid money in the export equal history, open orders, orders that finish in
-   Squarespace and orders without an email address.
-4. **Stock.** Import the `pier-*.csv` files through Pier's reviewed import.
-   Squarespace takes a unit off Stock when an order is paid. Opening stock is that
-   figure plus the units in the orders that move, so what can be sold stays the
-   same. Count anything marked Unlimited by hand. The export has no cost, so
-   stock opens at no cost.
-5. **Products.** Upload `products-for-stall.csv` to **Shop desk → Move in**,
-   preview, copy the photos, preview again and apply. The file uses Shopify's
-   column layout, so the review calls it a Shopify file. Visible products with
-   stock items in Pier are published; hidden ones arrive as drafts.
-6. **Shipping and codes.** Neither is in an export. Set each up by hand.
-7. **People.** On the **Customers** page choose `customers-N.json` in **Import
-   customers**, `consent-N.json` in **Import marketing choices** and
-   `history-N.json` in **Import historical orders**. Every no comes along.
-   `yes-to-confirm-N.json` lists each yes with the date and place Squarespace
-   noted: the owner decides whether that is proof, and only then imports it the
-   same way. A yes without a date is in `report.json` and stays out.
-8. **Cut over.** Close the goods pages in Squarespace, export once more and
-   prepare again. Read the notes in `open-orders.json`: when one says the order is
-   a present, add `"giftReceipt": true` inside its `movedFrom`, so that its
-   packing slip shows no prices. Move the file in **Open orders**. From then on
-   send those orders only from Stall. Point the domain last.
-
-A product keeps its slug, so `/<store page>/p/<slug>` leads to the same product
-here once the domain points to Stall. If classes stay in Squarespace, give that
-site its own address, such as `classes.` in front of your domain, first.
-
-These finish in Squarespace: classes and downloads, orders that mix them with
-goods, pickups, partly refunded orders, orders to a country the shop does not
-deliver to, and orders with an item without its own SKU. Import each as history
-when it has settled. Refund a moved order in Squarespace, where it was paid, and
-record that refund in Stall.
-
-These stay behind: gift cards and what is still owed on them, weights (the
-export does not name their unit), phone numbers, saved addresses, pages, posts,
-forms, reviews and mail campaigns. Keep the Squarespace site until the last
-order there has settled and no gift card is owed.
+orders and stock too, follow [Move a whole shop](#move-a-whole-shop) with the
+notes [for Squarespace](#from-squarespace).
 
 ## Complete native catalog files
 

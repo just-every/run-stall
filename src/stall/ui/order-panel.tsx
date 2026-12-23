@@ -229,7 +229,7 @@ function OrderDetails({ order, staff, busy, run, canApprove, owner, agentMail, f
     {footer}
     <details className="st-more"><summary>More actions</summary>
       {!!order.payment && can('refund.prepare') && !outside && !caseRefundDraft(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
-      {!!order.payment && can('order.cancel') && !order.erasedAt && !order.movedFrom && !outside && !shipmentStarted(order.shipment) && !order.pickup?.collection && !order.refunds.some(refund => ['draft', 'pending', 'succeeded'].includes(refund.status)) && <details><summary>Cancel this order</summary><CancelForm order={order} busy={busy} run={run} /></details>}
+      {!!order.payment && can('order.cancel') && !order.erasedAt && !outside && !shipmentStarted(order.shipment) && !order.pickup?.collection && !order.refunds.some(refund => ['draft', 'pending', 'succeeded'].includes(refund.status)) && <details><summary>Cancel this order</summary><CancelForm order={order} busy={busy} run={run} /></details>}
       {!!order.payment?.intentId && can('refund.record') && !outside && <details><summary>Record a refund made in Stripe</summary><StripeRefundForm order={order} busy={busy} run={run} /></details>}
       {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />

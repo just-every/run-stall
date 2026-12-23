@@ -1,5 +1,6 @@
 // Squarespace's Profiles CSV as customers and their answer to marketing.
-import { mail, need, table, yes } from './tables.mjs'
+import { mail } from '../move-in/shared.mjs'
+import { need, table, yes } from './tables.mjs'
 
 /** One row per mailbox. A "no" on any of its rows wins. */
 export function people(text, leave) {

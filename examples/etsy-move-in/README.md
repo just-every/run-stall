@@ -8,7 +8,7 @@ node examples/etsy-move-in/prepare.mjs <Etsy folder> <output folder> [Pier wareh
 ```
 
 Run it twice. The first run writes `pieces.csv`. Fill that in, and run it again.
-The order of the whole move is in [Coming from Etsy](../../docs/MOVE-IN.md#coming-from-etsy).
+The order of the whole move is in [Move a whole shop](../../docs/MOVE-IN.md#move-a-whole-shop), with [the notes for Etsy](../../docs/MOVE-IN.md#from-etsy).
 
 | It reads | For |
 | --- | --- |

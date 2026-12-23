@@ -1,7 +1,8 @@
 // Squarespace's Products CSV, read as products with their variants, and written in the
 // column layout that Stall's full product import takes: options, photos, sale prices,
 // addresses and publication come along.
-import { lines, need, table, yes } from './tables.mjs'
+import { lines } from '../move-in/shared.mjs'
+import { need, table, yes } from './tables.mjs'
 
 const options = [1, 2, 3]
 const head = ['Handle', 'Title', 'Body (HTML)', 'Type', 'Tags', 'Published', 'Status', ...options.flatMap(n => [`Option${n} Name`, `Option${n} Value`]),

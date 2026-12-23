@@ -3,7 +3,8 @@
 `prepare.mjs` turns what Squarespace lets you download into the files the
 reviewed imports of Stall and Pier take. It reads and writes local files and
 sends nothing anywhere. The guide is
-[Move a whole Squarespace shop](../../docs/MOVE-IN.md#move-a-whole-squarespace-shop).
+[Move a whole shop](../../docs/MOVE-IN.md#move-a-whole-shop), with
+[the notes for Squarespace](../../docs/MOVE-IN.md#from-squarespace).
 
 Put three exports in one folder under these names:
 
@@ -27,9 +28,9 @@ export stops the script and says which.
 | --- | --- |
 | `products-for-stall.csv` | **Move in** in Stall, in the column layout of its full product import |
 | `pier-items.csv`, `pier-locations.csv`, `pier-positions.csv` | Pier's reviewed import |
-| `customers-N.json`, `consent-N.json`, `history-N.json` | Stall's customer imports, 200 rows each |
-| `yes-to-confirm-N.json` | People who said yes to marketing, with the date Squarespace noted, for the owner to confirm in **Import marketing choices** |
-| `open-orders.json` | Orders paid and not yet sent, for **Open orders** |
+| `customers-N.json`, `consent-N.json`, `history-N.json` | **Bring in customers, marketing choices and past orders**, 200 rows each |
+| `yes-to-confirm-N.json` | People who said yes to marketing, with the date Squarespace noted, for the owner to confirm in the same place |
+| `open-orders.json` | **Bring in paid orders still to be sent** |
 | `stock.csv` | Opening stock beside Squarespace's own figure, to check against the shelf |
 | `report.json` | Totals to check, what finishes in Squarespace, what does not move and whose yes to marketing has no date |
 

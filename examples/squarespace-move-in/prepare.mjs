@@ -5,11 +5,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { chunk, lines, sum } from '../move-in/shared.mjs'
 import { orders } from './orders.mjs'
 import { people } from './people.mjs'
 import { productFile, products } from './products.mjs'
 import { stock } from './stock.mjs'
-import { chunk, lines, sum } from './tables.mjs'
 
 export function prepare(files, stays = [], warehouse = 'Main', market) {
  const left = [], leave = (what, why, count = 1) => left.push({ what, why, count })

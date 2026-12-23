@@ -26,7 +26,7 @@ export function refundValue(order: Order, input: any): Pick<Refund, 'kind'|'line
   if (input.lines !== undefined || input.amountCents !== undefined) fail('INPUT', 'Refunding a cancellation returns the whole payment.', 400)
   if (committed.length) fail('REFUND_LIMIT', 'Part of this payment was already refunded. Settle the rest of this cancellation with a person.')
   lines = order.lines.map(({ sku, quantity }) => ({ sku, quantity }))
-  amountCents = order.totalCents - (order.tax?.taxCents ?? 0)
+  amountCents = order.totalCents - (order.tax?.taxCents ?? order.movedFrom?.taxCents ?? 0)
  } else if (kind === 'address_change') {
   if ((input.lines !== undefined && (!Array.isArray(input.lines) || input.lines.length)) || input.amountCents !== undefined) fail('INPUT', 'Refunding a payment to a different address returns the whole payment.', 400)
   if (!order.tax || !order.payment || order.tax.transactionId || order.reservation || committed.length) fail('REFUND_KIND', 'Only an unfulfilled, unrefunded taxed payment with no recorded tax transaction can be refunded for a different address.', 409)

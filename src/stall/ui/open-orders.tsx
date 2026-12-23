@@ -50,7 +50,7 @@ export function OpenOrders({ reload }: { reload: () => Promise<void> }) {
   const done = orders.length > 0 && orders.every(order => results[order.movedFrom.recordId] && !results[order.movedFrom.recordId].error)
   return <section className="st-panel st-stack" aria-labelledby="open-orders-heading">
     <h2 id="open-orders-heading">Bring in paid orders still to be sent</h2>
-    <p>Each order keeps the price, date and number the customer has. Stock is reserved in Pier. Nobody is charged and no message is sent. The <a href="/docs/move-in#move-a-whole-shopify-shop">move-in guide</a> describes the file.</p>
+    <p>Each order keeps the price, date and number the customer has. Stock is reserved in Pier. Nobody is charged and no message is sent. The <a href="/docs/move-in#move-a-whole-shop">move-in guide</a> describes the file.</p>
     <label>Open orders JSON file<input type="file" accept=".json,application/json" disabled={busy} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void read(file) }} /></label>
     {error && <Notice error>{error}</Notice>}
     {orders.length > 0 && <>

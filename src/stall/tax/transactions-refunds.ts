@@ -20,6 +20,7 @@ function attribute(taxCents:number,original:TaxJurisdiction[],reversed:TaxJurisd
 /** The old shop's export has one tax amount for the whole order, so returned goods carry it back in proportion to their value. */
 function movedTax(order:{promotion?:Order['promotion'];movedFrom?:Order['movedFrom'];lines:{sku:string;quantity:number;unitCents:number}[];refunds:Refund[]},refund:Pick<Refund,'kind'|'lines'|'amountCents'>):TaxRefundAllocation|undefined {
  const total=order.lines.reduce((sum,line)=>sum+netLineCents(order,line),0)
+ if(order.movedFrom?.taxCents&&refund.kind==='cancellation')return {lines:[],shippingCents:0,shippingTaxCents:0,taxCents:order.movedFrom.taxCents,shippingJurisdictions:[]}
  if(!order.movedFrom?.taxCents||refund.kind!=='lines'||!total)return undefined
  const before=order.refunds.filter(r=>['pending','succeeded'].includes(r.status)&&r.kind==='lines').reduce((sum,r)=>sum+r.amountCents-(r.taxAllocation?.taxCents??0),0)
  return {lines:[],shippingCents:0,shippingTaxCents:0,taxCents:share(order.movedFrom.taxCents,before,refund.amountCents,total),shippingJurisdictions:[]}

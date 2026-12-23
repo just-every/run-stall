@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { Run, State } from './types'
 import { Badge } from './primitives'
+import { SalesTaxLimit } from './sales-tax-limit'
 
 function where(source: string | null) { return source === 'server settings' ? 'Set in Stall’s server settings, which take priority over this page.' : source === 'this page' ? 'Saved on this page.' : '' }
 
@@ -25,6 +26,7 @@ export function ConnectStripe({ state, busy, run }: { state: State; busy: boolea
     <h3>Connect Stripe {ready ? <Badge value={details?.mode === 'live' ? 'Live payments' : 'Test payments'} /> : <Badge value="Not connected" tone="need" />}</h3>
     <p className="st-small">Stripe bills your account for payment processing and other services you enable. Review <a href="https://stripe.com/pricing" target="_blank" rel="noreferrer">Stripe pricing</a> before connecting. Stall adds no transaction fee.</p>
     {ready ? <p className="st-small">Checkout takes payments through your Stripe account. {where(details?.source ?? null)}</p> : <p className="st-small">Customers pay through Stripe’s hosted checkout on your own Stripe account. In Stripe open <strong>Developers → API keys</strong> and copy the secret key. Use test keys until you are ready to sell.</p>}
+    <SalesTaxLimit />
     <label>Stripe secret key<input name="secretKey" type="password" required autoComplete="off" spellCheck={false} placeholder="sk_test_…" value={secretKey} onChange={event => setSecretKey(event.target.value)} /></label>
     {local ? <div className="st-small st-stack">
       <p><strong>Payment confirmations on this computer.</strong> Stripe sends webhooks only to a public web address, so this shop does not use them. Stall asks Stripe about each payment instead: when the customer comes back from checkout, every minute while an order waits, and when you choose <strong>Reconcile</strong> on an order.</p>
