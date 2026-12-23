@@ -45,6 +45,7 @@ function giftCards(text, currencyCode) {
 const quote = text => /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 const sum = (list, value) => list.reduce((total, item) => total + value(item), 0)
 const amount = value => (value / 100).toFixed(2)
+const usableSku = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/
 const lines = (head, body) => [head, ...body].map(row => row.map(cell => quote(String(cell))).join(',') + '\n').join('')
 
 const currencyWords = { usd: 'US dollars', aud: 'Australian dollars', nzd: 'New Zealand dollars' }
@@ -107,9 +108,10 @@ export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd
   if (!cancelled && first['Fulfillment Status'] !== 'fulfilled' && first['Financial Status'] !== 'refunded') {
    if (first['Fulfillment Status'] === 'partial') stay('is partly sent')
    else if (refunded) stay('is partly refunded and not sent')
+   else if (!country && !address) stay(`has no delivery address (${first['Shipping Method'] || 'no shipping method'}). Hand it over and finish it in Shopify.`)
    else if (!shipsTo.includes(country)) stay(`ships to ${country || 'no address'}. Stall ships within ${shipsTo.map(code => countryNames[code]).join(' and ')}.`)
    else if (!email) stay('has no email address')
-   else if (new Set(lines.map(line => line.sku)).size !== lines.length || lines.some(line => line.sku === 'NO-SKU')) stay('has a line without its own SKU')
+   else if (new Set(lines.map(line => line.sku)).size !== lines.length || lines.some(line => line.sku === 'NO-SKU' || !usableSku.test(line.sku))) stay('has a line without its own SKU, or with one Stall refuses')
    else { taxInside += inside; open.push({ customerEmail: email, name: first['Shipping Name'], address, lines: lines.map(({ sku, quantity, unitCents }) => ({ sku, quantity, unitCents })), expectedTotalCents: total,
     movedFrom: { system: 'Shopify', recordId: name, placedAt: iso(first['Created at']), ...(dollars ? {} : { currency: currencyCode }), shippingCents, discountCents, taxCents, ...(first['Shipping Method'] ? { shippingName: first['Shipping Method'].slice(0, 80) } : {}), ...(first.Notes ? { note: first.Notes } : {}) } }) }
    continue
@@ -134,6 +136,8 @@ export function prepare(files, stays = [], warehouse = 'Main', { currency = 'usd
   counts.set(sku, { sku, name: before?.name ?? [title, column(row, 'Option1 Value', 'Option 1 Value'), column(row, 'Option2 Value', 'Option 2 Value'), column(row, 'Option3 Value', 'Option 3 Value')].filter(value => value && value !== 'Default Title').join(' · '), handles: [...new Set([...before?.handles ?? [], row.Handle])], available: (before?.available ?? 0) + Number(available) })
  }
  for (const { sku, name, handles, available } of counts.values()) {
+  // The product import and Pier refuse these too. Shopify is the place to change one, before the files are made.
+  if (!usableSku.test(sku)) { leave(`stock of ${sku}`, 'its SKU holds a space or another sign Stall refuses. Use letters, digits, dot, underscore, colon or dash, change it in Shopify and export again.'); continue }
   if (handles.length > 1) { leave(`stock of ${sku}`, `counted under ${handles.join(' and ')}. Give each its own SKU first.`); continue }
   const opening = available + (committed.get(sku) ?? 0)
   if (opening < 0) leave(`stock of ${sku}`, `Shopify shows ${available} available. Count the shelf; it opens at zero.`)
