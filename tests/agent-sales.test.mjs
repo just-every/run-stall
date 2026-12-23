@@ -863,7 +863,7 @@ async function supportShop(t) {
 }
 
 test('The work list follows a cancellation and an item refund without a refused call or a debt counted twice', async t => {
- const { shop, edge, sku, act, order, buy, at, ask, caseRow, accept, send, leave, approve, work } = await supportShop(t)
+ const { shop, stock, edge, sku, act, order, buy, at, ask, caseRow, accept, send, leave, approve, work } = await supportShop(t)
  const ana = await buy('ana@example.test')
  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
  // Each relay refusal gives an agent its own reason and next step. Only a mail the owner can release becomes work.
@@ -952,6 +952,20 @@ test('The work list follows a cancellation and an item refund without a refused 
  assert.deepEqual([step.amountCents, step.currency], [4900, 'AUD'])
  assert.ok(steps.filter(step => step.orderId !== eve).every(step => !('currency' in step)))
  assert.equal((await act('order.read', { orderId: eve })).currency, 'AUD')
+
+ // The warehouse sent a parcel straight from Pier and no one opened the desk. The list does not offer to send it again.
+ const flo = await buy('flo@example.test')
+ assert.deepEqual((await work(flo)).steps, [['dispatch', 'agent']])
+ await leave(flo)
+ assert.deepEqual((await work(flo)).steps, [])
+ assert.equal((await act('order.read', { orderId: flo })).status, 'shipped')
+ assert.deepEqual((await act('work.list')).shipments, { read: true })
+ // A parcel Pier cannot explain is said, never passed over.
+ const gus = await buy('gus@example.test')
+ stock.shipments.set('odd', { id: 'odd', orderId: (await order(gus)).reservation.id, reference: 'Odd', createdAt: new Date().toISOString(), lines: [{ orderLineId: 'none', itemId: 'none', quantity: '1' }] })
+ const { shipments } = await act('work.list')
+ assert.equal(shipments.read, false)
+ assert.match(shipments.reason, /may already have left/)
 })
 
 test('Cancellation, item and goodwill refunds on one payment never return more than was paid', async t => {

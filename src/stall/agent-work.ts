@@ -17,6 +17,7 @@ import { routineGuards } from './returns/decide'
 import { fulfillmentStarted, routineNotice, type CaseRow } from './returns/eligibility'
 import { approvedQuantities, parseInspection } from './returns/inspection'
 import { riskBlock } from './risk'
+import { refreshShipments } from './shipment-sync'
 import { orders } from './store'
 import { unresolvedRefund } from './ui/order-status'
 
@@ -114,6 +115,19 @@ async function readStock(env: Bindings, live: Order[], now: number) {
  }
 }
 
+/** The orders as they stand after a look at Pier. The warehouse may have sent a parcel that no one has opened in the desk yet. */
+async function currentOrders(env: Bindings) {
+ const recorded = await orders(env.DB), waiting = (order: Order) => !order.erasedAt && !!order.payment && !!order.reservation && ['reserved', 'shortfall'].includes(order.status)
+ const unread = (reason: string) => ({ read: false, reason: `Pier shipments could not be read. A listed order may already have left. ${reason}` })
+ try {
+  const { orders: all, shipmentSync } = await refreshShipments(env.RER_DEMO === '1' ? env : await withConnections(env), undefined, recorded, waiting)
+  return { all, shipments: shipmentSync.error ? unread(shipmentSync.error) : { read: true } }
+ } catch (error) {
+  if (error instanceof Problem) return { all: recorded, shipments: unread(error.message) }
+  throw error
+ }
+}
+
 type Case = CaseRow & { revision: string; note: string | null; policy_json: string; created_at: string; decided_at: string | null
  receivedAt: string | null; routine: number; inspection: string | null }
 
@@ -126,8 +140,8 @@ const lapsed = (order: Order, refund: Order['refunds'][number]) => refund.kind =
 
 async function readWork(env: Bindings) {
  const db = env.DB, now = Date.now(), recent = new Date(now - 7 * day).toISOString()
- const [all, claims, held, messages, cases] = await Promise.all([
-  orders(db), parcelClaimRecords(db),
+ const [{ all, shipments }, claims, held, messages, cases] = await Promise.all([
+  currentOrders(env), parcelClaimRecords(db),
   db.prepare(`SELECT o.id FROM st_orders o WHERE json_extract(o.value_json,'$.status')='reserved' AND ${riskBlock('o.id')}`).all<{ id: string }>(),
   db.prepare(`SELECT lower(email) AS email,lower(trim(order_reference)) AS reference,received_at AS receivedAt FROM st_contact_messages
    WHERE review_reason IS NOT 'honeypot' ORDER BY received_at`).all<{ email: string; reference: string | null; receivedAt: number }>(),
@@ -237,7 +251,7 @@ async function readWork(env: Bindings) {
   owedToCustomers: here, ...(elsewhere.length ? { owedInOtherCurrencies: elsewhere } : {}),
   unpaidCheckouts: { count: waiting.length, cents: waiting.reduce((sum, order) => sum + order.totalCents, 0) },
   messagesLast7Days: messages.results.filter(entry => entry.receivedAt >= now - 7 * day).length,
-  stock: await readStock(env, live, now),
+  shipments, stock: await readStock(env, live, now),
  }
 }
 
@@ -261,10 +275,11 @@ export function workTool(env: Bindings) {
    }, ['do', 'by', 'why', 'since', 'orderId']) },
    owedToCustomers: owedFields({ const: currencyCode }), owedInOtherCurrencies: { type: 'array', items: owedFields(code) },
    unpaidCheckouts: amount, messagesLast7Days: count,
+   shipments: fields({ read: { type: 'boolean' }, reason: string }, ['read']),
    stock: fields({ read: { type: 'boolean' }, reason: string, products: { type: 'array', items: fields({
     sku: string, name: string, available: units, soldLast7Days: units, shortForPaidOrders: units, restock: { type: 'boolean' },
    }) } }, ['read', 'products']),
-  }, ['observedAt', 'total', 'steps', 'owedToCustomers', 'unpaidCheckouts', 'messagesLast7Days', 'stock']),
+  }, ['observedAt', 'total', 'steps', 'owedToCustomers', 'unpaidCheckouts', 'messagesLast7Days', 'shipments', 'stock']),
   async run({ by, limit = 50 }, { agent }) {
    const { steps, observedAt, ...rest } = await readWork(env)
    const rows = steps.map(step => present(step, agent.id.startsWith(personalAgentPrefix))).filter(step => by === undefined || step.by === by)
