@@ -96,7 +96,7 @@ test('Built Stall reconciles recorded sales only for sales:read, across retries 
  const replay = async () => assert.equal((await deliverWebhook(shop, secret, paid, { id: event.id })).value.replayed, true)
  await replay()
  const sale = { currency: 'USD', paidOrders: 1, grossSalesCents: 4900, grossRecordedCents: 4900,
-  successfulRefundsCents: 0, pendingRefundsCents: 0, netRecordedCents: 4900, dispatchedUnits: 0, outstandingReservedUnits: 2,
+  successfulRefundsCents: 0, pendingRefundsCents: 0, netRecordedCents: 4900, paidElsewhereOrders: 0, paidElsewhereNetCents: 0, dispatchedUnits: 0, outstandingReservedUnits: 2,
   discountsCents: 0, shippingCollectedCents: 0, shippingCostCents: 0, dispatchedOrdersWithoutShippingCost: 0,
   paymentFeesCents: 0, cardOrdersWithoutFee: 1, taxCents: 0, ordersWithoutTaxRecord: 1,
   products: [{ sku, name: 'Blue mug', unitsSold: 2, unitsRefunded: 0, netSalesCents: 4900 }] }
@@ -1362,7 +1362,7 @@ test('A new shop reaches its first test sale, one refunded item, readable totals
  const totals = (await invoke('sales.reconcile', {}, sales)).result.structuredContent
  assert.deepEqual(totals.currencies, [])
  assert.deepEqual(totals.testCurrencies, [{ currency: 'USD', paidOrders: 1, grossSalesCents: 4900, grossRecordedCents: 5500,
-  successfulRefundsCents: 2450, pendingRefundsCents: 0, netRecordedCents: 3050, dispatchedUnits: 2, outstandingReservedUnits: 0,
+  successfulRefundsCents: 2450, pendingRefundsCents: 0, netRecordedCents: 3050, paidElsewhereOrders: 0, paidElsewhereNetCents: 0, dispatchedUnits: 2, outstandingReservedUnits: 0,
   discountsCents: 0, shippingCollectedCents: 600, shippingCostCents: 0, dispatchedOrdersWithoutShippingCost: 1,
   paymentFeesCents: 0, cardOrdersWithoutFee: 1, taxCents: 0, ordersWithoutTaxRecord: 1,
   products: [{ sku, name: 'Blue cup', unitsSold: 2, unitsRefunded: 1, netSalesCents: 2450 }] }])

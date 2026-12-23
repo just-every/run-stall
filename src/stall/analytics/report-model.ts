@@ -13,6 +13,8 @@ export type DrillOrder=Money & {id:string;createdAt:string;channel:string;custom
 export type AnalyticsReport={
  currency:string;otherCurrencyOrders?:OtherCurrencyOrder[];period:{from:string;to:string;timeZone:string;start:string;endExclusive:string};filters:Record<string,string>;
  totals:Money & {paidOrders:number;conversionOrders:number;sessions:number|null;conversionRate:number|null};
+ /** The part of the totals another shop was paid: orders that moved here, and imported history. */
+ paidElsewhere:{orders:number;netCollectedCents:number};
  channels:({value:string;paidOrders:number;conversionOrders:number} & Money)[];dates:({value:string;paidOrders:number;conversionOrders:number} & Money)[];
  bestSellers:{products:Seller[];variants:Seller[]};traffic:Record<Dimension,TrafficRow[]>;
  funnel:{visits:number|null;productViews:number|null;addToCart:number|null;checkouts:number|null;payments:number|null};
