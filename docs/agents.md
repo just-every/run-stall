@@ -58,6 +58,7 @@ out in `_notice`.
 | `stall.return.list` | `returns:read` | Page through request IDs, order IDs, revisions, case and inspection states. Use caseId for one request. Keep exceptions with staff. |
 | `stall.return.prepare_refund` | `returns:prepare` | Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment. |
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
+| `stall.sales.by_code` | `sales:codes` | List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export. |
 | `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, dispatches and each product, in cents and units. Test payments appear only in testCurrencies. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Sends no mail to the customer. Recheck the order before recovery. |
@@ -503,6 +504,36 @@ figures. Test payments, store credit, orders paid in another shop and paid impor
 history moved no money here. A refund that is still pending appears here until it is complete, so
 read its period again later. A record whose parts do not add up to its amount
 is for a person to check. Drafted, failed and canceled refunds are not listed.
+
+## Carry partner sales to a partner programme
+
+Request `sales:codes`. Stall keeps only a fingerprint of a checkout code, so name the
+codes you want. `stall.sales.by_code` lists the paid orders that used them and the
+refunds of those orders. Dates, `cursor` and `next` work as in `stall.sales.export`.
+
+```json
+{"name":"stall.sales.by_code","arguments":{"from":"2026-12-01","to":"2026-12-31",
+ "codes":[{"code":"HARBOUR5","partnerEmails":["partner@example.com"]}]}}
+```
+
+- `id` is the order or refund ID, the same one `stall.sales.export` gives to the books.
+- `cents` is what was paid, or paid back, for goods. Discounts, postage and recorded tax
+  are already out of it. `tax` is the tax left out, or null when the shop recorded none.
+- A refund has its own `id` and names its sale in `saleId`. A refund of postage alone is
+  not listed. `reason` is `goodwill` for money given back without goods. The terms
+  between the company and its partner say whether that lowers a commission.
+- `buyer` is the same key each time one mailbox buys. It is null for an erased customer.
+  It changes if the owner replaces `SESSION_SECRET`.
+- `ownPurchase` is true when the buyer is one of the `partnerEmails` you gave for a code
+  on the order. It is null when you gave none, because Stall cannot know.
+- `unknownCodes` are codes this shop has never had. Check their spelling. A code from
+  before the shop recorded codes on orders is not found.
+
+In Rattan, record each sale with `rattan.source.reconcile`. Use `id` for both `id` and
+`saleId`, `buyer` for `customer`, and `occurredAt`, `mode` and `cents` as they are. Then
+record the checkout and its code with `rattan.tracking.observe`. Record each refund with
+the `customer` of its sale. Give the owner every sale with a null `buyer` or
+`ownPurchase`, and everything in `leftOut`.
 
 ## Refund from a verified support case
 
