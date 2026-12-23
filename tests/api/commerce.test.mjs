@@ -344,6 +344,28 @@ test('PAY-001: bank transfer checkout waits for exact staff receipt and recovers
  assert.equal(usage.reservedUses,0);
  assert.equal(usage.paidUses,1);
  assert.equal(usage.grossPaidCents,2450);
+ // A transfer that never comes: the shop closes the order, and its buyer can be forgotten.
+ const customerEmail='never-paid@example.test',forgotten=await checkout({...input,customerEmail,idempotencyKey:randomUUID(),promotionCode,expectedTotalCents:2450});
+ assert.equal((await report()).totals.reservedUses,1);
+ const erase=status=>h.command('customer.erase',{email:customerEmail,confirm:'ERASE'},{status});
+ assert.equal((await erase(409)).error.code,'PENDING_EFFECT');
+ const waitingOrder=await order(h,forgotten.orderId),close={orderId:forgotten.orderId,revision:waitingOrder.revision};
+ for(const options of [{as:'',status:401},{as:member,status:403},agent]) await h.command('order.bank-transfer.close',close,options);
+ await h.command('order.bank-transfer.close',{orderId,revision:reserved.revision},{status:409});
+ await h.command('order.bank-transfer.close',{...close,revision:randomUUID()},{status:409});
+ const closed=await h.command('order.bank-transfer.close',close,{as:finance});
+ assert.equal(closed.payment,undefined);
+ assert.equal((await report()).totals.reservedUses,0);
+ const forgottenKey=new URLSearchParams(new URL(forgotten.url,h.origin).hash.slice(1)).get('transferKey');
+ const seen=await h.api('/api/stall/checkout/confirm',{orderId:forgotten.orderId,transferKey:forgottenKey},{as:''});
+ assert.equal(seen.closed,true);
+ assert.equal(seen.bankTransfer,undefined);
+ // Money that arrives after all is still recorded.
+ const late=await checkout({...input,idempotencyKey:randomUUID()}),latePending=await order(h,late.orderId);
+ const lateClosed=await h.command('order.bank-transfer.close',{orderId:late.orderId,revision:latePending.revision});
+ assert.equal((await receive({orderId:late.orderId,revision:lateClosed.revision,receivedOn,amountCents:3075})).status,'reserved');
+ await erase(200);
+ assert.equal((await order(h,forgotten.orderId)).customerEmail,null);
  assert.deepEqual(stripeRequests,[]);
  } finally {await h.close()}
 });

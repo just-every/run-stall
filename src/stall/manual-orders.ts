@@ -64,6 +64,16 @@ export async function recordBankTransfer(env:Bindings,actor:import('./model').Ac
  }
  return reservePaid(env,order,actor)
 }
+/** The shop stops waiting for a transfer. The order holds nothing any more, and a late receipt can still be recorded. */
+export async function closeBankTransfer(env:Bindings,actor:Actor,p:any):Promise<Order> {
+ requirePerson(actor);authorize(actor,'finance')
+ const order=await readOrder(env.DB,text(p.orderId,'Order'))
+ if(!order.bankTransfer||order.erasedAt) fail('NOT_FOUND','Bank transfer order not found on this installation.',404)
+ if(order.payment) fail('PAYMENT_RECORDED','This order is paid. Cancel it to return the money.')
+ if(order.revision!==text(p.revision,'Order revision')) fail('CHANGED','Review the current order before closing it.')
+ if(order.checkoutExpiredAt) return order
+ return saveOrder(env,{...order,checkoutExpiredAt:new Date().toISOString()},'bank-transfer.closed',actor,undefined,{before:[],after:()=>[env.DB.prepare("DELETE FROM st_promotion_allocations WHERE order_id=? AND status='reserved'").bind(order.id)]})
+}
 
 function recipient(p:any):Recipient {
  const customerEmail=email(p.customerEmail),name=text(p.name,'Customer name',200),address=p.address

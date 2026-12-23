@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { chromium } from '@playwright/test'
+import { chromium, expect } from '@playwright/test'
 import { addShopItem, fillShopAddress } from './storefront-kit.mjs'
 import { installation } from '../api/harness.mjs'
 import { publish, stripeEdge } from '../api/network.mjs'
@@ -102,6 +102,11 @@ try {
   await page.getByText('Shipping opens once payment is confirmed and Pier holds the stock.').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Prepare shipping for approval' }).count(), 0)
   await capture('receipt')
+  await page.getByText('Match the transfer to order reference ' + orderId.slice(0, 8)).waitFor()
+  await page.getByRole('button', { name: 'Stop waiting for this transfer' }).waitFor()
+  const search = page.getByRole('searchbox', { name: 'Search orders, customers, items' })
+  for (const [words, rows] of [[orderId.slice(0, 8), 1], [orderId, 1], ['zzzzzzzz', 0]]) { await search.fill(words); await expect(page.locator('.st-order-id')).toHaveCount(rows) }
+  await search.fill('')
   await page.getByLabel('Amount received (USD)').fill('30.75')
   await page.getByLabel('Payment reference (optional)').fill('Private statement reference')
   await page.getByRole('button', { name: 'Record bank transfer receipt' }).click()

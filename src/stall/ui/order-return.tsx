@@ -9,7 +9,7 @@ import { ShopperPickup } from './pickup'
 
 
 interface Summary { currency: string; lines: { name: string; quantity: number; unitCents: number; detail: string[]; digital?: boolean }[]; shippingCents: number; discountCents?: number; taxCents?: number; includedTax?: string; totalCents: number; pickup?: PickupSummary; storeCredit?: { appliedCents: number; remainingCents: number } }
-type Confirmation = { status: string; number: string; short?: true; shipped?: true; canceled?: true; summary: Summary; paymentMethod?: 'bank_transfer'; bankTransfer?: { instructions: string; reference: string } }
+type Confirmation = { status: string; number: string; short?: true; shipped?: true; canceled?: true; closed?: true; summary: Summary; paymentMethod?: 'bank_transfer'; bankTransfer?: { instructions: string; reference: string } }
 type Outcome = { kind: 'checking' | 'cancelled' | 'none' } | { kind: 'complete'; result: Confirmation; orderId: string } | { kind: 'error'; message: string }
 
 export function OrderReturn() {
@@ -28,10 +28,11 @@ export function OrderReturn() {
   const result=outcome.kind==='complete'?outcome.result:undefined
   const currencyCode=result?.summary.currency.toUpperCase(),money=(cents:number)=>inCurrency(cents,result?.summary.currency)
   const paid=result?.status==='paid', bank=result?.paymentMethod==='bank_transfer'
-  const title = result?.canceled ? 'This order was canceled' : paid ?'Thank you, your payment is confirmed' : result?.bankTransfer ? 'Order placed · awaiting bank transfer' : outcome.kind === 'cancelled' ? 'Payment canceled' : 'Thanks for visiting the checkout'
+  const title = result?.canceled ? 'This order was canceled' : paid ?'Thank you, your payment is confirmed' : result?.bankTransfer ? 'Order placed · awaiting bank transfer' : result?.closed ? 'This order was closed' : outcome.kind === 'cancelled' ? 'Payment canceled' : 'Thanks for visiting the checkout'
   return <div className="st-app st-store"><Chrome /><main id="main" className="st-store-main st-store-narrow"><Section title={title}>
     {outcome.kind === 'checking' && <p role="status">Checking your order…</p>}
     {result?.canceled && <p>The shop returned your payment. Nothing will be sent.</p>}
+    {result?.closed && <p>The shop did not receive a bank transfer for this order. If you have sent one, <a href="/shop/contact">write to the shop</a>.</p>}
     {paid && !result?.canceled && <p>{bank?'The shop recorded receipt of your bank transfer.':result?.summary.storeCredit?'You paid with store credit.':'Stripe confirmed your payment.'}{!bank&&!result?.summary.pickup&&result?.summary.lines.some(line=>!line.digital)&&(result?.short?' Something in this order sold out while you were paying. The shop will contact you about sending it or returning your money. You do not need to pay again.':result?.shipped?' The shop has shipped your order.':' The shop is preparing your order and will ship it to the address you gave at checkout.')}</p>}
     {paid && outcome.kind === 'complete' && result?.summary.lines.some(line => line.digital) && <OrderDownloads orderId={outcome.orderId} offerSignIn />}
     {result?.summary.pickup && <ShopperPickup pickup={result.summary.pickup} />}

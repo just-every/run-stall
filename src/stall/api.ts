@@ -76,7 +76,7 @@ import { assignCommand,assignableSkus,placeCommand,profileCommand,shippingAssign
 import { quoteDestination,quoteShipping } from './shipping-quote'
 import { businessTimeZone,configureShop } from './preferences'
 import { orderNoteCommand } from './order-notes'
-import { createManualOrder,draftOrderCommand,orderDrafts,publicInvoice,recordBankTransfer } from './manual-orders'
+import { closeBankTransfer,createManualOrder,draftOrderCommand,orderDrafts,publicInvoice,recordBankTransfer } from './manual-orders'
 import { bankTransferAvailable,bankTransferSettings,configureBankTransfer } from './bank-transfer'
 import { correctAddress } from './order-address'
 import { assignOrder } from './order-assignment'
@@ -319,6 +319,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='order.manual') result=await createManualOrder(env,actor,payload)
    else if(['order.draft.save','order.draft.invoice','order.draft.record','order.draft.reserve'].includes(type)) result=await draftOrderCommand(env,actor,type,payload)
    else if(type==='order.bank-transfer.receive') result=await recordBankTransfer(env,actor,payload)
+   else if(type==='order.bank-transfer.close') result=await closeBankTransfer(env,actor,payload)
    else if(type==='payment.bank-transfer.configure') result=await configureBankTransfer(env,actor,payload)
    else if(['order.claim.open','order.claim.update','order.claim.close'].includes(type)) result=await parcelClaimCommand(env,actor,type,payload)
    else if(type==='order.assign') result=await assignOrder(env,actor,payload)
