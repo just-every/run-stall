@@ -11,7 +11,7 @@ Customers select products at `/shop`, enter their email, select **Review order**
 | State | What to do |
 | --- | --- |
 | **checkout pending** or **awaiting payment** | Payment is not confirmed. Use **Reconcile** to check the existing Stripe operation. |
-| **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. |
+| **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. If the buyer paid for delivery to another address than the one postage was worked out for, the order says so: [cancel it](#cancel-an-order-you-cannot-send), and the buyer orders again. |
 | **shortfall** | Payment arrived, but stock could not be fully reserved. Receive or reallocate stock in Pier and reconcile, review a replacement offer when zero units were reserved, or [cancel the order](#cancel-an-order-you-cannot-send). |
 | **reserved** | The paid order's stock is reserved in Pier. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping in Stall. |
 | **shipped** | Pier has confirmed dispatch. Review shipping or prepare a partial refund. |

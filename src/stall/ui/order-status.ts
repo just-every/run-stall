@@ -2,7 +2,7 @@
 // recorded state (src/stall/model.ts); nothing here changes an order.
 import type { Order } from './types'
 import { humanLabel } from './presentation'
-import { canceledOrder, customerName, unrecordedCents } from '../model'
+import { canceledOrder, customerName, paidForElsewhere, paidForElsewhereNext, unrecordedCents } from '../model'
 import { money } from '../market'
 import { stripeRefundLabel } from '../payment-labels'
 import { pickupLabels, pickupSummary } from '../pickup'
@@ -108,6 +108,7 @@ export function statusLine(order: Order) {
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
     : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order. If you cannot fill it, open More actions and cancel it to refund the customer.'
     : order.status === 'paid' && digitalOnly(order) ? 'Payment received. Downloads are delivered through the buyer’s order page.'
+    : order.status === 'paid' && paidForElsewhere(order) ? paidForElsewhereNext
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'
     : order.pickup?.collection?.completedAt ? 'The order has been collected.'
     : order.pickup?.collection ? 'Collection recorded. Retry the dispatch if Pier has not confirmed it.'

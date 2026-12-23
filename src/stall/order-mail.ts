@@ -7,7 +7,7 @@ import { inShopCurrency, money, namesCountry } from './market'
 import { includedTaxLine } from './included-tax'
 import { orderSums } from './order-sums'
 import { canTell, isStale, stopCodes, type MailRefusal } from './order-notices'
-import { physicalLines, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
+import { paidForElsewhere, paidForElsewhereNext, physicalLines, type Actor, type Line, type Order, type PierDispatch, type TrackingNotice } from './model'
 
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`)
 export const plainHtml = (text: string) => `<pre style="font:inherit;white-space:pre-wrap">${escapeHtml(text)}</pre>`
@@ -95,7 +95,7 @@ export async function tellOwner(env: Bindings, orderId: string) {
    ...order.lines.flatMap(line => [`${line.quantity} × ${line.name}`, ...lineDetail(line, order.currency).map(detail => `   ${detail}`)]),
    '', `Total: ${total}`,
    ...(short ? ['', 'There is not enough stock for this order. It is paid, so decide what to do before you promise a delivery.'] : []),
-   ...(open ? ['', 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
+   ...(open ? ['', paidForElsewhere(order) ? paidForElsewhereNext : 'Its stock is not set aside yet. Open the order and select Reconcile.'] : []),
    '', `Open your shop desk: ${env.AUTH_ORIGIN}/app`,
   ].join('\n')
   await sender.send({ deliveryId: `stall-new-order-${order.id}`, from: env.MAIL_FROM, to: [env.OWNER_EMAIL], subject: `${short ? 'New order, not enough stock' : 'New order'}: ${total}`, text, html: plainHtml(text), headers: { 'Auto-Submitted': 'auto-generated' } })

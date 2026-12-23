@@ -958,7 +958,7 @@ test('SHIP-003: the order desk approves two exact parcels and recovers a lost fi
 
 test('stock is reserved only for the delivery ZIP code the shopper was quoted',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
- const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1311',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1311',STRIPE_WEBHOOK_SECRET:secret,MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://mail-relay.example.test/send'},outboundService:edge.handle});
  try {
   await publish(h,'MUG-BLUE','Blue ceramic mug',2450);
   await h.command('shipping.place',{kind:'delivery',value:{zipPrefixes:['100'],feeCents:500,minimumCents:0,instructions:'synthetic-stall-1312'}});
@@ -972,6 +972,9 @@ test('stock is reserved only for the delivery ZIP code the shopper was quoted',a
   const paid=await order(h,elsewhere.client_reference_id);
   assert.equal(paid.status,'paid');assert.equal(paid.reservation,undefined);assert.equal(paid.shippingDetails.address.postal_code,'90210');
   assert.equal((await h.command('order.reconcile',{orderId:paid.id},{status:409})).error.code,'DESTINATION_CHANGED');
+  // Reconciling is refused, so the owner's mail names the way out instead.
+  const told=h.messages.filter(message=>message.to==='owner@example.test'&&message.subject.startsWith('New order'));
+  assert.equal(told.length,1);assert.match(told[0].text,/choose Cancel this order under More actions and approve the refund/);assert.doesNotMatch(told[0].text,/Reconcile/);
   // The shop gives the whole payment back from the order itself, though nothing was ever set aside for it.
   const canceled=await h.command('order.cancel',{orderId:paid.id,revision:paid.revision,reason:'We do not deliver there.'});
   assert.deepEqual((await h.command('refund.approve',{orderId:paid.id,revision:canceled.revision,refundId:canceled.refunds[0].id})).refunds.map(refund=>[refund.status,refund.amountCents]),[['succeeded',2950]]);

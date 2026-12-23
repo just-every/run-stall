@@ -45,6 +45,11 @@ export const elsewherePrefix='stall-elsewhere-'
 export const customerName=(order:{shippingDetails?:{name?:string};shopper?:{address?:{name?:string}}})=>order.shippingDetails?.name??order.shopper?.address?.name
 /** The shop accepted a cancellation and its whole payment went back before anything was sent. */
 export const canceledOrder=(order:Pick<Order,'refunds'|'shipment'>)=>!shipmentStarted(order.shipment)&&order.refunds.some(r=>r.kind==='cancellation'&&r.status==='succeeded')
+/** The buyer gave Stripe another country or postal code than the one postage was worked out for.
+ * Stock is reserved only for that destination, so this order has none and reconciling it is refused. */
+export const paidForElsewhere=({shipping,shippingDetails}:{shipping?:OrderShipping;shippingDetails?:{address?:{country?:string;postal_code?:string}}})=>!!shipping&&shipping.service.kind!=='pickup'
+ &&((!!shipping.country&&shippingDetails?.address?.country!==shipping.country)||(shipping.postalCode!==undefined&&shippingDetails?.address?.postal_code?.trim().slice(0,5)!==shipping.postalCode))
+export const paidForElsewhereNext='The buyer paid for delivery to another address than the one postage was worked out for, so no stock is set aside. Open the order, choose Cancel this order under More actions and approve the refund. The buyer can then order again.'
 /** A case refund awaiting approval. A cancellation draft lapses once goods have left. */
 export const caseRefundDraft=(order:Pick<Order,'refunds'|'shipment'>)=>order.refunds.some(r=>r.returnCaseId&&r.status==='draft'&&!(r.kind==='cancellation'&&shipmentStarted(order.shipment)))
 export { shopCurrency,homeCountry as shopCountry } from './market'

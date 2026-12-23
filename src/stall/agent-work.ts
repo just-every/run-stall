@@ -5,7 +5,7 @@ import { defineTool, type JsonSchema } from '../modules/agent-door/index.ts'
 import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
-import { physicalLines, Problem, unrecordedCents, type Order } from './model'
+import { paidForElsewhere, paidForElsewhereNext, physicalLines, Problem, unrecordedCents, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { otherPlaces } from './elsewhere'
@@ -225,7 +225,7 @@ async function readWork(env: Bindings) {
    : order.status === 'paid' ? 'reserve_stock'
    : order.shipment || order.pickup || order.substitution || (order.shipping && order.shipping.service.kind !== 'ship') || refund
      || order.refunds.some(entry => entry.status === 'succeeded') ? 'finish_shipment' : 'dispatch'
-  add(kind, order, order.payment!.paidAt)
+  add(kind, order, order.payment!.paidAt, kind === 'reserve_stock' && paidForElsewhere(order) ? { why: `${paidForElsewhereNext} A person does this. Do not send the order.` } : {})
  }
  for (const row of cases.results) {
   const order = paid.get(row.order_id), more = { caseId: row.id, caseRevision: row.revision }, since = row.receivedAt ?? row.created_at

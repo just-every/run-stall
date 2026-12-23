@@ -17,7 +17,7 @@ import { observedStripeWork } from './integration-work'
 import { lineDetail,sendConfirmation,tellOwner } from './order-mail'
 import { pickupSummary } from './pickup'
 import { customerCommit } from './customers/account'
-import { fail,physicalLines,Problem,type Actor,type Order } from './model'
+import { fail,paidForElsewhere,physicalLines,Problem,type Actor,type Order } from './model'
 export const paidCheckoutResult=(order:Order)=>({orderId:order.id,url:'/order?checkout=success&orderId='+encodeURIComponent(order.id),status:order.status})
 const addressFields=(address:any):NonNullable<Order['taxBillingAddress']>=>({
  line1:address.line1??'',line2:address.line2??'',city:address.city??'',
@@ -71,9 +71,7 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  * code and country. Stock is reserved only for that destination; another needs a fresh quote
  * and checkout, so staff refund this payment instead. */
 function requireQuotedDestination(order:Order) {
- if(!order.shipping||order.shipping.service.kind==='pickup')return
- const {country,postalCode}=order.shipping,paid=order.shippingDetails?.address
- if((country&&paid?.country!==country)||(postalCode!==undefined&&paid?.postal_code.trim().slice(0,5)!==postalCode)) fail('DESTINATION_CHANGED',`The delivery address paid in Stripe is outside the ${postalName(country??'US')} this order was quoted for. Refund this payment; the shopper checks out again for that address.`,409)
+ if(paidForElsewhere(order)) fail('DESTINATION_CHANGED',`The delivery address paid in Stripe is outside the ${postalName(order.shipping?.country??'US')} this order was quoted for. Refund this payment; the shopper checks out again for that address.`,409)
 }
 export async function refreshRisk(env:Bindings,order:Order) {
  if(order.payment?.source==='staff'||!order.payment?.intentId||!await riskEnabled(env.DB)) return {observed:false}
