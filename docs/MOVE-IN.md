@@ -16,15 +16,47 @@ In WordPress, open **Products → All Products → Export** and choose **Generat
 CSV** with all columns and the default custom-meta setting. Upload the downloaded
 `wc-product-export-….csv` directly to **Shop desk → Move in** as an owner or
 administrator. Stall recognizes the English-language headers in the built-in
-export. Use up to 200 rows and 256 KiB per file. [WooCommerce's export guide](https://woocommerce.com/document/product-csv-importer-exporter/#export)
+export. [WooCommerce's export guide](https://woocommerce.com/document/product-csv-importer-exporter/#export)
 
-Run a dry run, review the changes, explicitly exclude any rejected rows, and
+A file with **variable products** brings the whole shop. A file of simple
+products alone stages drafts.
+
+### A shop with variable products
+
+Keep each variable product and its variations in the same file, of at most
+512 KiB. Connect Pier first.
+
+- A variable product becomes one product with variants. Prices, sale prices
+  without dates, weights, categories, tags, photos and descriptions come along.
+  A variation without its own weight or cost takes the parent's.
+- Your approval publishes products that were live in WooCommerce when Pier has
+  every SKU. Drafts, private and hidden products arrive as drafts, and so does a
+  product with a SKU Pier does not know.
+- Every variation needs its own SKU. A variation without one, a shared SKU, a
+  SKU with spaces, and "any colour" sold under one SKU are named in the preview.
+  Mend them in WooCommerce and export again.
+- A sale with dates is not a price: the product comes at its regular price and
+  the preview names it. Make the sale a promotion.
+- **Copy photos** fetches each photo while the old site still answers. Do it
+  before you apply.
+- Virtual, downloadable, grouped and external products do not move.
+- No quantity is read. The preview names products without a count, products
+  that share one count between variations, and products WooCommerce keeps
+  selling below zero. Stall stops at zero.
+- `/product/…` and `/product-category/…` addresses lead to the same product or
+  collection here when the name matches. The file does not hold the old
+  addresses, so compare the old sitemap with your product list. Import a redirect
+  for each one that differs; the redirect file below takes any old path.
+
+### A shop with simple products only
+
+Use up to 200 rows and 256 KiB per file. Run a dry run, review the changes, explicitly exclude any rejected rows, and
 select **Apply reviewed import**. Use **Resume apply** until complete. Stall
 stages physical **simple** products with a positive **Regular price**, an
 existing or planned Pier **SKU**, a **Name**, and a plain-text **Description**
 (falling back to **Short description**). Product **ID** identifies the source row
 in the preview and journal. Rows with missing SKUs, duplicate IDs or SKUs, and
-unsupported types such as variable products and variations are reported by CSV
+unsupported types such as grouped and downloadable products are reported by CSV
 line. Rows that conflict with a native listing, including a SKU or handle
 already in use, are listed for review so the rest of the file can be staged.
 Expand **WooCommerce field coverage** in the dry run to see every

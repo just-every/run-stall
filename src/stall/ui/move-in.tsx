@@ -130,8 +130,8 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     const next = () => request<ImportJob>('/api/stall/imports/apply', { ...input, fingerprint: preview.fingerprint, reviewedAt: preview.reviewedAt, ...(excludeRejected ? { excludedRows } : {}) })
     let job = await next()
     setApplied(job)
-    // A whole Shopify shop is one reviewed file, so its remaining batches follow without another press.
-    const whole = diagnostics.some(diagnostic => diagnostic.code === 'SHOPIFY_STOCK')
+    // A whole shop is one reviewed file, so its remaining batches follow without another press.
+    const whole = diagnostics.some(diagnostic => ['SHOPIFY_STOCK', 'WOOCOMMERCE_STOCK'].includes(diagnostic.code))
     for (let done = -1; whole && job.state === 'applying' && job.checkpoint > done;) { done = job.checkpoint; setNotice(`Applied ${job.checkpoint} of ${job.total}.`); job = await next(); setApplied(job) }
     setNotice(job.state === 'completed' ? 'Import completed. Review the journal for the applied product and collection values.' : `Import is ${humanLabel(job.state)}: ${job.checkpoint} / ${job.total}. Use Resume apply to continue the next batch.`)
     await list(); await reload()
@@ -177,7 +177,7 @@ export function MoveIn({ reload, canImportRedirects }: { reload: () => Promise<v
     {error && <Notice error>{error}</Notice>}{notice && <Notice>{notice}</Notice>}
     <div className="st-panel st-stack">
       <div className="st-heading-row"><h2><span className="st-step-number">1.</span> Add your CSV</h2></div>
-      <p className="st-small">Upload the WooCommerce Products export as downloaded, or the Shopify products export as downloaded. Use {currencyCode} prices and SKUs that match Pier. A full Shopify export brings variants, tags, photos and web addresses, and your approval publishes the products that were live there and are stocked in Pier. Other files stage products for approval.</p>
+      <p className="st-small">Upload the WooCommerce Products export as downloaded, or the Shopify products export as downloaded. Use {currencyCode} prices and SKUs that match Pier. A full Shopify export, or a WooCommerce export with variable products, brings variants, tags and photos, and your approval publishes the products that were live there and are stocked in Pier. Other files stage products for approval.</p>
       <p className="st-small">For Squarespace, upload the original Products CSV from <strong>Products → Export all</strong>. Physical products with one SKU are staged for approval.</p>
       <p className="st-small">For BigCommerce, use the downloaded Products CSV from the Modern export or the Legacy Bulk Edit template. Stall stages single-SKU physical products using the base {currencyCode} price.</p>
       <label>Choose a CSV file<input type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {

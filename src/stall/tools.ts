@@ -8,7 +8,7 @@ import { businessExport } from './exports'
 import { Problem, fail, requirePerson, requireSupplier } from './model'
 import { authorizeProductImport } from './imports/context'
 import { nativeCatalogFile, previewCatalog, applyCatalog, exportCatalog } from './imports/native-catalog'
-import { dryRunProductImport, applyProductImport, listProductImports, getProductImport, undoProductImport } from './imports'
+import { dryRunProductImport, applyProductImport, listProductImports, getProductImport, undoProductImport, stagedWooCommerceFile } from './imports'
 import { applyRedirects, previewRedirects } from './imports/redirects'
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
@@ -54,9 +54,10 @@ export async function toolsResponse(request: Request, original: Bindings, migrat
   }
   authorize(actor,'bulk')
   if (path === '/api/stall/imports' && request.method === 'GET') return json({ jobs: await listProductImports(env.DB, actor) })
-  if (path === '/api/stall/imports/preview' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (nativeCatalogFile(input.csv) ? previewCatalog(env, actor, input) : dryRunProductImport(env.DB, actor, input))) }
+  const catalogFile = async (input: any) => nativeCatalogFile(input.csv) && !await stagedWooCommerceFile(env.DB, input)
+  if (path === '/api/stall/imports/preview' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (await catalogFile(input) ? previewCatalog(env, actor, input) : dryRunProductImport(env.DB, actor, input))) }
   requirePerson(actor)
-  if (path === '/api/stall/imports/apply' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (nativeCatalogFile(input.csv) ? applyCatalog(env, actor, input) : applyProductImport(env.DB, actor, input))) }
+  if (path === '/api/stall/imports/apply' && request.method === 'POST') { const input = await boundedJson(request, 1_000_000) as any; return json(await (await catalogFile(input) ? applyCatalog(env, actor, input) : applyProductImport(env.DB, actor, input))) }
   if (path === '/api/stall/imports/catalog.csv' && request.method === 'GET') { await authorizeProductImport(env.DB, actor); const response = await exportCatalog(env.DB); await commit(env.DB, actor, [audit(env.DB, actor, 'catalog', 'catalog.exported')]); return response }
   const match = /^\/api\/stall\/imports\/([^/]+)(\/undo)?$/.exec(path)
   if (match && match[2] && request.method === 'POST') return json(await undoProductImport(env.DB, actor, match[1]))
