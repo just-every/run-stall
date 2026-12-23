@@ -26,8 +26,9 @@ export async function databaseReadiness(env:Bindings) {
   return {ok,checkedAt,sizeBytes,message:ok?'The database answered.':'The database did not answer the readiness check.'}
  } catch { return {ok:false,checkedAt,sizeBytes:null,message:'The database is unavailable.'} }
 }
-const overdue="json_extract(o.value_json,'$.status')='awaiting_payment'"
-const checkout="json_extract(o.value_json,'$.status')='checkout_pending'"
+const open="json_extract(o.value_json,'$.checkoutExpiredAt') IS NULL"
+const overdue=`(json_extract(o.value_json,'$.status')='awaiting_payment' AND ${open})`
+const checkout=`(json_extract(o.value_json,'$.status')='checkout_pending' AND ${open})`
 const digital="json_extract(o.value_json,'$.shipping.service.kind') IS 'digital'"
 const reservation=`json_extract(o.value_json,'$.status') IN ('paid','shortfall') AND NOT (${digital}) AND json_extract(o.value_json,'$.substitution.status') IS NOT 'accepted'
  AND NOT EXISTS (SELECT 1 FROM json_each(o.value_json,'$.refunds') r

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createHmac,randomUUID } from 'node:crypto';
 import zlib from 'node:zlib';
 // Only Stripe is simulated. Pier requests are forwarded to the real fixture Worker.
-export function stripeEdge({forward,livemode=false,currency='usd',countries=['US']}={}) {
- const sessions=new Map(),refunds=new Map(),writes=new Map();
+export function stripeEdge({forward,livemode=false,currency='usd',countries=['US'],clock=Date.now}={}) {
+ const sessions=new Map(),refunds=new Map(),writes=new Map(),sentAddress=new Map();
  let nextTest=false,loseCheckoutResponse=false,loseRefundResponse=false,losePierType=null,refuseCheckout=false,failRefund=false,refuseRefund=null;
  const pierCalls=[];
  const calls=[];
@@ -24,12 +24,15 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
   }
   assert.match(request.headers.get('authorization'),/^Bearer /);
   calls.push({path:url.pathname,method:request.method,query:url.search});
+  for(const session of sessions.values()) if(session.status==='open'&&session.expires_at<=clock()/1000) expire(session.id);
   if(request.method==='GET') {
    if(url.pathname==='/v1/balance') return Response.json({object:'balance',available:[],pending:[]});
    if(url.pathname.startsWith('/v1/payment_intents/')) {
     // What Stripe kept of the payment is on its balance transaction, once booked: here 1.7% and 30 cents.
     const id=url.pathname.split('/').at(-1),paid=[...sessions.values()].find(value=>value.payment_intent===id);
-    assert.ok(paid);assert.equal(url.searchParams.get('expand[]'),'latest_charge.balance_transaction');
+    assert.ok(paid);
+    if(!url.search) return Response.json({id,object:'payment_intent',status:paid.payment_status==='paid'?'succeeded':paid.bank??'processing'});
+    assert.equal(url.searchParams.get('expand[]'),'latest_charge.balance_transaction');
     return Response.json({id,object:'payment_intent',latest_charge:{object:'charge',balance_transaction:{object:'balance_transaction',currency,fee:Math.round(paid.amount_total*0.017)+30}}});
    }
    if(['/v1/checkout/sessions','/v1/refunds'].includes(url.pathname)) {
@@ -49,12 +52,23 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
   assert.ok(key);
   if(writes.has(key)) { const saved=writes.get(key);assert.equal(saved.body,form.toString());return Response.json(saved.value); }
   let value;
+  const closing=/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/.exec(url.pathname)?.[1];
+  if(closing) {
+   // Stripe closes only a page that is still open.
+   if(sessions.get(closing)?.status!=='open') return Response.json({error:{type:'invalid_request_error'}},{status:400});
+   writes.set(key,{body:form.toString(),value:expire(closing)});
+   return Response.json(sessions.get(closing));
+  }
   if(url.pathname==='/v1/checkout/sessions'&&refuseCheckout) {refuseCheckout=false;return Response.json({error:{type:'invalid_request_error'}},{status:400});}
   if(url.pathname==='/v1/checkout/sessions') {
    assert.equal(form.get('mode'),'payment');
    // A free pickup collects no shipping address; every shipped order collects one in the shop's market.
    assert.ok(countries.includes(form.get('shipping_address_collection[allowed_countries][0]'))||!form.has('shipping_options[0][shipping_rate_data][fixed_amount][amount]'));
    assert.ok(![...form.keys()].some(k=>/card|payment_method_data/.test(k)));
+   const known=form.get('payment_intent_data[shipping][address][line1]');
+   assert.ok(!known||form.get('payment_intent_data[shipping][name]')&&!form.has('shipping_address_collection[allowed_countries][0]'),'an address the shop already has is not asked for again');
+   const now=clock()/1000,expires=Number(form.get('expires_at')??now+86400);
+   assert.ok(expires>=now+1800&&expires<=now+86401,'Stripe keeps a payment page open between 30 minutes and 24 hours');
    let total=0;
    for(let i=0;form.has(`line_items[${i}][quantity]`);i++) {
     assert.equal(form.get(`line_items[${i}][price_data][currency]`),currency);
@@ -62,8 +76,9 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
    }
    total+=Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]')??0);
    const sessionLive=livemode&&!nextTest;nextTest=false;const id=(sessionLive?'cs_live_':'cs_test_')+randomUUID().replaceAll('-','');
-   value={id,created:Math.floor(Date.now()/1000),object:'checkout.session',livemode:sessionLive,mode:'payment',billing_address_collection:form.get('billing_address_collection'),shipping_address_collection:form.has('shipping_address_collection[allowed_countries][0]')?{allowed_countries:[form.get('shipping_address_collection[allowed_countries][0]')]}:null,client_reference_id:form.get('client_reference_id'),metadata:{stall_order_id:form.get('metadata[stall_order_id]')},amount_total:total,total_details:{amount_shipping:Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]')??0)},currency,status:'open',payment_status:'unpaid',payment_intent:null,url:'https://checkout.stripe.com/c/pay/'+id};
+   value={id,created:Math.floor(now),expires_at:Math.floor(expires),object:'checkout.session',livemode:sessionLive,mode:'payment',billing_address_collection:form.get('billing_address_collection'),shipping_address_collection:form.has('shipping_address_collection[allowed_countries][0]')?{allowed_countries:[form.get('shipping_address_collection[allowed_countries][0]')]}:null,client_reference_id:form.get('client_reference_id'),metadata:{stall_order_id:form.get('metadata[stall_order_id]')},amount_total:total,total_details:{amount_shipping:Number(form.get('shipping_options[0][shipping_rate_data][fixed_amount][amount]')??0)},currency,status:'open',payment_status:'unpaid',payment_intent:null,url:'https://checkout.stripe.com/c/pay/'+id};
    sessions.set(id,value);
+   if(known) sentAddress.set(id,Object.fromEntries(['line1','city','state','postal_code','country'].map(name=>[name,form.get(`payment_intent_data[shipping][address][${name}]`)])));
   } else if(url.pathname==='/v1/refunds') {
    if(refuseRefund) {const code=refuseRefund;refuseRefund=null;return Response.json({error:{type:'invalid_request_error',code}},{status:400});}
    const intent=form.get('payment_intent'),amount=Number(form.get('amount'));
@@ -83,9 +98,11 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
  }
  function pay(id,address={line1:'1 Maker Lane',line2:null,city:'Austin',state:'TX',postal_code:'78702',country:'US'}) {
   const s=sessions.get(id);assert.ok(s);
-  Object.assign(s,{status:'complete',payment_status:'paid',payment_intent:'pi_'+randomUUID().replaceAll('-',''),collected_information:{shipping_details:{name:'Test Customer',address}}});
+  Object.assign(s,{status:'complete',payment_status:'paid',payment_intent:'pi_'+randomUUID().replaceAll('-',''),collected_information:sentAddress.has(id)?null:{shipping_details:{name:'Test Customer',address}}});
   return s;
  }
+ /** The buyer finished with a bank debit, whose money arrives days later or not at all. */
+ function payByBank(id) {return Object.assign(pay(id),{payment_status:'unpaid',bank:'processing'});}
  function expire(id) {
   const s=sessions.get(id);assert.ok(s);
   return Object.assign(s,{status:'expired',url:null});
@@ -96,7 +113,7 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
   refunds.set(id,{id,created:Math.floor(Date.now()/1000),object:'refund',payment_intent,amount,currency,metadata:{},status:'succeeded'});
   return id;
  }
- return {refundInStripe,refuseNextRefund(code){refuseRefund=code;},handle,sessions,refunds,calls,pierCalls,pay,expire,testNextCheckout(){nextTest=true},loseNextPierResponse(type){losePierType=type;},loseNextCheckoutResponse(){loseCheckoutResponse=true;},refuseNextCheckout(){refuseCheckout=true;},loseNextRefundResponse(){loseRefundResponse=true;},failNextRefund(){failRefund=true;}};
+ return {refundInStripe,refuseNextRefund(code){refuseRefund=code;},handle,sessions,sentAddress,refunds,calls,pierCalls,pay,payByBank,expire,testNextCheckout(){nextTest=true},loseNextPierResponse(type){losePierType=type;},loseNextCheckoutResponse(){loseCheckoutResponse=true;},refuseNextCheckout(){refuseCheckout=true;},loseNextRefundResponse(){loseRefundResponse=true;},failNextRefund(){failRefund=true;}};
 }
 export async function deliverWebhook(h,secret,session,{id='evt_'+randomUUID().replaceAll('-',''),timestamp=Math.floor(Date.now()/1000),type='checkout.session.completed',signatureBody,bodySuffix=''}={}) {
  const event={id,object:'event',type,data:{object:session}},body=JSON.stringify(event)+bodySuffix;

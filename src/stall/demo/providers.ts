@@ -104,7 +104,8 @@ export async function demoStripe(db: D1Database, path: string, form?: URLSearchP
   const intent = new URLSearchParams(kind.slice(8)).get('payment_intent')
   return { object: 'list', data: Object.values(state.refunds).filter(refund => !intent || refund.intent === intent).map(refundObject), has_more: false }
  }
- if (kind === 'checkout' && form) {
+ // A demo's page is paid as soon as it opens, so asking to close it only answers how it stands.
+ if (kind === 'checkout' && form && !path.endsWith('/expire')) {
   const orderId = form.get('metadata[stall_order_id]') ?? '', email = form.get('customer_email') ?? ''
   let amount = 0
   for (let i = 0; form.has(`line_items[${i}][quantity]`); i++) amount += Number(form.get(`line_items[${i}][quantity]`)) * Number(form.get(`line_items[${i}][price_data][unit_amount]`))

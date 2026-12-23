@@ -9,6 +9,7 @@ import type { ProductDetails } from './product-details'
 import type { PromotionSnapshot } from './promotions/model'
 import type { AnalyticsSnapshot } from './analytics/model'
 import type { MailRefusal } from './order-notices'
+import type { AddressChange } from './address-change'
 export class Problem extends Error {
  constructor(public code:string, message:string, public status=409) { super(message) }
 }
@@ -45,6 +46,8 @@ export const customerName=(order:{shippingDetails?:{name?:string};shopper?:{addr
 export const canceledOrder=(order:Pick<Order,'refunds'|'shipment'>)=>!shipmentStarted(order.shipment)&&order.refunds.some(r=>r.kind==='cancellation'&&r.status==='succeeded')
 /** A case refund awaiting approval. A cancellation draft lapses once goods have left. */
 export const caseRefundDraft=(order:Pick<Order,'refunds'|'shipment'>)=>order.refunds.some(r=>r.returnCaseId&&r.status==='draft'&&!(r.kind==='cancellation'&&shipmentStarted(order.shipment)))
+/** The whole refund Stall drafts when a paid order finds too little stock. It is a proposal: any other way out replaces it. */
+export const shortageDraft=(refund:Pick<Refund,'status'|'preparedBy'>)=>refund.status==='draft'&&refund.preparedBy==='stall'
 export { shopCurrency,homeCountry as shopCountry } from './market'
 export type DeliveryEstimate={earliest:string;latest:string}
 export type OrderShipping={service:{code:string;name:string;kind:'ship'|'pickup'|'delivery'|'digital'};country?:Country;postalCode?:string;quote:string;profiles:{id:string;name:string;revision:string}[];estimate?:DeliveryEstimate;place?:{name?:string;address?:string;hours?:string;instructions?:string;zipPrefixes?:string[];feeCents?:number;minimumCents?:number}}
@@ -70,7 +73,7 @@ export type Substitution={
 export type OpenTax={code:string;message:string;since:string;refundId?:string}
 /** A paid order another shop took and this one fulfils. Its tax and discount are what the customer paid there. */
 export type MovedFrom={system:string;recordId?:string;discountCents:number;taxCents:number|null}
-export type Order={movedFrom?:MovedFrom;bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;taxOpen?:OpenTax;includedTax?:IncludedTax;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off';refusal?:MailRefusal};customerNotices?:CustomerNotice[];trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:Currency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[];stripeRefunds?:StripeRefund[]}
+export type Order={movedFrom?:MovedFrom;bankTransfer?:true;bankTransferArchived?:true;draftId?:string;analytics?:AnalyticsSnapshot;analyticsExcluded?:'test'|'imported';tax?:TaxSnapshot;taxOpen?:OpenTax;includedTax?:IncludedTax;shopper?:ShopperDetails;promotion?:PromotionSnapshot;confirmation?:{status:'sent'|'failed';at:string;code?:'mail_off';refusal?:MailRefusal};customerNotices?:CustomerNotice[];trackingMailRestored?:true;notes?:OrderNote[];tags?:string[];channel?:'online'|'manual'|'checkout_link'|'buy_button';manualPayment?:ManualPayment;taxTreatment?:'no_tax_recorded';assignments?:Assignment[];id:string;revision:string;customerEmail:string|null;erasedAt?:string;lines:Line[];totalCents:number;shippingCents?:number;shipping?:OrderShipping;pickup?:OrderPickup;currency:Currency;status:'checkout_pending'|'awaiting_payment'|'paid'|'shortfall'|'reserved'|'shipped'|'picked_up';createdAt:string;taxBillingAddress?:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string};shippingDetails?:{name:string;address:{line1:string;line2:string;city:string;state:string;postal_code:string;country:string}};requestDigest:string;checkoutKey:string;pierOrigin?:string;pierCustomerId?:string;checkout?:{id:string;url:string};checkoutExpiredAt?:string;hold?:{until:string;bank?:true};addressChange?:AddressChange;payment?:Payment;reservation?:{id:string;reference:string;lines:any[]};shipment?:Shipment;substitution?:Substitution;refunds:Refund[];stripeRefunds?:StripeRefund[]}
 // Imported history, staff-recorded sales and store-credit orders carry no processor payment confirmation.
 export function hasReceipt(order: Order): order is Order & { payment: Extract<Payment, { sessionId: string }> } {
  return !!order.payment && typeof order.payment.sessionId === 'string'
@@ -78,7 +81,7 @@ export function hasReceipt(order: Order): order is Order & { payment: Extract<Pa
 export const text=(v:unknown,name:string,limit=160):string=>typeof v==='string'&&v.trim()&&v.length<=limit?v.trim():fail('INPUT',`${name} is required (at most ${limit} characters).`,400)
 export function canOfferSubstitution(order:Pick<Order,'payment'|'customerEmail'|'erasedAt'|'shipment'|'refunds'|'lines'|'shipping'>&{status:string}) {
  return !!order.payment&&order.shipping?.service.kind!=='pickup'&&physicalLines(order.lines).length>0&&!!order.customerEmail&&!order.erasedAt&&!order.shipment&&['paid','shortfall'].includes(order.status)
-  &&!order.refunds.some(refund=>['draft','pending','succeeded'].includes(refund.status))
+  &&!order.refunds.some(refund=>['draft','pending','succeeded'].includes(refund.status)&&!shortageDraft(refund))
 }
 export const integer=(v:unknown,name:string,min=0,max=100000000):number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max?v:fail('INPUT',`${name} must be a whole number between ${min} and ${max}.`,400)
 export const supplier=(a:Actor)=>['owner','admin'].includes(a.role)||!!a.staffRole

@@ -956,7 +956,7 @@ test('SHIP-003: the order desk approves two exact parcels and recovers a lost fi
  } finally {await h.close();await pier.close();}
 });
 
-test('stock is reserved only for the delivery ZIP code the shopper was quoted',async()=>{
+test('a payment with another ZIP code than was quoted gets its stock at once and waits for a person before it is sent',async()=>{
  const pier=await pierInstallation(),edge=stripeEdge({forward:pier.forward}),secret=randomBytes(32).toString('hex');
  const h=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1311',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
  try {
@@ -967,13 +967,17 @@ test('stock is reserved only for the delivery ZIP code the shopper was quoted',a
   const local=(await quote('10001')).services.find(service=>service.kind==='delivery');
   const buy=async()=>{const {orderId}=await h.api('/api/stall/checkout',{customerEmail:'synthetic-stall-1313@example.test',lines,shipping:{service:local.code,postalCode:'10001',quote:local.quote},expectedTotalCents:2950,idempotencyKey:randomUUID()},{as:''});return [...edge.sessions.values()].find(s=>s.client_reference_id===orderId)};
   const address=postal_code=>({line1:'synthetic-stall-1314',line2:null,city:'New York',state:'NY',postal_code,country:'US'});
-  const elsewhere=await buy(),held=await deliverWebhook(h,secret,edge.pay(elsewhere.id,address('90210')));
-  assert.equal(held.response.status,409);assert.equal(held.value.error.code,'DESTINATION_CHANGED');
+  const elsewhere=await buy();
+  assert.equal((await deliverWebhook(h,secret,edge.pay(elsewhere.id,address('90210')))).value.status,'reserved');
   const paid=await order(h,elsewhere.client_reference_id);
-  assert.equal(paid.status,'paid');assert.equal(paid.reservation,undefined);assert.equal(paid.shippingDetails.address.postal_code,'90210');
-  assert.equal((await h.command('order.reconcile',{orderId:paid.id},{status:409})).error.code,'DESTINATION_CHANGED');
-  // The shop gives the whole payment back from the order itself, though nothing was ever set aside for it.
-  const canceled=await h.command('order.cancel',{orderId:paid.id,revision:paid.revision,reason:'We do not deliver there.'});
+  assert.equal(paid.shippingDetails.address.postal_code,'90210');assert.equal(paid.reservation.lines[0].reserved,'1');
+  // Nothing leaves for a place that was not quoted until a person has decided.
+  const send=revision=>({orderId:paid.id,revision,reference:'synthetic-stall-1315'});
+  assert.equal((await h.command('shipment.prepare',send(paid.revision),{status:409})).error.code,'ADDRESS_DECISION');
+  const asked=await h.command('order.address.decide',{orderId:paid.id,revision:paid.revision,choice:'ask'});
+  assert.equal((await h.command('shipment.prepare',send(asked.revision),{status:409})).error.code,'ADDRESS_DECISION');
+  // The shop gives the whole payment back from the order itself.
+  const canceled=await h.command('order.cancel',{orderId:paid.id,revision:asked.revision,reason:'We do not deliver there.'});
   assert.deepEqual((await h.command('refund.approve',{orderId:paid.id,revision:canceled.revision,refundId:canceled.refunds[0].id})).refunds.map(refund=>[refund.status,refund.amountCents]),[['succeeded',2950]]);
   const reviewed=await buy();
   assert.equal((await deliverWebhook(h,secret,edge.pay(reviewed.id,address('10001-2345')))).value.status,'reserved');

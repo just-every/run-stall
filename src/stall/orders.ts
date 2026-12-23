@@ -4,6 +4,7 @@ import { fail,requirePerson,text,type Actor } from './model'
 import { live } from './access'
 import { readOrder,saveOrder } from './store'
 import { paidSession,reservePaid } from './payments'
+import { settleHold } from './checkout-end'
 import { finishShipment } from './fulfilment'
 import { observeShipment } from './shipment-sync'
 import { finishRefund } from './refunds'
@@ -27,7 +28,7 @@ export async function reconcileOrder(env:Bindings,actor:Actor,p:any) {
     if(link.protocol!=='https:'||link.hostname!=='checkout.stripe.com') fail('STRIPE_RESPONSE','Stripe returned an invalid hosted checkout link.',502)
     order=await saveOrder(env,{...order,checkout:{id:session.id,url:link.href},status:'awaiting_payment'},'checkout.recovered',actor)
    }
-   return order
+   return settleHold(env,order,session)
   }
   order=await paidSession(env,order,session.id,actor)
  } else if(!order.shipment||order.shipment.status==='draft') order=await reservePaid(env,order,actor)

@@ -8,16 +8,18 @@ import type { Approval, Order, Run } from './types'
 import { money as inCurrency } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
-import { draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund, wholePaymentBack, wholeRefundDue } from './order-status'
+import { checkoutClosed, draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund, wholePaymentBack, wholeRefundDue } from './order-status'
 import { OpenOrderTax } from './tax-open'
 import { CancelForm, parcelQuantity, RecoverForm, remainingQuantity, ShipForm, StripeRefundForm } from './order-forms'
+import { addressUndecided } from '../address-change'
 import { includedTaxLine } from '../included-tax'
-import { caseRefundDraft, customerName, sentByAgent, shipmentStarted, unrecordedCents, type ShipmentLine } from '../model'
+import { caseRefundDraft, customerName, sentByAgent, shipmentStarted, shortageDraft, unrecordedCents, type ShipmentLine } from '../model'
 import { isStale } from '../order-notices'
 import { orderSums } from '../order-sums'
 import { RefundForm, refundDescription } from './refund-form'
 import { Icon } from './icons'
 import { CorrectAddress, correctable } from './order-address'
+import { AddressDecision } from './order-address-decision'
 import { OrderAssignment } from './order-assignment'
 import { OrderNotes } from './order-notes'
 import { staffPaymentLabel,staffRefundLabel,stripeRefundLabel } from '../payment-labels'
@@ -118,7 +120,7 @@ function NextStep({ order, orders, busy, run, canApprove, editing, edit }: { ord
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
       {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} />{!editing && <SameTracking orders={orders} orderId={order.id} reference={shipment.reference} tracking={shipment.tracking} />}</>
-        : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">{refund.kind==='cancellation'?'From an accepted cancellation':'From a return inspection'}</a></>}{order.movedFrom&&<> <strong>Refund {order.movedFrom.recordId} in {order.movedFrom.system} first. Approving here only records it.</strong></>}</p>
+        : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">{refund.kind==='cancellation'?'From an accepted cancellation':'From a return inspection'}</a></>}{order.movedFrom&&<> <strong>Refund {order.movedFrom.recordId} in {order.movedFrom.system} first. Approving here only records it.</strong></>}{shortageDraft(refund)&&<> If you can still get the goods, restock in Pier and reconcile instead: that removes this draft.</>}</p>
         : (outside || !retry && order.shipment?.status !== 'pending') && <p>{statusLine(order)}</p>}
       {outside && canApprove && can('refund.record') && <StripeRefundForm order={order} busy={busy} run={run} />}
       {order.shipment?.status === 'pending' && <p>{order.shipment.approval?.by.startsWith('agent:') ? 'Delegated dispatch awaiting Pier confirmation. Check the original parcel before resuming under current authority.' : 'Approval recorded. Pier confirmation is pending. Reconcile to retry safely.'}</p>}
@@ -127,6 +129,7 @@ function NextStep({ order, orders, busy, run, canApprove, editing, edit }: { ord
     </div></div>}
     {order.bankTransfer && !order.bankTransferArchived && !order.erasedAt && !order.payment && canApprove && can('order.bank-transfer.receive') && <BankTransferReceipt order={order} busy={busy} run={run} />}
     {!need && <p className="st-next">{statusLine(order)}</p>}
+    {order.hold && !order.payment && !checkoutClosed(order) && <p className="st-small">{order.hold.bank ? 'The customer finished at Stripe and the bank is still paying. Its items stay set aside until' : 'Its items are set aside for this customer until'} <When at={order.hold.until} />. Then Stall asks Stripe and, if nothing was paid, offers them again.</p>}
     {editing === 'refund' && refund && <div className="st-panel-edit"><RefundForm order={order} busy={busy} run={run} initial={refund} onCancel={() => edit(null)} /></div>}
     {(approve || draft || pendingWork(order)) && <div className="st-actions st-panel-actions">
       {approve}
@@ -185,7 +188,13 @@ function OrderDetails({ order, orders, staff, busy, run, canApprove, owner, agen
   const activeParcel = shipmentDraft || order.shipment?.status === 'pending'
   const outside = unrecordedCents(order)
   // Stall refuses to ship any of these, so the desk does not offer it.
-  const stopped = outside ? 'Shipping waits until the refund made in Stripe is recorded.' : !shipmentStarted(order.shipment) && order.refunds.some(refund => refund.kind === 'cancellation') ? 'Shipping is stopped because this order was canceled.' : wholePaymentBack(order) ? 'Nothing is sent, because the whole payment was returned.' : wholeRefundDue(order) ? 'Nothing is sent: this payment has to be returned.' : ''
+  const cancellations = shipmentStarted(order.shipment) ? [] : order.refunds.filter(refund => refund.kind === 'cancellation')
+  const stopped = outside ? 'Shipping waits until the refund made in Stripe is recorded.'
+    : cancellations.some(refund => refund.status !== 'draft') ? 'Shipping is stopped because this order was canceled.'
+    : cancellations.length ? 'Shipping is stopped while the refund waits for approval.'
+    : wholePaymentBack(order) ? 'Nothing is sent, because the whole payment was returned.'
+    : wholeRefundDue(order) ? 'Nothing is sent: this payment has to be returned.'
+    : addressUndecided(order) ? 'Shipping waits for your decision on the delivery address.' : ''
   const canPrepare = can('shipment.prepare') && !stopped, sums = orderSums(order)
   return <>
     <div className="st-panel-customer"><div><h3>{name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
@@ -214,6 +223,7 @@ function OrderDetails({ order, orders, staff, busy, run, canApprove, owner, agen
       {!!outside && <p><span>Refunded in Stripe, not recorded here</span><span>−{money(outside)}</span></p>}
     </section>
     {details && <section className="st-panel-block"><h3>Delivery address</h3><address>{details.name}<br />{address?.line1}{address?.line2 && <><br />{address.line2}</>}<br />{[placeLine(address), address?.postal_code].filter(Boolean).join(' ')}<br />{countryName(address?.country)}</address>
+      <AddressDecision order={order} busy={busy} run={run} canApprove={canApprove} />
       {canApprove && can('order.address.correct') && correctable(order) && <CorrectAddress key={order.revision} order={order} busy={busy} run={run} />}</section>}
     {!wholeRefundDue(order) && <DeskSubstitution order={order} busy={busy} run={run} />}
     {order.substitution?.status !== 'accepted' && (order.shipping?.service.kind === 'pickup' && (!order.shipment || shipmentDraft) ? <PickupPanel order={order} busy={busy} run={run} canApprove={canApprove} /> : hasPhysical && <section className="st-panel-block"><div className="st-row"><h3>Shipping</h3>{shipmentDraft && editing !== 'shipment' && canPrepare ? <button className="st-link st-edit-link" disabled={busy} onClick={() => setEditing('shipment')}>Edit<span className="st-sr-only"> parcel</span></button> : order.shipment && <Badge value={order.shipment.status} />}</div>
@@ -235,7 +245,7 @@ function OrderDetails({ order, orders, staff, busy, run, canApprove, owner, agen
     {footer}
     <details className="st-more"><summary>More actions</summary>
       {!!order.payment && can('refund.prepare') && !outside && !caseRefundDraft(order) && !wholePaymentBack(order) && <details><summary>Prepare a refund</summary><RefundForm order={order} busy={busy} run={run} /></details>}
-      {!!order.payment && can('order.cancel') && !order.erasedAt && !outside && !wholeRefundDue(order) && !shipmentStarted(order.shipment) && !order.pickup?.collection && !order.refunds.some(refund => ['draft', 'pending', 'succeeded'].includes(refund.status)) && <details><summary>Cancel this order</summary><CancelForm order={order} busy={busy} run={run} /></details>}
+      {!!order.payment && can('order.cancel') && !order.erasedAt && !outside && !wholeRefundDue(order) && !shipmentStarted(order.shipment) && !order.pickup?.collection && !order.refunds.some(refund => ['draft', 'pending', 'succeeded'].includes(refund.status) && !shortageDraft(refund)) && <details><summary>Cancel this order</summary><CancelForm order={order} busy={busy} run={run} /></details>}
       {!!order.payment?.intentId && can('refund.record') && !outside && <details><summary>Record a refund made in Stripe</summary><StripeRefundForm order={order} busy={busy} run={run} /></details>}
       {!order.bankTransfer&&can('order.reconcile')&&<details><summary>Recover an existing provider operation</summary><RecoverForm order={order} busy={busy} run={run} /></details>}
       <RecordDetail label="Payment, stock reservation & provider details" value={{ payment: order.payment?.source==='staff'?{...order.payment,label:staffPaymentLabel}:order.payment, manualPayment:order.manualPayment, reservation: order.reservation, shipment: order.shipment, refunds: order.refunds }} />

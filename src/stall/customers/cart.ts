@@ -187,10 +187,11 @@ async function buy(env:Bindings,ctx:CartContext,p:any) {
  } catch(error) {
   // Stripe can only be called after the order commits. The order insert also
   // checks this cart lock, so a concurrent retry cannot spend after it clears.
+  // An order whose payment page has ended can no longer be paid either.
   const checkoutKey=await digest(intent.idempotencyKey)
   await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET revision=?,review_digest=NULL,checkout_key=NULL,checkout_intent=NULL
    WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}
-   AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?)`)
+   AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=? AND json_extract(value_json,'$.checkoutExpiredAt') IS NULL)`)
    .bind(crypto.randomUUID(),row.id,row.revision,locked.checkout_key,own.value,checkoutKey)])
   throw error
  }

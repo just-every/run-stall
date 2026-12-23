@@ -270,7 +270,7 @@ test('SHIP-007: staff ready and collect paid pickups with one notice and one sto
 
 test('SHIP-001: delivery ranges skip holidays at the cutoff and survive payment and later edits',async()=>{
  let onStockRead,destination;
- const stock=volumeStock(['TEE','DESK']),edge=stripeEdge({forward:async request=>{
+ const stock=volumeStock(['TEE','DESK']),edge=stripeEdge({clock:()=>Date.parse('2026-05-22T18:00:00Z'),forward:async request=>{
   if(request.method==='GET')await onStockRead?.();
   return stock.forward(request);
  }}),secret=randomBytes(32).toString('hex');
@@ -573,7 +573,7 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   for(const [address,service,total] of [[tas,post,7395],[nz,abroad,8395]]) {
    const {orderId}=await checkout(address,{...place(address),service:service.code,quote:service.quote});
    const session=[...edge.sessions.values()].find(entry=>entry.client_reference_id===orderId);
-   assert.deepEqual([session.amount_total,session.currency,session.shipping_address_collection.allowed_countries],[total,currency,[address.country]]);
+   assert.deepEqual([session.amount_total,session.currency,edge.sentAddress.get(session.id).country],[total,currency,address.country]);
    const {name,...collected}=address;
    assert.equal((await deliverWebhook(h,secret,edge.pay(session.id,{...collected,state:collected.state||null}))).response.status,200);
    paid.push(await order(orderId));

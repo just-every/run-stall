@@ -1,4 +1,5 @@
 import { previewHref } from '../theme'
+import { heldMessage, stockLabel } from '../held-stock'
 import { ThemedStorefront } from './storefront-theme'
 import { recordAnalytics } from './analytics-events'
 // One product's own page: gallery, option choice, personalization, and add to basket.
@@ -76,7 +77,8 @@ function ProductDetailsPage({ handle, reviews, preview }: { handle: string; revi
       })}</div></fieldset>)}
       {linkedOptions && stocked.length > 1 && Object.keys(picked).length > 0 && <button type="button" className="st-secondary" onClick={() => { setPicked({}); setAdded('') }}>Clear variant selection</button>}
       {options.length > 0 && Object.keys(picked).length === options.length && !item && <Notice error>This combination is not available. Choose another.</Notice>}
-      {item && <p className="st-small">{item.digital ? 'Digital download after payment' : Number(item.available) > 0 ? `${item.available} available` : 'Sold out'}{item.variant ? ` · ${item.sku}` : ''}</p>}
+      {item && <p className="st-small">{item.digital ? 'Digital download after payment' : stockLabel(item)}{item.variant ? ` · ${item.sku}` : ''}</p>}
+      {item?.held && Number(item.available) <= 0 && <p className="st-small">{heldMessage(item.held)}</p>}
       <CustomFields fields={product.customFields} />
       {product.attributes?.length ? <dl className="st-attributes">{product.attributes.map(attribute => <div key={attribute.name}><dt>{attribute.name}</dt><dd>{attribute.value}</dd></div>)}</dl> : null}
       {fields.length > 0 && <Personalization fields={fields} sku={item?.sku ?? product.skus[0]} answers={answers} setAnswers={next => { setAnswers(next); setAdded(''); setError('') }} disabled={!!preview || busy} />}

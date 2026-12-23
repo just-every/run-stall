@@ -67,8 +67,9 @@ export async function buy(env:Bindings,a:App,c:Customer,request:Request,p:any) {
   result=await checkout(env,{customerEmail:email,lines:JSON.parse(found.value_json),idempotencyKey:attempt.commerce_key,expectedTotalCents:p.expectedTotalCents,...(code!==undefined?{promotionCode:code}:{}),...(p.shipping!==undefined?{shipping:p.shipping}:{})},{check:()=>fenced(env,a,c),statements:()=>[appGuard(env,a),customerGuard(env,c),guard()]},undefined,undefined,await checkoutAnalytics(request,env))
  } catch(error) {
   // Keep the original request bound to its key. Release only a cart for
-  // which no order was prepared, even if another request raced checkout.
-  if(error instanceof Problem&&['QUOTE_CHANGED','TAX_QUOTE_REQUIRED','TAX_CONFIGURATION'].includes(error.code)) await fenced(env,a,c,[env.DB.prepare(`UPDATE st_headless_carts SET checkout_request=NULL WHERE id=? AND app_id=? AND customer_id=? AND checkout_request=? AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?)`).bind(found.id,a.id,c.id,attempt.id,await digest(attempt.commerce_key))])
+  // which no order can be paid: none was prepared, even if another request
+  // raced checkout, or its payment page has ended.
+  if(error instanceof Problem&&['QUOTE_CHANGED','TAX_QUOTE_REQUIRED','TAX_CONFIGURATION','CHECKOUT_EXPIRED'].includes(error.code)) await fenced(env,a,c,[env.DB.prepare(`UPDATE st_headless_carts SET checkout_request=NULL WHERE id=? AND app_id=? AND customer_id=? AND checkout_request=? AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=? AND json_extract(value_json,'$.checkoutExpiredAt') IS NULL)`).bind(found.id,a.id,c.id,attempt.id,await digest(attempt.commerce_key))])
   throw error
  }
  await fenced(env,a,c)

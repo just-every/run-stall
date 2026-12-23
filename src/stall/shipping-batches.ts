@@ -1,6 +1,7 @@
 import { adjectives,delivers,shipsTo,validPlace } from './market'
 import type { Bindings } from '../auth.server'
 import { audit, commit } from './access'
+import { refuseUndecided } from './address-change'
 import { exactRevision, finishShipment } from './fulfilment'
 import { actorLabel, approval, fail, Problem, refuseUnrecorded, text, type Actor, type Approval, type Order, type Shipment } from './model'
 import { decimal, fullyReserved, pierState } from './pier'
@@ -69,6 +70,7 @@ function checkOrder(order:Order) {
  if(refunded>0&&refunded>=order.totalCents)
   fail('REFUNDED','Payment was fully refunded.')
  refuseUnrecorded(order)
+ refuseUndecided(order)
  if(order.status!=='reserved'||!order.reservation) fail('STOCK_NOT_RESERVED','Stock is not fully reserved.')
  const to=order.shippingDetails, address=to?.address
  if(!to?.name.trim()||!address?.line1.trim()||!address.city.trim()||!delivers(address.country)||!validPlace(address))

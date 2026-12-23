@@ -1,4 +1,5 @@
 import { productPath } from '../shop-paths'
+import { heldMessage, stockLabel, type Held } from '../held-stock'
 import { ReorderCart } from './reorder-cart'
 import type { Cart } from './customer-types'
 import { RecoveryLink } from './recovery-link'
@@ -19,7 +20,7 @@ import { useBasket } from './basket'
 import { StorefrontBasket } from './storefront-checkout'
 export interface Media { id: string; kind: 'image' | 'video'; alt: string; url: string }
 export interface PersonalizationField { key: string; label: string; required?: boolean; addOnCents?: number; type: 'text' | 'choice' | 'file'; maxLength?: number; choices?: string[]; fileTypes?: string[]; maxBytes?: number }
-export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available?: string; quantityLimit?: number; active?: boolean; digital?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
+export interface Item { sku: string; productSku?: string; name: string; description?: string; unitCents: number; compareAtCents?: number; available?: string; held?: Held; quantityLimit?: number; active?: boolean; digital?: boolean; customFields?: CustomField[]; variant?: { label: string; options: Record<string, string>; mediaId?: string }; personalization?: PersonalizationField[] }
 export interface ShopProduct { sku: string; handle: string; name: string; description?: string; customFields?: CustomField[]; categories?: string[]; tags?: string[]; attributes?: { name: string; value: string }[]; media?: Media[]; options?: { name: string; values: string[] }[]; personalization?: PersonalizationField[]; skus: string[] }
 export interface Catalogue { items: Item[]; products: ShopProduct[]; observedAt?: string; checkoutReady: boolean; bankTransferAvailable?: boolean }
 const plain = (product: ShopProduct) => !product.options?.length && !product.personalization?.length
@@ -138,12 +139,13 @@ function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: stri
           return <div className={`st-product st-stack${image ? ' has-image' : ''}`} key={product.sku}>
             {image && <a className="st-product-image" href={previewHref(productPath(product.handle), preview)}><img src={image.url} alt={image.alt} loading="lazy" /></a>}
             <div><small>{product.sku}</small><h3><a href={previewHref(productPath(product.handle), preview)}>{product.name}</a></h3></div><p>{product.description}</p><CustomFields fields={product.customFields} />
-            {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{first.digital ? 'Digital download' : Number(first.available) > 0 ? `${first.available} available` : 'Sold out'}</span></div>
+            {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{first.digital ? 'Digital download' : stockLabel(first)}</span></div>
+              {first.held && Number(first.available) <= 0 && <p className="st-small">{heldMessage(first.held)}</p>}
               <form className="st-stack" onSubmit={event => { event.preventDefault(); if (canAdd) void add(first, count) }}>
                 <label>Quantity<span className="st-sr-only"> for {first.name}</span><input type="number" min="1" max={remaining} step="1" inputMode="numeric" value={quantities[first.sku] ?? '1'} disabled={!!preview || remaining < 1} onChange={event => setQuantities(current => ({ ...current, [first.sku]: event.target.value }))} /></label>
                 <button aria-label={`Add to basket: ${first.name}`} disabled={!canAdd}>Add to basket</button>
               </form></>
-              : <><div className="st-row"><strong>{stocked.length > 1 && Math.max(...stocked.map(item => item.unitCents)) !== from ? `From ${money(from)}` : money(from)}</strong><span>{sold ? 'Sold out' : `${stocked.length} option${stocked.length === 1 ? '' : 's'} available`}</span></div><a className="st-button st-choose" href={previewHref(productPath(product.handle), preview)}>Choose options<span className="st-sr-only"> for {product.name}</span></a></>}
+              : <><div className="st-row"><strong>{stocked.length > 1 && Math.max(...stocked.map(item => item.unitCents)) !== from ? `From ${money(from)}` : money(from)}</strong><span>{sold ? stocked.some(item => item.held) ? 'On hold' : 'Sold out' : `${stocked.length} option${stocked.length === 1 ? '' : 's'} available`}</span></div><a className="st-button st-choose" href={previewHref(productPath(product.handle), preview)}>Choose options<span className="st-sr-only"> for {product.name}</span></a></>}
           </div>
         })}</div>}
         {browse.result && <Pager result={browse.result} goPage={browse.goPage} />}

@@ -35,7 +35,7 @@ export async function openShopWeek(note = () => {}) {
  let now = at('Mon 07:00')
  const clock = () => new Date(now += 200).toISOString()
  const pier = await pierInstallation({ clock, stock: week.products.map(p => [p.sku, p.name, '1.00', p.stock]) })
- const secret = randomUUID(), edge = stripeEdge({ forward: pier.forward, livemode: true })
+ const secret = randomUUID(), edge = stripeEdge({ forward: pier.forward, livemode: true, clock: () => now })
  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
  const kid = 'shop', keys = { [kid]: await crypto.subtle.exportKey('jwk', publicKey) }
  const issuer = 'https://business.example.test', installationId = randomUUID(), business = randomUUID()
@@ -102,7 +102,12 @@ export async function openShopWeek(note = () => {}) {
   on(time, () => checkout(who, items))
   on(time, async () => say('shopper', `${who} paid`, { order: orderOf[who], items, stock: await pay(who) }), 3)
  }
- const { failedPayment, wrongAddress, lostParcel, weekendOffer } = week, back = week.return
+ const { failedPayment, wrongAddress, lostParcel, weekendOffer, soldElsewhere } = week, back = week.return
+ on(soldElsewhere.at, async () => {
+  const customer = await pier.command('party.save', { name: soldElsewhere.customer, kind: 'customer' }), item = pier.items.find(entry => entry.sku === soldElsewhere.sku)
+  await pier.command('order.create', { customerId: customer.id, warehouse: 'Brisbane', lines: [{ itemId: item.id, quantity: String(soldElsewhere.quantity) }] })
+  say('owner', `Recorded in Pier that a ${soldElsewhere.sku} sold on Etsy`)
+ })
  on(failedPayment.at, async () => {
   await checkout(failedPayment.who, failedPayment.items)
   say('shopper', `${failedPayment.who} placed an order and the card was declined`, { order: orderOf[failedPayment.who] })

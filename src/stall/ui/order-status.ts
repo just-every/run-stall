@@ -2,6 +2,7 @@
 // recorded state (src/stall/model.ts); nothing here changes an order.
 import type { Order } from './types'
 import { humanLabel } from './presentation'
+import { addressUndecided } from '../address-change'
 import { canceledOrder, customerName, unrecordedCents } from '../model'
 import { money } from '../market'
 import { stripeRefundLabel } from '../payment-labels'
@@ -28,6 +29,11 @@ export const wholeRefundDue = (order: Order) => ['TAX_DESTINATION_CHANGED', 'TAX
 export const taxTransactionDue = (order: Order) => ['TAX_RECOVERY', 'TAX_MISMATCH'].includes(openTax(order)?.code ?? '')
 const saleTaxPending = (order: Order) => order.status === 'paid' && !!order.tax && !order.tax.transactionId && !wholePaymentBack(order) && (digitalOnly(order) || !!openTax(order))
 
+const addressToDecide = (order: Order) => ['paid', 'reserved', 'shortfall'].includes(order.status) && addressUndecided(order)
+/** The buyer left or the time to pay ran out, so nothing more happens to this order. */
+export const checkoutClosed = (order: Order) => !order.payment && !!order.checkoutExpiredAt
+const atPayment = (order: Order) => ['awaiting_payment', 'checkout_pending'].includes(order.status) && !checkoutClosed(order)
+
 /** What a person must do next, or null when the order needs nobody. */
 export function needs(order: Order): string | null {
   if (unrecordedCents(order)) return 'Refunded in Stripe'
@@ -44,6 +50,7 @@ export function needs(order: Order): string | null {
   const refund = unresolvedRefund(order)
   if (refund) return `Refund ${refund.status}`
   if (saleTaxPending(order) || taxTransactionDue(order)) return 'Sales tax pending'
+  if (addressToDecide(order)) return 'Check address'
   if (order.status === 'paid' && !digitalOnly(order)) return 'Not reserved'
   return null
 }
@@ -57,7 +64,7 @@ export function draftOf(order: Order) {
 export const agentDrafted = (order: Order) => !!draftOf(order)?.by.startsWith('agent:') || (order.substitution?.status==='proposed'&&order.substitution.proposedBy.startsWith('agent:'))
 
 /** True when reconcile has work to retry: payment, stock or sales tax not settled, or a provider result still pending. */
-export const pendingWork = (order: Order) => order.substitution?.status !== 'accepted' && !(order.bankTransfer && !order.payment) && (['awaiting_payment', 'checkout_pending', 'shortfall'].includes(order.status) || (order.status === 'paid' && !digitalOnly(order) && !wholePaymentBack(order) && !wholeRefundDue(order)) || (order.status === 'reserved' && order.shipping?.service.kind !== 'pickup'))
+export const pendingWork = (order: Order) => order.substitution?.status !== 'accepted' && !(order.bankTransfer && !order.payment) && (atPayment(order) || order.status === 'shortfall' || (order.status === 'paid' && !digitalOnly(order) && !wholePaymentBack(order) && !wholeRefundDue(order)) || (order.status === 'reserved' && order.shipping?.service.kind !== 'pickup'))
   || (saleTaxPending(order) || !!openTax(order)) && !wholeRefundDue(order) || order.shipment?.status === 'pending' || order.refunds.some(refund => refund.status === 'pending')
 
 export const orderTabs = [
@@ -66,7 +73,7 @@ export const orderTabs = [
   { id: 'pickup', label: 'Pickup queue', counted: true, keep: (order: Order) => !canceledOrder(order) && order.shipping?.service.kind === 'pickup' && ['paid', 'reserved', 'shortfall'].includes(order.status) && !['pending', 'partial', 'shipped'].includes(order.shipment?.status ?? '') },
   { id: 'shipped', label: 'Shipped', counted: false, keep: (order: Order) => order.status === 'shipped' },
   { id: 'refunds', label: 'Refunds', counted: false, keep: (order: Order) => order.refunds.length > 0 },
-  { id: 'checkout', label: 'Awaiting payment', counted: false, keep: (order: Order) => ['awaiting_payment', 'checkout_pending'].includes(order.status) },
+  { id: 'checkout', label: 'Awaiting payment', counted: false, keep: atPayment },
   { id: 'all', label: 'All', counted: false, keep: () => true },
 ] as const
 export type OrderTab = typeof orderTabs[number]['id']
@@ -117,14 +124,17 @@ export function statusLine(order: Order) {
     : order.bankTransfer && !order.payment ? 'Awaiting bank transfer. Record receipt of the exact total before reserving stock.'
     : order.bankTransfer && order.status === 'paid' ? 'Receipt recorded. Retry the bank transfer reservation to confirm stock with Pier.'
     : order.bankTransfer && order.status === 'shortfall' ? 'Receipt recorded. Resolve the shortfall in Pier, then retry the bank transfer reservation.'
+    : checkoutClosed(order) ? 'The payment page closed and no payment was taken. Its items are for sale again.'
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
     : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order. If you cannot fill it, open More actions and cancel it to refund the customer.'
     : order.status === 'paid' && digitalOnly(order) ? 'Payment received. Downloads are delivered through the buyer’s order page.'
+    : order.status === 'paid' && order.hold && !order.tax ? 'Payment received. Pier has not set the stock aside yet. The shop sells these pieces to nobody else and asks Pier again every minute. Reconcile to ask now.'
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'
     : order.pickup?.collection?.completedAt ? 'The order has been collected.'
     : order.pickup?.collection ? 'Collection recorded. Retry the dispatch if Pier has not confirmed it.'
     : order.pickup ? 'The order is ready for the customer to collect.'
     : order.shipping?.service.kind === 'pickup' && order.status === 'reserved' ? 'Stock reserved. Set the items aside and mark the order ready for pickup.'
+    : order.status === 'reserved' && addressUndecided(order) ? 'Stock reserved. The customer paid with another address than postage was worked out for. Decide under Delivery address before you send it.'
     : order.status === 'reserved' ? 'Stock reserved. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping here for a person to review.'
     : order.status === 'shipped' ? 'Shipping has been confirmed by Pier.' : 'Review the recorded provider state below.'
 }

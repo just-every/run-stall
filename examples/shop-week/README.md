@@ -12,7 +12,7 @@ wrong. All names, addresses and money are made up.
 | Tue 20:15 | Omar Reed writes that the address is wrong | The agent leaves the order. The owner relabels and sends it |
 | Wed 08:45 | Hana Ito's bowl arrived chipped | The agent drafts $10.00. The owner approves it |
 | Wed 09:30 | Slate plates go from $28.00 to $30.00 | The agent prepares and publishes the owner's price |
-| Wed 10:01 | Zed Cross pays for a jug a minute after the last one sold | The owner restocks or agrees something else |
+| Wed 10:02 | The last jug sells on Etsy while Zed Cross is paying for it | Stall drafts Zed's whole refund. The owner approves it, restocks or agrees something else |
 | Thu 08:00 | The carrier loses Gus Hale's parcel | The owner opens a claim and later refunds or replaces it |
 | Thu 12:00 | Elin Strand asks to return a towel | The agent accepts it. The owner inspects it on Friday and the agent drafts $18.00 |
 | Fri 12:00 | A 10% weekend offer starts | The owner switches it on in Promotions |
@@ -48,7 +48,7 @@ Create `test-results` first. The week always starts next Monday.
 | Received after refunds | $2,696.60 |
 | Postage for 41 parcels | −$196.80 |
 | **Left after refunds and shipping** | **$2,499.80** |
-| Owed to customers | $594.60: nine unsent orders $522.60, Elin's refund $18.00, Gus's claim $54.00 |
+| Owed to customers | $594.60: eight unsent orders $468.60, Elin's refund $18.00, Zed's refund $54.00, Gus's claim $54.00 |
 | Restock first | Sand jug: none left and one owed. Oak spoon: 4 left, 8 sold. Blue mug: 5 left, 25 sold |
 
 Item costs are not in these figures. Stripe's fees are not either: this test does not

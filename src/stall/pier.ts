@@ -8,6 +8,8 @@ import { demoEffect } from '../modules/demo/index.mjs'
 import { demoPier } from './demo/providers'
 import { paymentsReady } from './stripe'
 import { originalReservationWork,pierWrite } from './pier-work'
+import type { Held } from './held-stock'
+import { applyHolds,readHolds,type StockRead } from './stock-holds'
 export const SCALE=1000000n
 export function decimal(value:string):bigint {
  if(typeof value!=='string'||!/^\d{1,10}(\.\d{1,6})?$/.test(value)) fail('PIER_RESPONSE','Pier returned an invalid stock quantity.',502)
@@ -43,8 +45,10 @@ async function call(env:Bindings,path:string,body?:unknown):Promise<any> {
  return value
 }
 export const pierState=(env:Bindings)=>call(env,'/api/pier/state')
-export async function catalogue(env:Bindings,snapshot?:any) {
- const found=await catalogueForPricing(env,undefined,snapshot)
+/** `ownCount` leaves out what buyers at the payment hold: Pier's stock, not what the next buyer can have. `except` is the order that is asking. */
+type StockView={snapshot?:any;ownCount?:true;except?:string}
+export async function catalogue(env:Bindings,view:StockView={}) {
+ const {read,...found}=await catalogueForPricing(env,undefined,view)
  return {...found,items:found.items.map(item=>{
   const {digitalFile,available,itemId,...listing}=item
   return digitalFile?{...listing,digital:true as const,quantityLimit:1000,available:undefined,itemId:undefined}
@@ -61,18 +65,34 @@ export function stockLookup(env:Bindings,state:any) {
    return {itemId:item.id as string,available:format(state.positions.filter((x:any)=>x.itemId===item.id&&x.status==='sellable'&&bins.has(x.locationId)).reduce((sum:bigint,x:any)=>sum+decimal(x.available),0n))}
   }
 }
-export async function catalogueForPricing(env:Bindings,skus?:string[],snapshot?:any) {
+export async function catalogueForPricing(env:Bindings,skus?:string[],view:StockView={}) {
  const now=Date.now(),listings=(await products(env.DB)).filter(p=>listingState(p.value,now)==='published')
  // An unpublished shop has no stock promises to ask Pier about.
- if(!listings.length) return {items:[],products:[],observedAt:new Date().toISOString(),checkoutReady:false}
+ if(!listings.length) return {items:[],products:[],observedAt:new Date().toISOString(),checkoutReady:false,read:undefined}
  const entriesToPrice=listings.flatMap(({value})=>sellables(value)).filter(entry=>!skus||skus.includes(entry.sku))
- let stock:(sku:string)=>{itemId:string;available:string}|null=()=>null
+ let stock:(sku:string)=>{itemId:string;available:string;held?:Held}|null=()=>null,read:StockRead|undefined
  if(entriesToPrice.some(entry=>!entry.variant?.digitalFile)) {
-  const state=snapshot??await pierState(env)
+  const holds=view.ownCount?undefined:await readHolds(env.DB,view.except),state=view.snapshot??await pierState(env)
   stock=stockLookup(env,state)
+  if(holds) {
+   const applied=applyHolds(holds,state)
+   stock=netStock(stock,applied);read=applied.read
+  }
  }
  const entries=listings.map(p=>listingEntries(p.value,stock)).filter(entry=>entry.items.length)
- return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env)}
+ return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env),read}
+}
+/** What the next buyer can have: Pier's count less what other orders hold (stock-holds.ts). */
+function netStock(count:ReturnType<typeof stockLookup>,{units,read}:ReturnType<typeof applyHolds>) {
+ return (sku:string)=>{
+  const found=count(sku)
+  if(!found) return null
+  const pier=decimal(found.available),holds=units.get(found.itemId)
+  read.free.set(found.itemId,Number(pier/SCALE))
+  if(!holds) return found
+  const left=pier-BigInt(holds.all)*SCALE
+  return {...found,available:format(left>0n?left:0n),...(holds.atPayment?{held:holds.atPayment}:{})}
+ }
 }
 export function assertOriginalPier(env:Bindings,order:Order):asserts order is Order & {pierOrigin:string;pierCustomerId:string} { if(pierOrigin(env)!==order.pierOrigin||env.PIER_CUSTOMER_ID!==order.pierCustomerId) fail('PIER_CHANGED','Reconnect the original Pier installation and shop customer before reconciling this order.') }
 export const originalReservationAttempted='EXISTS(SELECT 1 FROM st_pier_work WHERE id=? AND attempts>0)'
@@ -96,7 +116,7 @@ export async function substitutionStock(env:Bindings,order:Order) {
    ||state.shipments.some((shipment:any)=>shipment.orderId===original.id))
    fail('SUBSTITUTION_RESERVATION','The original order has stock or warehouse activity. Review it in Pier before offering a replacement.')
  }
- const stock=await catalogue(env,state)
+ const stock=await catalogue(env,{snapshot:state,except:order.id})
  return {...stock,items:stock.items.filter(item=>!item.digital)}
 }
 type DispatchGuard={checkStock:(state:any)=>void;claim:(attempt:D1PreparedStatement)=>Promise<void>}

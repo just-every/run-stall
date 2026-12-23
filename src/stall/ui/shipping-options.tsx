@@ -34,7 +34,7 @@ export function ShippingChoice({ state, zip, country = homeCountry, setZip, busy
     {zip && delivers(country) && !postalKey(country, zip) && <p className="st-small" role="status">{postalHint(country)}</p>}
     {zip && !delivers(country) && <p className="st-small" role="status">This shop delivers to {adjectives(shipsTo, 'and')} addresses.</p>}
     {loading && <p role="status" className="st-small">Checking shipping options…</p>}
-    {problem && <div className="st-notice st-error" role="alert">{problem}</div>}
+    {problem && <div className="st-notice st-error" role="alert">{problem} <button type="button" className="st-link" disabled={busy} onClick={state.reload}>Check again</button></div>}
     {quote?.notes.map(note => <div className="st-notice" role="status" key={note}>{note}</div>)}
     {!!quote?.unserved.length && <ul className="st-small">{quote.unserved.map(line => <li key={line.sku}>{line.name} is not served at this {postalName(country)} ({line.profile}).</li>)}</ul>}
     {quote && !unasked && !!quote.services.length && <fieldset className="st-stack" disabled={busy}><legend>Delivery option</legend>

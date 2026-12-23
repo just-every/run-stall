@@ -1,7 +1,8 @@
 import { netLineCents } from './promotions/paid-values'
 import { requirePayableTax } from './tax/commerce-quote'
 import type { Bindings } from '../auth.server'
-import { flatShippingName } from './market'
+import { cityLine,flatShippingName,placeName,postalName } from './market'
+import { canOpenPayment } from './stock-holds'
 import { fail,Problem,type Order,type Refund } from './model'
 import { demoEffect } from '../modules/demo/index.mjs'
 import { demoStripe } from './demo/providers'
@@ -34,22 +35,38 @@ async function request(env:Bindings,path:string,form?:URLSearchParams,key?:strin
 }
 // Stripe may discard idempotency keys after 24 hours. Never blindly repeat an unknown write after that window.
 function writeWindow(at:string) { if(Date.now()-Date.parse(at)>23*3600000) fail('STRIPE_RECOVERY','This unresolved operation is outside the safe retry window. Recover its existing Stripe ID in the dashboard before continuing.',409) }
+/** The address the shop already has and worked postage out for. An order without a hold is older than this: Stripe asks for its address. */
+export const deliveryAddress=(o:Order)=>o.hold&&['ship','delivery'].includes(o.shipping?.service.kind??'')?o.shopper?.address:undefined
+/** Stripe asks for an address only when the shop has none, so the buyer cannot pay for one and type another.
+ * Stripe's hosted page cannot work postage out again, so a door that knows only the postal code names it there. */
+function deliveryForm(o:Order):Record<string,string> {
+ const to=deliveryAddress(o),{country='US',postalCode}=o.shipping??{}
+ if(!to)return {'shipping_address_collection[allowed_countries][0]':country,...(o.hold&&postalCode?{'custom_text[shipping_address][message]':`Delivery was worked out for ${placeName(country,postalCode)}. For another ${postalName(country)}, go back and choose delivery again.`}:{})}
+ const {name,...address}=to
+ return {'payment_intent_data[shipping][name]':name,...Object.fromEntries(Object.entries(address).filter(([,value])=>value).map(([key,value])=>[`payment_intent_data[shipping][address][${key}]`,String(value)])),
+  'custom_text[submit][message]':`Delivery to ${[name,address.line1,address.line2,cityLine(address)].filter(Boolean).join(', ')}. To change it, go back to the shop.`.slice(0,1200)}
+}
 export async function createCheckout(env:Bindings,o:Order,allowCreate=false,beforeEffect?:()=>Promise<void>) {
- const form=new URLSearchParams({mode:'payment',customer_email:o.customerEmail!,client_reference_id:o.id,'metadata[stall_order_id]':o.id,'payment_intent_data[metadata][stall_order_id]':o.id,success_url:env.AUTH_ORIGIN+'/order?checkout=success&orderId='+encodeURIComponent(o.id),cancel_url:env.AUTH_ORIGIN+'/order?checkout=cancelled&orderId='+encodeURIComponent(o.id),...(o.shipping?.service.kind==='digital'?(o.tax?{billing_address_collection:'required'}:{}):o.shipping?.service.kind==='pickup'?{}:{'shipping_address_collection[allowed_countries][0]':o.shipping?.country??'US'})})
+ const form=new URLSearchParams({mode:'payment',customer_email:o.customerEmail!,client_reference_id:o.id,'metadata[stall_order_id]':o.id,'payment_intent_data[metadata][stall_order_id]':o.id,success_url:env.AUTH_ORIGIN+'/order?checkout=success&orderId='+encodeURIComponent(o.id),cancel_url:env.AUTH_ORIGIN+'/order?checkout=cancelled&orderId='+encodeURIComponent(o.id),...(o.shipping?.service.kind==='digital'?(o.tax?{billing_address_collection:'required'}:{}):o.shipping?.service.kind==='pickup'?{}:deliveryForm(o)),...(o.hold?{expires_at:String(Date.parse(o.hold.until)/1000)}:{})})
  o.lines.forEach((l,i)=>{form.set(`line_items[${i}][quantity]`,String(o.promotion?.lineDiscounts?.length?1:l.quantity));form.set(`line_items[${i}][price_data][currency]`,o.currency);form.set(`line_items[${i}][price_data][unit_amount]`,String(o.promotion?.lineDiscounts?.length?netLineCents(o,l):l.unitCents));form.set(`line_items[${i}][price_data][product_data][name]`,o.promotion?.lineDiscounts?.length?`${l.name} · ${l.quantity} item(s)`:l.name);if(l.personalization?.length)form.set(`line_items[${i}][price_data][product_data][description]`,l.personalization.map(a=>`${a.label}: ${a.value}`).join('; ').slice(0,500))})
  if(o.tax?.taxCents) {const i=o.lines.length;form.set(`line_items[${i}][quantity]`,'1');form.set(`line_items[${i}][price_data][currency]`,o.currency);form.set(`line_items[${i}][price_data][unit_amount]`,String(o.tax.taxCents));form.set(`line_items[${i}][price_data][product_data][name]`,'Sales tax');form.set('metadata[stall_tax_calculation]',o.tax.calculationId);form.set('payment_intent_data[metadata][stall_tax_calculation]',o.tax.calculationId)}
  // Stripe asks for the address once more. Another one there may owe another tax, and then the order cannot be sent.
  if(o.tax)form.set(o.shipping?.service.kind==='digital'?'custom_text[submit][message]':'custom_text[shipping_address][message]',`Sales tax was worked out for the address you entered in the shop (${o.tax.destination.state} ${o.tax.destination.postal_code}). Enter the same address here. For another address, go back and check out again.`)
  const shippingCents=o.shippingCents??0
- if(shippingCents>0) {
+ if(shippingCents>0&&deliveryAddress(o)) {
+  const i=o.lines.length+(o.tax?.taxCents?1:0)
+  form.set(`line_items[${i}][quantity]`,'1');form.set(`line_items[${i}][price_data][currency]`,o.currency);form.set(`line_items[${i}][price_data][unit_amount]`,String(shippingCents));form.set(`line_items[${i}][price_data][product_data][name]`,`Delivery: ${o.shipping?.service.name??flatShippingName}`)
+ } else if(shippingCents>0) {
   form.set('shipping_options[0][shipping_rate_data][type]','fixed_amount')
   form.set('shipping_options[0][shipping_rate_data][fixed_amount][amount]',String(shippingCents))
   form.set('shipping_options[0][shipping_rate_data][fixed_amount][currency]',o.currency)
   form.set('shipping_options[0][shipping_rate_data][display_name]',o.shipping?.service.name??flatShippingName)
  }
  return stripeWrite(env,{id:`stall-checkout-${o.id}`,orderId:o.id,kind:'checkout',value:{lines:o.lines,totalCents:o.totalCents,shippingCents:o.shippingCents??0,currency:o.currency,...(o.tax?{taxCalculationId:o.tax.calculationId,taxCents:o.tax.taxCents}:{})}},()=>stripe(env,'/checkout/sessions',form,`stall-checkout-${o.id}`),id=>originalCheckout(env,o,id),allowCreate,async()=>{await beforeEffect?.();if(o.tax)await requirePayableTax(env,o.tax)
-writeWindow(o.createdAt);if(!env.STRIPE_SECRET_KEY)fail('STRIPE_UNAVAILABLE','Connect Stripe before sending this saved operation.',503)})
+writeWindow(o.createdAt);if(!canOpenPayment(o))fail('CHECKOUT_EXPIRED','The time to pay for this order ran out and no payment was taken. Review the basket and pay again.');if(!env.STRIPE_SECRET_KEY)fail('STRIPE_UNAVAILABLE','Connect Stripe before sending this saved operation.',503)})
 }
+/** Closes a payment page the buyer has left. Stripe refuses when the page is no longer open. */
+export const expireCheckout=(env:Bindings,o:Order)=>stripe(env,`/checkout/sessions/${encodeURIComponent(o.checkout!.id)}/expire`,new URLSearchParams(),`stall-expire-${o.id}`)
 export const checkoutSession=(env:Bindings,id:string)=>stripe(env,'/checkout/sessions/'+encodeURIComponent(id))
 export async function createRefund(env:Bindings,o:Order,r:Refund,allowCreate=false) {
  if(o.payment?.source==='staff'||!o.payment?.intentId) fail('PAYMENT','Only a verified Stripe payment can be refunded through Stripe.')
@@ -58,7 +75,8 @@ export async function createRefund(env:Bindings,o:Order,r:Refund,allowCreate=fal
 export const retrieveRefund=(env:Bindings,id:string)=>stripe(env,'/refunds/'+encodeURIComponent(id))
 export function validateSession(o:Order,s:any,paid=false) {
  if(o.bankTransfer||typeof s?.id!=='string'||!/^cs_[A-Za-z0-9_]+$/.test(s.id)||s.object!=='checkout.session'||s.mode!=='payment'||s.client_reference_id!==o.id||s.metadata?.stall_order_id!==o.id||s.currency!==o.currency||s.amount_total!==o.totalCents||(o.checkout&&o.checkout.id!==s.id)||(o.payment&&o.payment.sessionId!==s.id)) fail('PAYMENT_MISMATCH','Stripe session does not match this order.',400)
- if((o.shippingCents??0)>0&&s.total_details?.amount_shipping!==o.shippingCents) fail('PAYMENT_MISMATCH','Stripe shipping does not match the reviewed shipping charge.',400)
+ // Postage to an address the shop already had is one of the page's lines, and the total above covers it.
+ if((o.shippingCents??0)>0&&s.total_details?.amount_shipping!==o.shippingCents&&!(o.hold&&!s.total_details?.amount_shipping)) fail('PAYMENT_MISMATCH','Stripe shipping does not match the reviewed shipping charge.',400)
  if(o.tax&&s.livemode!==!!o.tax.live)fail('TAX_MODE',`This order’s sales tax was calculated in Stripe’s ${o.tax.live?'live':'test'} mode, and this payment is in the other mode.`,400)
  if(paid&&(s.payment_status!=='paid'||s.status!=='complete'||typeof s.payment_intent!=='string'||!/^pi_[A-Za-z0-9_]+$/.test(s.payment_intent)||(o.payment&&o.payment.intentId!==s.payment_intent))) fail('PAYMENT_MISMATCH','Stripe has not confirmed the expected completed payment.',400)
 }

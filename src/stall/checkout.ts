@@ -11,7 +11,9 @@ import { pierOrigin } from './pier'
 import { selectLines,priceSelection } from './order-selection'
 import { createCheckout,paymentsReady,validateSession } from './stripe'
 import { readOrder,saveOrder } from './store'
-import { paidCheckoutResult,paidSession,reservePaid } from './payments'
+import { confirmFromStripe,paidCheckoutResult,paidSession,reservePaid } from './payments'
+import { closeCheckout,settleHold } from './checkout-end'
+import { claimStock,newHold } from './stock-holds'
 import { sendConfirmation,tellOwner } from './order-mail'
 import { sameTaxDestination } from './tax/commerce-provider'
 import { includedTaxTo } from './included-tax'
@@ -22,6 +24,10 @@ import { purchasePromotion,reservePromotion } from './promotions/eligibility'
 import { rate } from './headless/auth'
 import { checkoutAnalyticsStatements } from './analytics/capture'
 import type { AnalyticsSnapshot } from './analytics/model'
+/** Only an order with a hold is closed this way. The buyer starts again and pays once. */
+function refuseClosed(order:Order) {
+ if(order.hold&&!order.payment&&order.checkoutExpiredAt) fail('CHECKOUT_EXPIRED','The time to pay for this order ran out and no payment was taken. Review the basket and pay again.')
+}
 /** `client` keys an unverified caller: one whose checkout email no session proves. */
 export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,client?:string,verifiedCustomerEmail?:string,analytics?:AnalyticsSnapshot,credit?:CreditBalance&{actorId:string}) {
  await authority?.check()
@@ -45,6 +51,9 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
  if(row) {
   order=await readOrder(env.DB,row.id)
   if(order.requestDigest!==requestDigest||order.erasedAt) fail('IDEMPOTENCY','This checkout key belongs to a different or erased purchase. Start a new checkout.')
+  // The time to pay has passed. Stripe knows whether the payment came through before its page closed.
+  if(order.hold&&!order.payment&&Date.parse(order.hold.until)<=Date.now()) order=await confirmFromStripe(env,order)
+  refuseClosed(order)
  } else {
   const shopper=await shopperDetails(env.DB,p.shopper)
   const transfer=bankTransfer?await bankTransferSettings(env.DB):undefined
@@ -58,20 +67,21 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   if(qualified&&client!==undefined)await rate(env,'promotion-checkout:'+client,5)
   if(qualified&&p.expectedTotalCents===undefined)fail('REVIEW_REQUIRED','Review the promotion and exact total before creating checkout.',400)
   if((bankTransfer||credit)&&priced.lines.some(line=>line.digitalFile)) fail('DIGITAL_CHECKOUT','Digital files are delivered through verified Stripe checkout.',400)
-  const {lines,shipping}=priced,shippingCents=priced.shippingCents-(qualified?.snapshot.shippingDiscountCents??0),netTotalCents=priced.totalCents-(qualified?.discountCents??0)
+  const {lines,shipping,read}=priced,shippingCents=priced.shippingCents-(qualified?.snapshot.shippingDiscountCents??0),netTotalCents=priced.totalCents-(qualified?.discountCents??0)
   let shippingDetails:Order['shippingDetails']
+  // The parcel goes to this address, so postage must have been worked out for it.
+  if(shopper?.address&&['ship','delivery'].includes(shipping.service.kind)&&shipping.postalCode&&shopper.address.postal_code.slice(0,5)!==shipping.postalCode)
+   fail('DESTINATION_CHANGED',`Review shipping for the delivery address ${postalName(shopper.address.country)}.`)
   if(bankTransfer&&shipping.service.kind!=='pickup') {
    if(!shopper?.address) fail('ADDRESS_REQUIRED',`Enter ${anAddress(shipsTo,'delivery address')} for this bank transfer order.`,400)
    const {name,...address}=shopper.address
-   if(shipping.postalCode&&address.postal_code.slice(0,5)!==shipping.postalCode)
-    fail('DESTINATION_CHANGED',`Review shipping for the delivery address ${postalName(address.country)}.`)
    shippingDetails={name,address}
   }
   const tax=await checkoutTax(env,p,lines,shippingCents,customerEmail,shipping,qualified?.snapshot,verifiedCustomerEmail),totalCents=tax?.totalCents??netTotalCents
   if(bankTransfer&&tax) fail('BANK_TRANSFER_UNAVAILABLE','Bank transfer is unavailable for taxed checkout.')
   if(!tax&&p.expectedTotalCents!==undefined&&integer(p.expectedTotalCents,'Reviewed total cents',credit?1:50,99999999)!==totalCents) fail('PRICE_CHANGED','The promotion or total changed. Review the current quote before paying.')
   const id=crypto.randomUUID(),revision=crypto.randomUUID(),at=new Date().toISOString(),includedTax=includedTaxTo(shipping.country)
-  const pending:Order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...includedTax,...(shopper?{shopper}:{}),...(bankTransfer?{bankTransfer:true as const,...(includedTax.includedTax?{}:{taxTreatment:'no_tax_recorded' as const})}:{}),...(shippingDetails?{shippingDetails}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:bankTransfer?'awaiting_payment':'checkout_pending',createdAt:at,requestDigest,checkoutKey,...(physicalLines(lines).length?{pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!}:{}),refunds:[]}
+  const pending:Order={id,revision,customerEmail,...(analyticsTestMode(env)?{analyticsExcluded:'test' as const}:{}),...(authority?.channel?{channel:authority.channel}:{}),...(tax?{tax}:{}),...includedTax,...(shopper?{shopper}:{}),...(bankTransfer?{bankTransfer:true as const,...(includedTax.includedTax?{}:{taxTreatment:'no_tax_recorded' as const})}:{}),...(shippingDetails?{shippingDetails}:{}),lines,totalCents,shippingCents,shipping,...(qualified?{promotion:qualified.snapshot}:{}),currency:shopCurrency,status:bankTransfer?'awaiting_payment':'checkout_pending',createdAt:at,requestDigest,checkoutKey,...(physicalLines(lines).length?{pierOrigin:pierOrigin(env),pierCustomerId:env.PIER_CUSTOMER_ID!,...(bankTransfer?{}:{hold:newHold()})}:{}),refunds:[]}
   order=pending
   if(credit) {
    if(!shopper?.address&&shipping.service.kind!=='pickup')fail('ADDRESS_REQUIRED','Choose a delivery address before paying with store credit.',400)
@@ -98,6 +108,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
     systemAudit(env.DB,id,credit?'payment.store-credit-confirmed':'checkout.prepared','customer'),
     ...files.map(file=>env.DB.prepare('UPDATE st_uploads SET order_id=? WHERE id=? AND order_id IS NULL').bind(id,file)),
     env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN (SELECT COUNT(*) FROM st_uploads WHERE order_id=?)=? THEN 1 ELSE 0 END').bind(id,files.length),
+    ...(order.hold&&read?claimStock(env.DB,order,read):[]),
     env.DB.prepare('DELETE FROM st_guard')
    ])
    allowCreate=true;order=await readOrder(env.DB,id)
@@ -107,6 +118,8 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
    if(!winner) {
     if(credit&&(await creditBalance(env.DB,customerEmail))?.revision!==credit.revision)fail('CREDIT_CHANGED','Your store credit balance changed. Review the cart again.')
     if(qualified&&String(error).includes('ST_PROMOTION_')) fail('PROMOTION_CHANGED','Promotion availability or authority changed. Review a new quote before paying.')
+    // Another buyer may have taken the goods in the same moment. A fresh reading says so in plain words.
+    if(order.hold)await priceSelection(env,selection,undefined,p.shipping)
     throw error
    }
    order=await readOrder(env.DB,winner.id)
@@ -131,8 +144,13 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
  if(order.payment) return paidCheckoutResult(order)
  if(!order.checkout) {
   if(order.erasedAt||!order.customerEmail) fail('ERASED','This customer record was erased.')
-  const session=await createCheckout(env,order,allowCreate,authority?.check)
+  const session=await createCheckout(env,order,allowCreate,authority?.check).catch(async error=>{
+   // Nothing was sent to Stripe, so nobody can pay this order any more.
+   if(error instanceof Problem&&error.code==='CHECKOUT_EXPIRED')await closeCheckout(env,order)
+   throw error
+  })
   validateSession(order,session)
+  if(!allowCreate&&session.payment_status!=='paid') {order=await settleHold(env,order,session);refuseClosed(order)}
   if(!allowCreate&&session.payment_status==='paid') {
    order=await paidSession(env,order,session.id)
    return paidCheckoutResult(order)

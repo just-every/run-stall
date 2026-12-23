@@ -81,7 +81,9 @@ test('An agent runs a shop for a week from its tools and tells the owner what so
 
  const thursday = await morning('Thu')
  const friday = await morning('Fri')
- const soldOut = week.orders.filter(([, , items]) => items['JUG-SAND']).at(-1)[1]
+ // The last jug sold on Etsy while this buyer was paying. The refund waits for the owner on the same step.
+ const soldOut = week.orders.filter(([, , items]) => items['JUG-SAND']).at(-1)[1], soldOutCents = (await shop.order(soldOut)).totalCents
+ assert.equal(friday.after.steps.find(step => step.do === 'resolve_shortfall').amountCents, soldOutCents)
  assert.ok(friday.list.steps.every(step => !('test' in step)), 'orders paid with real money carry no test mark')
  const open = [['resolve_shortfall', soldOut], ['resolve_claim', week.lostParcel.who]]
  assert.deepEqual(people(thursday.after), open)
@@ -111,20 +113,20 @@ test('An agent runs a shop for a week from its tools and tells the owner what so
  assert.equal(sum(sales.products.map(p => p.netSalesCents)) + sales.shippingCollectedCents, net)
 
  const unsent = (await shop.state()).orders.filter(order => ['reserved', 'shortfall'].includes(order.status))
- const lost = (await shop.order(week.lostParcel.who)).totalCents
+ const lost = (await shop.order(week.lostParcel.who)).totalCents, unsentCents = sum(unsent.map(order => order.totalCents))
  assert.deepEqual(report.owedToCustomers, { currency: 'USD',
-  goodsNotSent: { count: unsent.length, cents: sum(unsent.map(order => order.totalCents)) },
-  refundsNotPaid: { count: 1, cents: 1800 }, openClaims: { count: 1, cents: lost },
-  totalCents: sum(unsent.map(order => order.totalCents)) + 1800 + lost })
+  goodsNotSent: { count: unsent.length - 1, cents: unsentCents - soldOutCents },
+  refundsNotPaid: { count: 2, cents: 1800 + soldOutCents }, openClaims: { count: 1, cents: lost },
+  totalCents: unsentCents + 1800 + lost })
  assert.equal(unsent.length + shipped, week.orders.length)
  const { read, products } = report.stock
  assert.equal(read, true)
  for (const product of products) {
   const { stock } = week.products.find(p => p.sku === product.sku), sold = expected.units[product.sku]
   const back = product.sku === week.return.sku ? week.return.quantity : 0
-  const short = product.sku === 'JUG-SAND' ? sold - stock : 0
+  const elsewhere = product.sku === week.soldElsewhere.sku ? week.soldElsewhere.quantity : 0, short = Math.max(0, sold + elsewhere - stock), left = stock - sold - elsewhere + short
   assert.deepEqual([product.soldLast7Days, product.shortForPaidOrders], [sold, short], product.sku)
-  assert.ok([stock - sold + short, stock - sold + short + back].includes(product.available), product.sku)
+  assert.ok([left, left + back].includes(product.available), product.sku)
   assert.equal(product.restock, product.available < sold, product.sku)
  }
  assert.equal(products[0].sku, 'JUG-SAND', 'what paid orders are short of comes first')

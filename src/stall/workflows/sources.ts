@@ -22,7 +22,7 @@ export async function matches(env:Bindings,value:RuleValue,zone:string,at:number
   return instant<=at?[{eventKey:`scheduled:${day}`,sourceKind:'schedule',sourceId:day,explanation:`Daily reconciliation at ${value.localTime} ${zone} (${new Date(instant).toISOString()}); follow-up requires a person.`,observedAt:stamp}]:[]
  }
  if(value.trigger==='low_stock') {
-  const stock=await catalogue(env),out:Match[]=[]
+  const stock=await catalogue(env,{ownCount:true}),out:Match[]=[]
   for(const item of stock.items.filter(item=>!item.digital)) {
    if(c.sku&&c.sku!==item.sku) continue
    let eventKey=`stock:${item.sku}:${item.available}`
