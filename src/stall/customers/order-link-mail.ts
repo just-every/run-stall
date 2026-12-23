@@ -15,7 +15,7 @@ const accepted = { status: 'accepted', message: 'If this address paid for an ord
 export async function mailOrderLinks(env: Bindings, request: Request, p: Record<string, unknown>) {
  if (request.headers.get('origin') !== env.AUTH_ORIGIN) fail('ORIGIN', 'Use this shop’s own order page.', 403)
  if (Object.keys(p).some(key => key !== 'email')) fail('INPUT', 'Supply the email address only.', 400)
- const email = customerEmail(p.email)
+ const email = customerEmail(p.email), onItsWay = Date.now() + lifetime * 1000 - pause
  await rate(env, 'order-link-mail:' + await clientKey(env, request), 10)
  if (!operatorMail(env) || !env.MAIL_FROM) fail('MAIL_OFF', 'This shop cannot send email. Use the contact page.', 503)
  // A link sent in the last minutes is still on its way: asking again does not mail it twice.
@@ -25,17 +25,19 @@ export async function mailOrderLinks(env: Bindings, request: Request, p: Record<
    AND (l.expires_at IS NULL OR l.expires_at<=?)
    AND (SELECT COUNT(*) FROM st_audit WHERE subject=o.id AND action='customer.order-link-mailed' AND at>?)<?
   ORDER BY json_extract(o.value_json,'$.createdAt') DESC LIMIT ?`)
-  .bind(email, Date.now() + lifetime * 1000 - pause, new Date(Date.now() - 86_400_000).toISOString(), mailsPerDay, newest).all<{ value_json: string; revision: string }>()
- if (!results.length) return accepted
+  .bind(email, onItsWay, new Date(Date.now() - 86_400_000).toISOString(), mailsPerDay, newest).all<{ value_json: string; revision: string }>()
  const orders = results.map(row => ({ ...JSON.parse(row.value_json), revision: row.revision }) as Order)
- const links = await Promise.all(orders.map(async order => ({ order, ...await newOrderLink(env, order.id, email, lifetime) })))
- await env.DB.batch(links.map(({ issue }) => issue))
+ const fresh = await Promise.all(orders.map(async order => ({ order, ...await newOrderLink(env, order.id, email, lifetime, onItsWay) })))
+ // Of requests at the same moment only one gets to issue an order's link, and only that one mails it.
+ const issued = fresh.length ? await env.DB.batch(fresh.map(({ issue }) => issue)) : []
+ const links = fresh.filter((_, at) => issued[at].meta.changes)
+ if (!links.length) return accepted
  const lines = links.map(({ order, token }) => ({
   label: `Order ${order.movedFrom?.recordId ?? order.id.slice(0, 8)}, ${order.lines.map(line => `${line.quantity} × ${line.name}`).join(', ')}`,
   url: `${env.AUTH_ORIGIN}/order#orderLink=${token}`,
  }))
  const heading = 'Open your order to see its progress or ask for a return, an exchange or a cancellation.', closing = 'Each link opens one order, works for 7 days and replaces an earlier link. Do not forward it.'
- const sent = await deliver(env, orders[0], {
+ const sent = await deliver(env, links[0].order, {
   deliveryId: `stall-order-link-${await digest(links.map(({ token }) => token).join('\n'))}`,
   subject: shopName === 'Stall' ? 'Your order' : `Your ${shopName} order`,
   text: [heading, '', ...lines.flatMap(({ label, url }) => [label, url, '']), closing].join('\n'),
