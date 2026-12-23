@@ -25,7 +25,7 @@ Pier owns the stock and records dispatch. If you use Pier's warehouse workflow, 
 For delivery you arrange yourself, prepare each parcel in Stall.
 
 1. Check the purchased lines and **Delivery address**.
-2. Under **Shipping**, enter a distinct **Shipping reference** such as the tracking reference. Set the quantities for this parcel and use zero to leave a line for later. Select **Prepare shipping for approval**.
+2. Under **Shipping**, enter a distinct **Shipping reference** such as the tracking reference. If you bought postage yourself, add the **Tracking number for the customer** and, if you have one, the **Tracking link**. Set the quantities for this parcel and use zero to leave a line for later. Select **Prepare shipping for approval**.
 3. Review the saved reference and quantities under **Parcel for approval**. Select **Approve shipping · revision …**.
 4. Check **Remaining to ship** before preparing the next parcel. If Pier confirmation is pending, use **Reconcile** to recover the original dispatch before preparing another parcel.
 
@@ -33,7 +33,7 @@ To change a prepared parcel or refund before approval, select **Edit** and prepa
 
 Approval dispatches the reviewed quantities through Pier. Stall prices shipping at checkout from your shipping profiles and keeps the service, ZIP code and charge on the order. Arrange physical delivery before approving each dispatch. [Shipping profiles](SHIPPING.md)
 
-Stall sends the customer one tracking email per parcel, once Pier has a tracking code or link for it. A parcel without tracking sends no email. When an agent dispatched the parcel, Stall does not send it by itself: the order shows **Mail not sent**, and you select **Send tracking email**. The same place explains a mail that the managed relay refused. **Send** appears again when the owner can clear the reason, such as turning on mail to customers. Someone who said stop is not written to again.
+Stall sends the customer one tracking email per parcel, once it has a tracking number or link. A label from Pier brings its own; without one, Stall uses the tracking number you approved with the parcel. The shipping reference alone is not tracking, and a parcel without tracking sends no email. When an agent dispatched the parcel, Stall does not send it by itself: the order shows **Mail not sent**, and you select **Send tracking email**. The same place explains a mail that the managed relay refused. **Send** appears again when the owner can clear the reason, such as turning on mail to customers. Someone who said stop is not written to again.
 
 Before preparing or approving, Stall checks Pier for an existing dispatch. An order already shipped there names its shipment instead of offering another shipment. A revoked or unrecognized connection key shows Pier's exact reason. After a Pier restore, create a new Stall key in **Pier → Channels**, then paste it into **Stall → Settings → Connect Pier**. If the restored Pier lacks an order or a dispatch Stall already recorded, restore its original business history before shipping again. When a refresh cannot check Pier, Orders shows the reason and clearly marks its shipment information as the last recorded state.
 

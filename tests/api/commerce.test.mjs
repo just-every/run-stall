@@ -83,6 +83,17 @@ test('MAIL-001 sends one tracking email per Pier dispatch and keeps uncertain se
   await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.status','shipped','$.shipment',json(?)) WHERE id=?").bind(JSON.stringify(legacyShipment),legacy.id).run();
   assert.equal((await order(h,legacy.id)).shipment.dispatches[0].trackingNotice,undefined);
   assert.equal(messages().length,3);
+
+  // The shop bought postage elsewhere: the number a person approves with the parcel goes to the customer once.
+  const carried=await paid('tracking-by-hand@example.test',1),{revision}=await order(h,carried.id);
+  await h.command('shipment.prepare',{orderId:carried.id,revision,reference:'POST OFFICE',tracking:{trackingCode:'TRACK-FIVE',trackingUrl:'http://carrier.example.test/five'}},{status:400});
+  const prepared=await h.command('shipment.prepare',{orderId:carried.id,revision,reference:'POST OFFICE',tracking:{trackingCode:' TRACK-FIVE ',trackingUrl:'https://carrier.example.test/five'}});
+  assert.equal(messages().length,3);
+  const sent=await h.command('shipment.approve',{orderId:carried.id,revision:prepared.revision});
+  assert.equal(sent.status,'shipped');
+  await h.command('order.reconcile',{orderId:carried.id});
+  const byHand=messages().filter(message=>message.to.includes('tracking-by-hand@example.test'));
+  assert.deepEqual(byHand.map(message=>message.text),['Your shipment POST OFFICE is on its way.\n\nTracking: TRACK-FIVE — https://carrier.example.test/five']);
  } finally { release.resolve();await h.close(); }
 });
 test('MAIL-001 restores tracking and notice history without granting mail authority',async()=>{

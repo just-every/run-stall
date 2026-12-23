@@ -4,28 +4,23 @@ import { assertOriginalPier, decimal, matchesShipment, pierState, SCALE } from '
 import { readOrder, saveOrder } from './store'
 import { observePierWork } from './pier-work'
 import { sendTrackingNotices } from './order-mail'
+import { trackingCode, trackingUrl } from './parcel-tracking'
 
 const plain = (value:unknown):string|undefined => typeof value==='string'&&value.length<=500?value:undefined
-function trackingCode(value:unknown) {
- const code=plain(value)?.trim()
- return code&&!/[\x00-\x1f\x7f]/.test(code)?code:undefined
-}
-function trackingUrl(value:unknown) {
- if(typeof value!=='string') return undefined
- try { const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:undefined }catch { return undefined }
-}
 function dispatchRecord(value:any,parcel?:PierDispatch['parcel']):PierDispatch {
+ const observed:PierDispatch['tracking']=Array.isArray(value.tracking)?value.tracking.map((t:any)=>{
+  const code=trackingCode(t?.trackingCode),url=trackingUrl(t?.trackingUrl)
+  return {
+   ...(Number.isSafeInteger(t?.carton)?{carton:t.carton}:{}),
+   ...(code?{trackingCode:code}:{}),
+   ...(url?{trackingUrl:url}:{}),
+  }
+ }):[]
  return {id:value.id,reference:value.reference,
   ...(typeof value.createdAt==='string'&&Number.isFinite(Date.parse(value.createdAt))?{shippedAt:value.createdAt}:{}),
   ...(plain(value.deliveryStatus)?{deliveryStatus:plain(value.deliveryStatus)}:{}),
-  tracking:Array.isArray(value.tracking)?value.tracking.map((t:any)=>{
-   const code=trackingCode(t?.trackingCode),url=trackingUrl(t?.trackingUrl)
-   return {
-    ...(Number.isSafeInteger(t?.carton)?{carton:t.carton}:{}),
-    ...(code?{trackingCode:code}:{}),
-    ...(url?{trackingUrl:url}:{}),
-   }
-  }):[],
+  // Labels bought in Pier bring their own tracking. Without one, use what the approved parcel says.
+  tracking:!observed.some(t=>t.trackingCode||t.trackingUrl)&&parcel?.tracking?[parcel.tracking]:observed,
   lines:value.lines.map(({orderLineId,itemId,quantity}:any)=>({orderLineId,itemId,quantity})),
   ...(parcel?{parcel}:{})}
 }
@@ -81,7 +76,7 @@ export async function observeShipment(env:Bindings,actor:Actor|undefined,order:O
  const parcels=new Map(previous?.dispatches?.filter(d=>d.parcel).map(d=>[d.id,d.parcel]))
  let confirmedId:string|undefined
  if(previous?.approval) {
-  const parcel={id:previous.id,preparedBy:previous.preparedBy,approval:previous.approval,...(previous.batchId?{batchId:previous.batchId}:{})}
+  const parcel={id:previous.id,preparedBy:previous.preparedBy,approval:previous.approval,...(previous.batchId?{batchId:previous.batchId}:{}),...(previous.tracking?{tracking:previous.tracking}:{})}
   // After a lost reply the exact reference and lines can recover an attempt.
   // Once Pier supplies an ID, it must match on every delegated refresh too.
   const receiptId=commandId?work?.providerId:previous.pierShipmentId
