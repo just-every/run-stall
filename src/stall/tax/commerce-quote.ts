@@ -13,8 +13,9 @@ import { stripeAccount,taxReadiness } from './readiness'
 type QuoteRow={id:string;intent_hash:string;status:string;attempted_at:string|null;result_json:string|null;order_id:string|null;restored:number}
 type Quoted=TaxSnapshot&{purchaseHash:string}
 export const taxPurchaseHash=(env:Bindings,lines:Line[],shippingCents:number,customerEmail:string,shipping:unknown,promotion:unknown)=>protectedTaxHash(env,{lines,shippingCents,customerEmail,shipping,promotion:promotion??null})
-/** A Stripe payment page stays payable for a day. The calculation must still hold when the payment made on it is recorded. */
-const payableUntil=(tax:Pick<TaxSnapshot,'expiresAt'>)=>tax.expiresAt-25*3600
+/** A quote opens a payment page for an hour: a registration or rate that changes at Stripe does not change anything in Stall.
+ * That page stays payable for a day, and the calculation must still hold when its payment is recorded. */
+const payableUntil=(tax:Pick<TaxSnapshot,'expiresAt'|'quotedAt'>)=>Math.min(tax.expiresAt-25*3600,(tax.quotedAt??0)+3600)
 const readQuote=(env:Bindings,id:string)=>env.DB.prepare('SELECT * FROM st_tax_quotes WHERE id=?').bind(id).first<QuoteRow>()
 /** What the buyer reads when Stripe Tax gives no usable answer. The code stays, and the owner reads the reason in Settings. */
 function buyerProblem(error:unknown):never {
@@ -59,7 +60,7 @@ export async function quoteTax(env:Bindings,p:any,verifiedCustomerEmail?:string)
    await env.DB.prepare("UPDATE st_tax_quotes SET status='uncertain',attempted_at=? WHERE id=? AND intent_hash=? AND status<>'observed'").bind(new Date().toISOString(),id,intentHash).run()
    throw error
   })
-  const result:Quoted={quoteId:id,configRevision:config.revision,commerceRevision:mode.revision!,accountId:mode.accountId!,destination:{state:destination.state,postal_code:destination.postal_code,country:'US'},destinationHash:await taxDestinationHash(env,destination),...answer,...(exemption?{exemption}:{}),purchaseHash}
+  const result:Quoted={quoteId:id,quotedAt:Math.floor(Date.now()/1000),configRevision:config.revision,commerceRevision:mode.revision!,accountId:mode.accountId!,destination:{state:destination.state,postal_code:destination.postal_code,country:'US'},destinationHash:await taxDestinationHash(env,destination),...answer,...(exemption?{exemption}:{}),purchaseHash}
   await env.DB.prepare("UPDATE st_tax_quotes SET status='observed',provider_id=?,attempted_at=?,result_json=? WHERE id=? AND intent_hash=? AND status<>'observed' AND restored=0").bind(result.calculationId,new Date().toISOString(),JSON.stringify(result),id,intentHash).run()
   // Two requests with one ID may both have asked Stripe. The buyer reviews the answer that was saved first.
   const saved=await readQuote(env,id)

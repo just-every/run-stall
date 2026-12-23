@@ -29,8 +29,9 @@ export function refundValue(order: Order, input: any): Pick<Refund, 'kind'|'line
   amountCents = order.totalCents - (order.tax?.taxCents ?? order.movedFrom?.taxCents ?? 0)
  } else if (kind === 'address_change') {
   if ((input.lines !== undefined && (!Array.isArray(input.lines) || input.lines.length)) || input.amountCents !== undefined) fail('INPUT', 'Refunding a payment to a different address returns the whole payment.', 400)
-  if (!order.tax || !order.payment || order.tax.transactionId || order.reservation || committed.length) fail('REFUND_KIND', 'Only an unfulfilled, unrefunded taxed payment with no recorded tax transaction can be refunded for a different address.', 409)
-  amountCents = order.totalCents
+  // Part of it may already be back with the buyer through Stripe itself.
+  amountCents = order.totalCents - committed.reduce((sum, refund) => sum + refund.amountCents, 0)
+  if (!order.tax || !order.payment || order.tax.transactionId || order.reservation || !amountCents || committed.some(refund => refund.status === 'pending')) fail('REFUND_KIND', 'Only an unfulfilled taxed payment with no recorded tax transaction can be refunded for a different address.', 409)
  } else {
   if (input.lines !== undefined && (!Array.isArray(input.lines) || input.lines.length)) fail('LINES', 'Shipping and goodwill refunds do not return purchased items.', 400)
   amountCents = integer(input.amountCents, 'Refund amount cents', 1, order.totalCents)

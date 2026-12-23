@@ -1,4 +1,5 @@
 import type { Bindings } from '../auth.server'
+import { digest } from './access'
 import { sendNotices, withRefund } from './customer-notices'
 import { exactRevision } from './fulfilment'
 import { refusedStripeWork } from './integration-work'
@@ -55,6 +56,11 @@ export async function noteStripeRefunds(env: Bindings) {
  }
 }
 
+/** The same refund at Stripe always gets the same ID here. */
+async function idFor(stripeId: string) {
+ const hash = await digest(`stripe-refund:${stripeId}`)
+ return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`
+}
 /** The one inspected return whose refund is exactly this amount. */
 async function returnOf(env: Bindings, order: Order, amountCents: number) {
  const { results } = await env.DB.prepare(`SELECT c.id,r.inspection_json AS inspection FROM st_return_cases c JOIN st_return_receipts r ON r.request_id=c.id AND r.order_id=c.order_id
@@ -93,28 +99,32 @@ export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record
  if (before + sum(found) > order.totalCents) fail('REFUND_LIMIT', 'The refunds on this order and in Stripe add up to more than was paid. Compare them in Stripe.')
 
  if (found.length) order = await observeShipment(env, actor, order)
- // The whole payment of an order whose sales tax was never recorded went back, so there is no tax to take back.
- const untaxed = found.length === 1 && !known.some(refund => refund.status === 'succeeded') && found[0].amountCents === order.totalCents && !order.reservation && !fulfillmentStarted(order) && await taxNeverRecordable(env, order)
- const closes = found.length > 0 && before + sum(found) === order.totalCents && !fulfillmentStarted(order) && !untaxed && !!order.customerEmail
+ // Sales tax that can never be recorded has no share to take back. When the whole payment is back, nothing is left to do.
+ const neverRecorded = found.length > 0 && !order.reservation && !fulfillmentStarted(order) && await taxNeverRecordable(env, order)
+ const returned = found.length > 0 && before + sum(found) === order.totalCents
+ const closes = returned && !neverRecorded && !fulfillmentStarted(order) && !!order.customerEmail
  const caseId = closes ? await acceptCancellation(env, actor, order, reason) : undefined
  if (closes) order = await readOrder(env.DB, order.id)
  let next: Order = { ...noted(order, []), refunds: known, ...(closes ? { shipment: undefined } : {}) }
  const events: (() => D1PreparedStatement[])[] = []
  for (const [index, { stripeId, amountCents, at }] of found.entries()) {
-  const closing = closes && index === found.length - 1
+  const last = index === found.length - 1, closing = closes && last
   const left = order.lines.map(({ sku, quantity }) => ({ sku, quantity: quantity - next.refunds.filter(refund => refund.status === 'succeeded').reduce((n, refund) => n + (refund.lines.find(line => line.sku === sku)?.quantity ?? 0), 0) }))
   // Stripe refunds money without touching the tax it recorded. The refund names no goods, so its share of the tax goes back.
   const taxTreatment = order.tax ? 'proportional_tax_reversed' : 'no_tax_recorded'
   const value: Pick<Refund, 'kind' | 'lines' | 'taxTreatment' | 'taxAllocation' | 'accountingCategory' | 'returnCaseId'> =
-   untaxed ? { kind: 'address_change', lines: [], taxTreatment: 'sale_never_recorded', accountingCategory: 'address_change' }
+   neverRecorded && returned && last ? { kind: 'address_change', lines: [], taxTreatment: 'sale_never_recorded', accountingCategory: 'address_change' }
    : closing ? { kind: 'cancellation', lines: left.filter(line => line.quantity > 0), taxTreatment, accountingCategory: 'cancellation', returnCaseId: caseId }
    : await returnOf(env, next, amountCents) ?? { kind: 'goodwill', lines: [], taxTreatment, accountingCategory: 'goodwill' }
-  const paid = withRefund(env, next, { id: crypto.randomUUID(), ...value, amountCents, reason, status: 'succeeded', preparedBy: actorLabel(actor), approval: approval(actor, order.revision), startedAt: at, stripeId, label: stripeRefundLabel })
+  // The ID names this refund's tax at Stripe. It stays the same when the shop is restored from an archive and records the refund again.
+  const { stall_order_id: madeFor, stall_refund_id: madeAs } = refunds.find(refund => refund.id === stripeId).metadata ?? {}
+  const id = madeFor === order.id && typeof madeAs === 'string' && /^[a-f0-9-]{36}$/.test(madeAs) && !next.refunds.some(refund => refund.id === madeAs) ? madeAs : await idFor(stripeId)
+  const paid = withRefund(env, next, { id, ...value, amountCents, reason, status: 'succeeded', preparedBy: actorLabel(actor), approval: approval(actor, order.revision), startedAt: at, stripeId, label: stripeRefundLabel })
   next = paid.order
   events.push(paid.after)
  }
  let saved = await saveOrder(env, next, found.length ? 'refund.recorded-from-stripe' : 'refund.checked-in-stripe', actor, 'stripe',
   { before: [], after: () => [...lost.map(refund => refusedStripeWork(env.DB, `stall-refund-${refund.id}`)), ...events.flatMap(event => event())] })
- for (const refund of next.refunds.slice(known.length)) saved = await ensureRefundTax(env, saved, refund)
+ if (!neverRecorded) for (const refund of next.refunds.slice(known.length)) saved = await ensureRefundTax(env, saved, refund)
  return sendNotices(env, saved)
 }

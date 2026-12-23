@@ -23,6 +23,10 @@ function refundResult(order:Order,r:Refund,result:any):Refund {
 export async function taxNeverRecordable(env:Bindings,order:Order) {
  return !!order.tax&&!order.tax.transactionId&&(order.taxOpen?['TAX_DESTINATION_CHANGED','TAX_NOT_RECORDED'].includes(order.taxOpen.code):!await sameTaxDestination(env,order.tax,paidTaxAddress(order)))
 }
+/** Asked when the refund is drafted and again when it is approved: the tax may have been recorded in between. */
+async function requireUnrecordable(env:Bindings,order:Order) {
+ if(order.reservation||!await taxNeverRecordable(env,order))fail('REFUND_KIND','The buyer paid the tax of the address on this order, so it can be fulfilled. Once Stripe has recorded the tax, refund it like any other order.',409)
+}
 /** A cancellation is refunded only while the warehouse still holds the goods. */
 async function unsent(env:Bindings,actor:Actor,order:Order) {
  order=await observeShipment(env,actor,order)
@@ -97,7 +101,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
   if(p.kind==='cancellation') fail('REFUND_KIND','Prepare this refund from the accepted cancellation request.')
   const components=refundValue(order,p)
   if(!remedy&&!fulfilled&&!digitalRefund(order,components))requiresShipment()
-  if(components.kind==='address_change'&&!await taxNeverRecordable(env,order))fail('REFUND_KIND','The buyer paid the tax of the address on this order, so it can be fulfilled. Once Stripe has recorded the tax, refund it like any other order.',409)
+  if(components.kind==='address_change')await requireUnrecordable(env,order)
   if(p.cause!==undefined&&(p.cause!=='lost_parcel'||components.kind!=='goodwill'||!order.shipment?.dispatches?.length)) fail('INPUT','Lost parcel is the cause of a goodwill refund on an order that was sent.',400)
   const draft:Refund={id:crypto.randomUUID(),...components,...(p.cause?{cause:'lost_parcel' as const}:{}),reason:text(p.reason,'Refund reason',500),status:'draft',preparedBy:actorLabel(actor)}
   return saveOrder(env,{...order,refunds:[...order.refunds.filter(r=>r.status!=='draft'),draft]},'refund.prepared',actor)
@@ -113,6 +117,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
   exactRevision(order,p)
   refuseUnrecorded(order)
   if(refund.kind==='cancellation') order=await unsent(env,actor,order)
+  if(refund.kind==='address_change')await requireUnrecordable(env,order)
   refund={...refund,status:'pending',approval:approval(actor,order.revision),startedAt:new Date().toISOString()}
   order=await saveOrder(env,{...order,refunds:order.refunds.map(r=>r.id===refund!.id?refund!:r)},'refund.approved',actor)
  } else {

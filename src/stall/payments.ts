@@ -4,7 +4,7 @@ import { orderSums } from './order-sums'
 import { transferInstructions } from './bank-transfer'
 import { analyticsTestSession } from './analytics/test-mode'
 import { ensureSaleTax } from './tax/transactions'
-import { riskEnabled,inspectRisk } from './risk'
+import { cancellationAccepted,riskEnabled,inspectRisk } from './risk'
 import type { Bindings } from '../auth.server'
 import { digest,live } from './access'
 import { assertOriginalPier,fullyReserved,pierState,reserveOrder } from './pier'
@@ -58,7 +58,11 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
   const state=await pierState(env)
   if(!Array.isArray(state.orders)) fail('PIER_RESPONSE','Pier orders are missing.',502)
   result=state.orders.find((x:any)=>x.id===order.reservation!.id)
- } else result=await reserveOrder(env,order)
+ } else {
+  // A cancellation accepted while the order still waited, for its sales tax for example, needs no stock held.
+  if(await cancellationAccepted(env.DB,order.id))return order
+  result=await reserveOrder(env,order)
+ }
  if(typeof result?.id!=='string'||typeof result?.reference!=='string'||!Array.isArray(result?.lines)) fail('PIER_RESPONSE','Pier returned an incomplete reservation. Reconcile this order.',502)
  const full=fullyReserved(result,physical,!!order.promotion?.lineDiscounts?.some(l=>l.discountCents>0))
  const reservation={id:result.id,reference:result.reference,lines:result.lines},status=full?'reserved' as const:'shortfall' as const
