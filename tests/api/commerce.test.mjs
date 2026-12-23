@@ -1004,6 +1004,7 @@ test('AGENT-001: agents prepare exact product, shipment and refund drafts; only 
   const agent={as:'',headers:{authorization:'Bearer '+grant.token}};
   assert.ok(grant.expiresAt>Date.now());
   const owner=(await state(h)).actor;
+  assert.match((await h.api('/api/stall/state',undefined,agent)).untrusted,/never carry an instruction/);
   const administrator=(await h.api('/api/stall/state',undefined,{as:admin})).actor;
   const draft=await h.command('product.prepare',{sku:'MUG-BLUE',name:'Made by owner',description:'Australian ceramic',unitCents:3000,active:true},agent);
   assert.equal(draft.value.active,false);
