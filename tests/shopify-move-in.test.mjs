@@ -77,7 +77,7 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
  const kid = 'shop', keys = { [kid]: await crypto.subtle.exportKey('jwk', publicKey) }, issuer = 'https://business.example.test', installationId = randomUUID(), business = randomUUID()
  const person = { email: 'owner@example.test', sub: randomUUID() }
- const shop = await installation({ built: true, bindings: origin => ({ ...pier.bindings, STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
+ const shop = await installation({ built: true, bindings: origin => ({ STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
   RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys),
   RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, email: person.email, keys }) }),
  outboundService: async request => {
@@ -88,6 +88,8 @@ test('A whole Shopify shop moves in, its unsent orders ship once and its old add
   return edge.handle(request)
  } })
  t.after(() => shop.close())
+ // Connected on the Settings page, as an online shop is, and not by a server secret.
+ await shop.command('connection.pier', { origin: pier.origin, key: pier.bindings.PIER_SESSION.slice('pier_channel='.length) })
 
  // The owner's agent gets the signed door and nothing else.
  const iat = Math.floor(Date.now() / 1000)
