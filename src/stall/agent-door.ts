@@ -2,7 +2,7 @@ import surface from '../../agent-surface.json'
 import branding from '../branding.json'
 import setup from '../../rer-setup.json'
 import { authConfig, operatorAuth, runtimeBindings, type Bindings } from '../auth.server'
-import { createAgentDoor, operatorAuthPeople, type AgentDoorOptions, type Person, type Trust } from '../modules/agent-door/index.ts'
+import { createAgentDoor, isAgentDoorPath, operatorAuthPeople, type AgentDoorOptions, type Person, type Trust } from '../modules/agent-door/index.ts'
 import { createBusinessSettings, type BusinessManifest } from '../modules/business-settings/index.ts'
 import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
@@ -15,6 +15,7 @@ import { publicationTools } from './agent-publication'
 import { refundTools } from './agent-refunds'
 import { salesTool } from './agent-sales'
 import { salesExportTool } from './agent-sales-export'
+import { withShopMoney } from './agent-summary'
 import { workTool } from './agent-work'
 import { personalAgentPrefix, personalScopes } from './personal-grants'
 import { permits } from './permissions'
@@ -34,8 +35,7 @@ const agentSponsor = (person: Person | null) =>
 export async function agentResponse(request: Request, original: Bindings) {
  const path = new URL(request.url).pathname
  const settingsPath = ['/api/rer/business-settings', '/rer-business-logo', '/rer-business.css'].includes(path)
- if (!settingsPath && !['/mcp', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp',
-  '/api/rer/agent-policy', '/api/rer/agent-access/revoke', '/api/rer/agent-decisions', '/agents'].includes(path) && !path.startsWith('/agents/')) return null
+ if (!settingsPath && !isAgentDoorPath(path)) return null
 
  const env = runtimeBindings(original)
  const auth = operatorAuth(env)
@@ -52,7 +52,7 @@ export async function agentResponse(request: Request, original: Bindings) {
  const door = { request, trust }
  const support = [...refundTools(env, door), salesExportTool, codeSalesTool(env), ...payoutTools(env)]
  const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), workTool(env)]
- const tools = [...catalogTools(), salesTool, ...support, ...delegated]
+ const tools = [...catalogTools(), salesTool, ...support, ...delegated].map(withShopMoney)
  return createAgentDoor({
   seed: surface.seed, name: trust ? String(await settings().resolve('display_name', branding.name)) : branding.name, specialist: surface.specialist, db: env.DB,
   origin: env.AUTH_ORIGIN, trust, capabilities: surface.capabilities as AgentDoorOptions["capabilities"],

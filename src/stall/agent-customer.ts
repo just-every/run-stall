@@ -2,6 +2,7 @@ import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema } from '../modules/agent-door/index.ts'
 import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
+import { requestSummary } from './agent-order-summary'
 import { commit } from './access'
 import { historicalOrders } from './customers/order-history'
 import { withConnections } from './connections'
@@ -147,7 +148,7 @@ export function customerTools(env: Bindings, door: BusinessDoor) {
     note: text(500),
    }, ['items', 'note']),
    outputSchema: fields({ orderId: uuid, request: caseFields, duplicate: boolean, routine: boolean, message: string }),
-   summary: args => ({ target: { id: String(args.orderId) }, items: ['Record the customer’s ' + args.kind + ' request on revision ' + args.revision] }),
+   summary: (args, { db }) => requestSummary(db, args),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, request)
     try {

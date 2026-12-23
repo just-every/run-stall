@@ -1,8 +1,8 @@
-import { currencyCode } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type ToolContext, type ToolDefinition } from '../modules/agent-door/index.ts'
 import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
+import { descriptionSummary, prepareSummary, publishSummary } from './agent-shop-summary'
 import { withConnections } from './connections'
 import { listingState } from './listing'
 import type { ProductValue } from './model'
@@ -46,7 +46,7 @@ export function publicationTools(env: Bindings, door: BusinessDoor) {
    inputSchema: { type: 'object', additionalProperties: false, required: ['sku', 'revision'], properties: { sku, revision } },
    outputSchema: { type: 'object', additionalProperties: false, required: ['sku', 'publishedRevision', 'revision', 'status'],
     properties: { sku, publishedRevision: revision, revision, status: { const: 'published' } } },
-   summary: args => ({ target: { id: String(args.sku) }, items: ['Publish draft ' + args.revision + ' on the public storefront'] }),
+   summary: (args, { db }) => publishSummary(db, args),
    async run(args, ctx) {
     const product = await writeCatalog(env, args, ctx, door, publication)
     return { result: { sku: product.id, publishedRevision: args.revision, revision: product.revision, status: 'published' } }
@@ -58,7 +58,7 @@ export function publicationTools(env: Bindings, door: BusinessDoor) {
    inputSchema: { type: 'object', additionalProperties: false, required: ['sku', 'revision', 'description'],
     properties: { sku, revision, description: { type: 'string', minLength: 1, maxLength: 4000 } } },
    outputSchema: { type: 'object', additionalProperties: false, required: ['sku', 'revision'], properties: { sku, revision } },
-   summary: args => ({ target: { id: String(args.sku) }, items: ['Draft a replacement description for revision ' + args.revision] }),
+   summary: (args, { db }) => descriptionSummary(db, args),
    async run(args, ctx) {
     const product = await writeCatalog(env, args, ctx, door, refresh)
     return { result: { sku: product.id, revision: product.revision } }
@@ -71,9 +71,7 @@ export function publicationTools(env: Bindings, door: BusinessDoor) {
     properties: { sku, revision, name: { type: 'string', minLength: 1, maxLength: 160 },
      description: { type: 'string', maxLength: 4000 }, unitCents: { type: 'integer', minimum: 1, maximum: 100000000 } } },
    outputSchema: { type: 'object', additionalProperties: false, required: ['sku', 'revision'], properties: { sku, revision } },
-   summary: args => ({ target: { id: String(args.sku), name: String(args.name) },
-    items: [args.revision ? 'Draft against ' + args.revision : 'Draft a new product', String(args.description)],
-    amount: { value: Number(args.unitCents) / 100, currency: currencyCode } }),
+   summary: (args, { db }) => prepareSummary(db, args),
    async run(args, ctx) {
     const product = await writeCatalog(env, args, ctx, door, prepare)
     return { result: { sku: product.id, revision: product.revision } }

@@ -28,7 +28,7 @@
     },
     {
       "name": "stall.catalog.prepare",
-      "title": "Prepare a storefront product",
+      "title": "Draft a new product, price or description",
       "description": "Draft a new physical SKU or change name, description and price in the shop's currency at the exact published revision. Preserve details. Publishing also requires catalog:publish.",
       "scope": "catalog:prepare",
       "readOnly": false,
@@ -37,7 +37,7 @@
     },
     {
       "name": "stall.catalog.publish",
-      "title": "Publish an exact ready catalog draft",
+      "title": "Publish a product or price change",
       "description": "Inspect first with stall.catalog.inspect. Publish an exact active unscheduled person-prepared draft, your description refresh on unchanged terms or your separately delegated product revision. Retry identical arguments and key, then inspect again.",
       "scope": "catalog:publish",
       "readOnly": false,
@@ -55,7 +55,7 @@
     },
     {
       "name": "stall.catalog.refresh",
-      "title": "Draft a new storefront description",
+      "title": "Draft a new product description",
       "description": "With catalog:publish, replace only the description of an unscheduled published SKU without a pending draft. Use its inspected revision. Inspect the resulting draft before publishing.",
       "scope": "catalog:refresh",
       "readOnly": false,
@@ -64,7 +64,7 @@
     },
     {
       "name": "stall.collection.save",
-      "title": "Publish a manual collection",
+      "title": "Publish a collection",
       "description": "Create a public manual collection or replace its title, description and ordered list of published SKUs at the exact revision. Private, mixed-visibility and rule-based collections stay with staff.",
       "scope": "collections:publish",
       "readOnly": false,
@@ -118,7 +118,7 @@
     },
     {
       "name": "stall.refund.prepare",
-      "title": "Prepare a refund for review",
+      "title": "Draft a refund",
       "description": "Draft a refund against the exact order revision: purchased items by SKU and quantity (Stall computes the amount), or a goodwill amount in cents of the shop's currency. The order must have been sent. A person must approve in Stall. Recheck the refund ID with stall.order.read.",
       "scope": "refunds:prepare",
       "readOnly": false,
@@ -127,7 +127,7 @@
     },
     {
       "name": "stall.return.accept",
-      "title": "Accept a routine return",
+      "title": "Accept a return",
       "description": "Accept an eligible routine return against both exact revisions. Record a buyer-visible explanation. No refusal, exchange, stock movement or refund. The customer's mail waits for a person, unless the owner said that Stall sends it by itself. The order gets a new revision.",
       "scope": "returns:accept",
       "readOnly": false,
@@ -145,7 +145,7 @@
     },
     {
       "name": "stall.return.prepare_refund",
-      "title": "Draft a refund for an accepted request",
+      "title": "Draft the refund of a return or cancellation",
       "description": "Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment.",
       "scope": "returns:prepare",
       "readOnly": false,
@@ -190,7 +190,7 @@
     },
     {
       "name": "stall.shipment.dispatch",
-      "title": "Dispatch one fully reserved order",
+      "title": "Send an order",
       "description": "Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. The tracking mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery.",
       "scope": "fulfillment:dispatch",
       "readOnly": false,
@@ -199,7 +199,7 @@
     },
     {
       "name": "stall.shipping.set",
-      "title": "Set the flat shipping charge",
+      "title": "Change the shipping charge",
       "description": "Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff.",
       "scope": "shipping:publish",
       "readOnly": false,
@@ -217,7 +217,7 @@
     },
     {
       "name": "stall.storefront.refresh",
-      "title": "Refresh public storefront text",
+      "title": "Change the headline and text of the shop page",
       "description": "Change only heroTitle and heroText against the live publishedId when no theme draft exists. Verify the new revision and shop page.",
       "scope": "storefront:refresh",
       "readOnly": false,

@@ -97,7 +97,7 @@ rehearsal disconnected from live stock and payment accounts.
 
 As owner, open **Settings → Erase customer details**, enter **Customer email** and select **Review customer erasure**. Review the mailbox, type `ERASE` and select **Permanently erase customer details**.
 
-This removes the customer's retained email, delivery address and checkout request identifiers from matching Stall orders. Anonymous commercial, stock, shipping and approval history remains. Orders must be shipped and pending provider work resolved first. Erasure cannot be undone.
+This removes the customer's retained email, delivery address and checkout request identifiers from matching Stall orders. An agent's request about them that still waits for a yes is closed, and what it carried is removed. Anonymous commercial, stock, shipping and approval history remains. Orders must be shipped and pending provider work resolved first. Erasure cannot be undone.
 
 Stripe, Pier, sign-in identity and previously downloaded archives are separate custody. Handle those records separately, and protect or retire old backups. Take a new archive after erasure so you retain the current erasure journal.
 

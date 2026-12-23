@@ -1,15 +1,16 @@
-import { countryName, currencyCode, money, shipsTo } from './market'
+import { shipsTo } from './market'
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, type ToolDefinition } from '../modules/agent-door/index.ts'
 import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
+import { collectionSummary, shippingSummary, storefrontSummary } from './agent-shop-summary'
 import { bankTransferAvailable } from './bank-transfer'
 import { collectionCommand, publishedMembership, type Collection } from './collections'
 import { connectionDetails, withConnections } from './connections'
 import { authorizeCommand } from './permissions'
 import { pierConfigured } from './pier'
 import { businessTimeZone } from './preferences'
-import { configureShipping, countryRates, simpleFlatCents, type CountryRate } from './shipping-charge'
+import { configureShipping, countryRates, simpleFlatCents } from './shipping-charge'
 import { shippingProfiles } from './shipping-profiles'
 import { paymentsReady } from './stripe'
 import { refreshStorefront, themeEditorState } from './theme.server'
@@ -77,7 +78,7 @@ export function storefrontTools(env: Bindings, door: BusinessDoor) {
    ...refresh, classes: ['external'], target, classify: publish,
    inputSchema: { type: 'object', additionalProperties: false, required: ['publishedId', 'heroTitle', 'heroText'], properties: { publishedId, ...copy } },
    outputSchema: { type: 'object', additionalProperties: false, required: ['publishedId'], properties: { publishedId: revision } },
-   summary: args => ({ target: { id: String(args.publishedId) }, items: [String(args.heroTitle), String(args.heroText)] }),
+   summary: (args, { db }) => storefrontSummary(db, args),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, refresh)
     try {
@@ -92,10 +93,7 @@ export function storefrontTools(env: Bindings, door: BusinessDoor) {
     properties: { revision: shippingRevision, shippingCents, ...(severalCountries ? { shippingRates } : {}) } },
    outputSchema: { type: 'object', additionalProperties: false, required: [...(severalCountries ? [] : ['shippingCents']), 'revision'],
     properties: { shippingCents, ...(severalCountries ? { shippingRates } : {}), revision } },
-   summary: args => ({ target: { id: 'shop' }, ...(Array.isArray(args.shippingRates)
-    ? { items: ['Set the general flat shipping charge for each country', ...(args.shippingRates as CountryRate[]).map(rate => `${countryName(rate.country)}: ${money(rate.shippingCents)}`)] }
-    : { items: [severalCountries ? 'Set one general flat shipping charge for every delivery country' : 'Set the general flat domestic shipping charge'],
-     ...(args.shippingCents === undefined ? {} : { amount: { value: Number(args.shippingCents) / 100, currency: currencyCode } }) }) }),
+   summary: (args, { db }) => shippingSummary(db, args),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, shipping)
     authorizeCommand(actor, 'shipping.configure')
@@ -109,8 +107,7 @@ export function storefrontTools(env: Bindings, door: BusinessDoor) {
    target: args => ({ kind: 'collection', id: String(args.handle) }),
    inputSchema: { type: 'object', additionalProperties: false, required: ['handle', 'title', 'description', 'skus'], properties: curated },
    outputSchema: { type: 'object', additionalProperties: false, required: ['handle', 'revision'], properties: { handle, revision } },
-   summary: args => ({ target: { id: String(args.handle), name: String(args.title) },
-    items: [args.revision ? 'Update revision ' + args.revision : 'Create public collection', String(args.description), ...(args.skus as string[])] }),
+   summary: (args, { db }) => collectionSummary(db, args),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, collection)
     authorizeCommand(actor, 'collection.save')

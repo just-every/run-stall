@@ -5,6 +5,7 @@ import { checkNarrowGrants } from './agent-scopes.mjs'
 import surface from '../agent-surface.json' with { type: 'json' }
 import { accessToken, autonomousPolicy, policyEnvelope, renewalEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { checkApprovalWait } from './agent-approval-wait.mjs'
+import { checkOwnerRequest } from './agent-owner-request.mjs'
 import { checkCodeSales } from './agent-code-sales.mjs'
 import { checkPayouts } from './agent-payouts.mjs'
 import { installation } from './api/harness.mjs'
@@ -356,6 +357,7 @@ test('Built Stall executes an exact personal approval and counts that publicatio
   { id: 'one', class: 'external', seed: 'stall', agent: context.agentId, max_per_day: 1, do: 'autonomous' }])
  assert.equal(refusal(await call(args(next.revision))), 'policy_blocked')
  assert.equal((await inspect()).publishedRevision, draft.revision)
+ await checkOwnerRequest(await operationsShop(t))
  // A held request waits as long as the company says, long after the bearer that asked has expired.
  const time = { now: Date.now() }
  let intervene

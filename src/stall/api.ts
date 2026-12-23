@@ -83,6 +83,7 @@ import { assignOrder } from './order-assignment'
 import { parcelClaimCommand,parcelClaimDesk } from './parcel-claims'
 import { orderHistory,searchOrders } from './order-search'
 import { eraseCustomer } from './erasure'
+import { expireReplayCalls } from '../modules/agent-door/index.ts'
 import { connectionCommand,connectionDetails,withConnections } from './connections'
 // Agent/connector readers retain commerce draft context, without staff annotations or staff-as-provider payment evidence.
 const withoutCreditBalance=(payment:import('./model').Payment|undefined)=>payment?.source==='store_credit'?{source:payment.source,paidAt:payment.paidAt}:payment
@@ -356,4 +357,6 @@ export async function stallScheduled(original:Bindings,now=Date.now()) {
  await sendCartReminders(env,now)
  await runWorkflows(env)
  await observeStock(env)
+ // Answers past their replay window, and what a held agent call carried once it can no longer run.
+ await expireReplayCalls({options:{db:env.DB},now:()=>now})
 }

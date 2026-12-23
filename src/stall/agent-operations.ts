@@ -2,6 +2,7 @@ import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
 import { defineTool, type JsonSchema, type ToolDefinition } from '../modules/agent-door/index.ts'
 import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
+import { acceptSummary, caseRefundSummary, dispatchSummary } from './agent-order-summary'
 import { withConnections } from './connections'
 import { dispatchReserved } from './fulfilment'
 import { authorize, authorizeCommand } from './permissions'
@@ -21,6 +22,7 @@ const external: ToolDefinition['classify'] = () => [{ class: 'external', facts: 
 const dispatch = surface.tools.find(t => t.name === 'stall.shipment.dispatch')!
 const prepareRefund = surface.tools.find(t => t.name === 'stall.return.prepare_refund')!
 const accept = surface.tools.find(t => t.name === 'stall.return.accept')!
+const explanation = 'Your request meets the published return rules. The shop will inspect the goods on receipt.'
 
 export function operationTools(env: Bindings, door: BusinessDoor) {
  return [
@@ -46,7 +48,7 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
    target: args => ({ kind: 'order', id: String(args.orderId) }),
    inputSchema: fields({ orderId: uuid, revision: uuid }),
    outputSchema: fields({ orderId: uuid, revision: uuid, status: { const: 'shipped' }, parcelId: uuid }),
-   summary: args => ({ target: { id: String(args.orderId) }, items: ['Dispatch the full original Pier reservation for revision ' + args.revision] }),
+   summary: (args, { db }) => dispatchSummary(db, args),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, dispatch)
     authorizeCommand(actor, 'shipment.approve')
@@ -83,14 +85,13 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
    target: args => ({ kind: 'return', id: String(args.caseId) }),
    inputSchema: fields({ caseId: uuid, revision: uuid, orderRevision: uuid }),
    outputSchema: fields({ caseId: uuid, state: { const: 'accepted' } }),
-   summary: args => ({ target: { id: String(args.caseId) }, items: ['Accept return ' + args.revision + ' for order revision ' + args.orderRevision] }),
+   summary: (args, { db }) => acceptSummary(db, args, explanation),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, accept)
     authorize(actor, 'admin')
     try {
      const result = await decideReturn(env, actor, {
-      caseId: args.caseId, revision: args.revision, decision: 'accept',
-      explanation: 'Your request meets the published return rules. The shop will inspect the goods on receipt.',
+      caseId: args.caseId, revision: args.revision, decision: 'accept', explanation,
      }, String(args.orderRevision))
      return { result: { caseId: args.caseId, state: result.state } }
     } catch (error) { commerceRefusal(error) }
@@ -102,7 +103,7 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
    inputSchema: fields({ orderId: uuid, revision: uuid, caseId: uuid }),
    outputSchema: fields({ orderId: uuid, revision: uuid, refundId: uuid, status: { const: 'draft' },
     amountCents: { type: 'integer', minimum: 1 } }),
-   summary: args => ({ target: { id: String(args.orderId) }, items: ['Draft the refund for accepted case ' + args.caseId + ' on revision ' + args.revision] }),
+   summary: (args, { db }) => caseRefundSummary(db, args),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, prepareRefund)
     authorizeCommand(actor, 'refund.prepare')
