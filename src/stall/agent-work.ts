@@ -245,7 +245,7 @@ async function readWork(env: Bindings) {
  steps.sort((a, b) => kinds.indexOf(a.do) - kinds.indexOf(b.do) || a.since.localeCompare(b.since) || a.orderId.localeCompare(b.orderId))
 
  const [here, ...elsewhere] = [...owed].map(([currency, sums]) => ({ currency, ...sums, totalCents: Object.values(sums).reduce((sum, { cents }) => sum + cents, 0) }))
- const waiting = current.filter(order => inShopCurrency(order)).filter(order => !order.payment && !order.checkoutExpiredAt && !order.bankTransferArchived && order.createdAt >= recent && !analyticsTestOrder(order))
+ const waiting = current.filter(order => inShopCurrency(order)).filter(order => !order.payment && !order.checkoutExpiredAt && !order.bankTransferArchived && (order.bankTransfer || order.createdAt >= recent) && !analyticsTestOrder(order))
  // Canceled goods were not sold and need no restocking.
  const live = [...paid.values()].filter(order => !analyticsTestOrder(order) && (cancellations.get(order.id)?.state !== 'accepted' || fulfillmentStarted(order)))
  return {

@@ -107,7 +107,8 @@ morning, and again after each batch, with this call.
 - \`owedToCustomers\` counts paid goods not sent, refunds not completed and open parcel
   claims, after completed refunds. An accepted cancellation is owed once, in
   \`refundsNotPaid\`, whether or not its refund is drafted. A claim is shown at the most
-  it can cost. \`unpaidCheckouts\` covers the last seven days. Nothing is sold or owed on
+  it can cost. \`unpaidCheckouts\` covers the last seven days, and a bank transfer order until
+  its money comes or a person closes it. Nothing is sold or owed on
   them. A step with \`"test": true\` is an order paid with Stripe's test key. Nobody was
   charged, but it holds real stock. Ask the owner before goods leave for it. Test orders
   never count in the money or stock figures.

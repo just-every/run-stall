@@ -890,6 +890,18 @@ test('The work list follows a cancellation and an item refund without a refused 
  assert.doesNotMatch(await why(), /wrap it twice/)
  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
  await shopper(null)
+ // A card checkout nobody paid leaves the list after a week. A bank transfer stays until its money comes or a person closes it.
+ const unpaid = async change => {
+  const { payment, reservation, ...rest } = await order(ana), id = randomUUID()
+  const value = { ...rest, id, checkoutKey: id, status: 'awaiting_payment', totalCents: 700, createdAt: new Date(Date.now() - 9 * 86400000).toISOString(), ...change }
+  await shop.db.prepare('INSERT INTO st_orders(id,value_json,revision) VALUES(?,?,?)').bind(id, JSON.stringify(value), rest.revision).run()
+  const { count, cents } = (await act('work.list')).unpaidCheckouts
+  await shop.db.prepare('DELETE FROM st_orders WHERE id=?').bind(id).run()
+  return [count, cents]
+ }
+ assert.deepEqual(await unpaid({}), [0, 0])
+ assert.deepEqual(await unpaid({ bankTransfer: true }), [1, 700])
+ assert.deepEqual(await unpaid({ bankTransfer: true, checkoutExpiredAt: new Date().toISOString() }), [0, 0])
  // Each relay refusal gives an agent its own reason and next step. Only a mail the owner can release becomes work.
  const mailSaid = refusal => shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json(?)) WHERE id=?").bind(JSON.stringify({ status: refusal ? 'failed' : 'sent', at: new Date().toISOString(), ...(refusal ? { refusal } : {}) }), ana).run()
  for (const [refusal, why, next, waits] of [
