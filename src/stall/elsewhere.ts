@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { digest } from './access'
 import { checkBack, completeIncome, incomeAnswer, pricedLines, sameAmounts, savedIncome, saveIncome, toldAmounts, type SoldLine, type ToldAmounts } from './elsewhere-income'
+import { enterSale, keepsSales, saleOrder, tellAmounts, tellRefunds, type OutsideSale } from './elsewhere-pier'
 import { elsewherePrefix, fail, integer, Problem, text, type Actor } from './model'
 import { decimal, freeStock, pierCommand, pierOrigin, pierState, SCALE, stockLookup } from './pier'
 import { elsewhereWork, intentHash, pierWrite } from './pier-work'
@@ -10,7 +11,7 @@ type Told = { place: string; reference: string; shippingCents?: number; refunded
 export type ElsewhereSale = Told & { items: { sku: string; quantity: number; paidCents?: number }[]; sent: boolean }
 export type ElsewhereAmounts = Told & { items?: { sku: string; paidCents: number }[] }
 type PierLine = SoldLine & { id: string; reserved: string; dispatched: string }
-type PierOrder = { id: string; createdAt: string; channel: string; customerPO?: string; currency?: string; cancelledAt?: string; lines: PierLine[] }
+type PierOrder = { id: string; createdAt: string; channel: string; customerPO?: string; currency?: string; cancelledAt?: string; outsideSale?: OutsideSale; lines: PierLine[] }
 
 const words = (value: unknown, name: string, max: number) => text(value, name, max).replace(/\s+/g, ' ')
 const left = (line: PierLine) => decimal(line.quantity) - decimal(line.dispatched) - decimal(line.cancelled)
@@ -47,7 +48,7 @@ async function amountsBefore(db: D1Database, { id, label, place, reference }: Aw
  return before
 }
 
-/** What the buyer paid or got back for a sale that is recorded already. It reads Pier and changes nothing there. */
+/** What the buyer paid or got back for a sale that is recorded already. It moves no goods. A Pier that keeps these sales gets the amounts too. */
 export async function stateIncome(env: Bindings, actor: Actor, input: ElsewhereAmounts) {
  const sale = await theSale(env.DB, input), { id, work, label, place, reference } = sale
  if (!work?.providerId) return fail('ELSEWHERE_UNKNOWN', work ? `Pier has not confirmed ${label}. Repeat its stall.sale.elsewhere call first. Nothing was recorded.`
@@ -62,9 +63,10 @@ export async function stateIncome(env: Bindings, actor: Actor, input: ElsewhereA
  })
  if (items.length && pieces.size) fail('ELSEWHERE_AMOUNT', `${label} has more items than you gave. Give paidCents for every item of this sale. Nothing was recorded.`, 400)
  const told = toldAmounts(items, input, itemNames(state)), before = await amountsBefore(env.DB, sale, told, input.refundedCents)
- if (!before) await saveIncome(env.DB, actor, id, { place, reference }, told!)
- const income = await completeIncome(env.DB, actor, id, order.createdAt, input.refundedCents)
- return { place, reference, income: await incomeAnswer(env.DB, income, order, { po: label, parcels: parcels(state, order), before: true, late: !before, amounts: true }) }
+ const inPier = await tellAmounts(env, state, id, order, before ?? await saveIncome(env.DB, actor, id, { place, reference }, told!))
+ const income = await completeIncome(env.DB, actor, id, order.createdAt, input.refundedCents), refused = await tellRefunds(env, state, id, inPier, income)
+ const now = keepsSales(state) ? await pierState(env) : state, latest: PierOrder = now.orders?.find((entry: PierOrder) => entry.id === order.id) ?? order
+ return { place, reference, income: await incomeAnswer(env.DB, income, latest, { state: now, id, refused, po: label, parcels: parcels(now, latest), before: true, late: !before, amounts: true }) }
 }
 
 /**
@@ -88,16 +90,21 @@ export async function sellElsewhere(env: Bindings, actor: Actor, input: Elsewher
  const told = toldAmounts(input.items, input, itemNames(state)), before = await amountsBefore(env.DB, sale, told, input.refundedCents)
  let income = before
  const save = async () => { if (told) income ??= await saveIncome(env.DB, actor, id, { place, reference }, told) }
- const send = async (command: Parameters<typeof pierWrite>[2]) => pierWrite(env, { orderId: label, pierOrigin: pierOrigin(env), pierCustomerId: env.PIER_CUSTOMER_ID!, providerCorrelation: label }, command, async original => (await pierCommand(env, original)).result, () => pierState(env))
+ const send = async (command: Parameters<typeof pierWrite>[2], as?: () => Promise<PierOrder>) => pierWrite(env, { orderId: label, pierOrigin: pierOrigin(env), pierCustomerId: env.PIER_CUSTOMER_ID!, providerCorrelation: label }, command, async original => as ? as() : (await pierCommand(env, original)).result, () => pierState(env))
  const different = () => fail('ELSEWHERE_DIFFERENT', `${label} is already recorded with other pieces or quantities. Nothing was changed. Compare the order at ${place} with this order in Pier.`)
  let order: PierOrder | undefined = work?.providerId ? state.orders?.find((entry: PierOrder) => entry.id === work.providerId) : undefined
- if (order) {
+ const samePieces = (order: PierOrder) => {
   const recorded = new Map<string, bigint>()
   for (const line of order.lines) recorded.set(line.itemId, (recorded.get(line.itemId) ?? 0n) + decimal(line.quantity))
   if (recorded.size !== lines.length || lines.some(line => recorded.get(line.itemId) !== BigInt(line.quantity) * SCALE)) different()
- } else {
+ }
+ if (order) samePieces(order)
+ else {
+  // Pier can have this sale under its id although its answer never came, or this shop was restored from before it.
+  const held: PierOrder | undefined = saleOrder(state, id)
+  if (held) samePieces(held)
   // A lost answer is asked for again under the same command. Pier may have set the goods aside already.
-  if (!work) {
+  if (!work && !held) {
    const entered = enteredInPier(state.orders, label, lines.map(line => line.itemId))
    if (entered) fail('ELSEWHERE_IN_PIER', `Pier already has an order for ${label}, entered there and not with this call. Its goods are off the shelf, so nothing was taken off again. Mark that order as sent in Pier.`)
    for (const line of lines) {
@@ -116,17 +123,21 @@ export async function sellElsewhere(env: Bindings, actor: Actor, input: Elsewher
    ...(priced ? { currency: 'USD' } : {}), lines: priced ?? lines.map(line => ({ itemId: line.itemId, quantity: String(line.quantity) })) } })
   // The first call may have gone out without the amount. Then Pier has to be asked again without it.
   const plain = create(), withoutAmount = !priced || begun?.intentHash === await intentHash(plain)
-  order = await send(withoutAmount ? plain : create(priced))
+  // A Pier that keeps sales takes the amount beside the order. The record of the call stays the one that an older Pier would get.
+  order = await send(withoutAmount ? plain : create(priced), held ? async () => held : keepsSales(state) ? () => enterSale(env, state, plain, lines, amounts ? income : undefined) : undefined)
    .catch(error => error instanceof Problem && error.code === 'IDEMPOTENCY' ? different() : Promise.reject(error)) as PierOrder
+  samePieces(order)
  }
+ await save()
+ const inPier = await tellAmounts(env, state, id, order, amounts ? income : undefined)
  const parcel = order.lines.filter(line => decimal(line.reserved) > 0n).map(line => ({ orderLineId: line.id, quantity: line.reserved }))
  // Every parcel has a command of its own. Under the first one again Pier would answer with that parcel, and the rest would never leave.
  const earlier = parcels(state, order)
  if (input.sent && parcel.length) await send({ commandId: `${id}-sent${earlier ? `-${earlier + 1}` : ''}`, type: 'dispatch.create', payload: { orderId: order.id, shipmentReference: label, lines: parcel } })
- await save()
  if (income) income = await completeIncome(env.DB, actor, id, order.createdAt ?? new Date().toISOString(), input.refundedCents)
+ const refused = await tellRefunds(env, state, id, inPier, amounts ? income : undefined)
  const heldNow = await readHolds(env.DB), now = await pierState(env), after = freeStock(env, now, heldNow), latest: PierOrder = now.orders?.find((entry: PierOrder) => entry.id === order.id) ?? order, current = latest.lines
  const status = current.some(line => left(line) > decimal(line.reserved)) ? 'short' : current.some(line => left(line) > 0n) ? 'set_aside' : current.some(line => decimal(line.dispatched) > 0n) ? 'sent' : 'cancelled'
  return { place, reference, alreadyRecorded: !!work, status, items: lines.map(({ sku, quantity }) => ({ sku, quantity, left: Number(after(sku)!.available) })),
-  income: await incomeAnswer(env.DB, income, latest, { po: label, parcels: parcels(now, latest), before: !!work, late: !!work && !before, amounts }) }
+  income: await incomeAnswer(env.DB, income, latest, { state: now, id, refused, po: label, parcels: parcels(now, latest), before: !!work, late: !!work && !before, amounts }) }
 }

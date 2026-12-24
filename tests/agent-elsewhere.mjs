@@ -158,9 +158,52 @@ async function checkIncome({ stock, sku, run, invoke, token }) {
  Object.assign(canceled, { cancelledAt: new Date().toISOString() }); Object.assign(canceled.lines[0], { cancelled: '1', reserved: '0' })
  assert.deepEqual((await read()).about('70010006').map(entry => entry.kind), ['refund'])
  assert.deepEqual([(await tell('70010006', {}, { refundedCents: 2300 })).status, (await read()).about('70010006')], ['cancelled', []])
- // Without Pier the sales are still there, and the answer says that a cancellation could be missing.
+ // Without Pier nobody knows whether Pier enters a sale, so none goes to the books until it answers again.
  stock.silent = true
  now = await read()
  stock.silent = false
- assert.deepEqual([now.of('70010003').length, now.about('70010003').map(entry => entry.kind)], [1, ['refund']])
+ assert.deepEqual([now.of('70010003').length, now.about('70010003').map(entry => entry.kind)], [0, ['sale']])
+ await checkPierKeepsSales({ stock, sku, tell, state, read, shelf })
+}
+
+/** Pier from v0.1.12 on takes what the buyer paid beside the order and says who enters it. Either Pier or the export has a sale, never both. */
+async function checkPierKeepsSales({ stock, sku, tell, state, read, shelf }) {
+ const last = () => [...stock.orders.values()].at(-1), late = reference => state(reference, { items: [{ sku, paidCents: 2200 }] })
+ const books = async reference => { const now = await read(); return [now.of(reference).map(sale => sale.total), now.about(reference).map(entry => entry.kind)] }
+ // Sold while Pier was older: one sale waits there without an amount, one is in the books at Pier's list price.
+ await tell('70020001')
+ const waiting = last()
+ await tell('70020002')
+ Object.assign(last(), { posted: true }).lines[0].price = '24.50'
+ stock.sales = { mayTellAmounts: false, enteredBy: 'pier' }
+
+ // The owner has not let this shop state money in Pier. The goods leave the shelf all the same, and the answer says whose turn it is.
+ const { income: held, status } = await tell('70020003', { quantity: 3, paidCents: 5000 }, { shippingCents: 450 }), order = last()
+ assert.deepEqual([held.books, status, order.outsideSale.amounts], [{ enteredBy: 'pier', status: 'waiting' }, 'set_aside', null])
+ stock.sales.mayTellAmounts = true
+ const stockOnly = await tell('70020003', { quantity: 3 }, {}, shelf)
+ assert.deepEqual([stockOnly.income.goodsCents, order.outsideSale.amounts], [undefined, null])
+ const count = stock.orders.size, told = await tell('70020003', { quantity: 3 })
+ assert.deepEqual([stock.orders.size, told.income.pierGoodsCents], [count, 5000])
+ assert.deepEqual(order.outsideSale.amounts, { currency: 'USD', lines: [{ itemId: order.lines[0].itemId, paid: '50.00' }], postage: '4.50', goods: '50.00' })
+ for (const refundedCents of [500, 500, 1200]) await state('70020003', { refundedCents })
+ assert.deepEqual(order.outsideSale.refunds.map(({ id, amount }) => [id, amount]), [[`R-${order.outsideSale.id}-1`, '5.00'], [`R-${order.outsideSale.id}-2`, '7.00']])
+ assert.deepEqual([await books('70020003'), (await read()).about('70020003')[0].id], [[[], ['sale']], order.outsideSale.id])
+
+ // The amount told late reaches the sale that waits. The one in the books is the owner's to correct, once.
+ await late('70020001')
+ assert.equal(waiting.outsideSale.amounts.goods, '22.00')
+ const posted = (await late('70020002')).income
+ assert.deepEqual([posted.pierGoodsCents, posted.goodsCents, await books('70020002')], [2450, 2200, [[], ['sale']]])
+ // The owner has the export enter new sales. Those are listed there, and the earlier one still is not.
+ stock.sales.enteredBy = 'stall-export'
+ stock.sales.exportDays = [{ from: null, until: null }]
+ assert.equal((await tell('70020004', { paidCents: 2300 })).income.books.enteredBy, 'stall-export')
+ assert.deepEqual([await books('70020004'), await books('70020003')], [[[2300], []], [[], ['sale']]])
+ stock.sales.enteredBy = 'pier'
+ stock.sales.exportDays[0].until = last().createdAt.slice(0, 10)
+ assert.deepEqual(await books('70020004'), [[2300], []])
+ stock.sales.exportDays = []
+ assert.deepEqual(await books('70020004'), [[], ['sale']])
+ stock.sales = undefined
 }

@@ -242,8 +242,8 @@ leave the amounts out: the goods come off the shelf all the same.
   export never lists it. Stall sees only the orders of the customer that this shop uses in
   Pier. If a person may have entered the sale for another customer, such as "Etsy sales", ask
   before you make this call: the goods and the income would count twice.
-- The sale stays out of this shop's orders and sales figures. Only \`stall.sales.export\` has its
-  income. A person cancels it or records its return in Pier, which puts the goods back. Then
+- The sale stays out of this shop's orders and sales figures. Follow the Books route
+  below for income. A person cancels it or records its return in Pier, which puts the goods back. Then
   the owner corrects the other place. If the buyer got money back, say so with
   \`stall.sale.income\` and \`refundedCents\`.
 - The personal credential of a standalone shop only reads. There a person enters the sale in
@@ -261,6 +261,25 @@ and cost on either route. Stall cannot see what Pantry has booked.
 - **Pier enters each sale when its parcel leaves** can create several invoices for
   one sale. Never record the export over them. [Check the whole order](#when-pier-enters-another-amount)
   before any entry, pricing or **Skip**.
+
+For **outside sales** with Pier's sales contract 1, read \`income.books.enteredBy\`
+on a call with amount access. Pier chooses by the original order's UTC day and
+any existing shipment entries. The export uses shop dates. Check both sides of
+a date boundary when switching. Keep refunds on their sale's route.
+
+- \`pier\` means Stall leaves this sale and refunds out of the export. In USD books,
+  sync Pier after dispatch. Three pieces at USD 22 together plus 4.95 postage give
+  12.28 for the first piece and 14.67 for the other two. A return alone changes
+  stock and cost. Report 734 then 2695 as cumulative refunds to leave 19.61 then zero.
+  For a non-USD receipt Pier waits. Check Pantry as below. Only if still unbooked
+  and never exported, have the owner enter it once under its export number in the
+  actual currency. Verify the whole order before **Skip**. Check refunds separately.
+- \`stall-export\` means record that sale once from the export, including postage.
+  Check the invoice before recording credits. A Pier sync alone cannot do this.
+- Null means check the connection and coverage in Pier. When Pier cannot be read,
+  the export withholds outside sales. Read the original period again after recovery.
+  Without \`books\` on an authorized call, verify the route with the owner. Pier
+  v0.1.11 cannot tell Stall which orders to leave out.
 
 Stating and reading these amounts is a grant of its own, \`income:elsewhere\`. No key that takes
 goods off the shelf has it until the owner adds it. A call with an amount and without the grant
@@ -280,17 +299,22 @@ does not establish any price. Neither is proof of payment. Read \`next\` every t
   Never infer payment from a list price, send zero as a placeholder or skip the order.
   If already booked, leave it with the owner. Otherwise confirm the payment from the
   original sale and use \`stall.sale.income\` with every SKU, postage and the actual
-  currency. Check the original day again. Adding amounts later does not reprice Pier.
+  currency. Check the original day again. Pier v0.1.11 cannot take a late amount.
+  With contract 1, the owner must separately open **Channels** in Pier, choose
+  the Stall connection and select **Let Stall say what was paid**. Until then
+  Stall can save amounts and export eligible sales, but Pier gets only quantities.
+  After approval repeat the original call with amount access and a fresh \`idempotency_key\`.
+  Check Pantry first. A posted or manually priced order needs reconciliation there.
 - \`ELSEWHERE_AMOUNT\` means incomplete or conflicting amounts. Check the first amounts
   with the owner. They cannot be replaced here. For \`ELSEWHERE_UNKNOWN\`, check the
   place, order number and whether Pier confirmed the original sale.
 - \`refundedCents\` is the total given back so far in the sale currency. Repeating it
   adds nothing. An increase lists the difference on the day you report it. A person
-  records goods back in Pier separately. On the Pier route, a return can generate a
+  records goods back in Pier separately. With Pier v0.1.11, a return can generate a
   credit without a refund, and a refund without goods can leave no credit. Compare both
   records before correcting a difference. Confirm actual refunds even on cancellation.
 - Keep fees with the payout. \`payment.reference\` is the order number in the other
-  place. Only \`stall.sales.export\` includes these sales. Reports, \`stall.work.list\`
+  place. Only eligible sales enter \`stall.sales.export\`. Reports, \`stall.work.list\`
   money, \`stall.sales.by_code\` and \`stall.sales.reconcile\` leave them out.
 
 #### When Pier enters another amount
@@ -628,6 +652,9 @@ replacement, change revisions to retry or count a refused call as reviewed.
 Going back from v0.1.23 to v0.1.22 changes no data by itself, and there is no migration.
 Before you go back:
 
+- If rolling back the outside sales adapter, pause outside sales and settle waiting
+  amounts and refunds first. Earlier Stall exports can include sales Pier entered.
+  Never record those again. On return, repeat outstanding calls and check Pantry.
 - Have the owner answer every request that waits. In the older version a yes to
   \`stall.sale.income\`, or to a sale with amounts, runs nothing and uses the request up. Ask
   again with a new \`idempotency_key\` after coming forward.
@@ -641,8 +668,7 @@ Before you go back:
 
 The older version refuses \`paidCents\`, \`shippingCents\`, \`refundedCents\` and \`currency\`, and
 does not know \`stall.sale.income\`. Record further sales there without amounts. It keeps the
-amounts it does not show, and after coming forward the export lists all of them again with the
-same numbers. Check Pantry for hand entries, Pier invoices and credits before adding
+amounts it does not show, and after coming forward eligible sales keep the same export numbers. Check Pantry for hand entries, Pier invoices and credits before adding
 amounts for sales made meanwhile or recording any export day again.
 
 Going back from v0.1.22 to v0.1.21 changes no data by itself, and there is no migration.
@@ -889,7 +915,7 @@ Request \`sales:export\`. \`stall.sales.export\` lists each sale and each refund
 \`\`\`
 
 Prefer **Entered from Stall's sales export** in Pier's **Books → Paid Stall sales**
-from the first checkout. Even for USD, automatic sales in the Pier v0.1.12 candidate
+from the first checkout. Even for USD, automatic checkout entries in the Pier v0.1.12 candidate
 missed postage and refunds without goods, and credited returned goods without a
 refund. USD 20 goods plus USD 5 postage less USD 3 refunded leaves USD 22 even
 without a return. A return without that refund leaves USD 25. Record the physical
@@ -945,11 +971,11 @@ read its period again later. A record whose parts do not add up to its amount
 is for a person to check. A refund made in Stripe itself appears here until a person
 records it, because only they know what it was for. A refund that failed after it was
 recorded as paid is listed on the day Stall learned of it: if its period was already
-booked, that refund has to be reversed there. A sale made in another place appears here while
-nobody has said what the buyer paid, or while Pier shows a cancellation and nobody has said
-what went back: the reason names the place, the number and [the next
+booked, that refund has to be reversed there. Outside sales appear here when Pier
+handles income, the route or amount is unknown, or a cancellation or return needs
+attention. The reason names the place, the number and [the next
 step](#income-of-a-sale-made-in-another-place). When Pier cannot be read, each such sale is named
-too, because a cancellation could be missing. Drafted and canceled refunds, and refunds
+here instead of being exported. Read the period again once Pier answers. Drafted and canceled refunds, and refunds
 that failed at once, are not listed.
 
 ## Carry a card payout to a bookkeeping tool

@@ -1,9 +1,10 @@
 import type { Bindings } from '../auth.server'
 import { commit } from './access'
 import { withConnections } from './connections'
+import { booksAnswer, enteredBy, keepsSales, piecesBack, saleId, type OutsideSale, type Refusal } from './elsewhere-pier'
 import { sum as exact } from './agent-summary'
 import { currencyCode, plainMoney } from './market'
-import { elsewherePrefix, fail, integer, Problem, type Actor } from './model'
+import { fail, integer, Problem, type Actor } from './model'
 import { decimal, pierState, SCALE } from './pier'
 import { elsewhereWork } from './pier-work'
 import { businessTimeZone } from './preferences'
@@ -18,7 +19,7 @@ export type ToldAmounts = { currency: string; items: { sku: string; name: string
 /** Saved before Pier is asked. `at` is when Pier took the order, and with it the day of the sale in the books. */
 type Income = { place: string; reference: string; currency: string; items: ToldAmounts['items']; shippingCents: number; toldAt: string; at?: string; refunds: { cents: number; at: string }[] }
 export type SoldLine = { itemId: string; quantity: string; cancelled: string; price?: string | null }
-export type SoldOrder = { id: string; createdAt?: string; currency?: string; cancelledAt?: string; lines: SoldLine[] }
+export type SoldOrder = { id: string; createdAt?: string; currency?: string; cancelledAt?: string; outsideSale?: OutsideSale; lines: SoldLine[] }
 
 const prefix = 'elsewhere-income:', maxCents = 100_000_000
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
@@ -94,16 +95,19 @@ export function pricedLines(lines: { itemId: string; sku: string; quantity: numb
 
 /** What Pier would enter for the goods, in the order's own currency: null when a line has no price, undefined when Pier does not show prices. */
 function pierGoodsCents(order: SoldOrder): number | null | undefined {
+ // Pier rounds the price of one piece, so what was paid for all of them is not that price times the pieces.
+ if (order.outsideSale?.amounts) return Number(decimal(order.outsideSale.amounts.goods) * 100n / SCALE)
  if (order.lines.some(line => line.price === undefined)) return
  if (order.lines.some(line => line.price === null)) return null
  return Number(order.lines.reduce((total, line) => total + decimal(line.quantity) * decimal(line.price!), 0n) * 100n / (SCALE * SCALE))
 }
 
+const canceled = 'Pier shows a cancellation. If the buyer got money back, say how much with stall.sale.income and refundedCents.'
 const canceledIn = (order: SoldOrder) => order.lines.some(line => decimal(line.cancelled) > 0n)
 
-type AnswerAbout = { po: string; parcels: number; before: boolean; late: boolean; amounts: boolean }
+type AnswerAbout = { state: unknown; id: string; refused?: Refusal; po: string; parcels: number; before: boolean; late: boolean; amounts: boolean }
 /** What the agent reads about the money of one sale, and what it does next. A key without the grant for amounts reads none. */
-export async function incomeAnswer(db: D1Database, income: Income | undefined, order: SoldOrder, { po, parcels, before, late, amounts }: AnswerAbout) {
+export async function incomeAnswer(db: D1Database, income: Income | undefined, order: SoldOrder, { state, id, refused, po, parcels, before, late, amounts }: AnswerAbout) {
  const date = localParts(Date.parse(income?.at ?? order.createdAt ?? new Date().toISOString()), await businessTimeZone(db)).date
  const pier = pierGoodsCents(order), pierCurrency = order.currency ?? 'USD', currency = income?.currency.toUpperCase() ?? currencyCode, other = pierCurrency !== currency
  // Neither a price in Pier nor an amount saved here proves that Pantry has the sale.
@@ -116,10 +120,14 @@ export async function incomeAnswer(db: D1Database, income: Income | undefined, o
  ].join(' ') }
  const inPier = pier === undefined ? {} : { pierGoodsCents: pier, pierCurrency }
  const check = [
-  `First search Pantry for “${order.id.slice(0, 18)}” (first 18 characters of the Pier order ID), “Your order ${po}” and the export’s E- number.`,
+  `First search Pantry for “${order.id.slice(0, 18)}” (first 18 characters of the Pier order ID), “Your order ${po}” and the export number “${saleId(id).slice(0, 18)}”.`,
   'Verify invoices, hand entries and existing credits before entry, pricing or Skip.',
   parcels > 1 ? `These ${parcels} parcels are one order.` : 'Split parcels count as one order.',
  ].join(' ')
+ const kept = booksAnswer(state, order, income, refused, date)
+ if (kept) return { recorded: !!income, currency, date, parcels, ...inPier, books: kept.books,
+  ...(income ? { goodsCents: goodsCents(income), shippingCents: income.shippingCents, refundedCents: backCents(income) } : {}),
+  next: [check, ...kept.next, income && canceledIn(order) && !income.refunds.length ? canceled : ''].filter(Boolean).join(' ') }
  if (!income) return { recorded: false, currency, date, parcels, ...inPier, next: [missing, check,
   typeof pier === 'number' ? `Pier shows ${exact(pier, pierCurrency)}. A list price does not prove payment.` : '',
   'Do not price, enter or skip an unknown sale.',
@@ -143,28 +151,26 @@ export async function incomeAnswer(db: D1Database, income: Income | undefined, o
   'On the Pier route, price only an unbooked order in its confirmed currency if supported. Use Skip only if offered (Pier v0.1.12 candidate) and the entire sale is verified in Pantry. If unsure, leave it waiting.')
  next.push('After the last parcel and sync, compare invoices less credits with goods plus postage less refunds. Have the owner correct only the difference. Never void an invoice named by a credit.')
  if (back) next.push('Recheck each refund day and any later returns.')
- if (canceledIn(order) && !back) next.push('Pier shows a cancellation. If the buyer got money back, say how much with stall.sale.income and refundedCents.')
+ if (canceledIn(order) && !back) next.push(canceled)
  return { recorded: true, currency, goodsCents: goods, shippingCents: income.shippingCents, refundedCents: back, date, parcels, ...inPier, next: next.join(' ') }
 }
 
 type BookRecord = { id: string; number: string; date: string; at: string; currency: string; reference: string; lines: { kind: 'goods' | 'shipping' | 'other'; description: string; quantity: number; gross: number }[]; total: number }
 export type ElsewhereEntry = { key: string; at: string } & ({ sale: BookRecord } | { refund: BookRecord & { saleId: string; saleNumber: string } } | { leftOut: { kind: 'sale' | 'refund'; id: string; reason: string } })
 
-/** Eighteen characters name a sale in the books, as with this shop's own orders, so they come from the digest and not from its prefix. */
-const saleId = (id: string) => `E-${id.slice(elsewherePrefix.length, elsewherePrefix.length + 32)}`
-
 /**
  * Sales made in other places, for the bookkeeping export. One without an amount is named with what is missing, never guessed.
  * Pier says which orders a person canceled there. It cannot say what the buyer got back.
+ * A Pier that keeps these sales also says who enters each one. The export lists only what it is to enter, so none counts twice.
  */
 export async function elsewhereEntries(env: Bindings, dayOf: (at: string) => string): Promise<ElsewhereEntry[]> {
  const [works, { results }] = await Promise.all([elsewhereWork(env.DB),
   env.DB.prepare('SELECT key,value_json FROM st_operations WHERE substr(key,1,?)=?').bind(prefix.length, prefix).all<{ key: string; value_json: string }>()])
  const incomes = new Map(results.map(({ key, value_json }) => [key.slice(prefix.length), JSON.parse(value_json) as Income]))
  if (!works.length && !incomes.size) return []
- const orders = await readOrders(env), byId = new Map(works.map(work => [work.id, work]))
+ const state = await readPier(env), orders: SoldOrder[] | undefined = state?.orders, byId = new Map(works.map(work => [work.id, work]))
  return [...new Set([...byId.keys(), ...incomes.keys()])].flatMap((command): ElsewhereEntry[] => {
-  const work = byId.get(command), income = incomes.get(command), order = orders?.find(order => order.id === work?.providerId)
+  const work = byId.get(command), income = incomes.get(command), order = orders?.find(order => order.id === work?.providerId), by = order && enteredBy(state, order)
   const id = saleId(command), name = income ? label(income) : work!.orderId
   const at = income?.at ?? order?.createdAt ?? work?.observedAt ?? work?.attemptedAt ?? income!.toldAt, date = dayOf(at)
   const leftOut = (kind: 'sale' | 'refund', reason: string, on = at, part = ''): ElsewhereEntry => ({ key: `${dayOf(on)}_${id}${part}`, at: on, leftOut: { kind, id, reason: `${name}: ${reason}` } })
@@ -172,6 +178,11 @@ export async function elsewhereEntries(env: Bindings, dayOf: (at: string) => str
   if (!income) return [leftOut('sale', order?.cancelledAt && !order.lines.some(line => decimal(line.cancelled) < decimal(line.quantity))
    ? 'Canceled in Pier. Confirm payment and refund with the owner. Search Pantry by the first 18 characters of the Pier order ID and check all invoices and credits before entry or Skip.'
    : 'Nobody has said what the buyer paid. Check Pantry for the first 18 characters of the Pier order ID, hand entries and credits across all parcels before entry or Skip. If unbooked, confirm payment with the owner, state it with stall.sale.income and read this day again.')]
+  if (!state) return [leftOut('sale', 'Pier could not be read, so this answer does not know whether Pier enters this sale in the books. Do not record it yet. Read this period again later.')]
+  if (keepsSales(state) && by !== 'stall-export') return [leftOut('sale', by === undefined ? 'Pier no longer shows this order, so this answer does not know who enters it in the books. Have the owner look for it in Pier before it is recorded.'
+   : by === null ? 'Pier has no books connected, so nobody enters this sale yet. Have the owner connect them in Pier and choose who enters Stall’s sales, then read this period again.'
+   : income.currency !== 'usd' ? 'Pier enters this shop’s sales, but only those in US dollars. Check Pantry for the export number, hand entries and all parcel invoices and credits before entry or Skip. Do not record this sale from here.'
+   : `Pier enters this sale in the books. Do not record it as well.${order!.outsideSale?.amounts ? '' : ' Check Pantry first for all invoices, hand entries and credits. Read income.next with stall.sale.elsewhere before adding amounts or choosing Skip.'}`)]
   const total = totalCents(income), currency = income.currency.toUpperCase(), number = id.slice(0, 18)
   if (!total) return [leftOut('sale', 'The buyer paid nothing.')]
   const lines: BookRecord['lines'] = [...income.items.map(({ name, quantity, cents }) => ({ kind: 'goods' as const, description: `${name}, sold at ${income.place}`, quantity, gross: cents })),
@@ -181,17 +192,17 @@ export async function elsewhereEntries(env: Bindings, dayOf: (at: string) => str
    return { key: `${day}_${refundId}`, at: refund.at, refund: { ...common, id: refundId, number: `R-${number}-${index + 1}`, saleId: id, saleNumber: number, date: day, at: refund.at, total: refund.cents,
     lines: refund.cents === total ? lines : [{ kind: 'other', description: `Money back, ${income.place}`, quantity: 1, gross: refund.cents }] } }
   })
-  const open = back.length ? [] : !orders ? [leftOut('refund', 'Pier could not be read, so this answer does not know whether the order was canceled there. Read this period again later.', at, '-pier')]
-   : order && canceledIn(order) ? [leftOut('refund', 'Pier shows a cancellation, and nobody has said what the buyer got back. If money went back, state it with stall.sale.income and refundedCents, then read this period again.', order.cancelledAt ?? at, '-canceled')] : []
+  const open = back.length ? [] : order && canceledIn(order) ? [leftOut('refund', 'Pier shows a cancellation, and nobody has said what the buyer got back. If money went back, state it with stall.sale.income and refundedCents, then read this period again.', order.cancelledAt ?? at, '-canceled')]
+   : order && piecesBack(state, order) ? [leftOut('refund', 'Goods of this sale came back in Pier. If the buyer got money back, say how much with refundedCents, then read this period again. If not, there is nothing to book.', at, '-returned')] : []
   return [{ key: `${date}_${id}`, at, sale: { ...common, id, number, date, at, lines, total } }, ...back, ...open]
  })
 }
 
-/** The rest of the export stands without Pier. */
-async function readOrders(env: Bindings): Promise<SoldOrder[] | undefined> {
+/** The shop's own orders in the export stand without Pier. */
+async function readPier(env: Bindings): Promise<{ orders: SoldOrder[] } | undefined> {
  try {
-  const { orders } = await pierState(env.RER_DEMO === '1' ? env : await withConnections(env))
-  return Array.isArray(orders) ? orders : undefined
+  const state = await pierState(env.RER_DEMO === '1' ? env : await withConnections(env))
+  return Array.isArray(state.orders) ? state : undefined
  } catch (error) {
   if (error instanceof Problem) return
   throw error

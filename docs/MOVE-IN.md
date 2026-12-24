@@ -240,6 +240,15 @@ cannot undo an invoice.
    Have your bookkeeper correct only the remaining difference. Never void an invoice
    named by a credit. Check again after the next sync and any return.
 
+For outside sales with Pier's sales contract 1, open **Channels**, choose the
+Stall connection and select **Let Stall say what was paid** if you want Pier to
+accept amounts and refunds. This is separate from the agent's `income:elsewhere`
+grant. Without approval the agent can still take stock off the shelf. After the
+checks above, have the authorized agent repeat any waiting call. Ask for
+`income.books.enteredBy` on the order. Pier uses UTC dates for export coverage
+and Stall uses shop dates for reports. Check both days near midnight. If the
+route is unclear or Pier is offline, wait and read the period again.
+
 ##### Entered from Stall's sales export
 
 Have your agent [record the export](agents.md#carry-sales-to-a-bookkeeping-tool) first
@@ -266,7 +275,13 @@ If neither is safe, leave the order waiting for your bookkeeper.
 - Pier v0.1.11 can silently use its USD list price. An AUD 22 cup can appear as 24.50
   from a USD 24.50 price list. With no price the order can wait. Never type AUD as USD.
   The export would list AUD 26.50 for that cup with AUD 4.50 postage.
-- With the Pier v0.1.12 candidate, check whether your installation lets you price
+- For outside sales on contract 1, have your agent report a late receipt before
+  pricing anything. Sync Pier. With USD books, three pieces at USD 22 together
+  plus 4.95 postage give invoices of 12.28 and 14.67 when one leaves first.
+  A return alone leaves 26.95. Refunding 7.34 then 19.61 leaves zero. A non-USD
+  receipt waits. If still unbooked and never exported, have the bookkeeper enter
+  it once in Pantry under its export number and verify it before **Skip**.
+- For **checkout** with the Pier v0.1.12 candidate, check whether your installation lets you price
   in the actual currency or skip an already booked order. Do not assume either option.
   Even on USD checkout, automatic entries missed postage and refunds without goods.
   Pier also credited returned goods when no money went back. For example, USD 20 in
