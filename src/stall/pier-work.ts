@@ -25,6 +25,8 @@ function canonical(value:unknown):string {
  if (value!==null&&typeof value==='object') return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical((value as Record<string,unknown>)[key])).join(',')+'}'
  return JSON.stringify(value)
 }
+/** Pier knows a repeated command by its payload, so a retry has to send the same one. */
+export const intentHash=({type,payload}:Pick<Command,'type'|'payload'>)=>digest(canonical({type,payload}))
 export async function pierWork(db:D1Database,limit?:number) {
  const query=`SELECT ${columns} FROM st_pier_work ORDER BY attempted_at DESC,id${limit===undefined?'':' LIMIT ?'}`
  return (await (limit===undefined?db.prepare(query):db.prepare(query).bind(limit)).all<PierWork>()).results
@@ -45,7 +47,7 @@ export function pierWorkRecord(work:PierWork) {
  * The caller must retain the original deterministic command, assert the saved
  * Pier/customer configuration, and read current state before any replay. */
 export async function pierWrite(env:Bindings,intent:{orderId:string;pierOrigin:string;pierCustomerId:string;providerCorrelation:string},command:Command,send:(command:Command)=>Promise<any>,observeBeforeReplay:()=>Promise<unknown>,claimDispatch?:(attempt:D1PreparedStatement)=>Promise<void>) {
- const hash=await digest(canonical({type:command.type,payload:command.payload})),at=new Date().toISOString()
+ const hash=await intentHash(command),at=new Date().toISOString()
  await env.DB.prepare("INSERT OR IGNORE INTO st_pier_work(id,order_id,kind,intent_hash,pier_origin,pier_customer_id,provider_correlation,status,attempts,attempted_at) VALUES(?,?,?,?,?,?,?,'prepared',0,?)")
   .bind(command.commandId,intent.orderId,command.type,hash,intent.pierOrigin,intent.pierCustomerId,intent.providerCorrelation,at).run()
  const work=await env.DB.prepare(`SELECT ${columns} FROM st_pier_work WHERE id=?`).bind(command.commandId).first<PierWork>()

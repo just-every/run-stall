@@ -77,9 +77,9 @@ out in `_notice`.
 | `stall.return.list` | `returns:read` | Page through request IDs, order IDs, revisions, the items asked for, case and inspection states. toSku is the replacement an exchange asks for. hasNote says the customer wrote words that only a person reads in the desk. Use caseId for one request. Keep exceptions with staff. |
 | `stall.return.prepare_refund` | `returns:prepare` | Draft the first refund for staff-approved units on an inspected return, or the whole payment of an accepted cancellation before anything ships. Stall calculates the amount. A person must approve payment. |
 | `stall.return.request` | `returns:request` | Record what a customer asked for on their own order, under the same rules as their order page. The same request returns the same case. Decides nothing and moves no goods or money. |
-| `stall.sale.elsewhere` | `stock:elsewhere` | Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names. |
+| `stall.sale.elsewhere` | `stock:elsewhere` | Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Give paidCents for each item and shippingCents when you know them, so the books get what the buyer paid; if not, record the sale now and add them with the same call later. refundedCents is all money given back so far. income says what the books have and what to do next. Repeating a sale changes nothing. left is the most other places may offer. No buyer names. |
 | `stall.sales.by_code` | `sales:codes` | List each paid order that used a checkout code you name, and each refund of it, ready for a partner programme. cents is what was paid for goods after discounts, without postage or recorded tax. Give partnerEmails with a code to learn whether that partner bought for itself. buyer is a stable key, never a name. leftOut names records that are not money or not final. Dates and pages work as in stall.sales.export. |
-| `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. leftOut names records that are not money or not final. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
+| `stall.sales.export` | `sales:export` | List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. Sales made in other places are included. leftOut names records that are not money, not final or miss their amount, with what to do. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details. |
 | `stall.sales.reconcile` | `sales:read` | Summarize paid Stall orders by currency: sales, discounts, refunds, shipping collected and paid, Stripe fees, tax, dispatches and each product, in cents and units. grossSalesCents and products hold no tax added at checkout; recorded and refund amounts do, and taxCents is the part owed to the state. Test payments appear only in testCurrencies. netRecordedCents includes store credit and orders paid elsewhere; stripeNetCents is only what Stripe collected less its refunds. A payment and a refund count with the day of their order; earlierSalePayments and earlierSaleRefunds add what came in and went back in the period for orders before it. A lost card dispute counts as a refund and an open one is only in refundsToRecordCents; stall.payout.read lists the fees. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. |
 | `stall.shipment.dispatch` | `fulfillment:dispatch` | Dispatch the full original Pier reservation for an exact paid order revision without a draft, cancellation or risk hold. Give trackingNumber when you have the carrier's number: the tracking mail brings it to the customer. That mail waits for a person, unless the owner said that Stall sends it by itself. Recheck the order before recovery. |
 | `stall.shipping.set` | `shipping:publish` | Set the flat shipping charge, in cents of the shop's currency, at the shippingRevision from stall.storefront.inspect: shippingCents for every delivery country, or shippingRates with one charge for each when the shop delivers to several. Shops with their own services, zones or profiles keep them with staff. |
@@ -221,7 +221,7 @@ When the owner says something sold on Etsy, at a market or over a counter, take 
 the shelf at once. Request `stock:elsewhere` and make one call for each order there.
 
 ```json
-{"name":"stall.sale.elsewhere","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","quantity":1}],"idempotency_key":"<fresh UUID>"}}
+{"name":"stall.sale.elsewhere","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","quantity":1,"paidCents":3000}],"shippingCents":450,"idempotency_key":"<fresh UUID>"}}
 ```
 
 - `reference` is the order number in that place. A market has none: use its date, and
@@ -229,6 +229,11 @@ the shelf at once. Request `stock:elsewhere` and make one call for each order th
   use the day and the piece, such as `2027-01-12 blue mug`, and keep to that for this sale
   even when the number is known. Add a word if a second order that day has the same piece.
   The goods must come off first.
+- `paidCents` is what the buyer paid the seller for all pieces of that item together, after
+  discounts and before the fees of that place. `shippingCents` is the postage they paid. Leave
+  out sales tax that the place collects and pays itself. If you do not know the amounts, do
+  not guess: record the sale without them, ask, and make the same call again with them.
+  See [Income of a sale made in another place](#income-of-a-sale-made-in-another-place).
 - Place and number identify the sale. If the owner tells you twice, call again: the answer
   says `alreadyRecorded` and nothing changes. Capital letters make no difference.
 - Once a week, ask for that place's list of orders or its statement and look for numbers you
@@ -254,11 +259,55 @@ the shelf at once. Request `stock:elsewhere` and make one call for each order th
   recorded.
 - `ELSEWHERE_IN_PIER` means that Pier already has an order with this place and number, entered
   there by a person or with Pier's own tools. The goods are off the shelf. Leave it, and mark
-  that parcel as sent in Pier.
-- The sale stays out of this shop's orders and sales figures. A person cancels it or records
-  its return in Pier, which puts the goods back. Then the owner corrects the other place.
+  that parcel as sent in Pier. Pier enters its income too, at the price given there, and the
+  export never lists it. Stall sees only the orders of the customer that this shop uses in
+  Pier. If a person may have entered the sale for another customer, such as "Etsy sales", ask
+  before you make this call: the goods and the income would count twice.
+- The sale stays out of this shop's orders and sales figures. Only `stall.sales.export` has its
+  income. A person cancels it or records its return in Pier, which puts the goods back. Then
+  the owner corrects the other place. If the buyer got money back, make the call again with
+  `refundedCents`.
 - The personal credential of a standalone shop only reads. There a person enters the sale in
   Pier, as [Selling in both places](MOVE-IN.md#selling-in-both-places) describes.
+
+#### Income of a sale made in another place
+
+Pier always enters what the goods cost. Who enters the income is the owner's choice under
+**Paid Stall sales** in Pier's **Books**, the same for these sales as for this shop's own:
+
+- **Entered from Stall's sales export**: the income is in `stall.sales.export` and nowhere
+  else. Pier enters none, so a sale without its amount is missing from the books until you
+  give it. The export names each one in `leftOut`.
+- **Pier enters each sale when its parcel leaves**: Pier enters the `paidCents` you gave with
+  the first call, as an invoice that names the place and number. The postage is not in it, as
+  for this shop's own orders, so the owner enters that by hand. Do not record the export then:
+  every sale would stand in the books twice, and Pier cannot notice that for these sales.
+
+`income` in each answer says what is recorded, on which `date` the export lists it, what Pier
+keeps for the goods (`pierGoodsCents`, null when it has no price) and what to do `next`.
+
+- Give the amount with the first call when you can. Pier saves its price then and never changes
+  it. Without an amount it takes its own price list, or no price when the list has none.
+- To add an amount later, make the same call again with the same pieces and `paidCents` for every
+  item. First ask the owner whether that income was entered by hand. If so, leave it. The
+  export then lists the sale on the day it was first recorded. If you carried that day to the
+  books from the export before, read it again. A day from before the owner changed Pier's Books
+  to the export stays with Pier.
+- Only if Pier enters the sales, compare `pierGoodsCents` with what the buyer paid. If it is null,
+  the owner opens the order in Pier and selects **Price this order**, and the invoice follows.
+  If it differs, the invoice was entered with the wrong amount. In Pantry credit the
+  difference on that invoice with `pantry.credit.issue`, or bill what is missing to the same
+  customer with `pantry.invoice.issue`. Do it once, and only after the parcel was sent and
+  Pier's invoice is there.
+- Amounts are recorded once. `ELSEWHERE_AMOUNT` means that this sale already has others, which
+  may be in the books, or that you gave them for some items only. If the first ones were
+  wrong, the owner corrects that sale in the books.
+- `refundedCents` is all the money given back to the buyer so far. Giving the same number twice
+  is one refund. A higher number adds the difference, on the day you give it. Pier credits only
+  what comes back as a parcel, and with **Entered from Stall's sales export** not even that.
+- A shop that does not sell in US dollars sends Pier no amounts. Use the export there.
+- The fees of that place are not in these amounts. They belong with its payout. The export
+  gives that place's order number as `payment.reference`, so the payout can be compared with it.
 
 ## Prepare a product
 
@@ -578,6 +627,10 @@ Before you go back:
   cannot record it, and keeps the order from being sent also when the shop wins.
 - Look for canceled orders whose stock Pier has not given back yet (`stockInPier` is
   `waiting`) and wait a minute for them. The older version does not ask Pier again.
+- Carry `stall.sales.export` to the books up to today. The older version leaves the sales made
+  in other places out of it without a word, and refuses `paidCents`. The amounts you gave are
+  kept, and the export lists them again after coming forward. If Pier's answer to a call with
+  `paidCents` was lost, repeat that call first: the older version refuses it as different.
 
 The older version keeps its own hold beside Pier, notices no new dispute, and lets a second
 parcel go out after the whole payment went back. From then on a person releases the stock of
@@ -835,7 +888,11 @@ recorded twice can be recognized.
   is the day they received it. A refund has the day a person approved it, which can be in a
   later period than its sale. `saleId` and `saleNumber` name the sale.
 - `payment.reference` is the Stripe payment (`pi_`) or refund (`re_`). It is null for
-  payments staff recorded, because their notes can name a person.
+  payments staff recorded, because their notes can name a person. For a sale made in another
+  place it is the order number there.
+- A sale recorded with `stall.sale.elsewhere` has `other` as its `provider`, the place in its
+  `description` and a `number` that starts with `E-`. Its `date` is the day it was recorded.
+  `tax` is null, because nobody said what tax is in it.
 - `reason` is the kind of refund, never the text staff wrote. A `goodwill`
   refund is one `other` line, described as `Lost parcel` when that was the cause. Its `tax` is the part inside it when the
   shop's prices include tax. Where sales tax was added at checkout, `tax` is the share that
@@ -848,7 +905,11 @@ read its period again later. A record whose parts do not add up to its amount
 is for a person to check. A refund made in Stripe itself appears here until a person
 records it, because only they know what it was for. A refund that failed after it was
 recorded as paid is listed on the day Stall learned of it: if its period was already
-booked, that refund has to be reversed there. Drafted and canceled refunds, and refunds
+booked, that refund has to be reversed there. A sale made in another place appears here while
+nobody has said what the buyer paid, or while Pier shows a cancellation and nobody has said
+what went back: the reason names the place, the number and [the next
+step](#income-of-a-sale-made-in-another-place). When Pier cannot be read, each such sale is named
+too, because a cancellation could be missing. Drafted and canceled refunds, and refunds
 that failed at once, are not listed.
 
 ## Carry a card payout to a bookkeeping tool

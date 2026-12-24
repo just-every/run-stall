@@ -134,9 +134,13 @@ test('An agent runs a shop for a week from its tools and tells the owner what so
  // The owner also sells at a market and says so twice. One call takes the goods off the shelf, once, and the shop's own figures stay as they are.
  const { sku: bowl, name: bowlName, available } = products.find(product => product.available > 2), left = available - 2
  const sale = { place: 'Market', reference: '#' + to, items: [{ sku: bowl, quantity: 2 }] }, seen = { place: 'Market', reference: to, items: [{ sku: bowl, quantity: 2, left }] }
- assert.deepEqual(await tool('stall.sale.elsewhere', sale), { ...seen, alreadyRecorded: false, status: 'set_aside' })
+ const { income: unknown, ...told } = await tool('stall.sale.elsewhere', sale)
+ assert.deepEqual(told, { ...seen, alreadyRecorded: false, status: 'set_aside' })
+ assert.deepEqual([unknown.recorded, unknown.date], [false, to])
  assert.deepEqual((await work()).stock.elsewhere.notSent, [`Market ${to}`])
- assert.deepEqual(await tool('stall.sale.elsewhere', { ...sale, sent: true }), { ...seen, alreadyRecorded: true, status: 'sent' })
+ const paidThere = { ...sale, items: [{ sku: bowl, quantity: 2, paidCents: 4100 }], sent: true }, { income, ...sent } = await tool('stall.sale.elsewhere', paidThere)
+ assert.deepEqual(sent, { ...seen, alreadyRecorded: true, status: 'sent' })
+ assert.deepEqual([income.recorded, income.goodsCents, income.date], [true, 4100, to])
  assert.equal((await tool('stall.sale.elsewhere', { ...sale, items: [{ sku: bowl, quantity: 1 }] })).refused, 'elsewhere_different')
  assert.equal((await tool('stall.sale.elsewhere', { ...sale, reference: 'next', items: [{ sku: bowl, quantity: left + 1 }] })).refused, 'elsewhere_sold_out')
  assert.equal((await tool('stall.sale.elsewhere', { ...sale, reference: 'next', items: [{ sku: 'NO-SUCH', quantity: 1 }] })).refused, 'elsewhere_item')
