@@ -51,4 +51,80 @@ export async function checkSoldElsewhere({ shop, stock, edge, secret, sku, produ
  assert.equal((await tell('1001')).status, 'set_aside')
  stock.orders.get('desk').lines[0].cancelled = '1'
  assert.equal((await tell('9988776655')).alreadyRecorded, false)
+ await checkIncome({ stock, sku, run, invoke, token })
+}
+
+/** What the buyer paid there reaches Pier with the order and the books through the export, once. Nobody guesses a missing amount. */
+async function checkIncome({ stock, sku, run, invoke, token }) {
+ stock.setAvailable(sku, '50')
+ const agent = await token('stock:elsewhere'), books = await token('sales:export')
+ const sale = (reference, item, more) => write({ place: 'Etsy', reference, items: [{ sku, quantity: 1, ...item }], ...more })
+ const tell = (reference, item = {}, more = {}) => run('sale.elsewhere', sale(reference, item, more), agent)
+ const refused = async (...given) => (await invoke('sale.elsewhere', sale(...given), agent)).result._meta['com.runeditrun/error']?.code
+ const read = async () => {
+  const { sales, refunds, leftOut } = await run('sales.export', {}, books), about = reference => leftOut.filter(entry => entry.reason.startsWith(`Etsy ${reference}: `))
+  return { refunds, about, of: reference => sales.filter(entry => entry.payment.reference === reference) }
+ }
+ const inPier = lines => [...stock.orders.values()].at(-1).lines.map(({ quantity, price }) => [quantity, price]).slice(0, lines)
+
+ // Three for 50.00 and 4.50 postage. Pier gets a price that adds up, and the export the whole sale under one number.
+ const amounts = [{ quantity: 3, paidCents: 5000 }, { shippingCents: 450 }], [first, twin] = await Promise.all([tell('70010001', ...amounts), tell('70010001', ...amounts)])
+ assert.deepEqual(twin.income, first.income)
+ assert.deepEqual([first.income.recorded, first.income.goodsCents, first.income.shippingCents, first.income.pierGoodsCents], [true, 5000, 450, 5000])
+ assert.deepEqual(inPier(), [['1', '16.66'], ['2', '16.67']])
+ assert.deepEqual((await tell('70010001', ...amounts)).income, first.income)
+ assert.equal((await tell('70010001', { quantity: 3 }, { sent: true })).status, 'sent')
+ const [listed, ...twice] = (await read()).of('70010001')
+ assert.equal(twice.length, 0)
+ assert.deepEqual([listed.total, listed.currency, listed.payment.provider, listed.date, listed.number], [5450, 'USD', 'other', first.income.date, listed.id.slice(0, 18)])
+ assert.deepEqual(listed.lines, [{ kind: 'goods', description: `${sku}, sold at Etsy`, quantity: 3, gross: 5000, tax: null, taxRate: null },
+  { kind: 'shipping', description: 'Postage, Etsy', quantity: 1, gross: 450, tax: null, taxRate: null }])
+ // Another amount never replaces one the books may have, and half of the amounts is none.
+ for (const other of [[{ quantity: 3, paidCents: 4900 }], [{ quantity: 3, paidCents: 5000 }, { shippingCents: 0 }]]) assert.equal(await refused('70010001', ...other), 'elsewhere_amount')
+ assert.equal(await refused('70010002', {}, { items: [{ sku, quantity: 1, paidCents: 100 }, { sku, quantity: 1 }] }), 'elsewhere_amount')
+ assert.equal(await refused('70010002', {}, { shippingCents: 450 }), 'elsewhere_amount')
+ assert.equal(await refused('70010002', {}, { refundedCents: 100 }), 'elsewhere_amount')
+ assert.deepEqual((await read()).about('70010002'), [])
+
+ // Recorded without an amount, as every older version did. The export names it until somebody says what was paid.
+ const bare = await tell('70010003', {}, { sent: true })
+ assert.deepEqual([bare.income.recorded, bare.income.goodsCents], [false, undefined])
+ assert.match(bare.income.next, /make this call again with paidCents/)
+ assert.deepEqual(inPier(), [['1', undefined]])
+ let now = await read()
+ assert.deepEqual([now.of('70010003'), now.about('70010003').map(entry => entry.kind)], [[], ['sale']])
+ const late = await tell('70010003', { paidCents: 2200 })
+ assert.deepEqual([late.status, late.income.recorded, late.income.date], ['sent', true, bare.income.date])
+ now = await read()
+ assert.deepEqual([now.of('70010003').map(entry => entry.total), now.about('70010003')], [[2200], []])
+
+ // Pier's answer is lost. It is asked again for the same order, with the amount or without it as at first.
+ for (const [reference, before, after, price] of [['70010004', {}, { paidCents: 2100 }, undefined], ['70010005', { paidCents: 2600 }, {}, '26.00']]) {
+  const orders = stock.orders.size
+  stock.loseNext = true
+  assert.notEqual(await refused(reference, before), undefined)
+  assert.equal(stock.orders.size, orders + 1)
+  assert.match((await read()).about(reference)[0].reason, /Pier has not confirmed this sale/)
+  const again = await tell(reference, after)
+  assert.deepEqual([again.income.goodsCents, stock.orders.size, inPier()], [after.paidCents ?? before.paidCents, orders + 1, [['1', price]]])
+ }
+
+ // Money that went back is one total. The same total twice is one refund, and it can neither shrink nor pass the sale.
+ const back = refundedCents => tell('70010001', { quantity: 3 }, { refundedCents })
+ assert.deepEqual((await Promise.all([back(500), back(500)])).map(answer => answer.income.refundedCents), [500, 500])
+ assert.equal((await back(1200)).income.refundedCents, 1200)
+ for (const cents of [1199, 5451]) assert.equal(await refused('70010001', { quantity: 3 }, { refundedCents: cents }), 'elsewhere_refund')
+ now = await read()
+ assert.deepEqual(now.refunds.filter(entry => entry.saleId === listed.id).map(({ saleNumber, total, reason }) => [saleNumber, total, reason]), [[listed.number, 500, 'given back in another place'], [listed.number, 700, 'given back in another place']])
+ // A person cancels a sale in Pier. The export says what is missing until the agent has said what went back.
+ await tell('70010006', { paidCents: 2300 })
+ const canceled = [...stock.orders.values()].at(-1)
+ Object.assign(canceled, { cancelledAt: new Date().toISOString() }); Object.assign(canceled.lines[0], { cancelled: '1', reserved: '0' })
+ assert.deepEqual((await read()).about('70010006').map(entry => entry.kind), ['refund'])
+ assert.deepEqual([(await tell('70010006', {}, { refundedCents: 2300 })).status, (await read()).about('70010006')], ['cancelled', []])
+ // Without Pier the sales are still there, and the answer says that a cancellation could be missing.
+ stock.silent = true
+ now = await read()
+ stock.silent = false
+ assert.deepEqual([now.of('70010003').length, now.about('70010003').map(entry => entry.kind)], [1, ['refund']])
 }

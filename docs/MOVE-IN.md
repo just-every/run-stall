@@ -402,21 +402,27 @@ These do not come across from Etsy:
 [Keep both shops open](#keep-both-shops-open) holds for Etsy too, for a while or for
 good. `report.json` lists where Etsy's count and the shelf differ on the first day.
 
-- After every Etsy sale, tell your agent at once: what sold and Etsy's order
-  number. It takes the piece off the shelf with one call,
+- After every Etsy sale, tell your agent at once: what sold, Etsy's order
+  number and what the buyer paid for each item and for postage. It takes the piece off
+  the shelf with one call,
   [`stall.sale.elsewhere`](agents.md#record-a-sale-made-in-another-place), and the
   shop here shows the lower count straight away. Telling it the same number twice
   changes nothing. Tell it again when the parcel has left. If you cannot look up the
-  number, say so and tell it anyway: the piece must come off first. A market or a shop
-  counter works the same way, with its date as the number.
+  number or the amounts, say so and tell it anyway: the piece must come off first. A market
+  or a shop counter works the same way, with its date as the number.
+- What the buyer paid is what your books need, before Etsy's fees and without the sales tax
+  that Etsy collects itself. [Who enters it](agents.md#income-of-a-sale-made-in-another-place)
+  is your choice in Pier's **Books**: Pier, or Stall's sales export. A sale without its amount
+  is named in that export until you give it.
 - Once a week, send your agent Etsy's monthly statement (**Finances**), and after the
   end of a month that month's once more. It lists every order number, so the agent
   finds the sale you forgot to tell it about.
 - That call needs an agent of a paired Business with `stock:elsewhere`. The personal
   credential of a standalone shop only reads. Then, or without an agent, enter a sales
   order in Pier for one customer such as "Etsy sales", with `Etsy` and the order number
-  as its PO. Name the warehouse, or nothing is set aside. Dispatch it when the parcel
-  goes. An agent with Pier's own tools follows
+  as its PO. Name the warehouse, or nothing is set aside. Enter the price the buyer paid:
+  Pier enters this sale in your books itself, also when Stall's export enters the others.
+  Dispatch it when the parcel goes. An agent with Pier's own tools follows
   [these steps](#record-an-etsy-sale-as-an-agent).
 - After every sale here or at a market, lower the quantity on Etsy to what is left.
   The agent's morning list has that number for each piece that sold. If Etsy shows
@@ -442,9 +448,11 @@ good. `report.json` lists where Etsy's count and the shelf differ on the first d
 - **An Etsy order cancelled before it left.** In Pier, under **Sales orders**, open the
   order that shows `PO Etsy` and the number, or the day you told your agent. Under
   **Cancel remaining demand**, press **Cancel unshipped demand and release
-  reservations**. Then correct Etsy's quantity.
+  reservations**. Then correct Etsy's quantity, and tell your agent how much money the
+  buyer got back.
 - **An Etsy parcel that came back.** Its sale must be marked as sent. In Pier, use
-  **Floor → Returns** with **Restock to bin**. Then correct Etsy's quantity.
+  **Floor → Returns** with **Restock to bin**. Then correct Etsy's quantity, and tell your
+  agent how much money the buyer got back.
 - Etsy's fees and payouts are not in Stall's sales figures. Compare the two after
   the fees of each.
 

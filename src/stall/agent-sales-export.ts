@@ -1,8 +1,10 @@
 import surface from '../../agent-surface.json'
+import type { Bindings } from '../auth.server'
 import { defineTool, ToolRefusal, type JsonSchema } from '../modules/agent-door/index.ts'
 import { reportWindow } from './analytics/report'
 import type { ReportOrder } from './analytics/report-model'
 import { analyticsTestOrder } from './analytics/test-mode'
+import { elsewhereEntries, type ElsewhereEntry } from './elsewhere-income'
 import { includedTaxRefunded, shareTax, taxInside } from './included-tax'
 import { plainMoney } from './market'
 import { unrecordedRefunds, type Order, type RefundKind } from './model'
@@ -106,6 +108,7 @@ const saleNumber = (id: string) => id.slice(0, 18)
 const reasons: Record<RefundKind, string> = {
  lines: 'items', shipping: 'shipping', goodwill: 'goodwill', address_change: 'address change', cancellation: 'cancellation',
 }
+const backElsewhere = 'given back in another place'
 
 export function orderEntries(order: ReportOrder, dayOf: (at: string) => string): Entry[] {
  const { payment, id } = order
@@ -139,6 +142,15 @@ export function orderEntries(order: ReportOrder, dayOf: (at: string) => string):
  })]
 }
 
+/** A sale made in another place, in the shape of this shop's own. Nobody told Stall what tax is inside it. */
+function elsewhereEntry(entry: ElsewhereEntry): Entry {
+ if ('leftOut' in entry) return entry
+ const shaped = <T extends { lines: object[]; reference: string; at: string }>({ lines, reference, at, ...rest }: T) =>
+  ({ ...rest, payment: { provider: 'other', reference }, lines: lines.map(line => ({ ...line, tax: null, taxRate: null })) as Money['lines'] })
+ const { key, at } = entry
+ return 'sale' in entry ? { key, at, sale: shaped(entry.sale) } : { key, at, refund: { ...shaped(entry.refund), reason: backElsewhere } }
+}
+
 async function historyEntries(db: D1Database, dayOf: (at: string) => string): Promise<Entry[]> {
  // An order that was never paid is not money anywhere.
  const { results } = await db.prepare(`SELECT id,json_extract(value_json,'$.createdAt') AS at FROM st_customer_order_history WHERE json_extract(value_json,'$.paid')
@@ -154,7 +166,7 @@ export function entryPage<T extends { key: string }>(all: T[], period: { from: s
  return { page, next: entries.length > page.length ? page.at(-1)!.key : null }
 }
 
-export const salesExportTool = defineTool({
+export const salesExportTool = (env: Bindings) => defineTool({
  ...surface.tools.find(tool => tool.name === 'stall.sales.export')!,
  classes: ['standard'],
  inputSchema: {
@@ -166,7 +178,7 @@ export const salesExportTool = defineTool({
   format: { const: 'rer-sales/1' }, unit: { const: 'minor' }, seller: { const: 'stall' },
   period: fields({ from: day, to: day, timeZone: string }),
   sales: list(fields({ id: string, number, ...money })),
-  refunds: list(fields({ id: string, number, saleId: string, saleNumber: number, ...money, reason: { enum: Object.values(reasons) } })),
+  refunds: list(fields({ id: string, number, saleId: string, saleNumber: number, ...money, reason: { enum: [...Object.values(reasons), backElsewhere] } })),
   leftOut: list(fields({ kind: { enum: ['sale', 'refund'] }, id: string, reason: string })),
   next: orNull,
  }),
@@ -178,7 +190,7 @@ export const salesExportTool = defineTool({
   const query = new URLSearchParams(from === undefined ? {} : { from: String(from), to: String(to) })
   const { period } = await reportWindow(db, query)
   const dayOf = (at: string) => localParts(Date.parse(at), period.timeZone).date
-  const { page, next } = entryPage([...(await orders(db)).flatMap(order => orderEntries(order, dayOf)), ...await historyEntries(db, dayOf)], period, String(cursor))
+  const { page, next } = entryPage([...(await orders(db)).flatMap(order => orderEntries(order, dayOf)), ...(await elsewhereEntries(env, dayOf)).map(elsewhereEntry), ...await historyEntries(db, dayOf)], period, String(cursor))
   return { result: {
    format: 'rer-sales/1', unit: 'minor', seller: 'stall', period: { from: period.from, to: period.to, timeZone: period.timeZone },
    sales: page.flatMap(({ sale }) => sale ?? []), refunds: page.flatMap(({ refund }) => refund ?? []), leftOut: page.flatMap(({ leftOut }) => leftOut ?? []),

@@ -17,6 +17,8 @@ export function volumeStock(skus=Array.from({length:200},(_,i)=>`MAKER-${i}`),{r
     const reserved=reserveAvailable?String(Math.min(Number(line.quantity),Number(available.get(sku)??'10000'))):line.quantity;
     return {...line,id:`${commandId}-${i}`,reserved,cancelled:'0',dispatched:'0'};
    })});
+   // Pier has the order, and its answer never arrives.
+   if(stock.loseNext) { stock.loseNext=false;return new Response('',{status:503}); }
    return Response.json({result:orders.get(commandId)});
   }
   if(type==='dispatch.create') {
@@ -41,6 +43,6 @@ export function volumeStock(skus=Array.from({length:200},(_,i)=>`MAKER-${i}`),{r
   payments.set(commandId,payload.payment);
   return Response.json({result:orders.get(payload.orderId)});
  }
- const stock={items,orders,payments,shipments,forward,silent:false,setAvailable:(sku,quantity)=>available.set(sku,quantity)};
+ const stock={items,orders,payments,shipments,forward,silent:false,loseNext:false,setAvailable:(sku,quantity)=>available.set(sku,quantity)};
  return stock;
 }
