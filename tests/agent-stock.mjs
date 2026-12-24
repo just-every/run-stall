@@ -1,5 +1,6 @@
 // Isolated Pier edge for manual sales and deterministic parcel receipts, and at Stripe one payout and a Tax setup nobody has begun.
-const dispatched = new Map()
+// It shows a sale from another place in its state afterwards, as Pier does.
+const dispatched = new Map(), elsewhere = new Map()
 const row = { currency: 'usd', created: 1775500000 }
 const payout = { ...row, id: 'po_door', object: 'payout', amount: 4728, arrival_date: Date.parse('2026-04-10') / 1000, status: 'paid', automatic: true, livemode: false }
 const stripe = {
@@ -19,7 +20,7 @@ export default {
   const { hostname, pathname } = new URL(request.url)
   if (hostname === 'api.stripe.com') return stripe[pathname] ? Response.json(stripe[pathname]) : new Response(null, { status: 404 })
   if (pathname === '/api/pier/state') {
-   const orders = [], shipments = []
+   const orders = [...elsewhere.values()], shipments = []
    for (const order of fixture?.orders ?? []) {
     const parcel = dispatched.get(order.id)
     if (!parcel && [fixture.reserved, fixture.held].includes(order.id)) { orders.push({ ...order, customerId: 'shop' }); continue }
@@ -30,17 +31,21 @@ export default {
     })
    }
    return Response.json({
-    items: [{ id: 'mug', sku: 'DOOR-MUG', archived: false }], parties: [{ id: 'shop', kind: 'customer' }],
+    items: [{ id: 'mug', sku: 'DOOR-MUG', name: 'Stoneware mug', archived: false }], parties: [{ id: 'shop', kind: 'customer' }],
     locations: [{ id: 'shelf', kind: 'bin' }],
     positions: [{ itemId: 'mug', locationId: 'shelf', status: 'sellable', available: '100' }], orders, shipments,
    })
   }
   if (pathname !== '/api/pier/commands') return new Response(null, { status: 404 })
   const { type, commandId: id, payload } = await request.json()
-  if (type === 'order.create') return Response.json({ result: {
-   id, reference: id, customerId: payload.customerId,
-   lines: payload.lines.map(line => ({ ...line, id: id + '-1', reserved: line.quantity, dispatched: '0', cancelled: '0' })),
-  } })
+  if (type === 'order.create') {
+   const order = {
+    id, reference: id, customerId: payload.customerId,
+    lines: payload.lines.map(line => ({ ...line, id: id + '-1', reserved: line.quantity, dispatched: '0', cancelled: '0' })),
+   }
+   if (id.startsWith('stall-elsewhere-') && !elsewhere.has(id)) elsewhere.set(id, { ...order, channel: payload.channel, customerPO: payload.customerPO, createdAt: new Date().toISOString() })
+   return Response.json({ result: elsewhere.get(id) ?? order })
+  }
   if (type === 'dispatch.create' && payload.orderId === fixture.reserved) {
    const order = fixture.orders.find(o => o.id === payload.orderId)
    const lines = order.lines.map(({ id, quantity }) => ({ orderLineId: id, quantity }))
