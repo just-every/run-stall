@@ -1,4 +1,5 @@
 // Run real Pier with a real scoped Stall key; replace external network edges only.
+import { existsSync, mkdirSync } from 'node:fs'
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
@@ -17,9 +18,9 @@ export async function pierInstallation({stock=openingStock,clock,holds=false}={}
    throw new Error(`${holds?'PIER_HOLDS_SOURCE':'PIER_SOURCE'} does not provide the pinned Pier fixture (${commit}) at ${source}`,{cause:error})
   })
  } else {
-  try { await access(join(source,'.git')) }
-  catch {
-   await mkdir('.cache',{recursive:true})
+  // No wait between the look and the clone: shops that start side by side share one clone.
+  if(!existsSync(join(source,'.git'))) {
+   mkdirSync('.cache',{recursive:true})
    execFileSync('git',['clone','--no-checkout','https://github.com/just-every/run-pier.git',source],{stdio:'pipe'})
   }
   execFileSync('git',['checkout','--detach',commit],{cwd:source,stdio:'pipe'})
