@@ -7,7 +7,7 @@ import { observePierWork } from './pier-work'
 import { refuseUndecided } from './address-change'
 import { ordersWithTracking,parcelTracking } from './parcel-tracking'
 import { observeShipment } from './shipment-sync'
-import { orders,readOrder,saveOrder,type OrderWriteContext } from './store'
+import { exactRevision,orders,readOrder,saveOrder,type OrderWriteContext } from './store'
 import { approval,actorLabel,fail,integer,paidBack,physicalLines,refuseUnrecorded,requirePerson,text,unrecordedCents,type Actor,type Approval,type Order,type ParcelTracking,type Shipment } from './model'
 export function approvalAuthority(a:Approval,right='fulfillment') {
  return {
@@ -21,7 +21,7 @@ export async function liveApproval(env:Bindings,actor:Actor,a?:Approval,right='f
  const {sql,args}=approvalAuthority(a,right)
  if(!await env.DB.prepare(sql).bind(...args).first()) fail('APPROVAL_REVOKED','The recorded approver no longer has authority. Review with a current approver.')
 }
-export function exactRevision(order:Order,p:any) { if(p.revision!==order.revision) fail('CHANGED','The order changed. Review its current exact revision.') }
+export { exactRevision }
 function parcelLines(order:Order,selection:unknown) {
  if(selection===undefined) {
   if(order.shipment?.dispatches?.length) fail('PART_ALREADY_SHIPPED','Pier already shipped part of this order. Choose the remaining quantities for this parcel.')

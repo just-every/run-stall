@@ -4120,7 +4120,7 @@
       "executable": false
     },
     "src/stall/customer-notices.ts": {
-      "sha256": "f28a0ed491a061b5b68810bb028e58b0594fe9182e05c9c09adc72e482603b7b",
+      "sha256": "d222e54758553c424c22df7761fb63f6d1cd50f1c7fd287fa42052bd28e758db",
       "executable": false
     },
     "src/stall/customers/account.ts": {
@@ -4256,7 +4256,7 @@
       "executable": false
     },
     "src/stall/fulfilment.ts": {
-      "sha256": "c3d0d23c89ae6ff2d5a348c7f5dc33cbe186d83414770e96c83fc3fc58bdbf76",
+      "sha256": "038bb0cc3f9012a0886b4e58f7d3b3201cbc87f98c15b905ff4e8a3b975c9f78",
       "executable": false
     },
     "src/stall/headless/admin.ts": {
@@ -4440,7 +4440,7 @@
       "executable": false
     },
     "src/stall/order-mail.ts": {
-      "sha256": "965fe4e02eaacfba6e7091bf3bc203ee7dfe72471fc21e5825cceaebcdc7d33d",
+      "sha256": "6c06bfeb96894cb228de15196ae1c1acd690f3f1caf078c19155d0798a44d843",
       "executable": false
     },
     "src/stall/order-notes.ts": {
@@ -4748,7 +4748,7 @@
       "executable": false
     },
     "src/stall/store.ts": {
-      "sha256": "01100db617d3ae4bd216c0ece83607e4817a26a7cbef50ad49410afeb9940eed",
+      "sha256": "d1cb7a583d0fce8ad72ee7cc9ac686b71498194aea5509444c51378371e0ee73",
       "executable": false
     },
     "src/stall/storefront-brand.ts": {
