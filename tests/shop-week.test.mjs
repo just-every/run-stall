@@ -138,7 +138,7 @@ test('An agent runs a shop for a week from its tools and tells the owner what so
  assert.deepEqual(told, { ...seen, alreadyRecorded: false, status: 'set_aside' })
  assert.deepEqual([unknown.recorded, unknown.date], [false, to])
  assert.deepEqual((await work()).stock.elsewhere.notSent, [`Market ${to}`])
- const paidThere = { ...sale, items: [{ sku: bowl, quantity: 2, paidCents: 4100 }], sent: true }, { income, ...sent } = await tool('stall.sale.elsewhere', paidThere)
+ const paidThere = { ...sale, items: [{ sku: bowl, quantity: 2, paidCents: 4100 }], sent: true }, { income, ...sent } = await tool('stall.sale.elsewhere', paidThere, 'stock:elsewhere income:elsewhere')
  assert.deepEqual(sent, { ...seen, alreadyRecorded: true, status: 'sent' })
  assert.deepEqual([income.recorded, income.goodsCents, income.date], [true, 4100, to])
  assert.equal((await tool('stall.sale.elsewhere', { ...sale, items: [{ sku: bowl, quantity: 1 }] })).refused, 'elsewhere_different')

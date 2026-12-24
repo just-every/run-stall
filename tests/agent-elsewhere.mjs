@@ -57,10 +57,12 @@ export async function checkSoldElsewhere({ shop, stock, edge, secret, sku, produ
 /** What the buyer paid there reaches Pier with the order and the books through the export, once. Nobody guesses a missing amount. */
 async function checkIncome({ stock, sku, run, invoke, token }) {
  stock.setAvailable(sku, '50')
- const agent = await token('stock:elsewhere'), books = await token('sales:export')
+ const agent = await token('stock:elsewhere income:elsewhere'), shelf = await token('stock:elsewhere'), money = await token('income:elsewhere'), books = await token('sales:export')
  const sale = (reference, item, more) => write({ place: 'Etsy', reference, items: [{ sku, quantity: 1, ...item }], ...more })
- const tell = (reference, item = {}, more = {}) => run('sale.elsewhere', sale(reference, item, more), agent)
- const refused = async (...given) => (await invoke('sale.elsewhere', sale(...given), agent)).result._meta['com.runeditrun/error']?.code
+ const tell = (reference, item = {}, more = {}, key = agent) => run('sale.elsewhere', sale(reference, item, more), key)
+ const code = answer => answer.result._meta['com.runeditrun/error']?.code
+ const refused = async (...given) => code(await invoke('sale.elsewhere', sale(...given), agent))
+ const say = (reference, more) => write({ place: 'Etsy', reference, ...more }), state = (...given) => run('sale.income', say(...given), money)
  const read = async () => {
   const { sales, refunds, leftOut } = await run('sales.export', {}, books), about = reference => leftOut.filter(entry => entry.reason.startsWith(`Etsy ${reference}: `))
   return { refunds, about, of: reference => sales.filter(entry => entry.payment.reference === reference) }
@@ -89,14 +91,48 @@ async function checkIncome({ stock, sku, run, invoke, token }) {
  // Recorded without an amount, as every older version did. The export names it until somebody says what was paid.
  const bare = await tell('70010003', {}, { sent: true })
  assert.deepEqual([bare.income.recorded, bare.income.goodsCents], [false, undefined])
- assert.match(bare.income.next, /make this call again with paidCents/)
+ assert.match(bare.income.next, /state it with stall\.sale\.income/)
  assert.deepEqual(inPier(), [['1', undefined]])
  let now = await read()
  assert.deepEqual([now.of('70010003'), now.about('70010003').map(entry => entry.kind)], [[], ['sale']])
- const late = await tell('70010003', { paidCents: 2200 })
- assert.deepEqual([late.status, late.income.recorded, late.income.date], ['sent', true, bare.income.date])
+ // The grant that takes goods off the shelf neither states nor reads money, and goes on without it. The other one moves no goods.
+ for (const amounts of [{ shippingCents: 450 }, { refundedCents: 100 }, { currency: 'AUD' }, { items: [{ sku, quantity: 1, paidCents: 2200 }] }])
+  assert.equal(code(await invoke('sale.elsewhere', sale('70010003', {}, amounts), shelf)), 'insufficient_scope')
+ for (const [name, args, key] of [['sale.income', say('70010003', { refundedCents: 0 }), shelf], ['sale.elsewhere', sale('70010003'), money]]) await invoke(name, args, key, 403)
+ const orders = stock.orders.size
+ assert.equal(code(await invoke('sale.income', say('70010099', { items: [{ sku, paidCents: 1 }] }), money)), 'elsewhere_unknown')
+ for (const items of [[{ sku: 'NO-SUCH', paidCents: 1 }], [{ sku, paidCents: 1 }, { sku, paidCents: 1 }]]) assert.equal(code(await invoke('sale.income', say('70010003', { items }), money)), 'elsewhere_different')
+ const late = await state('70010003', { items: [{ sku, paidCents: 2200 }] })
+ assert.deepEqual([late.income.recorded, late.income.goodsCents, late.income.date, stock.orders.size], [true, 2200, bare.income.date, orders])
+ const seen = (await tell('70010003', {}, {}, shelf)).income
+ assert.deepEqual(Object.keys(seen).sort(), ['currency', 'date', 'next', 'parcels', 'recorded'])
+ assert.doesNotMatch(seen.next, /\d/)
  now = await read()
  assert.deepEqual([now.of('70010003').map(entry => entry.total), now.about('70010003')], [[2200], []])
+
+ // Paid in another currency: nothing is converted, Pier gets no amount, and the answer names the price that Pier may enter instead.
+ const aud = [{ paidCents: 2200 }, { currency: 'AUD', shippingCents: 450 }]
+ assert.equal((await tell('70010007', ...aud)).income.currency, 'AUD')
+ const [mine] = [...stock.orders.values()].at(-1).lines
+ assert.equal(mine.price, undefined)
+ mine.price = '24.50'
+ const { income: warned } = await tell('70010007', ...aud)
+ assert.deepEqual([warned.goodsCents, warned.pierGoodsCents, warned.pierCurrency], [2200, 2450, 'USD'])
+ assert.match(warned.next, /this sale is in AUD.*USD 24\.50.*without a warning.*“Your order Etsy 70010007”/)
+ mine.price = null
+ assert.match((await tell('70010007', ...aud)).income.next, /Do not type the AUD amount in Pier/)
+ assert.equal(await refused('70010007', { paidCents: 2200 }, { shippingCents: 450 }), 'elsewhere_amount')
+ assert.deepEqual((await read()).of('70010007').map(entry => [entry.currency, entry.total]), [['AUD', 2650]])
+
+ // One order, two parcels: the second leaves too, once, though the call is the same.
+ await tell('70010008', { quantity: 3 })
+ const [line] = [...stock.orders.values()].at(-1).lines, parcels = async () => { const { status, income } = await tell('70010008', { quantity: 3 }, { sent: true }); return [status, income.parcels] }
+ line.reserved = '1'
+ assert.deepEqual(await parcels(), ['short', 1])
+ line.reserved = '1'
+ assert.deepEqual(await parcels(), ['short', 2])
+ line.reserved = '1'
+ for (const _call of [1, 2]) assert.deepEqual(await parcels(), ['sent', 3])
 
  // Pier's answer is lost. It is asked again for the same order, with the amount or without it as at first.
  for (const [reference, before, after, price] of [['70010004', {}, { paidCents: 2100 }, undefined], ['70010005', { paidCents: 2600 }, {}, '26.00']]) {
@@ -110,7 +146,7 @@ async function checkIncome({ stock, sku, run, invoke, token }) {
  }
 
  // Money that went back is one total. The same total twice is one refund, and it can neither shrink nor pass the sale.
- const back = refundedCents => tell('70010001', { quantity: 3 }, { refundedCents })
+ const back = refundedCents => state('70010001', { refundedCents })
  assert.deepEqual((await Promise.all([back(500), back(500)])).map(answer => answer.income.refundedCents), [500, 500])
  assert.equal((await back(1200)).income.refundedCents, 1200)
  for (const cents of [1199, 5451]) assert.equal(await refused('70010001', { quantity: 3 }, { refundedCents: cents }), 'elsewhere_refund')

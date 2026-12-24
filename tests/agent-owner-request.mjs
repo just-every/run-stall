@@ -71,7 +71,12 @@ export async function checkOwnerRequest({ shop, edge, secret, sku, context, prod
   'A yes takes these goods off the shelf in Pier, so nobody can buy them here. The sale stays out of this shop’s orders and figures.',
   '1 × Blue cup, MUG-BLUE', '2 × ONLY-ETSY', 'The goods still have to be sent.', 'Until you answer, this shop goes on selling them.'] })
  const priced = await ask('sale.elsewhere', { place: 'Etsy', reference: '3344556678', items: [{ sku, quantity: 1, paidCents: 3000 }], shippingCents: 450, refundedCents: 100, sent: true })
- assert.deepEqual((await priced.read()).ask.lines.slice(1, -2), ['1 × Blue cup, MUG-BLUE, sold for USD 30.00', 'Postage the buyer paid: USD 4.50', 'Given back to the buyer so far: USD 1.00', 'The sales export for your books lists what the buyer paid.'])
+ assert.deepEqual((await priced.read()).ask.lines.slice(1, -2), ['1 × Blue cup, MUG-BLUE, sold for USD 30.00', 'Postage the buyer paid: USD 4.50', 'Given back to the buyer so far: USD 1.00',
+  'These amounts go to your books as the income of this sale. No money moves. They cannot be changed here afterwards.'])
+ const income = await ask('sale.income', { place: 'Etsy', reference: '3344556677', items: [{ sku, paidCents: 2200 }], shippingCents: 450, currency: 'AUD' })
+ assert.deepEqual((await income.read()).ask, { title: 'State what a buyer paid in another place', subject: 'Sold at Etsy, 3344556677', lines: [
+  'A yes records what the buyer paid or got back for a sale made in another place. The stock stays as it is.', 'Blue cup, MUG-BLUE, sold for AUD 22.00', 'Postage the buyer paid: AUD 4.50',
+  'These amounts go to your books as the income of this sale. No money moves. They cannot be changed here afterwards.'] })
 
  // The tools for stops and sales tax ask in the same way, and the owner reads what the agent would learn or change.
  const nothing = 'Nothing changes in Stall.', asked = async (name, args) => (await (await ask(name, args)).read()).ask

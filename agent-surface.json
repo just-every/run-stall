@@ -164,11 +164,20 @@
     {
       "name": "stall.sale.elsewhere",
       "title": "Take a sale made in another place off the shelf",
-      "description": "Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once the parcel left. Give paidCents for each item and shippingCents when you know them, so the books get what the buyer paid; if not, record the sale now and add them with the same call later. refundedCents is all money given back so far. income says what the books have and what to do next. Repeating a sale changes nothing. left is the most other places may offer. No buyer names.",
+      "description": "Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once all of it left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names. With income:elsewhere as well, give paidCents for each item and shippingCents, so the books get what the buyer paid, and currency when it is not this shop's. If you do not know them, record the sale now and use stall.sale.income later. income says what the books have, what Pier may enter instead and what to do next: read it every time.",
       "scope": "stock:elsewhere",
       "readOnly": false,
       "classes": ["standard"],
       "clauses": ["STOCK-001", "AGENT-001"]
+    },
+    {
+      "name": "stall.sale.income",
+      "title": "State what a buyer paid in another place",
+      "description": "State what the buyer paid for a sale recorded with stall.sale.elsewhere, by the same place and order number: paidCents for every item, shippingCents, and currency when it is not this shop's. Convert nothing. refundedCents is all money given back so far; goods that come back are recorded in Pier. The stock stays as it is. Ask first whether this income is in the books already. Amounts are recorded once. income says what the books have, what Pier may enter instead and what to do next: read it every time.",
+      "scope": "income:elsewhere",
+      "readOnly": false,
+      "classes": ["standard"],
+      "clauses": ["ANALYTICS-001", "AGENT-001"]
     },
     {
       "name": "stall.sales.by_code",
@@ -392,6 +401,11 @@
     {
       "id": "elsewhere", "tool": "stall.sale.elsewhere",
       "args": { "place": "Market", "reference": { "$fixture": "newProduct", "pointer": "/handle" }, "items": [{ "sku": "DOOR-MUG", "quantity": 1 }] },
+      "expect": [{ "class": "standard" }]
+    },
+    {
+      "id": "income", "tool": "stall.sale.income",
+      "args": { "place": "Market", "reference": { "$fixture": "newProduct", "pointer": "/handle" }, "items": [{ "sku": "DOOR-MUG", "paidCents": 2000 }] },
       "expect": [{ "class": "standard" }]
     },
     { "id": "payouts", "tool": "stall.payout.list", "args": { "from": "2026-04-10", "to": "2026-04-10" }, "expect": [{ "class": "standard" }] },

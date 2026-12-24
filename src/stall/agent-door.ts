@@ -8,7 +8,7 @@ import { personalAgent, personalAgentById } from './access'
 import { catalogTools } from './agent-catalog'
 import { codeSalesTool } from './agent-code-sales'
 import { customerTools } from './agent-customer'
-import { elsewhereTool } from './agent-elsewhere'
+import { elsewhereIncomeTool, elsewhereTool } from './agent-elsewhere'
 import { storefrontTools } from './agent-storefront'
 import { operationTools } from './agent-operations'
 import { payoutTools } from './agent-payouts'
@@ -54,7 +54,7 @@ export async function agentResponse(request: Request, original: Bindings) {
   db: env.DB, allowList: authConfig(env).allowList, session: request => auth.getSession(request),
  })
  const door = { request, trust }
- const support = [...refundTools(env, door), salesExportTool(env), codeSalesTool(env), ...payoutTools(env), ...taxSupportTools(env)]
+ const support = [...refundTools(env, door), elsewhereIncomeTool(env, door), salesExportTool(env), codeSalesTool(env), ...payoutTools(env), ...taxSupportTools(env)]
  const delegated = [...publicationTools(env, door), ...operationTools(env, door), ...customerTools(env, door), ...storefrontTools(env, door), ...stopTools(env, door), taxPrepareTool(env, door), elsewhereTool(env, door), workTool(env)]
  const tools = [...catalogTools(), salesTool, ...support, ...delegated].map(withShopMoney)
  return createAgentDoor({
