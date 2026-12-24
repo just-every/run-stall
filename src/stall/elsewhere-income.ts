@@ -180,7 +180,7 @@ export async function elsewhereEntries(env: Bindings, dayOf: (at: string) => str
    : 'Nobody has said what the buyer paid. Check Pantry for the first 18 characters of the Pier order ID, hand entries and credits across all parcels before entry or Skip. If unbooked, confirm payment with the owner, state it with stall.sale.income and read this day again.')]
   if (!state) return [leftOut('sale', 'Pier could not be read, so this answer does not know whether Pier enters this sale in the books. Do not record it yet. Read this period again later.')]
   if (keepsSales(state) && by !== 'stall-export') return [leftOut('sale', by === undefined ? 'Pier no longer shows this order, so this answer does not know who enters it in the books. Have the owner look for it in Pier before it is recorded.'
-   : by === null ? 'Pier has no books connected, so nobody enters this sale yet. Have the owner connect them in Pier and choose who enters Stall’s sales, then read this period again.'
+   : by === null ? 'No confirmed Books route for this day. Check the connection, export dates and any previous entries in Pantry before recording anything. Read this period again.'
    : income.currency !== 'usd' ? 'Pier enters this shop’s sales, but only those in US dollars. Check Pantry for the export number, hand entries and all parcel invoices and credits before entry or Skip. Do not record this sale from here.'
    : `Pier enters this sale in the books. Do not record it as well.${order!.outsideSale?.amounts ? '' : ' Check Pantry first for all invoices, hand entries and credits. Read income.next with stall.sale.elsewhere before adding amounts or choosing Skip.'}`)]
   const total = totalCents(income), currency = income.currency.toUpperCase(), number = id.slice(0, 18)

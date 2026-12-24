@@ -173,7 +173,7 @@
     {
       "name": "stall.sale.income",
       "title": "State what a buyer paid in another place",
-      "description": "State what the buyer paid for a sale recorded with stall.sale.elsewhere, by the same place and order number: paidCents for every item, shippingCents, and currency when it is not this shop's. Convert nothing. refundedCents is all money given back so far; goods that come back are recorded in Pier. The stock stays as it is. Before entry or Skip, search Pantry by the first 18 characters of the Pier order ID and check invoices and credits across all parcels. Amounts are recorded once. Read income.next every time. Stall cannot confirm what Pantry has.",
+      "description": "State what the buyer paid for a sale recorded with stall.sale.elsewhere, by the same place and order number: paidCents for every item, shippingCents, and currency when it is not this shop's. Convert nothing. refundedCents is all money given back so far; goods that come back are recorded in Pier. The stock stays as it is. Before entry, pricing or Skip, search Pantry by the first 18 characters of the Pier order ID and check invoices and credits across all parcels. Amounts are recorded once. Pier needs separate owner approval to hear them. Read income.next every time. Stall cannot confirm what Pantry has.",
       "scope": "income:elsewhere",
       "readOnly": false,
       "classes": ["standard"],
@@ -191,7 +191,7 @@
     {
       "name": "stall.sales.export",
       "title": "Export sales and refunds for bookkeeping",
-      "description": "List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. Includes outside sales. Prefer Stall export from the start, even for USD checkout. Pier can miss postage or refunds and credit goods without a refund. Check whole days for hand entries and Pier invoices before switching. On the export route record sales first in matching books with pantry.sales.record and again after refunds. Never book the same money manually or through Pier. leftOut names records that are not money, not final or miss their amount, with what to do. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details.",
+      "description": "List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. With Pier sales contract 1, includes outside sales only on their export days. Read income.books and leftOut. Prefer Stall export from the start, even for USD checkout. On checkout Pier can miss postage or refunds and credit goods without a refund. Check whole days for hand entries and Pier invoices before switching. On the export route record sales first in matching books with pantry.sales.record and again after refunds. Never book the same money manually or through Pier. leftOut names records that are not money, not final or miss their amount, with what to do. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details.",
       "scope": "sales:export",
       "readOnly": true,
       "classes": ["standard"],

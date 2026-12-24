@@ -106,22 +106,23 @@ export function booksAnswer(state: unknown, order: SaleOrder, income: PaidIncome
  if (by === undefined) return
  const status = order.outsideSale?.entry?.status, next: string[] = [], back = piecesBack(state, order)
  if (!income) next.push('Stall has no receipt amount. Never infer it from a list price, enter zero or Skip an unknown sale. If unbooked, confirm payment and use stall.sale.income with paidCents for each item, shippingCents and currency.')
- if (by === null) next.push('No confirmed Books route for this day. Stall leaves the sale out. Check the connection and export days in Pier, then read the original day again.')
+ if (by === null) next.push('No confirmed Books route for this day. Stall leaves the sale out. Check the connection, export days and any earlier entries in Pier and Pantry, then read the original day again.')
  else if (by === 'stall-export') {
   next.push(`Use stall.sales.export for ${date}. Pier handles stock and cost. Never price this order in Pier or enter the same money by hand.`)
   if (income) next.push(`Record the sale first with pantry.sales.record in matching ${income.currency.toUpperCase()} books, then reread each refund day. If the currencies differ, stop and ask the bookkeeper.`)
  } else {
   next.push('Pier handles this sale. Stall leaves it out of the export.')
-  if (income) {
+  if (refused === 'SALE_PERMISSION') next.push('Leave it waiting. Do not price, enter, correct or skip it while approval is pending.')
+  else if (income) {
    const currency = income.currency.toUpperCase(), paid = income.items.reduce((n, item) => n + item.cents, income.shippingCents)
    const given = income.refunds.reduce((n, refund) => n + refund.cents, 0)
-   if (status === 'person' || refused && refused !== 'SALE_PERMISSION') next.push('Pier may have a previous price, posting or manual decision. Have the owner reconcile it in Pantry, including later refunds. Do not price it again.')
-   else if (currency !== 'USD') next.push('Pier posts only USD. Never invent a rate. If still unbooked and never exported, have the owner enter it once in Pantry in the actual currency under the export number. Skip only after verifying the whole sale.')
-   else if (!refused) next.push(paid ? 'Sync Books after dispatch. Pier includes postage on the first parcel and credits reported refunds. Verify USD books.' : 'The buyer paid nothing. No income is due.')
+   if (status === 'person' || refused) next.push('Pier may have a previous price, posting or manual decision. Have the owner reconcile it in Pantry, including later refunds. Do not price it again.')
+   else if (currency !== 'USD') next.push('Pier posts only USD. Never invent a rate. Only if unbooked and never to be exported, have the owner enter it once in Pantry in the actual currency under the export number. Skip only after verifying the whole sale.')
+   else next.push(paid ? 'Sync Books after dispatch. Pier includes postage on the first parcel and credits reported refunds. Verify USD books.' : 'The buyer paid nothing. No income is due.')
    next.push(`After the last parcel and sync, compare all invoices less credits with ${sum(paid, currency)} including postage less ${sum(given, currency)} refunded. Correct only the remaining difference. Never void an invoice named by a credit.`)
   }
  }
- if (refused === 'SALE_PERMISSION') next.push('Pier has not accepted these amounts or refunds. For permission the owner opens Channels in Pier, chooses the Stall connection and selects “Let Stall say what was paid”. Then repeat this call.')
+ if (refused === 'SALE_PERMISSION') next.push('Pier has not accepted these amounts or refunds. For permission the owner opens Channels in Pier, chooses the Stall connection and selects “Let Stall say what was paid”. Then repeat this call with amount access and sync Books before comparing totals.')
  if (back && !income?.refunds.length) next.push('Goods came back in Pier. Report refundedCents only for money actually given back.')
  return { books: { enteredBy: by, ...(status ? { status } : {}) }, next }
 }

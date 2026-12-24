@@ -303,7 +303,8 @@ does not establish any price. Neither is proof of payment. Read \`next\` every t
   With contract 1, the owner must separately open **Channels** in Pier, choose
   the Stall connection and select **Let Stall say what was paid**. Until then
   Stall can save amounts and export eligible sales, but Pier gets only quantities.
-  After approval repeat the original call with amount access and a fresh \`idempotency_key\`.
+  While approval is pending, leave the Pier entry waiting. After approval,
+  repeat the call with amount access and a fresh \`idempotency_key\`, then sync Books.
   Check Pantry first. A posted or manually priced order needs reconciliation there.
 - \`ELSEWHERE_AMOUNT\` means incomplete or conflicting amounts. Check the first amounts
   with the owner. They cannot be replaced here. For \`ELSEWHERE_UNKNOWN\`, check the
