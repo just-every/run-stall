@@ -3,7 +3,7 @@ import { operatorMail } from '../mail.server.mjs'
 import { mailsForAgents } from './customer-mail-rule'
 import { money } from './market'
 import type { Actor, CustomerNotice, Order, Refund } from './model'
-import { deliver, helpText, plainHtml } from './order-mail'
+import { deliver, helpText, orderAfterMailConflict, plainHtml } from './order-mail'
 import { disputeLabel, settledInStripe } from './payment-labels'
 import { businessTimeZone } from './preferences'
 import { orderNumber } from './source-orders'
@@ -90,9 +90,7 @@ async function change(env: Bindings, order: Order, id: string, from: CustomerNot
    : { ...notice, ...(refusal ? { refusal } : {}), ...(off ? { off } : {}) })
   try { return { order: await saveOrder(env, { ...order, customerNotices }, `customer-mail.${to.status}`, actor, 'mail'), changed: true } }
   catch (error) {
-   const latest = await readOrder(env.DB, order.id)
-   if (latest.revision === order.revision) throw error
-   order = latest
+   order = await orderAfterMailConflict(env, order, from, error)
   }
  }
  return { order, changed: false }

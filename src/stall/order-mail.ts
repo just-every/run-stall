@@ -2,7 +2,7 @@ import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
 import { digest, systemAudit } from './access'
 import { orderNumber } from './source-orders'
-import { readOrder, saveOrder } from './store'
+import { exactRevision, readOrder, saveOrder } from './store'
 import { shopName } from './storefront-brand'
 import { cityLine, inShopCurrency, money, namesCountry } from './market'
 import { includedTaxLine } from './included-tax'
@@ -148,6 +148,15 @@ function trackingMessage(env: Bindings, dispatch: PierDispatch, order: Order) {
  }
 }
 
+/** A manual send belongs to the exact order the person reviewed. Only queued work and
+ * recording the result of a claimed send may continue on a newer order. */
+export async function orderAfterMailConflict(env: Bindings, order: Order, from: TrackingNotice['status'] | undefined, error: unknown) {
+ const latest = await readOrder(env.DB, order.id)
+ if (latest.revision === order.revision) throw error
+ if (from !== 'queued' && from !== 'uncertain') exactRevision(latest, order)
+ return latest
+}
+
 async function changeTrackingNotice(env: Bindings, order: Order, dispatchId: string, from: TrackingNotice['status'] | undefined, notice: TrackingNotice, actor?: Actor) {
  for (let attempt = 0; attempt < 3; attempt++) {
   const shipment = order.shipment
@@ -158,9 +167,7 @@ async function changeTrackingNotice(env: Bindings, order: Order, dispatchId: str
   try {
    return { order: await saveOrder(env, { ...order, shipment: { ...shipment, dispatches } }, `shipment.tracking-email-${notice.status}`, actor, 'mail'), changed: true }
   } catch (error) {
-   const latest = await readOrder(env.DB, order.id)
-   if (latest.revision === order.revision) throw error
-   order = latest
+   order = await orderAfterMailConflict(env, order, from, error)
   }
  }
  return { order, changed: false }
