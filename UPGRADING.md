@@ -1,6 +1,6 @@
 # Update Stall, also over several versions
 
-Go straight from the version you run to the newest one. Do not install the versions between. Two filled synthetic shops went from 0.1.9 and from 0.1.13 to 0.1.18 this way, on a local store. Orders, refunds, returns, customer links, credit, keys, the scheduled product and the reminders came out the same as in a copy left on the old version, and no mail, refund or parcel went out a second time. The step from 0.1.20 to 0.1.21 and back was tried on one store too. The whole jump to 0.1.21 was not.
+Go straight from the version you run to the newest one. Do not install the versions between. Two filled synthetic shops went from 0.1.9 and from 0.1.13 to 0.1.18 this way, on a local store. Orders, refunds, returns, customer links, credit, keys, the scheduled product and the reminders came out the same as in a copy left on the old version, and no mail, refund or parcel went out a second time. The step from 0.1.21 to 0.1.22 and back was tried on one store too, with buyers at the payment. The whole jump to 0.1.22 was not.
 
 Read this page as it is in the new release while the old one still runs:
 
@@ -19,6 +19,8 @@ The agent does the steps below. These are for the owner:
 - **Mail that starts.** From 0.1.17 customers hear when a refund went through, an order was canceled or a return was accepted, and the owner hears of each paid order. From 0.1.21 they also hear when a refund failed later, and a bank transfer buyer gets the payment details by mail. This is for new events only. Order mail to a buyer who opted out of letters goes out again from 0.1.18.
 - **Refunds made in Stripe.** From 0.1.16 the first minutes mark older orders that were refunded there. Somebody has to record each one.
 - **Sales tax in the United States.** From 0.1.20 Stall can add it to live orders. It stays off until the owner turns it on. Read [docs/SALES-TAX.md](docs/SALES-TAX.md) first.
+- **Pier.** From 0.1.22 Pier itself keeps the goods of a buyer who is paying, and has the stock of a canceled order back. That needs Pier v0.1.11 or later. Either one can be updated first, also while buyers pay. With an older Pier the shop goes on as before and says once that Pier wants an update.
+- **Bank disputes.** From 0.1.22 an order stops when the customer's bank takes the payment back. If Stall uses a restricted Stripe key, give it the right to read disputes. Without it Stall does not notice them.
 - **When.** The shop is closed for a few minutes on one computer.
 - **Going back.** It is possible, also over the whole jump, and keeps every order. What was told to the relay stays told. Below 0.1.13 agents stop after you went back, until you send the policy again from the Business. Do not go below 0.1.14 while an order in Australian or New Zealand dollars is open. Read [Go back](#go-back-over-several-versions) before you say yes.
 
@@ -47,6 +49,7 @@ The agent does the steps below. These are for the owner:
 | [0.1.19](CHANGELOG.md#0119--2026-12-23) | | A buyer signs in or asks for a link to see an order from another browser | Record each refund made in Stripe. Check parcels that are approved and have not left |
 | [0.1.20](CHANGELOG.md#0120--2026-12-23) | Answer every waiting request | The owner decides about sales tax. New: `tax:read`, `tax:prepare` | Select **Disable taxed sales** and wait 35 minutes, or a day if you sell downloads. Settle open sales tax, drafted refunds of taxed orders and **Check address**. Answer every waiting request |
 | [0.1.21](CHANGELOG.md#0121--2026-12-23) | Agree on one way to enter a sale made elsewhere: the new call or Pier, never both | Record or clear each refund that Stripe reports as failed. New: `stock:elsewhere` | Send the tracking mail of parcels that agents sent with a number. Wait two minutes for mail. Record or clear every refund made in Stripe |
+| [0.1.22](CHANGELOG.md#0122--2026-12-24) | Let a restricted Stripe key read disputes | Update Pier to v0.1.11 or later if it is older. Record each order that says **Bank dispute lost**. No new permissions | Have no buyer at the payment for 45 minutes. Settle open bank disputes and record the lost ones. Wait until Pier has the stock of canceled orders back |
 
 **New** names permissions that an agent gets only when the owner gives them.
 
@@ -62,7 +65,7 @@ It holds everybody imported as `unsubscribed`. Somebody imported as `unknown` in
 
 ## Go back over several versions
 
-Go straight back to the version you came from. This was tried from 0.1.18 to 0.1.9 and to 0.1.13 on the same local stores, after refunds, parcels, a return and a scheduled product. The older versions served every order, link and refund, and ran ten more days without a second mail or payment. From 0.1.21 only the step to 0.1.20 was tried.
+Go straight back to the version you came from. This was tried from 0.1.18 to 0.1.9 and to 0.1.13 on the same local stores, after refunds, parcels, a return and a scheduled product. The older versions served every order, link and refund, and ran ten more days without a second mail or payment. From 0.1.22 only the step to 0.1.21 was tried.
 
 1. Do the last column of the table, from the newest row to the first one above your old version. The details are in [Roll back with the store intact](docs/agents.md#roll-back-with-the-store-intact). Answer every waiting request.
 2. Pause agents, stop the app and back up again. Do not put the older backup back: it lacks everything that happened since.

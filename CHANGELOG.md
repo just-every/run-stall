@@ -1,5 +1,47 @@
 # Changes
 
+## 0.1.22 — 2026-12-24
+
+A shop that keeps its stock in Pier no longer sells a piece it does not have, and gives the stock back by itself when a buyer leaves or you cancel. When a customer's bank takes a payment back, the order now stops.
+
+Read this first. If you gave Stall a restricted Stripe key, add the right to read disputes in Stripe. Without it Stall works as before, but does not notice when a bank takes a payment back. And update Pier to v0.1.11 or later. With an older Pier the shop goes on as today and tells you once, by mail and under Settings, that Pier wants an update.
+
+While a buyer pays, Pier itself now keeps the whole basket for 45 minutes. Nobody can sell or move those pieces in Pier in that time. If Pier has too few, the buyer reads which goods are short before paying and is not charged. If Pier does not answer, nobody can pay until it does. When the buyer leaves or the time runs out, Pier has the pieces back.
+
+When you cancel an order that was not sent, Pier has its stock back at once. You no longer release it by hand. If Pier does not answer, Stall asks again every minute. If goods have already left, Pier cancels nothing, and the order says so.
+
+A payment that a customer disputes with their bank now shows on its order as Bank dispute open. Nothing of it can be sent, collected, refunded or replaced, by you or by an agent, until the bank decides. If you win, the order goes on by itself. If you lose, you record it, and Reports count it like a refund. Once a customer has the whole payment back, no second parcel can leave either.
+
+Also mended: an exchange or a replacement goes only to a customer whose payment is still with the shop. A customer can ask for a return again after you answered the first request. A tax exemption that ended while a buyer was checking out is no longer used. Your rule about mail is asked again just before an agent's return mail leaves. A restored shop does not pay a refund a second time that the shop it came from had already paid.
+
+What an agent can now do: stall.order.read says in stockInPier what became of a canceled order's stock, and marks a bank dispute in refundedInStripe. stall.work.list names bank disputes that wait for you, and says in stock.notice when Pier wants an update. stall.sale.elsewhere answers ELSEWHERE_AT_PAYMENT when a buyer here is paying for the same piece: nothing is recorded, and the agent tells the sale again later. A lost dispute counts as a refund in the sales figures. There is no new grant, and no existing grant or credential gains anything. Agent clients should list the tools again.
+
+What you still do by hand: answer each dispute in Stripe before its date, and record a lost one on the order. If part of an order had already left when it was canceled, refund here what the customer does not get. Then, and also when a payment went back after a first parcel, cancel the rest in Pier and record there what comes back. Lower the other shop's number after each sale here.
+
+If you go back to v0.1.21, do it when no buyer has been at the payment for 45 minutes. Settle bank disputes first: the older version cannot record a lost one, and keeps an order that you won from being sent. Wait until Pier has the stock of canceled orders back. After that you release such stock in Pier by hand again.
+
+Known faults that can cost money or lose a record:
+
+- A piece you have only one of can be sold here and on Etsy in the same minutes. One of the two buyers then gets the money back. Offer such a piece in one place only.
+- If a person entered a sale in Pier under another name than the place and its order number, Stall cannot see that and the call takes the goods off a second time. Pier's stock then shows too little: cancel the second order there.
+- Pier keeps goods for 45 minutes. A bank debit takes days, and after those minutes a sale entered in Pier can take its goods. The payment is kept and you get a drafted refund. Before you sell your last piece somewhere else, look at the shop.
+- With a Pier before v0.1.11, its screens still show a piece as free while a buyer pays for it here.
+- An order to be paid by bank transfer holds no stock until you record the money. Check the stock before you ask for it.
+- When goods sell out during a payment, the page the buyer comes back to says so, but the confirmation mail does not. Write to that buyer the same day. Stripe's own payment page was never tried with such an order.
+- If Stripe does not answer when a payment page should close, this shop can keep its goods for up to a day longer. They come back by themselves.
+- Pier's address must stay the same while orders are open. If it changes, moved orders cannot be sent from Stall, and you release the stock of canceled ones in the old Pier.
+- Stall asks Stripe just before it sends a refund. A refund made in Stripe within that instant is still paid as well. Refund in one place only.
+- Stall looks for refunds that failed later for 90 days. After that, check failed refunds in Stripe.
+- A failed refund that you pay in another way, such as cash, stays open on the order. Note it there and do not approve a second one.
+- Stall sees a bank dispute within a few minutes, not at once. A parcel that leaves in that time is gone. Stripe's fee for a dispute is not in Stall's figures: stall.payout.read lists it.
+- If a dispatch reached Pier and its answer was lost, the agent's daily limit does not count that parcel. Check the parcels in Pier before you raise a limit.
+- If you give money back as goodwill after making an archive, and later restore that archive, the restored shop records that refund with a share of the tax, also when it was a gift. Compare it with Stripe's record before you file.
+- If your own address said stop at the relay, messages from the contact form are not forwarded to you. They stay in the desk inbox: read them there.
+
+Back up both stores and keys. No migration. No setting or binding change.
+
+Undo is signed v0.1.21 on the same store. Follow docs/agents.md.
+
 ## 0.1.21 — 2026-12-23
 
 A shop that also sells on Etsy, on Shopify or at a market now keeps one count, and money given back in Stripe is seen by every part of Stall and never paid a second time.

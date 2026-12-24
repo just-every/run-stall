@@ -26,7 +26,7 @@ An owner or administrator can cancel a paid, unsent order from its panel under *
 
 ## Refund a cancellation
 
-On an accepted cancellation in `/app#requests`, prepare the refund, then review and approve it on the order. It returns the whole payment, including shipping and tax, and Stripe Tax takes back the tax it recorded. While an order's tax is [still open](SALES-TAX.md#after-payment), Stall refuses this refund. Stall checks Pier again at both steps and refuses the refund if goods have left; use a return or refund the items instead. Stall cannot release the stock Pier still holds for the order, so release it in Pier before you approve. A payment that is already partly refunded cannot use this refund and needs its remainder settled by a person. If you already refunded the customer in Stripe itself, [record that refund](ORDERS.md#settle-a-refund-made-in-stripe) instead.
+On an accepted cancellation in `/app#requests`, prepare the refund, then review and approve it on the order. It returns the whole payment, including shipping and tax, and Stripe Tax takes back the tax it recorded. While an order's tax is [still open](SALES-TAX.md#after-payment), Stall refuses this refund. Stall checks Pier again at both steps and refuses the refund if goods have left; use a return or refund the items instead. Pier v0.1.11 or later gets the order's stock back when the cancellation is accepted. [The order says](ORDERS.md#cancel-an-order-you-cannot-send) if a person has to release it there. A payment that is already partly refunded cannot use this refund and needs its remainder settled by a person. If you already refunded the customer in Stripe itself, [record that refund](ORDERS.md#settle-a-refund-made-in-stripe) instead.
 
 ## Inspection and refund
 

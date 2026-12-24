@@ -200,8 +200,8 @@ counts agree only while someone corrects them:
 - After every sale here, lower the quantity in the other shop.
 - A piece there is only one of can be sold twice in the time between, also while a
   buyer here is [at the payment](ORDERS.md#while-a-customer-pays). If that buyer
-  pays, Stall drafts the refund and you approve it. To avoid it, offer the piece in
-  one place.
+  pays, one of the two cannot have it: refund one of them. To avoid it, offer the piece
+  in one place.
 - Each shop sends, refunds and taxes its own orders. The other shop's fees, payouts
   and tax are not in Stall's figures. When you work out what you owe a state, add
   both.
@@ -280,7 +280,7 @@ customers, orders and reviews leave as ordinary CSV files. Product imports can
 also be undone from their journal. Moved orders and imported history have no bulk
 undo, and importing them again adds nothing twice.
 
-**To an earlier version of Stall.** v0.1.20 runs on the same store and changes no
+**To an earlier version of Stall.** v0.1.21 runs on the same store and changes no
 data by itself. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
 says what to do first and what it shows of each new record.
 
@@ -424,7 +424,7 @@ good. `report.json` lists where Etsy's count and the shelf differ on the first d
   of yet. Tell it that sale first.
 - A piece there is only one of can be sold twice in the time between, also while a
   buyer here is [at the payment](ORDERS.md#while-a-customer-pays). If that buyer pays,
-  Stall drafts the refund and you approve it. To avoid it, offer the piece in one place.
+  one of the two cannot have it: refund one of them. To avoid it, offer the piece in one place.
   The morning list names every piece on the shelf that this shop does not offer.
 - **From Etsy to this shop.** Deactivate the piece on Etsy first, and look whether it
   sold there just before. Then add it under **Products** with the SKU it has in Pier,

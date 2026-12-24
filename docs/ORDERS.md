@@ -22,9 +22,15 @@ Stall checks the verified payment's session, amount and currency before recordin
 
 The goods are held for 35 minutes from the moment the customer goes to Stripe. The shop then shows one piece less, and **On hold** when it was the last. The next buyer reads that someone else is paying for it and in how many minutes it may be free, before they pay. The payment page closes with the hold. The goods come back when the customer returns to the shop without paying, in the browser where they checked out or signed in, when the page expires, or when a bank debit fails. A bank debit that is still on its way keeps its goods for up to 14 days.
 
-Pier keeps the count. A hold is the unpaid order itself, so Pier's own screens still show the piece as free and nothing has to be released. An order to be paid by bank transfer holds nothing until you record the money.
+With Pier v0.1.11 or later, Pier sets the whole basket aside before the payment page opens. Nobody can sell or move those pieces there either. If Pier does not have enough, the customer reads which goods are short and how many are left, and pays nothing. If Pier does not answer, nobody can pay until it does. Stall gives Pier the SKUs and quantities. For a parcel to a known address it also gives the country, state and ZIP code, because your rules in Pier may choose the warehouse by them. It gives no name, street or email.
 
-A piece can still go another way in that time, for example a sale on Etsy or a stock count in Pier. The customer who pays then gets a **shortfall**. Stall drafts the whole refund, tells you by email and puts the order first for your agent. No money goes back until you approve it. Restock in Pier and choose **Reconcile** instead, and the draft goes away.
+Pier's hold lasts 45 minutes, ten more than the payment page, so that a payment in the last minute still finds its goods. A bank debit takes days. After those 45 minutes only this shop keeps its goods, and a sale entered in Pier can take them.
+
+An older Pier cannot do this. Stall then keeps its own hold, Pier's screens show the piece as free, and a sale entered in Pier can take it. The owner reads once by email, and under **Settings → Provider connections**, that Pier wants an update. After it, Stall uses Pier's hold at the next checkout.
+
+An order to be paid by bank transfer holds nothing until you record the money.
+
+A piece can still go another way, for example when the message about a payment comes after the hold is over, or when pieces are damaged. The customer who paid then gets a **shortfall**. Stall drafts the whole refund, tells you by email and puts the order first for your agent. No money goes back until you approve it. Restock in Pier and choose **Reconcile** instead, and the draft goes away.
 
 ### When the parcel goes to another address than you priced
 
@@ -67,7 +73,11 @@ When the goods went another way while a customer paid, Stall has already drafted
 
 1. Open **More actions → Cancel this order**, enter the **Reason the customer will read** and select **Cancel order and prepare refund**.
 2. Read the refund. It covers the whole payment, postage included. Select **Approve … refund · revision …**.
-3. In Pier, open the order under **Sales orders** and select **Cancel unshipped demand and release reservations**. Until then a backorder there can claim the next stock you receive.
+3. Read what the order says about its stock:
+   - **Pier has its stock back.** Nothing is left to do. The goods were free again when you canceled.
+   - **Pier has not answered yet.** Stall asks again every minute.
+   - **Goods on this order have already left Pier.** Pier canceled nothing and Stall does not ask again. In Pier, a person cancels what is still waiting and records what comes back. If they left just as you canceled, no refund goes out: use a return, or refund the items.
+   - **Release the stock Pier still holds.** Your Pier is older than v0.1.11, or the order went to another Pier. There, open the order under **Sales orders** and select **Cancel unshipped demand and release reservations**. Until then a backorder can claim the next stock you receive.
 
 This works for any paid order that has not been sent and has no refund yet. An unapproved parcel is dropped. Stall checks Pier first: if a parcel has left, or Pier does not answer, nothing changes. If part of the payment was already refunded, refund the rest in Stripe and then [record it](#settle-a-refund-made-in-stripe), which closes the order. The reason shows on the customer's order page. Once the refund went through, the customer gets [one email](#mail-about-refunds-cancellations-and-returns) with that reason, the amount and the day.
 
@@ -79,7 +89,7 @@ If you refund a payment in Stripe's own dashboard, Stall notices within a few mi
 
 1. Open the order. If the refund was for goods, enter how many of each. Their price, with the sales tax added at checkout, must equal what Stripe paid back. Leave them at 0 for goodwill, postage or part of a price.
 2. Enter the **Reason for the refund** and select **Record the refund from Stripe**. Only an owner or administrator can. No money and no stock moves: goods that come back need a return, or a count in Pier.
-3. Stall reads the payment's refunds from Stripe and records those the order does not have. A refund you had prepared but not approved is dropped, so look again at what is still owed. If nothing was sent and the whole payment went back, the order closes as **canceled**. Release its stock in Pier, as in step 3 above.
+3. Stall reads the payment's refunds from Stripe and records those the order does not have. A refund you had prepared but not approved is dropped, so look again at what is still owed. If nothing was sent and the whole payment went back, the order closes as **canceled** and Pier gets its stock back, as in step 3 above.
 
 Reports, exports and the sales tools subtract the refund from the moment Stall sees it. Each minute Stall reads the newest 100 refunds of your Stripe account, and 100 older ones in turn, back to 90 days. For one it has not seen, open **More actions → Record a refund made in Stripe**.
 
@@ -101,7 +111,7 @@ A customer can dispute a payment with their bank, and the bank then takes the mo
 
 1. Answer the dispute in Stripe before the date Stripe names.
 2. If you win, the order continues by itself.
-3. If you lose, the order says **Bank dispute lost**. Open it, enter a reason and select **Record the refund from Stripe**. No money moves and the customer gets no email.
+3. If you lose, the order says **Bank dispute lost**. Open it, enter a reason and select **Record the refund from Stripe**. No money moves and the customer gets no email. If only part of the order was sent, the rest stays here: release it in Pier.
 
 An inquiry that has not taken any money does not stop the order. Goods that already left cannot be called back. A restricted Stripe key must be able to read disputes. Without that right Stall works as before, but does not notice a dispute.
 
