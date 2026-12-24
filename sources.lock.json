@@ -204,7 +204,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "cec80b051c45e529dd65505b030ee41da5a1ae48e7f865ef15931152eaca6c22",
+      "sha256": "4ddfeea23a7e9e1ad2d160dc0d79af1d31f99a0cccf8e53c11c33067ed976c36",
       "executable": false
     },
     "AGENTS.md": {
@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "a5ec05af630c1aec0f71df014c4fcb7e0d9e3daffa530004f499ee7e41a00ecb",
+      "sha256": "6db4fe5a4f8fda38f2d1bc8e99734cdb9248e14ca4cae43d2165db5b3cf46fbd",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -1052,7 +1052,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "c8a181337fb30a49e54f6c4fb1e337f9c267f65aeb88e2d8ffed24e0deaf462c",
+      "sha256": "251f711a697469e007fb8cb18d9b7fd81ff7fe5526a56588770d32e979e4ac36",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -4228,11 +4228,11 @@
       "executable": false
     },
     "src/stall/elsewhere-income.ts": {
-      "sha256": "0060e3bf59d210e5e4d34572c0695531ed6eb69e46d932595cd66e98854f93cf",
+      "sha256": "f692a257a1cc8601e35ba5adf094f47b999fa756cc2e17618f1e93db4f76bf81",
       "executable": false
     },
     "src/stall/elsewhere-pier.ts": {
-      "sha256": "8ade35aff30c425dfa4c95cd7cdda8c370fd0d220f21f16605c2fab6812a02f2",
+      "sha256": "ed07aaf946c442f8cb07ab8d17dfd989de32634ce2273cee1a5202d85d29e202",
       "executable": false
     },
     "src/stall/elsewhere.ts": {
