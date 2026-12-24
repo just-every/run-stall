@@ -110,7 +110,7 @@
     {
       "name": "stall.payout.read",
       "title": "Read one payout line by line",
-      "description": "Read one Stripe payout with every sale, refund, dispute and fee inside it, as Stripe's own objects. Give the whole answer unchanged to a bookkeeping tool, such as the stripe argument of pantry.payout.record. The lines always add up to the payout. No shopper or card details.",
+      "description": "Read one Stripe payout with every sale, refund, dispute and fee inside it, as Stripe's own objects. If Stall export covers these sales, record them first, then give the whole answer unchanged as the stripe argument of pantry.payout.record. For Pier or hand entries ask the bookkeeper to reconcile the payout. The lines always add up to the payout. No shopper or card details.",
       "scope": "payouts:read",
       "readOnly": true,
       "classes": ["standard"],
@@ -164,7 +164,7 @@
     {
       "name": "stall.sale.elsewhere",
       "title": "Take a sale made in another place off the shelf",
-      "description": "Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once all of it left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names. With income:elsewhere as well, give paidCents for each item and shippingCents, so the books get what the buyer paid, and currency when it is not this shop's. If you do not know them, record the sale now and use stall.sale.income later. income says what the books have, what Pier may enter instead and what to do next: read it every time.",
+      "description": "Record goods sold on Etsy, at a market or anywhere but this shop, by place, that place's order number (a market has its date) and SKUs, so nobody here can buy them. Pier sets them aside; add sent once all of it left. Repeating a sale changes nothing. left is the most other places may offer. No buyer names. With income:elsewhere as well, give paidCents for each item and shippingCents, and currency when it is not this shop's. If you do not know them, record the goods now. Check Pantry before adding amounts with stall.sale.income. Read income.next every time. Stall cannot confirm what Pantry has.",
       "scope": "stock:elsewhere",
       "readOnly": false,
       "classes": ["standard"],
@@ -173,7 +173,7 @@
     {
       "name": "stall.sale.income",
       "title": "State what a buyer paid in another place",
-      "description": "State what the buyer paid for a sale recorded with stall.sale.elsewhere, by the same place and order number: paidCents for every item, shippingCents, and currency when it is not this shop's. Convert nothing. refundedCents is all money given back so far; goods that come back are recorded in Pier. The stock stays as it is. Ask first whether this income is in the books already. Amounts are recorded once. income says what the books have, what Pier may enter instead and what to do next: read it every time.",
+      "description": "State what the buyer paid for a sale recorded with stall.sale.elsewhere, by the same place and order number: paidCents for every item, shippingCents, and currency when it is not this shop's. Convert nothing. refundedCents is all money given back so far; goods that come back are recorded in Pier. The stock stays as it is. Before entry or Skip, search Pantry by the first 18 characters of the Pier order ID and check invoices and credits across all parcels. Amounts are recorded once. Read income.next every time. Stall cannot confirm what Pantry has.",
       "scope": "income:elsewhere",
       "readOnly": false,
       "classes": ["standard"],
@@ -191,7 +191,7 @@
     {
       "name": "stall.sales.export",
       "title": "Export sales and refunds for bookkeeping",
-      "description": "List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. Sales made in other places are included. leftOut names records that are not money, not final or miss their amount, with what to do. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details.",
+      "description": "List each sale and refund with goods, postage and the tax inside each line, in the smallest unit of its own currency, ready for a bookkeeping tool. Includes outside sales. Prefer Stall export from the start, even for USD checkout. Pier can miss postage or refunds and credit goods without a refund. Check whole days for hand entries and Pier invoices before switching. On the export route record sales first in matching books with pantry.sales.record and again after refunds. Never book the same money manually or through Pier. leftOut names records that are not money, not final or miss their amount, with what to do. Use inclusive shop dates from and to (YYYY-MM-DD), or omit both for the last 30 days. Repeat with next as cursor until next is null. No customer details.",
       "scope": "sales:export",
       "readOnly": true,
       "classes": ["standard"],

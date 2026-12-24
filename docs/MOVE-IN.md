@@ -211,58 +211,71 @@ counts agree only while someone corrects them:
 
 #### Books when you sell in two places
 
-Every sale in the other place must reach your books once, at what its buyer paid you. This
-holds for every other shop, a market and a counter. Choose who enters it before the first
-sale: in Pier under **Books**, **Paid Stall sales**.
+**Use Stall's sales export from the first sale**, including checkout here in US dollars.
+In Pier choose **Books → Paid Stall sales → Entered from Stall's sales export**. Pier
+still handles stock and cost. Choose one way to enter income for both this shop and
+sales your agent records elsewhere. A sale showing in Stall need not be in Pantry yet.
 
-- **Entered from Stall's sales export.** You or your agent carry `stall.sales.export` to the
-  books. It lists goods and postage of each sale in the currency its buyer paid in. Choose
-  this if you or the other place sell in another currency than US dollars.
-- **Pier enters each sale when its parcel leaves.** Pier enters the goods, and you enter the
-  postage. Never record the export as well, or every sale is in the books twice.
+**Before changing over**, choose the first whole day in the shop's time zone with your
+bookkeeper. For every day you plan to export, check all orders for hand entries,
+earlier Pier invoices and credits. Include parcels still waiting to be priced or sent.
+Keep older orders and their later refunds together on their original route. If a day
+mixes routes, stop and reconcile it before recording anything. Changing the setting
+cannot undo an invoice.
 
-Before the first sale and after:
+##### Find the sale before entering a price or choosing Skip
 
-- **Earlier sales.** Do not give amounts for sales that are in your books already, by hand or
-  from the other shop's own reports. Tell your agent from which order number on it should.
-- **The agent's right.** Taking goods off the shelf and stating money are two rights. Add
-  `income:elsewhere` to the agent's grant if it may state amounts. Without it the goods still
-  come off, and you enter the income.
-- **A missing amount.** The export names the sale until somebody gives the amount. If Pier
-  enters the sales, one without a price waits in Pier for **Price this order**.
-- **Money back and goods back** are two steps. Tell your agent how much the buyer got back. Take
-  the parcel in at Pier. If Pier enters your sales, it credits goods that came back at its own
-  price, and nothing when only money went back: enter that yourself.
-- **Figures without these sales.** Stall's Reports, the money in the morning list, sales by
-  code and the payout comparison show this shop's own orders only. For the whole business
-  read your books.
+1. Open the order in Pier. Search Pantry invoices for the first 18 characters of the
+   Pier order ID. Check the `PIER-INV-` invoices and the note `Your order Etsy 3344556677`
+   using your own place and number. Look for hand entries too. For checkout search
+   the first 18 characters of the Stall order ID. For an outside sale also look up the
+   export's `E-` number. Confirm the full order before acting on a match.
+2. Open the matching invoices and check existing credits against them. Two parcels
+   are one order. Wait for the last parcel and Pier's next sync before settling a
+   difference. Add all the invoices and subtract all credits once. Compare with what
+   the buyer paid for goods and postage less money actually returned, in the same currency.
+3. If it balances, leave the money alone. **Never price an order you already entered.**
+   An AUD 22 Etsy sale entered by hand and then priced in Pier became AUD 44.
+   If a credit already covers the extra AUD 22, another would reduce the sale to zero.
+   Have your bookkeeper correct only the remaining difference. Never void an invoice
+   named by a credit. Check again after the next sync and any return.
 
-##### When the other place pays in another currency
+##### Entered from Stall's sales export
 
-Pier v0.1.11 enters prices in US dollars only and does not say when it used its own list
-price instead. Example: Etsy order 3344556677 sold for AUD 22.00 and AUD 4.50 postage, and
-the item costs USD 24.50 in Pier's price list. If Pier enters your sales, it posts 24.50. No
-list price at all is safer to spot: then nothing is posted, and the invoice waits in Pier.
-With the export, the sale is listed as AUD 26.50 in both cases. Books kept in Australian
-dollars take it. Books kept in US dollars refuse it, and you enter it by hand.
+Have your agent [record the export](agents.md#carry-sales-to-a-bookkeeping-tool) first
+in Pantry books kept in the sale's currency. Check that the sale arrived before recording
+refunds. Record the export again after each refund, including its day. Never enter the
+same money by hand or price it in Pier. If Pier still offers **Skip**, use it only
+after verifying the whole order in Pantry. If the books reject the currency or you cannot
+confirm an entry, stop and ask your bookkeeper. Do not guess an exchange rate.
 
-To check a sale and correct it once when Pier has entered it:
+If the amount is unknown, tell your agent what sold straight away to take it off the
+shelf. The export names it under `leftOut`. Check Pantry first. If still unbooked,
+confirm the amount, currency and postage from the original order and have an agent
+with `income:elsewhere` add them. Check the original day again. Never guess, enter
+zero or choose **Skip** because a price is missing.
 
-1. In Pier, open the sales order with the place and number and count its parcels. Wait until
-   the last one has left.
-2. In your books, look for invoices with the note `Your order Etsy 3344556677`. There is one
-   for each parcel, and its number starts with `PIER-INV-`. Add them up. Three pieces sold
-   for AUD 50.00 and sent in two parcels stand there as 24.50 and 49.00, together 73.50.
-3. If your books are in Australian dollars, credit the difference on the last invoice, here
-   23.50. If they are in US dollars, credit all of these invoices in full and enter one
-   invoice in Australian dollars with the exchange rate you use for that day. Stall and Pier
-   know no rate, and your agent must not make one up.
-4. Enter the postage, with the place and number in the note.
-5. After Pier has next sent its records, add up once more. The total must not have changed.
-   If goods come back later, Pier credits its own price: compare again.
+##### Pier enters each sale when its parcel leaves
 
-If an invoice waits for a price in Pier, do not type the Australian amount there. Pier would
-read it as US dollars. Enter the sale in your books by hand.
+If this is how the order started, **do not record the export too**. Check what Pier
+actually posted, including every parcel. For an unbooked order use **Price this order**
+only if Pier explicitly supports the sale currency and shows the right amount. Use
+**Skip** only if your Pier offers it and you have verified the entire sale in Pantry.
+If neither is safe, leave the order waiting for your bookkeeper.
+
+- Pier v0.1.11 can silently use its USD list price. An AUD 22 cup can appear as 24.50
+  from a USD 24.50 price list. With no price the order can wait. Never type AUD as USD.
+  The export would list AUD 26.50 for that cup with AUD 4.50 postage.
+- With the Pier v0.1.12 candidate, check whether your installation lets you price
+  in the actual currency or skip an already booked order. Do not assume either option.
+  Even on USD checkout, automatic entries missed postage and refunds without goods.
+  Pier also credited returned goods when no money went back. For example, USD 20 in
+  goods plus USD 5 postage less a USD 3 refund leaves USD 22 to account for, even if
+  no parcel came back. A return without that refund leaves USD 25.
+
+Record goods back in Pier and tell your agent separately how much money went back.
+For outside sales use the total refunded so far. Stall's Reports, morning totals, sales
+by code and payout comparison omit outside sales. Read the books for the whole business.
 
 ### What does not come across
 
@@ -467,9 +480,8 @@ good. `report.json` lists where Etsy's count and the shelf differ on the first d
   or a shop counter works the same way, with its date as the number.
 - What the buyer paid is what your books need, before Etsy's fees and without the sales tax
   that Etsy collects itself. [Who enters it](agents.md#income-of-a-sale-made-in-another-place)
-  is your choice in Pier's **Books**: Pier, or Stall's sales export. A sale without its amount
-  is named in that export until you give it. If Etsy pays you in another currency than US
-  dollars, choose the export and read
+  depends on the setting in Pier's **Books**. A sale without its amount
+  is named in that export until you give it. Prefer the export from the first sale. Read
   [Books when you sell in two places](#books-when-you-sell-in-two-places).
 - Once a week, send your agent Etsy's monthly statement (**Finances**), and after the
   end of a month that month's once more. It lists every order number, so the agent
@@ -478,8 +490,10 @@ good. `report.json` lists where Etsy's count and the shelf differ on the first d
   `income:elsewhere` for the amounts. The personal
   credential of a standalone shop only reads. Then, or without an agent, enter a sales
   order in Pier for one customer such as "Etsy sales", with `Etsy` and the order number
-  as its PO. Name the warehouse, or nothing is set aside. Enter the price the buyer paid:
-  Pier enters this sale in your books itself, also when Stall's export enters the others.
+  as its PO. Name the warehouse, or nothing is set aside. A direct Pier
+  order stays out of Stall's export. [Check Pantry first](#books-when-you-sell-in-two-places)
+  and confirm the currency before pricing it. Pier can invoice it even when Stall's
+  export covers the other orders.
   Dispatch it when the parcel goes. An agent with Pier's own tools follows
   [these steps](#record-an-etsy-sale-as-an-agent).
 - After every sale here or at a market, lower the quantity on Etsy to what is left.
@@ -525,7 +539,9 @@ you sold only here.
 Use these steps only when no agent can call
 [`stall.sale.elsewhere`](agents.md#record-a-sale-made-in-another-place), and never
 both for one sale. These are Pier's tools, not Stall's. They need the scopes
-`pier:read` and `pier:write` at Pier. Etsy's order number is `3141592653` in this example.
+`pier:read` and `pier:write` at Pier. In this example Etsy order `3141592653` is
+unbooked and the owner has confirmed USD 40 in a USD order. Check Pantry and the
+currency with the owner before using a price.
 
 1. `pier.stock.read` with `{"sku":"VASE"}`. Keep the item's `id` and the name of
    the warehouse that has the piece, under `locations`.

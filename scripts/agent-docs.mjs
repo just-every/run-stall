@@ -209,7 +209,7 @@ leave the amounts out: the goods come off the shelf all the same.
 - \`paidCents\` is what the buyer paid the seller for all pieces of that item together, after
   discounts and before the fees of that place. \`shippingCents\` is the postage they paid. Leave
   out sales tax that the place collects and pays itself. If you do not know the amounts, do
-  not guess: record the sale without them, ask, and state them with \`stall.sale.income\`.
+  not guess. Record the goods and check Pantry with the owner before adding amounts.
   See [Income of a sale made in another place](#income-of-a-sale-made-in-another-place).
 - Place and number identify the sale. If the owner tells you twice, call again: the answer
   says \`alreadyRecorded\` and nothing changes. Capital letters make no difference.
@@ -251,17 +251,16 @@ leave the amounts out: the goods come off the shelf all the same.
 
 #### Income of a sale made in another place
 
-Pier always enters what the goods cost. Who enters the income is the owner's choice under
-**Paid Stall sales** in Pier's **Books**, the same for these sales as for this shop's own:
+Ask the owner which route covers this order under **Books → Paid Stall sales** in
+Pier. It covers checkout and outside sales recorded through Stall. Pier handles stock
+and cost on either route. Stall cannot see what Pantry has booked.
 
-- **Entered from Stall's sales export**: the income is in \`stall.sales.export\` and nowhere
-  else. Pier enters none, so a sale without its amount is missing from the books until you
-  give it. The export names each one in \`leftOut\`.
-- **Pier enters each sale when its parcel leaves**: Pier enters the \`paidCents\` you gave with
-  the first call, one invoice for each parcel, with the note \`Your order Etsy 3344556677\`. The
-  postage is not in it, as for this shop's own orders, so the owner enters that by hand. Do not
-  record the export then: every sale would stand in the books twice, and Pier cannot notice
-  that for these sales.
+- Prefer **Entered from Stall's sales export** from the first sale, even in USD.
+  [Record the export](#carry-sales-to-a-bookkeeping-tool) first in matching books and
+  again after refunds. Never enter the same money manually or price the order in Pier.
+- **Pier enters each sale when its parcel leaves** can create several invoices for
+  one sale. Never record the export over them. [Check the whole order](#when-pier-enters-another-amount)
+  before any entry, pricing or **Skip**.
 
 Stating and reading these amounts is a grant of its own, \`income:elsewhere\`. No key that takes
 goods off the shelf has it until the owner adds it. A call with an amount and without the grant
@@ -272,73 +271,53 @@ give the amounts in \`stall.sale.elsewhere\`, or later for a sale that is record
 {"name":"stall.sale.income","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","paidCents":3000}],"shippingCents":450,"idempotency_key":"<fresh UUID>"}}
 \`\`\`
 
-\`income\` in each answer says what is recorded, on which \`date\` the export lists it, what Pier
-keeps for the goods (\`pierGoodsCents\` in \`pierCurrency\`, null when it has no price) and what to
-do \`next\`. Read \`next\` every time and tell the owner what it says.
+\`income\` says what Stall recorded and the sale's export \`date\`. \`pierGoodsCents\`
+is what Pier shows in \`pierCurrency\`. Null means a missing price. An absent field
+does not establish any price. Neither is proof of payment. Read \`next\` every time.
 
-- Give the amount with the first call when you can. Pier saves its price then and never changes
-  it. Without an amount it takes its own price list, or no price when the list has none.
-- Before you add an amount later, ask the owner whether that income is in the books already,
-  entered by hand or by Pier. If so, leave it, although the export goes on naming it. This
-  holds for every sale recorded before v0.1.23. The export lists the sale on the day it was
-  first recorded. If you carried that day to the books before, read it again. A day from before
-  the owner changed Pier's Books to the export stays with Pier. For money that goes back on a
-  sale whose income was entered by hand, enter the refund by hand too.
-- Only if Pier enters the sales, compare \`pierGoodsCents\` with what the buyer paid. If it is null,
-  the owner opens the order in Pier and selects **Price this order**, and the invoice follows.
-  If it differs, correct the books once, as below.
-- Amounts are recorded once. \`ELSEWHERE_AMOUNT\` means that this sale already has others, which
-  may be in the books, or that you gave them for some items only. If the first ones were
-  wrong, the owner corrects that sale in the books. \`ELSEWHERE_UNKNOWN\` means that no such sale
-  was recorded: check the place and number.
-- \`refundedCents\` is all the money given back to the buyer so far, in the currency of the sale.
-  Giving the same number twice is one refund. A higher number adds the difference, on the day
-  you give it. Money and goods are two things: a parcel that comes back is recorded in Pier,
-  where it returns to the shelf and takes its cost back. If Pier enters the sales, it also
-  credits those goods at its own price, and nothing for money you gave back without a parcel.
-  With the export, Pier credits nothing, and \`refundedCents\` is the whole refund.
-- The fees of that place are not in these amounts. They belong with its payout. The export
-  gives that place's order number as \`payment.reference\`, so the payout can be compared with it.
-- \`stall.sales.reconcile\`, \`stall.sales.by_code\`, the money in \`stall.work.list\` and the
-  owner's Reports leave these sales out. Only \`stall.sales.export\` has them.
+- If the payment is unknown, record the goods now without amounts. Leave the sale in
+  \`leftOut\` while you check Pantry with the owner, including sales from before v0.1.23.
+  Never infer payment from a list price, send zero as a placeholder or skip the order.
+  If already booked, leave it with the owner. Otherwise confirm the payment from the
+  original sale and use \`stall.sale.income\` with every SKU, postage and the actual
+  currency. Check the original day again. Adding amounts later does not reprice Pier.
+- \`ELSEWHERE_AMOUNT\` means incomplete or conflicting amounts. Check the first amounts
+  with the owner. They cannot be replaced here. For \`ELSEWHERE_UNKNOWN\`, check the
+  place, order number and whether Pier confirmed the original sale.
+- \`refundedCents\` is the total given back so far in the sale currency. Repeating it
+  adds nothing. An increase lists the difference on the day you report it. A person
+  records goods back in Pier separately. On the Pier route, a return can generate a
+  credit without a refund, and a refund without goods can leave no credit. Compare both
+  records before correcting a difference. Confirm actual refunds even on cancellation.
+- Keep fees with the payout. \`payment.reference\` is the order number in the other
+  place. Only \`stall.sales.export\` includes these sales. Reports, \`stall.work.list\`
+  money, \`stall.sales.by_code\` and \`stall.sales.reconcile\` leave them out.
 
 #### When Pier enters another amount
 
-Pier v0.1.11 takes prices in US dollars. For a sale in another currency Stall sends it no
-amount, and Pier puts its own list price on the order. Its invoice then carries that number
-without a warning, and without saying that it is in dollars. Nothing in Stall converts a
-currency. When the place paid in another currency than this shop's, give \`currency\`.
+1. **Look in Pantry first.** Search for the first 18 characters of the Pier order ID,
+   the note \`Your order Etsy 3344556677\` with the actual place and number, and any hand
+   entries. Also check the export's \`number\` (first 18 characters of the sale ID,
+   starting with \`E-\` for outside sales). Check all \`PIER-INV-\` invoices for the order
+   and existing credits, including any posted after a return. Verify the full order
+   on a match. If you cannot check Pantry, have the owner do it before proceeding.
+2. \`parcels\` counts shipments. They are **one order**. Wait for all parcels and Pier's
+   sync before correcting it. Sum all matching invoices less credits and compare with
+   goods plus postage less actual refunds in the same currency. Include earlier corrections.
+   Check again after sync or a return. Never void an invoice named by a credit.
+3. If the whole sale is booked, never price it again. Use **Skip** for a waiting entry
+   only if supported and the owner verifies coverage of the whole order. One AUD 22
+   Etsy sale entered manually and then priced in Pier became AUD 44. An existing AUD 22
+   credit would already bring it back to AUD 22. Have the bookkeeper correct only
+   the outstanding difference. Do not re-enter the sale.
+4. On the Pier route the owner can use **Price this order** only for an unbooked
+   sale with a confirmed amount and the correct currency shown in Pier. Otherwise
+   leave it waiting. Never invent an exchange rate.
 
-Etsy paid AUD 22.00 for a cup and AUD 4.50 for postage. Pier's price list says USD 24.50:
-
-| In the books | Pier enters the sales | Entered from the export |
-| --- | --- | --- |
-| Pier has a list price | 24.50, posted. Nothing says it is wrong | AUD 26.50 |
-| Pier has no list price | Nothing. The invoice waits in Pier for a price | AUD 26.50 |
-| Books kept in US dollars | As above | Refused, because it is in AUD. The owner enters it by hand |
-
-If you sell in another currency than US dollars, have the owner choose **Entered from Stall's
-sales export**. Where Pier has entered a wrong amount already, correct it once:
-
-1. Wait until every parcel has left and Pier has sent its records to the books. An order that
-   left in two parcels has two invoices. Neither is wrong by itself.
-2. In Pantry find every invoice whose note is \`Your order\` with the place and number. Their
-   numbers start with \`PIER-INV-\`. Check that there are as many as \`parcels\` says, and add
-   them up.
-3. Compare the sum with what the buyer paid for the goods. In books kept in the currency of the
-   sale, credit the difference with \`pantry.credit.issue\`, or bill what is missing to the same
-   customer with \`pantry.invoice.issue\`. In books kept in another currency, credit those
-   invoices in full, and bill the sale once in its own currency, at the rate the owner gives.
-4. Bill the postage. Write the place and number on everything you enter.
-5. Let Pier send its records again and look once more. The total must stay as it is. Do not
-   correct it a second time.
-
-If Pier shows no price, do not type an amount in another currency there. Pier takes it as
-dollars. Enter the sale in Pantry by hand and leave Pier's line waiting.
-
-If goods of a corrected sale come back later, Pier credits its own price again and not the
-corrected one. Compare the sum of all invoices and credits with what the buyer kept paying for,
-and correct the difference once more.
+Pier v0.1.11 can post its USD list price without warning. An AUD 22 cup can appear as
+24.50 from a USD 24.50 list, or wait if there is no price. Do not type AUD as USD.
+With AUD 4.50 postage the export gives AUD 26.50. Use the Pier v0.1.12 candidate's
+currency or **Skip** options only if the installed Pier supports them.
 
 ## Prepare a product
 
@@ -652,7 +631,7 @@ Before you go back:
 - Have the owner answer every request that waits. In the older version a yes to
   \`stall.sale.income\`, or to a sale with amounts, runs nothing and uses the request up. Ask
   again with a new \`idempotency_key\` after coming forward.
-- If Pier enters nothing because the income comes from Stall's sales export, carry
+- Only for days covered by the [export route](#carry-sales-to-a-bookkeeping-tool), carry
   \`stall.sales.export\` to the books up to today. The older version leaves the sales made in
   other places out of it without a word.
 - If Pier's answer to a call with amounts was lost, repeat that call first. The older version
@@ -663,7 +642,8 @@ Before you go back:
 The older version refuses \`paidCents\`, \`shippingCents\`, \`refundedCents\` and \`currency\`, and
 does not know \`stall.sale.income\`. Record further sales there without amounts. It keeps the
 amounts it does not show, and after coming forward the export lists all of them again with the
-same numbers, so the books take none twice. State the amounts of the sales made meanwhile then.
+same numbers. Check Pantry for hand entries, Pier invoices and credits before adding
+amounts for sales made meanwhile or recording any export day again.
 
 Going back from v0.1.22 to v0.1.21 changes no data by itself, and there is no migration.
 Before you go back:
@@ -908,15 +888,29 @@ Request \`sales:export\`. \`stall.sales.export\` lists each sale and each refund
 {"name":"stall.sales.export","arguments":{"from":"2026-12-01","to":"2026-12-31"}}
 \`\`\`
 
-If the shop keeps its stock in Pier v0.1.10 or later, the owner first chooses
-**Entered from Stall's sales export** in Pier's **Books**. Otherwise Pier and this export
-both enter the same sales, and they stand in the books twice.
+Prefer **Entered from Stall's sales export** in Pier's **Books → Paid Stall sales**
+from the first checkout. Even for USD, automatic sales in the Pier v0.1.12 candidate
+missed postage and refunds without goods, and credited returned goods without a
+refund. USD 20 goods plus USD 5 postage less USD 3 refunded leaves USD 22 even
+without a return. A return without that refund leaves USD 25. Record the physical
+return in Pier separately.
 
-1. Give the whole answer, unchanged, to the bookkeeping tool, such as Pantry's
-   \`pantry.sales.record\`. Do not add, round or convert anything.
-2. If \`next\` is not null, call again with the same \`from\` and \`to\` and \`next\` as
-   \`cursor\`. Record that page too. Stop when \`next\` is null.
-3. Tell the owner what is in \`leftOut\`.
+**Before switching**, agree on a first whole shop day with the owner. Check every
+day to be exported, across all pages and channels, for hand entries, prior Pier invoices,
+credits and pending parcels. Search Pantry by the first 18 characters of the Stall
+order ID for checkout and [check outside sales too](#when-pier-enters-another-amount).
+Keep older orders and subsequent refunds on their original route. Stop for the
+bookkeeper on mixed days, uncertain matches or currency mismatches. Reading the
+export is safe. Recording it over Pier or manual entries can duplicate income.
+
+1. On the export route, record sales first in matching currency books. Pass each
+   whole page unchanged to \`pantry.sales.record\`. Never enter the same money by hand,
+   price it in Pier, round or convert it.
+2. Follow \`next\` as \`cursor\` with the same dates until null. Check Pantry for the
+   invoices and report \`leftOut\` to the owner.
+3. After refunds, record the export again for the refund days. Verify the original
+   sale first, even if it falls in an earlier period. Check the existing credits
+   against \`saleNumber\`. A return by itself does not prove a refund.
 
 A page holds up to 25 records in order of date, then ID. A repeated call gives the same
 page while the records are unchanged. \`id\` and \`number\` never change, so a page
@@ -969,9 +963,11 @@ download a file. First list the payouts, then read each one whose \`status\` is 
 {"name":"stall.payout.read","arguments":{"payoutId":"po_1ABC"}}
 \`\`\`
 
-Give the whole answer of \`stall.payout.read\`, unchanged, to the bookkeeping tool. In
-Pantry it is the \`stripe\` argument of \`pantry.payout.record\`. Record the sales first with
-\`stall.sales.export\`, because Pantry finds each sale by its payment ID.
+If the export covers these sales, [record it first](#carry-sales-to-a-bookkeeping-tool).
+Pantry matches sales by payment ID. Then give the whole answer of \`stall.payout.read\`
+unchanged as the \`stripe\` argument of \`pantry.payout.record\`. If Pier or a person
+booked the sales, have the bookkeeper reconcile the payout. Never record the export
+over those entries to get a match.
 
 - Amounts are Stripe's own whole numbers in the smallest unit of \`currency\`. \`net\` of all
   lines adds up to \`amount\` of the payout. If it does not, the read is refused with

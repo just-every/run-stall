@@ -106,28 +106,43 @@ type AnswerAbout = { po: string; parcels: number; before: boolean; late: boolean
 export async function incomeAnswer(db: D1Database, income: Income | undefined, order: SoldOrder, { po, parcels, before, late, amounts }: AnswerAbout) {
  const date = localParts(Date.parse(income?.at ?? order.createdAt ?? new Date().toISOString()), await businessTimeZone(db)).date
  const pier = pierGoodsCents(order), pierCurrency = order.currency ?? 'USD', currency = income?.currency.toUpperCase() ?? currencyCode, other = pierCurrency !== currency
- const missing = 'Nobody has said what the buyer paid, so this income is missing from stall.sales.export.'
- if (!amounts) return { recorded: !!income, currency, date, parcels, next: [income ? 'What the buyer paid is recorded for the books.' : missing,
-  !income && typeof pier === 'number' ? `Pier put its own list price in ${pierCurrency} on this order, and may enter that in the books.` : '',
-  `This key neither states nor reads amounts: that needs ${incomeScope}. ${income ? 'If money went back to the buyer, tell the owner.' : 'Tell the owner, so that what the buyer paid is stated with stall.sale.income.'}`].filter(Boolean).join(' ') }
+ // Neither a price in Pier nor an amount saved here proves that Pantry has the sale.
+ const missing = 'Nobody has said what the buyer paid. Check leftOut in stall.sales.export.'
+ if (!amounts) return { recorded: !!income, currency, date, parcels, next: [
+  income ? 'Stall has the amounts.' : missing,
+  `This key neither states nor reads amounts. That needs ${incomeScope}.`,
+  'Ask the owner to search Pantry by the first eighteen characters of the Pier order ID and check invoices, hand entries and credits before pricing, entry or Skip. All parcels are one sale.',
+  income ? 'Report any money back to the owner.' : 'Have the owner verify any unbooked payment before an authorized agent uses stall.sale.income. Never guess from a list price.',
+ ].join(' ') }
  const inPier = pier === undefined ? {} : { pierGoodsCents: pier, pierCurrency }
- // Pier makes one invoice for each parcel, so only all of them together can be compared with what the buyer paid.
- const invoices = `${parcels > 1 ? `its ${parcels} invoices` : 'its invoice'} in the books by the note “Your order ${po}”${parcels > 1 ? ', one for each parcel, add them up' : ''}`, wait = 'wait until every parcel has left'
- const wrong = other && typeof pier === 'number' ? `Careful: this sale is in ${currency}, and Pier did not get its amount. Pier holds ${exact(pier, pierCurrency)} from its own price list. If Pier enters this shop’s sales, it books ${(pier / 100).toFixed(2)} for these goods without a warning. Then ${wait}, have the owner find ${invoices} and correct the sale once to what the buyer paid. Use no exchange rate that the owner did not give.` : ''
- if (!income) return { recorded: false, currency, date, parcels, ...inPier, next: [missing,
-  pier === null ? 'Pier has no price for it either.' : pier === undefined ? '' : other ? wrong : `Pier took ${exact(pier, pierCurrency)} from its price list, which may not be what the buyer paid.`,
-  before ? 'If the owner has booked this income already, leave it. If not, ask what the buyer paid' : 'Ask the owner what the buyer paid',
-  'and state it with stall.sale.income: paidCents for every item, and shippingCents for postage.'].filter(Boolean).join(' ') }
- const goods = goodsCents(income), back = backCents(income), next = [`stall.sales.export lists this income on ${date}.${late ? ' If you carried that day to the books before, read it again.' : ''}`,
-  `If the owner has Pier enter this shop’s sales instead, do not record the export as well.${income.shippingCents ? ' Pier enters the goods without the postage.' : ''}`]
- if (back) next.push('What went back to the buyer is listed on the day you recorded it. If Pier enters this shop’s sales, it credits only goods that came back, at its own price: the owner enters the rest by hand.')
- if (wrong) next.push(wrong)
- else if (pier === null) next.push(other ? `Pier has no price for this order and did not get the amount, because it is in ${currency}. It enters no income. Do not type the ${currency} amount in Pier, which takes it as ${pierCurrency}: if Pier enters this shop’s sales, the owner enters this one in the books by hand.`
-  : 'Pier has no price for this order: the owner opens it there and selects Price this order.')
- else if (pier !== undefined && pier !== goods) next.push(`Pier keeps ${exact(pier, pierCurrency)} for the goods and cannot change it. Only if Pier enters this shop’s sales: ${wait}, find ${invoices} and have ${exact(Math.abs(goods - pier), currency)} ${goods < pier ? 'credited' : 'billed on top'}, once.`)
- else if (pier === undefined && other) next.push(`Pier did not get the amount, because it is in ${currency}. If Pier enters this shop’s sales, have the owner find ${invoices} and compare with what the buyer paid.`)
- // Pier writes no currency in the books. Only a shop that sells in the same one can expect books in it.
- if (!other && pierCurrency !== currencyCode && typeof pier === 'number') next.push(`If Pier enters this shop’s sales, it books ${(pier / 100).toFixed(2)} without saying ${pierCurrency}: have the owner correct that once if the books are in another currency.`)
+ const check = [
+  `First search Pantry for “${order.id.slice(0, 18)}” (first 18 characters of the Pier order ID), “Your order ${po}” and the export’s E- number.`,
+  'Verify invoices, hand entries and existing credits before entry, pricing or Skip.',
+  parcels > 1 ? `These ${parcels} parcels are one order.` : 'Split parcels count as one order.',
+ ].join(' ')
+ if (!income) return { recorded: false, currency, date, parcels, ...inPier, next: [missing, check,
+  typeof pier === 'number' ? `Pier shows ${exact(pier, pierCurrency)}. A list price does not prove payment.` : '',
+  'Do not price, enter or skip an unknown sale.',
+  before ? 'If already booked, leave it with the owner.' : '',
+  'If unbooked, confirm payment with the owner and state it with stall.sale.income using paidCents for each item, shippingCents and currency.',
+  'Recheck the original day. Never record the export over a Pier or hand entry.',
+ ].filter(Boolean).join(' ') }
+ const goods = goodsCents(income), back = backCents(income)
+ const next = [`stall.sales.export lists this sale on ${date}.`]
+ if (other && typeof pier === 'number') next.push(`Careful, this sale is in ${currency}. Pier shows ${exact(pier, pierCurrency)}. Pier v0.1.11 can post its USD list price without a warning.`)
+ else if (pier === null) next.push('Pier has no price for this order.')
+ else if (pier === undefined) next.push('Verify the price and currency in Pier.')
+ else if (pier !== goods) next.push(`Pier shows ${exact(pier, pierCurrency)} for goods sold for ${exact(goods, currency)}.`)
+ if (other) next.push(`Do not type the ${currency} amount in Pier as ${pierCurrency}. Never invent an exchange rate.`)
+ else if (currency !== currencyCode) next.push(`Confirm that Pantry recorded the sale in ${currency} before comparing totals.`)
+ next.push(check,
+  'Check whole days for hand entries and prior Pier invoices before switching.',
+  `If using Stall export, ${late ? 'reread the original day and ' : ''}record it first with pantry.sales.record in matching ${currency} books and again after refunds. Never enter it by hand or price it in Pier.`,
+  'If Pier enters sales, do not record the export. Check for missing postage, refunds without goods and credits without refunds.')
+ if (pier === null || pier === undefined) next.push(
+  'On the Pier route, price only an unbooked order in its confirmed currency if supported. Use Skip only if offered (Pier v0.1.12 candidate) and the entire sale is verified in Pantry. If unsure, leave it waiting.')
+ next.push('After the last parcel and sync, compare invoices less credits with goods plus postage less refunds. Have the owner correct only the difference. Never void an invoice named by a credit.')
+ if (back) next.push('Recheck each refund day and any later returns.')
  if (canceledIn(order) && !back) next.push('Pier shows a cancellation. If the buyer got money back, say how much with stall.sale.income and refundedCents.')
  return { recorded: true, currency, goodsCents: goods, shippingCents: income.shippingCents, refundedCents: back, date, parcels, ...inPier, next: next.join(' ') }
 }
@@ -155,8 +170,8 @@ export async function elsewhereEntries(env: Bindings, dayOf: (at: string) => str
   const leftOut = (kind: 'sale' | 'refund', reason: string, on = at, part = ''): ElsewhereEntry => ({ key: `${dayOf(on)}_${id}${part}`, at: on, leftOut: { kind, id, reason: `${name}: ${reason}` } })
   if (!income?.at && !work?.providerId) return [leftOut('sale', 'Pier has not confirmed this sale. If it was made, repeat the same stall.sale.elsewhere call, then read this period again.')]
   if (!income) return [leftOut('sale', order?.cancelledAt && !order.lines.some(line => decimal(line.cancelled) < decimal(line.quantity))
-   ? 'Canceled in Pier, and nobody has said what the buyer paid. If the money went back, there is nothing to book.'
-   : 'Nobody has said what the buyer paid. Unless its income is in the books already, state it with stall.sale.income, then read this period again.')]
+   ? 'Canceled in Pier. Confirm payment and refund with the owner. Search Pantry by the first 18 characters of the Pier order ID and check all invoices and credits before entry or Skip.'
+   : 'Nobody has said what the buyer paid. Check Pantry for the first 18 characters of the Pier order ID, hand entries and credits across all parcels before entry or Skip. If unbooked, confirm payment with the owner, state it with stall.sale.income and read this day again.')]
   const total = totalCents(income), currency = income.currency.toUpperCase(), number = id.slice(0, 18)
   if (!total) return [leftOut('sale', 'The buyer paid nothing.')]
   const lines: BookRecord['lines'] = [...income.items.map(({ name, quantity, cents }) => ({ kind: 'goods' as const, description: `${name}, sold at ${income.place}`, quantity, gross: cents })),
