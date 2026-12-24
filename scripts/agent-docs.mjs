@@ -115,7 +115,10 @@ morning, and again after each batch, with this call.
   subtract it, and \`stall.order.read\` shows it in \`refundedInStripe\`. A person still
   has to record it on the order and say what it was for. Until then Stall refuses to ship
   or refund the order with \`STRIPE_REFUND\`. Pass the step to the owner with its \`why\`.
-  Do not try another refund tool.
+  Do not try another refund tool. It is also a payment that the customer's bank took
+  back, with \`dispute\` in \`refundedInStripe\`. Stall then refuses with \`STRIPE_DISPUTE\`,
+  and \`why\` says whether the owner still has to answer the dispute in Stripe or has to
+  record a lost one.
 - \`record_tax\` is a paid order, or a refund, whose sales tax Stripe does not hold yet.
   \`why\` says who acts. When the tax can never be recorded, a person returns the whole
   payment, and \`amountCents\` is what the buyer is owed. When Stripe may hold it already,
@@ -178,10 +181,11 @@ Payments and refunds count in the period of their original order.
 such as a late bank transfer, and \`earlierSaleRefunds\` money this shop gave back in it.
 Add the first and take off the second when you say what the week kept.
 
-Card disputes are not in these figures. Stripe takes the disputed amount and a fee
-back at once, while the sale still counts here. Look for them in each payout of the
-week with \`stall.payout.read\`, and take them off. A dispute since the last payout
-shows only in Stripe, so ask the owner to look there.
+A card dispute that was lost is subtracted here like a refund. One that is still open is in
+\`refundsToRecordCents\` only, although Stripe took the disputed amount at once. Stripe's
+fee for a dispute is never in these figures. Look for it in each payout of the week with
+\`stall.payout.read\`, and take it off. If the owner's Stripe key may not read disputes,
+none of them is in these figures, so ask the owner to look in Stripe.
 
 [A worked week](../examples/shop-week/README.md) shows both calls on fifty orders.
 
@@ -737,7 +741,7 @@ same fields. Never present those figures as income.
   store credit and \`paidElsewhereNetCents\` in another shop. \`stripeNetCents\` is what
   Stripe collected less its refunds. What is left was paid to staff, such as cash. For what
   Stripe pays out for these orders, take \`pendingRefundsCents\` and \`paymentFeesCents\` off
-  \`stripeNetCents\`. Disputes are not in it.
+  \`stripeNetCents\`. An open dispute and Stripe's fees for disputes are not in it.
 - \`dispatchedUnits\` includes partial parcels and completed pickups.
   \`outstandingReservedUnits\` counts recorded reservations left after dispatch.
 

@@ -121,8 +121,8 @@ export function orderEntries(order: ReportOrder, dayOf: (at: string) => string):
   { number, payment: { provider, reference: payment.intentId ?? null }, total: order.totalCents }, barred)
  const unusable = (id: string, at: string, reason: string) => entry('refund', id, dayOf(at), at, null, {}, barred ?? reason)
  // Its goods are not known until a person records it, so it cannot be a line of the books yet.
- const toRecord = unrecordedRefunds(order).map(({ stripeId, amountCents, at }) => unusable(stripeId, at,
-  `${plainMoney(amountCents, order.currency)} was refunded in Stripe itself on order ${id} and nobody has recorded it there. Read this period again when a person has.`))
+ const toRecord = unrecordedRefunds(order).map(({ stripeId, amountCents, at, dispute }) => unusable(stripeId, at,
+  `${plainMoney(amountCents, order.currency)} was ${dispute ? 'taken back by the customer’s bank' : 'refunded in Stripe itself'} on order ${id} and nobody has recorded it there. Read this period again when a person has.`))
  return [sale, ...toRecord, ...order.refunds.flatMap((refund, index) => {
   if (refund.failedAt) return [unusable(refund.id, refund.failedAt,
    `This refund of ${plainMoney(refund.amountCents, order.currency)} on order ${id} was recorded as paid on ${dayOf(refund.startedAt ?? refund.failedAt)} and failed on this day. The money is back with the shop. If it is in your books, reverse it.`)]

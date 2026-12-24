@@ -75,7 +75,7 @@ If Stripe refuses the refund, no money moved and the order says so. Settle the c
 
 ## Settle a refund made in Stripe
 
-If you refund a payment in Stripe's own dashboard, Stall notices within a few minutes. The order says **Refunded in Stripe**, with the amount, and Stall refuses to ship it or refund more until you settle it.
+If you refund a payment in Stripe's own dashboard, Stall notices within a few minutes. The order says **Refunded in Stripe**, with the amount, and Stall refuses to ship it or refund more until you settle it. A shop restored from an archive treats a refund its former installation paid later in the same way.
 
 1. Open the order. If the refund was for goods, enter how many of each. Their price, with the sales tax added at checkout, must equal what Stripe paid back. Leave them at 0 for goodwill, postage or part of a price.
 2. Enter the **Reason for the refund** and select **Record the refund from Stripe**. Only an owner or administrator can. No money and no stock moves: goods that come back need a return, or a count in Pier.
@@ -94,6 +94,16 @@ A refund can fail days after Stripe took it, for example because the card was cl
 If a refund made in Stripe fails before you recorded it, the order shows that too. Decide whether it is still owed, then select **Clear the failed refund**.
 
 If Stripe Tax had taken the tax of that refund back, Stall has it counted again, because you kept the money. You do nothing for it unless the order says that its sales tax is still open.
+
+## When a bank takes a payment back
+
+A customer can dispute a payment with their bank, and the bank then takes the money back. Stall notices within a few minutes. The order says **Bank dispute open**, and nobody can send it, refund it or offer a replacement, your agent included.
+
+1. Answer the dispute in Stripe before the date Stripe names.
+2. If you win, the order continues by itself.
+3. If you lose, the order says **Bank dispute lost**. Open it, enter a reason and select **Record the refund from Stripe**. No money moves and the customer gets no email.
+
+An inquiry that has not taken any money does not stop the order. Goods that already left cannot be called back. A restricted Stripe key must be able to read disputes. Without that right Stall works as before, but does not notice a dispute.
 
 ## Refund one line
 

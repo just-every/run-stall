@@ -1,9 +1,10 @@
 import type { Bindings } from '../auth.server'
 import { operatorMail } from '../mail.server.mjs'
+import { mailsForAgents } from './customer-mail-rule'
 import { money } from './market'
 import type { Actor, CustomerNotice, Order, Refund } from './model'
 import { deliver, helpText, plainHtml } from './order-mail'
-import { stripeRefundLabel } from './payment-labels'
+import { disputeLabel, settledInStripe } from './payment-labels'
 import { businessTimeZone } from './preferences'
 import { orderNumber } from './source-orders'
 import type { Policy } from './returns/policy'
@@ -11,10 +12,11 @@ import { readOrder, saveOrder } from './store'
 
 type Told = Pick<CustomerNotice, 'id' | 'kind' | 'day' | 'amountCents'>
 /** One mail for each refund or accepted return, recorded in the same write as the event itself, so a stop
- * right after it loses no mail and a repeat adds no second one. What an agent did waits for a person. */
-export function queueNotice(order: Order, told: Told, heldForPerson = false): Order {
+ * right after it loses no mail and a repeat adds no second one. What an agent did waits for a person, unless the
+ * owner lets Stall write about it: `sendNotices` asks that again when the mail goes out. */
+export function queueNotice(order: Order, told: Told, agent?: 'may mail' | 'held'): Order {
  if (order.erasedAt || !order.customerEmail || order.customerNotices?.some(notice => notice.id === told.id)) return order
- return { ...order, customerNotices: [...order.customerNotices ?? [], { ...told, ...(heldForPerson ? { status: 'suppressed', byAgent: true } : { status: 'queued' }), at: new Date().toISOString() }] }
+ return { ...order, customerNotices: [...order.customerNotices ?? [], { ...told, status: agent === 'held' ? 'suppressed' : 'queued', ...(agent ? { byAgent: true } : {}), at: new Date().toISOString() }] }
 }
 
 /** The order with this refund on it. Once it is paid, its mail waits to go out and its request says so. A cancellation
@@ -22,9 +24,10 @@ export function queueNotice(order: Order, told: Told, heldForPerson = false): Or
 export function withRefund(env: Bindings, order: Order, refund: Refund): { order: Order; after: () => D1PreparedStatement[] } {
  const known = order.refunds.find(entry => entry.id === refund.id), next = { ...order, refunds: known ? order.refunds.map(entry => entry === known ? refund : entry) : [...order.refunds, refund] }
  if (refund.status !== 'succeeded' || known?.status === 'succeeded') return { order: next, after: () => [] }
- const at = new Date().toISOString(), day = refund.label === stripeRefundLabel ? refund.startedAt ?? at : at
+ const at = new Date().toISOString(), day = settledInStripe(refund) ? refund.startedAt ?? at : at
  return {
-  order: queueNotice(next, { id: refund.id, kind: refund.kind === 'cancellation' ? 'cancellation' : 'refund', day, amountCents: refund.amountCents }),
+  // The customer took a disputed payment back through their bank, so no mail promises them a refund.
+  order: refund.label === disputeLabel ? next : queueNotice(next, { id: refund.id, kind: refund.kind === 'cancellation' ? 'cancellation' : 'refund', day, amountCents: refund.amountCents }),
   // Without this the request keeps saying that no money has moved.
   after: () => refund.returnCaseId ? [env.DB.prepare('INSERT INTO st_return_events(id,case_id,at,text) SELECT ?,id,?,? FROM st_return_cases WHERE id=?')
    .bind(crypto.randomUUID(), at, `Refunded: ${money(refund.amountCents, order.currency)}.`, refund.returnCaseId)] : [],
@@ -111,7 +114,8 @@ export async function sendNotice(env: Bindings, order: Order, id: string, from: 
 /** The event is already recorded. Trouble with its mail must not read as trouble with the refund or the return. */
 export async function sendNotices(env: Bindings, order: Order): Promise<Order> {
  try {
-  for (const { id } of order.customerNotices?.filter(notice => notice.status === 'queued') ?? []) order = await sendNotice(env, order, id, 'queued')
+  for (const { id, byAgent } of order.customerNotices?.filter(notice => notice.status === 'queued') ?? [])
+   order = byAgent && !await mailsForAgents(env.DB) ? (await change(env, order, id, 'queued', { status: 'suppressed' })).order : await sendNotice(env, order, id, 'queued')
   return order
  } catch { return readOrder(env.DB, order.id) }
 }

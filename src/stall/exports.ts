@@ -1,6 +1,6 @@
 import { analyticsLabels } from './analytics/model'
 import { businessExtensions } from './business-extensions'
-import { staffPaymentLabel,staffRefundLabel,storeCreditRefundLabel,unrecordedRefundLabel } from './payment-labels'
+import { staffPaymentLabel,staffRefundLabel,storeCreditRefundLabel,unrecordedDisputeLabel,unrecordedRefundLabel } from './payment-labels'
 import { canceledOrder, fail, moneyBack, refundedCents, shopCurrency, type Approval, type Order, type ProductValue, type ShipmentLine, type Substitution } from './model'
 import { orders, products } from './store'
 import { productDetails } from './product-details'
@@ -88,7 +88,7 @@ function commercialOrder(order: Order) {
     approval: approved(refund.approval), startedAt: utc(refund.startedAt), failedAt: utc(refund.failedAt), lines: refund.lines.map(line => fields(line, ['sku', 'quantity'])) }
   }),
   // Made in Stripe itself and not recorded on the order yet.
-  stripeRefunds: order.stripeRefunds?.map(refund => fields(refund, ['stripeId', 'amountCents', 'at', 'pending', 'failed'])),
+  stripeRefunds: order.stripeRefunds?.map(refund => fields(refund, ['stripeId', 'amountCents', 'at', 'pending', 'failed', 'dispute'])),
  }
 }
 function customers(history: Order[]): Row[] {
@@ -177,8 +177,8 @@ export async function businessExport(db: D1Database, kind: string): Promise<Resp
   case 'lines': rows = history.flatMap(order => order.lines.map((line, index) => ({ orderId: order.id, lineNumber: index + 1,
    ...fields(line, ['sku', 'productSku', 'name', 'description', 'itemId', 'quantity', 'unitCents', 'addOnCents']), ...(line.variant ? { variant: line.variant } : {}), ...(line.personalization ? { personalization: line.personalization.map(answer => fields(answer, ['key', 'label', 'type', 'value', 'addOnCents'])) } : {}), lineTotalCents: line.quantity * line.unitCents, currency: order.currency }))); break
   case 'payments': rows = orderRecords.flatMap(order => order.payment ? [{ orderId: order.id, ...order.payment, amountCents: order.totalCents, currency: order.currency }] : []); break
-  case 'refunds': rows = orderRecords.flatMap(order => [...order.refunds, ...(order.stripeRefunds ?? []).map(({ stripeId, amountCents, at, pending, failed }) =>
-   ({ label: unrecordedRefundLabel, amountCents, status: failed ? 'failed' : pending ? 'pending' : 'succeeded', startedAt: at, stripeId, refusal: failed }))].map(refund => ({ orderId: order.id, currency: order.currency, ...refund }))); break
+  case 'refunds': rows = orderRecords.flatMap(order => [...order.refunds, ...(order.stripeRefunds ?? []).map(({ stripeId, amountCents, at, pending, failed, dispute }) =>
+   ({ label: dispute ? unrecordedDisputeLabel : unrecordedRefundLabel, amountCents, status: failed ? 'failed' : pending ? 'pending' : 'succeeded', startedAt: at, stripeId, refusal: failed }))].map(refund => ({ orderId: order.id, currency: order.currency, ...refund }))); break
   case 'shipments': rows = orderRecords.flatMap(order => order.shipment ? [{ orderId: order.id, ...order.shipment }] : []); break
   default: rows = reconciliationRecords
  }

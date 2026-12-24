@@ -6,13 +6,13 @@ import { analyticsTestOrder } from './analytics/test-mode'
 import { withConnections } from './connections'
 import { reminderMailEnabled } from './customers/recovery'
 import { addressChoice, addressLine, addressUndecided } from './address-change'
-import { asksPierAgain, canceledOrder, physicalLines, Problem, shortageDraft, unrecordedCents, unrecordedRefunds, type OpenTax, type Order } from './model'
+import { asksPierAgain, canceledOrder, disputeOf, physicalLines, Problem, shortageDraft, unrecordedCents, unrecordedRefunds, type OpenTax, type Order } from './model'
 import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { otherPlaces } from './elsewhere'
 import { catalogue, decimal, freeStock, pierConfigured, pierState, SCALE } from './pier'
 import { explainRefusal, sendableNotices } from './order-notices'
-import { stripeRefundLabel } from './payment-labels'
+import { settledInStripe } from './payment-labels'
 import { netLineCents } from './promotions/paid-values'
 import { refundValue } from './refund-values'
 import { routineGuards } from './returns/decide'
@@ -62,6 +62,10 @@ const shopperNote = 'The customer left a note or gift wish at checkout. Tell a p
 const soldOut = 'Someone else got these goods before this order was paid. Stall drafted the whole refund and no money has gone back. A person approves the refund on the order, or restocks in Pier and reconciles the order, which removes the draft, or agrees something else with the customer. Do not dispatch it.'
 const askingPier = 'This order is paid and Pier has not set its stock aside yet. Stall offers these pieces to nobody else and asks Pier again every minute. If it stays here, a person looks at the connection to Pier and reconciles the order in the desk.'
 const unrecordedRefund = 'Someone refunded this amount in Stripe itself. The customer gets it from Stripe and the sales totals already subtract it. The order does not say yet what it was for. The owner or an administrator opens the order, records the refund and names the goods if it was for goods. No stock has moved for it: goods that come back need a return. Do not draft another refund and do not dispatch the order.'
+const disputedPayment = {
+ open: 'The customer’s bank took this payment back, and the dispute is open in Stripe. A person answers it there, before the date Stripe names. Do not dispatch the order or draft a refund. If the shop wins, this step goes away by itself.',
+ lost: 'The customer’s bank took this payment back for good. The sales totals already subtract it. The owner or an administrator opens the order and records it. Do not draft a refund and do not dispatch the order.',
+}
 const failedInStripe = 'Someone refunded this amount in Stripe itself, and Stripe says it failed, so the customer does not have it. The sales totals no longer subtract it. Nobody recorded what it was for. The owner or an administrator decides whether it is still owed, and clears it on the order.'
 const failedAfterPaid = (code?: string) => `Stripe first reported this refund as paid and it failed later${code && code !== 'unknown' ? ` (${code})` : ''}. The money is back with the shop and the customer does not have it. A person prepares and approves a new refund on the order, or pays the customer another way. Do not tell the customer that the money is on its way.`
 type Kind = keyof typeof work
@@ -209,11 +213,11 @@ async function readWork(env: Bindings) {
  for (const order of paid.values()) {
   const cancellation = cancellations.get(order.id), started = fulfillmentStarted(order)
   const canceled = cancellation?.state === 'accepted' && !started
-  const outside = unrecordedCents(order)
+  const outside = unrecordedCents(order), dispute = disputeOf(order)
   const left = order.totalCents - outside - order.refunds.reduce((sum, entry) => sum + (entry.status === 'succeeded' ? entry.amountCents : 0), 0)
   if (outside) {
    // Until a person records it, no draft can be approved and nothing may be sent, so no other step on this order would work.
-   add('settle_refund', order, unrecordedRefunds(order)[0].at, { amountCents: outside, why: unrecordedRefund })
+   add('settle_refund', order, unrecordedRefunds(order)[0].at, { amountCents: outside, why: dispute ? disputedPayment[dispute] : unrecordedRefund })
    owe('goodsNotSent', order, canceled ? 0 : unsentCents(order, Math.max(0, left)))
    continue
   }
@@ -283,7 +287,7 @@ async function readWork(env: Bindings) {
    continue
   }
   // A person recorded a refund made in Stripe since this return was asked for. They have settled it.
-  if (order.refunds.some(entry => entry.label === stripeRefundLabel && entry.status === 'succeeded' && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
+  if (order.refunds.some(entry => settledInStripe(entry) && entry.status === 'succeeded' && !entry.returnCaseId && entry.startedAt! >= row.created_at)) continue
   const inspection = parseInspection(row.inspection), lines = inspection ? approvedQuantities(inspection) : []
   const open = order.refunds.filter(entry => !lapsed(order, entry))
   if (row.kind !== 'return' || open.some(entry => entry.returnCaseId === row.id || entry === unresolvedRefund({ ...order, refunds: open }))) continue

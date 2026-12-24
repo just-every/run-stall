@@ -27,12 +27,15 @@ export type Refund={kind?:RefundKind;returnCaseId?:string;taxTreatment?:'no_tax_
  refusal?:string;failedAt?:string;
  /** Stripe Tax took the tax of this refund out of the sale and, once the refund failed, put it back with this transaction. */
  taxRestoredId?:string}
-/** A refund Stripe holds for an order's payment that the order does not: someone made it in Stripe itself.
- * `failed` is Stripe's code when that refund did not reach the customer after all. */
-export type StripeRefund={stripeId:string;amountCents:number;at:string;pending?:true;failed?:string}
+/** Money Stripe took off an order's payment that the order does not have: someone refunded it in Stripe itself, or with
+ * `dispute` the customer's bank took it back. A dispute is `pending` until the bank decides.
+ * `failed` is Stripe's code when a refund did not reach the customer after all. */
+export type StripeRefund={stripeId:string;amountCents:number;at:string;pending?:true;failed?:string;dispute?:true}
 type StripeSide=Pick<Order,'stripeRefunds'>
 export const unrecordedRefunds=(order:StripeSide)=>(order.stripeRefunds??[]).filter(refund=>!refund.failed)
 export const unrecordedCents=(order:StripeSide)=>unrecordedRefunds(order).reduce((sum,refund)=>sum+refund.amountCents,0)
+/** The customer's bank took money of this payment back: `open` until it decides, then `lost` until a person records it. */
+export const disputeOf=(order:StripeSide)=>{const found=unrecordedRefunds(order).filter(refund=>refund.dispute);return found.some(refund=>refund.pending)?'open' as const:found.length?'lost' as const:undefined}
 /** Every refund of this payment for a sum of money: the order's own, and those made in Stripe that nobody has recorded yet.
  * What these were for is not known, so they name no goods. */
 export const moneyBack=(order:Pick<Order,'refunds'|'stripeRefunds'>):Refund[]=>[...order.refunds,...unrecordedRefunds(order).map(({stripeId,amountCents,at,pending}):Refund=>
@@ -42,6 +45,7 @@ export const refundedCents=(order:{refunds:{status:string;amountCents:number}[]}
  [...order.refunds.filter(refund=>refund.status==='succeeded'),...unrecordedRefunds(order).filter(refund=>!refund.pending)].reduce((sum,refund)=>sum+refund.amountCents,0)
 /** Money or goods leave only once the order agrees with Stripe, so nobody is refunded twice. */
 export function refuseUnrecorded(order:Pick<Order,'stripeRefunds'>) {
+ if(disputeOf(order)) fail('STRIPE_DISPUTE',disputeOf(order)==='open'?'The customer’s bank took this payment back and has not decided yet. Nothing can be sent or refunded until the dispute in Stripe is closed.':'The customer’s bank took this payment back for good. Record it on the order first.')
  if(unrecordedCents(order)) fail('STRIPE_REFUND','Stripe shows a refund of this payment that this order does not. Record it on the order first.')
 }
 export type TrackingNotice={refusal?:MailRefusal;status:'queued'|'submitted'|'failed'|'uncertain'|'suppressed';at:string;providerMessageId?:string}

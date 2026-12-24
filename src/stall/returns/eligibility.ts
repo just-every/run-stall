@@ -1,5 +1,5 @@
 import type { Bindings } from '../../auth.server'
-import { Problem,shipmentStarted,type Order } from '../model'
+import { Problem,shipmentStarted,unrecordedCents,type Order } from '../model'
 import { catalogue,decimal } from '../pier'
 import type { Policy } from './policy'
 
@@ -18,6 +18,8 @@ function fulfilledAt(order:Order) {
  if(order.status==='picked_up') return Date.parse(order.pickup?.collection?.completedAt??'')
  return order.shipment?.status==='shipped'?Math.max(...(order.shipment.dispatches??[]).map(d=>Date.parse(d.shippedAt??''))):NaN
 }
+/** Nothing of the payment is left with the shop, whether it was refunded here, in Stripe itself or through the customer's bank. */
+const moneyBack=(order:Order)=>order.totalCents>0&&order.refunds.filter(r=>r.status==='succeeded').reduce((n,r)=>n+r.amountCents,unrecordedCents(order))>=order.totalCents
 const wholeUnits=(available:string)=>Number(decimal(available)/1000000n)
 /** Server-side eligibility for each purchased line. Every refusal carries the shopper-readable rule behind it. */
 export async function eligibility(env:Bindings,order:Order,policy:Policy|null,cases:CaseRow[],now=Date.now()) {
@@ -35,6 +37,7 @@ export async function eligibility(env:Bindings,order:Order,policy:Policy|null,ca
   const refunded=separateRefunds.flatMap(r=>r.lines??[]).filter(l=>l.sku===line.sku).reduce((n,l)=>n+l.quantity,0)
   const remaining=Math.max(0,line.quantity-taken-refunded),reasons:string[]=[]
   if(line.digitalFile) reasons.push('Contact the shop about a digital download refund.')
+  else if(moneyBack(order)) reasons.push('The whole payment for this order went back, or is being taken back. Contact the shop.')
   else if(!policy) reasons.push('The shop has not published a return policy yet.')
   else if(policy.finalSaleSkus.includes(line.sku)||(line.productSku&&policy.finalSaleSkus.includes(line.productSku))) reasons.push('Final sale: this item cannot be returned or exchanged.')
   else if(!Number.isFinite(sent)) reasons.push(order.shipping?.service.kind==='pickup'?'Returns open once the order has been picked up.':'Returns open once the order has shipped. You can request cancellation until then.')

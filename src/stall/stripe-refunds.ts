@@ -4,8 +4,8 @@ import { sendNotices, withRefund } from './customer-notices'
 import { exactRevision } from './fulfilment'
 import { refusedStripeWork } from './integration-work'
 import { money } from './market'
-import { actorLabel, approval, fail, Problem, text, unrecordedRefunds, type Actor, type Order, type Refund } from './model'
-import { stripeRefundLabel } from './payment-labels'
+import { actorLabel, approval, disputeOf, fail, Problem, refuseUnrecorded, text, unrecordedRefunds, type Actor, type Order, type Refund } from './model'
+import { disputeLabel, stripeRefundLabel } from './payment-labels'
 import { refundValue } from './refund-values'
 import { taxNeverRecordable } from './refunds'
 import { approvedQuantities, canRetryReturnRefund, parseInspection } from './returns/inspection'
@@ -14,7 +14,7 @@ import { requireDecider } from './returns/policy'
 import { acceptCancellation } from './returns/shop-cancel'
 import { observeShipment } from './shipment-sync'
 import { readOrder, saveOrder } from './store'
-import { followStripe, listed, page } from './stripe-refund-state'
+import { disputed, followStripe, listed, page, sum } from './stripe-refund-state'
 import { ensureRefundTax } from './tax/transactions'
 
 const day = 86400000
@@ -39,6 +39,7 @@ async function olderPage(env: Bindings, newest: Awaited<ReturnType<typeof listed
 
 /** Part of the minute's job: every order follows what Stripe did with its payment. One refunded in Stripe itself says so
  * until a person records it, one whose answer was lost is settled, and one that failed after it was paid stands open again.
+ * One that a customer's bank took back is held the same way until the bank decides and a person records a lost one.
  * Webhooks are not needed for this, so one that is late, repeated or missing changes nothing. */
 export async function noteStripeRefunds(env: Bindings) {
  if (!env.STRIPE_SECRET_KEY || !await env.DB.prepare("SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.payment.intentId') IS NOT NULL LIMIT 1").first()) return
@@ -46,6 +47,8 @@ export async function noteStripeRefunds(env: Bindings) {
  // Stripe did not answer. The next minute asks again.
  try { newest = await listed(env) } catch (error) { if (error instanceof Problem) return; throw error }
  const refunds = [...newest.refunds, ...await olderPage(env, newest)]
+ // A restricted key may not read disputes. What was noted stays, and refunds are still seen.
+ try { refunds.push(...await disputed(env)) } catch (error) { if (!(error instanceof Problem)) throw error }
  const intents = [...new Set(refunds.map(refund => refund?.payment_intent).filter(intent => typeof intent === 'string'))]
  const { results } = await env.DB.prepare("SELECT value_json,revision FROM st_orders WHERE json_extract(value_json,'$.payment.intentId') IN (SELECT value FROM json_each(?))").bind(JSON.stringify(intents)).all<{ value_json: string; revision: string }>()
  for (const { value_json, revision } of results) {
@@ -82,7 +85,7 @@ function refundedGoods(order: Order, lines: unknown, found: { amountCents: numbe
  return value
 }
 
-/** A person records what was refunded in Stripe itself. Stripe is only read, so no money moves here. When nothing was sent
+/** A person records what was refunded in Stripe itself, or lost in a dispute. Stripe is only read, so no money moves here. When nothing was sent
  * and the whole payment is back with the customer, the order closes as canceled. */
 export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record<string, unknown>) {
  requireDecider(actor)
@@ -91,6 +94,7 @@ export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record
  exactRevision(order, p)
  if (!order.payment?.intentId) fail('PAYMENT', 'Only a payment that Stripe confirmed can have a refund in Stripe.')
  const { refunds, more } = await listed(env, { intentId: order.payment.intentId })
+ try { refunds.push(...await disputed(env, order.payment.intentId)) } catch (error) { if (!(error instanceof Problem) || disputeOf(order)) throw error }
  if (more) fail('STRIPE_RECOVERY', `Stripe holds more than ${page} refunds of this payment. Settle this order in Stripe.`)
  const { revision } = order
  order = await followStripe(env, order, refunds)
@@ -103,11 +107,11 @@ export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record
  // An unapproved draft goes once Stripe's refund is recorded: what it offered may be what Stripe already paid.
  const known = order.refunds.filter(refund => !found.length || refund.status !== 'draft').map(refund => lost.includes(refund) ? { ...refund, status: 'failed' as const } : refund)
  if (known.some(refund => refund.status === 'pending')) fail('REFUND_PENDING', 'Reconcile the open refund on this order first.')
+ if (found.some(refund => refund.pending && refund.dispute)) refuseUnrecorded({ stripeRefunds: found })
  if (found.some(refund => refund.pending)) fail('REFUND_PENDING', 'Stripe is still working on this refund. Record it when Stripe shows that it succeeded.')
  // Looking was enough: what Stripe shows is on the order now.
  if (!found.length && !lost.length && !order.stripeRefunds && order.revision !== revision) return sendNotices(env, order)
  if (!found.length && !lost.length && !order.stripeRefunds) fail('STRIPE_REFUND', 'Stripe shows no refund of this payment that this order does not already have.')
- const sum = (entries: { amountCents: number }[]) => entries.reduce((total, entry) => total + entry.amountCents, 0)
  const before = sum(known.filter(refund => refund.status === 'succeeded'))
  if (before + sum(found) > order.totalCents) fail('REFUND_LIMIT', 'The refunds on this order and in Stripe add up to more than was paid. Compare them in Stripe.')
  const goods = p.lines === undefined ? undefined : refundedGoods({ ...order, refunds: known }, p.lines, found)
@@ -122,7 +126,7 @@ export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record
  const { stripeRefunds: _, ...cleared } = order
  let next: Order = { ...cleared, refunds: known, ...(closes ? { shipment: undefined } : {}) }
  const events: (() => D1PreparedStatement[])[] = []
- for (const [index, { stripeId, amountCents, at }] of found.entries()) {
+ for (const [index, { stripeId, amountCents, at, dispute }] of found.entries()) {
   const last = index === found.length - 1, closing = closes && last
   const left = order.lines.map(({ sku, quantity }) => ({ sku, quantity: quantity - next.refunds.filter(refund => refund.status === 'succeeded').reduce((n, refund) => n + (refund.lines.find(line => line.sku === sku)?.quantity ?? 0), 0) }))
   // Stripe refunds money without touching the tax it recorded. When it names no goods, its share of the tax goes back.
@@ -134,7 +138,7 @@ export async function recordStripeRefunds(env: Bindings, actor: Actor, p: Record
   // The ID names this refund's tax at Stripe. It stays the same when the shop is restored from an archive and records the refund again.
   const { stall_order_id: madeFor, stall_refund_id: madeAs } = refunds.find(refund => refund.id === stripeId).metadata ?? {}
   const id = madeFor === order.id && typeof madeAs === 'string' && /^[a-f0-9-]{36}$/.test(madeAs) && !next.refunds.some(refund => refund.id === madeAs) ? madeAs : await idFor(stripeId)
-  const paid = withRefund(env, next, { id, ...value, amountCents, reason, status: 'succeeded', preparedBy: actorLabel(actor), approval: approval(actor, order.revision), startedAt: at, stripeId, label: stripeRefundLabel })
+  const paid = withRefund(env, next, { id, ...value, amountCents, reason, status: 'succeeded', preparedBy: actorLabel(actor), approval: approval(actor, order.revision), startedAt: at, stripeId, label: dispute ? disputeLabel : stripeRefundLabel })
   next = paid.order
   events.push(paid.after)
  }

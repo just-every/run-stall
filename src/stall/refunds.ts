@@ -2,7 +2,7 @@ import { paidTaxAddress,requireTaxMode,sameTaxDestination } from './tax/commerce
 import { ensureRefundTax } from './tax/transactions'
 import { refundAuthority } from './permissions'
 import type { Bindings } from '../auth.server'
-import { actorLabel,approval,caseRefundDraft,fail,refundedCents,refuseUnrecorded,requirePerson,shipmentStarted,text,type Actor,type Order,type Refund } from './model'
+import { actorLabel,approval,caseRefundDraft,fail,refundedCents,refuseUnrecorded,requirePerson,shipmentStarted,text,unrecordedRefunds,type Actor,type Order,type Refund } from './model'
 import { createRefund,retrieveRefund,StripeRefusal } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { refundValue } from './refund-values'
@@ -75,9 +75,9 @@ async function prepareReturnRefund(env:Bindings,actor:Actor,order:Order,p:any) {
   throw error
  }
 }
-/** A file is given back with its own line, or once the whole payment went back, here or in Stripe itself. */
+/** A file is given back with its own line, or once the whole payment went back, here, in Stripe itself or through the customer's bank. */
 export function downloadRefunded(order:Order,sku:string) {
- const returned=refundedCents(order)
+ const returned=refundedCents(order)+unrecordedRefunds(order).reduce((sum,refund)=>refund.pending&&refund.dispute?sum+refund.amountCents:sum,0)
  return returned>0&&returned>=order.totalCents||order.refunds.some(refund=>refund.status==='succeeded'&&(refund.kind==='address_change'||refund.lines.some(line=>line.sku===sku)))
 }
 

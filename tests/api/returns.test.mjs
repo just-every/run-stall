@@ -95,9 +95,16 @@ test('RETURN-001: eligible-line requests, policy, human decisions, exchange rese
   await decide(first.case.id,'accept','Cracked handle confirmed from your note; post it back within 14 days.')
   await decide(first.case.id,'refuse','Changed my mind',{status:409})
   await decide(guestCase.id,'refuse','The glaze shown matches the listing, so this is outside our policy.')
+  // An answered request does not stand in the way of a later one for the same goods.
+  const later=await request('',{orderId:shipped,kind:'return',lines:[{sku:'MUG-BLUE',quantity:2,reason:'defective'}],note:'Both leak'},{headers:guest,status:201})
+  assert.notEqual(later.case.id,guestCase.id);await decide(later.case.id,'refuse','Please send a photo of the leak first.')
   await decide(cancelled.id,'accept','Not yet picked, so we will cancel it.')
   // The accepted exchange sets one replacement aside once; later stock loss refuses nothing already promised.
   const ordersBefore=(await pier.api('/api/pier/state')).orders.length
+  // While the payment is back in Stripe and not recorded here, no replacement is set aside.
+  const noted=value=>h.db.prepare("UPDATE st_orders SET value_json=json_patch(value_json,json(?)) WHERE id=?").bind(JSON.stringify({stripeRefunds:value}),shipped).run()
+  await noted([{id:'re_elsewhere',amountCents:500,at:new Date().toISOString()}])
+  assert.equal((await decide(accepted.id,'accept','Swapping for the large size.',{status:409})).error.code,'STRIPE_REFUND');await noted(null)
   const done=await decide(accepted.id,'accept','Swapping for the large size.')
   assert.equal(done.state,'accepted');assert.equal((await pier.api('/api/pier/state')).orders.length,ordersBefore+1)
   await decide(accepted.id,'accept','Again',{status:409});assert.equal((await pier.api('/api/pier/state')).orders.length,ordersBefore+1)
@@ -115,7 +122,7 @@ test('RETURN-001: eligible-line requests, policy, human decisions, exchange rese
   const final=await order(shipped);assert.deepEqual([final.refunds,final.status,final.payment],[before.refunds,before.status,before.payment]);assert.equal(edge.refunds.size,0)
   const exported=(await h.api('/api/stall/exports/records')).returns
   assert.deepEqual(exported.attachments.map(a=>[a.id,a.caseId,a.size]),[[photo.id,accepted.id,508]]);assert.ok(!JSON.stringify(exported).includes(png(500).toString('base64')))
-  assert.equal(exported.cases.length,5);assert.equal(exported.policy.revision!==saved.revision,false)
+  assert.equal(exported.cases.length,6);assert.equal(exported.policy.revision!==saved.revision,false)
   // Cases and decisions travel with the business; erasure removes them.
   const saved2=await archive(h);destination=await installation({bindings:{...pier.bindings,STRIPE_SECRET_KEY:'synthetic-stall-1301',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});await restore(destination,saved2)
   assert.deepEqual((await destination.api('/api/stall/returns')).cases.map(c=>[c.id,c.state,c.decision]),(await queue()).map(c=>[c.id,c.state,c.decision]))

@@ -218,6 +218,14 @@ test('SHIP-007: staff ready and collect paid pickups with one notice and one sto
   assert.equal((await order(orderId)).pickup.collection,undefined);
   assert.equal(dispatchCalls().length,0);
   stockLine.reserved='2';
+  // Pier was not reached, so the goods are still on the counter when the customer's bank takes the payment back.
+  const minute=async()=>assert.equal((await (await h.mf.getWorker()).scheduled({scheduledTime:new Date(),cron:'* * * * *'})).outcome,'ok');
+  edge.dropNextPierRequest('dispatch.create');
+  await h.command('pickup.collect',collect,{as:staff,status:503});
+  const claim=edge.dispute(session);await minute();
+  assert.equal((await h.command('pickup.collect',collect,{as:staff,status:409})).error.code,'STRIPE_DISPUTE');
+  assert.equal(dispatchCalls().length,0);
+  claim.status='won';await minute();
   edge.loseNextPierResponse('dispatch.create');
   await h.command('pickup.collect',collect,{as:staff,status:503});
   assert.equal(stock.shipments.size,1,'the first collection consumed the reservation even though its response was lost');
@@ -532,7 +540,8 @@ test('SHIP-004: profiles price mixed baskets per service, refuse unserved lines 
 
 test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own currency at each country’s rate, with GST in its prices',async()=>{
  const stock=volumeStock(['WOOL-KELP']),currency='aud',edge=stripeEdge({forward:stock.forward,livemode:true,currency,countries:['AU','NZ']}),secret=randomBytes(32).toString('hex');
- const h=await installation({market:{currency,shipsTo:['AU','NZ'],includedTax:{name:'GST',percent:10,number:'ABN 12 345 678 901'}},bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle});
+ const setup={market:{currency,shipsTo:['AU','NZ'],includedTax:{name:'GST',percent:10,number:'ABN 12 345 678 901'}},bindings:{PIER_ORIGIN:'https://stock.example.test',PIER_SESSION:'test-stock-network-edge',PIER_CUSTOMER_ID:'shop',STRIPE_SECRET_KEY:'test-network-edge',STRIPE_WEBHOOK_SECRET:secret},outboundService:edge.handle};
+ const h=await installation(setup);let copy;
  try {
   await publish(h,'WOOL-KELP','Hand-dyed wool',3200);
   // One flat charge can differ by country, through the same command an agent's shipping tool runs.
@@ -681,10 +690,27 @@ test('SHIP-001: an Australian shop sells to Australia and New Zealand in its own
   assert.equal((await h.command('refund.record',{orderId:sent.id,revision:sent.revision,reason:'Twice'},{status:409})).error.code,'STRIPE_REFUND');
   // The carrier lost it: the rest goes back under that name. The only GST left is A$6.72 in the A$73.95 the staff recorded.
   sent=await h.command('refund.prepare',{orderId:sent.id,revision:sent.revision,kind:'goodwill',cause:'lost_parcel',amountCents:6395,reason:'Never arrived'});
+  const drafted=await archive(h),approval={orderId:sent.id,revision:sent.revision};
   sent=await h.command('refund.approve',{orderId:sent.id,revision:sent.revision});
   assert.deepEqual([sent.refunds.at(-1).status,sent.refunds.at(-1).cause],['succeeded','lost_parcel']);
   const kept=(await tool('stall.sales.reconcile')).currencies.find(entry=>entry.currency==='AUD');
   assert.deepEqual([kept.successfulRefundsCents,kept.taxCents],[500+1000+6755+6395,672]);
+  // A shop restored from before that approval finds the same refund in Stripe and takes it over instead of paying it again.
+  copy=await installation(setup);await restore(copy,drafted);
+  const paidBack=edge.refunds.size,settled=await copy.command('refund.approve',approval);
+  assert.deepEqual([settled.refunds.map(refund=>[refund.status,refund.amountCents]),edge.refunds.size],[[['succeeded',1000],['succeeded',6395]],paidBack]);
+
+  // A bank takes a payment back. Nothing leaves while it decides. A lost one is recorded like a refund, without a mail that promises money.
+  const [post2]=await offered(tas),{orderId:disputed}=await checkout(tas,{...place(tas),service:post2.code,quote:post2.quote});
+  await deliverWebhook(h,secret,edge.pay(sessionOf(disputed).id,home));
+  const claim=edge.dispute(sessionOf(disputed)),mails=h.messages.length;await minute();
+  const held=await order(disputed),refused=async(type,more)=>(await h.command(type,{orderId:disputed,revision:held.revision,...more},{status:409})).error.code;
+  assert.deepEqual([held.stripeRefunds[0].pending,await refused('shipment.prepare',{reference:'AUPOST-10'}),await refused('refund.record',{reason:'Too early'})],[true,'STRIPE_DISPUTE','STRIPE_DISPUTE']);
+  claim.status='won';await minute();
+  assert.equal((await order(disputed)).stripeRefunds,undefined,'the goods may leave again');
+  claim.status='lost';await minute();
+  const over=await h.command('refund.record',{orderId:disputed,revision:(await order(disputed)).revision,reason:'The bank decided for the customer'});
+  assert.deepEqual([over.refunds.map(refund=>[refund.kind,refund.amountCents]),h.messages.length],[[['cancellation',7395]],mails]);
   await h.api('/api/stall/customer-balances',{commandId:randomUUID(),type:'issue',email:'buyer@example.test',kind:'credit',amountCents:500,currency:'usd',revision:'initial',reason:'Test',confirmed:true},{status:409});
- }finally{await h.close()}
+ }finally{await copy?.close();await h.close()}
 });

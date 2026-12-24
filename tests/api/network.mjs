@@ -3,14 +3,15 @@ import { createHmac,randomUUID } from 'node:crypto';
 import zlib from 'node:zlib';
 // Only Stripe is simulated. Pier requests are forwarded to the real fixture Worker.
 export function stripeEdge({forward,livemode=false,currency='usd',countries=['US'],clock=Date.now}={}) {
- const sessions=new Map(),refunds=new Map(),writes=new Map(),sentAddress=new Map();
- let nextTest=false,loseCheckoutResponse=false,loseRefundResponse=false,losePierType=null,refuseCheckout=false,failRefund=false,refuseRefund=null;
+ const sessions=new Map(),refunds=new Map(),disputes=new Map(),writes=new Map(),sentAddress=new Map();
+ let nextTest=false,loseCheckoutResponse=false,loseRefundResponse=false,losePierType=null,dropPierType=null,refuseCheckout=false,failRefund=false,refuseRefund=null;
  const pierCalls=[];
  const calls=[];
  async function handle(request) {
   const url=new URL(request.url);
   if(url.hostname!=='api.stripe.com') {
    const command=url.pathname==='/api/pier/commands'&&request.method==='POST'?await request.clone().json():null;
+   if(command&&command.type===dropPierType) {dropPierType=null;return Response.json({error:'not reached'},{status:503});}
    if(command) pierCalls.push({type:command.type,commandId:command.commandId});
    if(forward) {
     const response=await forward(request);
@@ -35,8 +36,8 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
     assert.equal(url.searchParams.get('expand[]'),'latest_charge.balance_transaction');
     return Response.json({id,object:'payment_intent',latest_charge:{object:'charge',balance_transaction:{object:'balance_transaction',currency,fee:Math.round(paid.amount_total*0.017)+30}}});
    }
-   if(['/v1/checkout/sessions','/v1/refunds'].includes(url.pathname)) {
-    let values=[...(url.pathname==='/v1/refunds'?refunds:sessions).values()].reverse();
+   if(['/v1/checkout/sessions','/v1/refunds','/v1/disputes'].includes(url.pathname)) {
+    let values=[...{'/v1/refunds':refunds,'/v1/disputes':disputes,'/v1/checkout/sessions':sessions}[url.pathname].values()].reverse();
     if(url.searchParams.has('payment_intent'))values=values.filter(value=>value.payment_intent===url.searchParams.get('payment_intent'));
     if(url.searchParams.has('created[gte]'))values=values.filter(value=>value.created>=Number(url.searchParams.get('created[gte]')));
     if(url.searchParams.has('starting_after')){const at=values.findIndex(value=>value.id===url.searchParams.get('starting_after'));assert.ok(at>=0);values=values.slice(at+1);}
@@ -119,7 +120,13 @@ export function stripeEdge({forward,livemode=false,currency='usd',countries=['US
   const refund=refunds.get(id);assert.equal(refund?.status,'succeeded');
   refunds.set(id,{...refund,status:'failed',failure_reason,failure_balance_transaction:'txn_'+randomUUID().replaceAll('-','')});
  }
- return {refundInStripe,failRefundLater,refuseNextRefund(code){refuseRefund=code;},handle,sessions,sentAddress,refunds,calls,pierCalls,pay,payByBank,expire,testNextCheckout(){nextTest=true},loseNextPierResponse(type){losePierType=type;},loseNextCheckoutResponse(){loseCheckoutResponse=true;},refuseNextCheckout(){refuseCheckout=true;},loseNextRefundResponse(){loseRefundResponse=true;},failNextRefund(){failRefund=true;}};
+ /** The customer's bank takes the payment back. Its owner answers in Stripe, and the bank decides: `won` or `lost`. */
+ function dispute({payment_intent,currency,amount_total},status='needs_response') {
+  const id='du_'+randomUUID().replaceAll('-','');
+  disputes.set(id,{id,created:Math.floor(Date.now()/1000),object:'dispute',payment_intent,amount:amount_total,currency,status});
+  return disputes.get(id);
+ }
+ return {refundInStripe,failRefundLater,dispute,refuseNextRefund(code){refuseRefund=code;},handle,sessions,sentAddress,refunds,calls,pierCalls,pay,payByBank,expire,testNextCheckout(){nextTest=true},loseNextPierResponse(type){losePierType=type;},dropNextPierRequest(type){dropPierType=type;},loseNextCheckoutResponse(){loseCheckoutResponse=true;},refuseNextCheckout(){refuseCheckout=true;},loseNextRefundResponse(){loseRefundResponse=true;},failNextRefund(){failRefund=true;}};
 }
 export async function deliverWebhook(h,secret,session,{id='evt_'+randomUUID().replaceAll('-',''),timestamp=Math.floor(Date.now()/1000),type='checkout.session.completed',signatureBody,bodySuffix=''}={}) {
  const event={id,object:'event',type,data:{object:session}},body=JSON.stringify(event)+bodySuffix;

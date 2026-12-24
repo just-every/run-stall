@@ -2,7 +2,7 @@ import type { Bindings } from '../../auth.server'
 import { audit,changed,commit,live } from '../access'
 import { mailsForAgents } from '../customer-mail-rule'
 import { queueNotice,sendNotices } from '../customer-notices'
-import { actorLabel,fail,Problem,text,type Actor,type Order } from '../model'
+import { actorLabel,fail,Problem,refuseUnrecorded,text,type Actor,type Order } from '../model'
 import { refundValue } from '../refund-values'
 import { reserveExchange } from '../pier'
 import { readOrder } from '../store'
@@ -88,21 +88,26 @@ export async function decideReturn(env:Bindings,actor:Actor,p:any,delegatedOrder
   if(row.kind==='cancellation'&&fulfillmentStarted(order)) fail('FULFILLMENT_STARTED','Fulfillment has started, so this cancellation cannot be accepted. Refuse it and explain the return path.')
   if(row.kind==='exchange') {
    const wanted=JSON.parse(row.lines_json) as CaseLine[],fits=await taxFits(env,order)
+   // Money may have gone back since the request. Goods leave only for units the customer still has paid for.
+   refuseUnrecorded(order)
+   const others=await env.DB.prepare('SELECT * FROM st_return_cases WHERE order_id=? AND id<>?').bind(order.id,row.id).all<CaseRow>()
+   const view=await eligibility(env,order,{...JSON.parse(row.policy_json),exchanges:false},others.results,Date.parse(row.created_at))
+   if(!wanted.every(line=>view.lines.some(l=>l.sku===line.sku&&l.eligible&&l.remaining>=line.quantity)))fail('NOT_ELIGIBLE','These items were refunded or returned since the customer asked, so no replacement is owed. Refuse this exchange.')
    if(!wanted.every(line=>fits(line.sku,line.toSku!)))fail('TAX_EXCHANGE','The replacement does not have the Stripe tax code the customer paid tax for, so the recorded sales tax would not fit it. Refuse this exchange, let the customer return and be refunded, and let them order the replacement.')
    const lines=wanted.map(line=>({sku:line.toSku!,quantity:line.quantity,unitCents:order.lines.find(l=>l.sku===line.sku)!.unitCents}))
    reservation=await reserveExchange(env,order,row.id,lines)
   }
  }
  const at=new Date().toISOString(),state=p.decision==='accept'?'accepted':'refused',message=`${p.decision==='accept'?lead[row.kind as keyof typeof lead]:'Refused. No goods, money or order changes follow from this request.'} Shop's explanation: ${explanation}`
- const cancellationGuard=state==='accepted'&&row.kind==='cancellation'
+ const orderGuard=state==='accepted'&&row.kind!=='return'
   ? [env.DB.prepare('INSERT INTO st_guard(value) SELECT count(*) FROM st_orders WHERE id=? AND revision=?').bind(order.id,order.revision)]
   : []
  // A cancellation has its mail once the money is back. An agent's acceptance waits for a person, or for the owner's one yes.
  const told=state==='accepted'&&row.kind!=='cancellation'
-  ?queueNotice(order,{id:row.id,kind:'return',day:at,amountCents:paidFor(order,JSON.parse(row.lines_json))},!!actor.agent&&!await mailsForAgents(env.DB)):order
+  ?queueNotice(order,{id:row.id,kind:'return',day:at,amountCents:paidFor(order,JSON.parse(row.lines_json))},actor.agent?await mailsForAgents(env.DB)?'may mail':'held':undefined):order
  const next={...told,revision:crypto.randomUUID()}
  await commit(env.DB,actor,[
-  ...guards,...cancellationGuard,
+  ...guards,...orderGuard,
   ...(told===order?[]:[env.DB.prepare('UPDATE st_orders SET value_json=?,revision=? WHERE id=? AND revision=?').bind(JSON.stringify(next),next.revision,order.id,order.revision),changed(env.DB)]),
   env.DB.prepare("UPDATE st_return_cases SET state=?,revision=?,decided_at=?,decided_by=?,decision_note=?,reservation_json=? WHERE id=? AND revision=? AND state='requested'").bind(state,crypto.randomUUID(),at,actorLabel(actor),explanation,reservation?JSON.stringify(reservation):null,row.id,row.revision),
   changed(env.DB),

@@ -281,6 +281,8 @@ export async function pickupCommand(env:Bindings,actor:Actor,type:'pickup.ready'
  if(!result) {
   await live(env,actor)
   await assertRiskClear(env,order.id)
+  // The goods are still here, so money that went back since the collection was approved keeps them here.
+  refuseUnrecorded(await readOrder(env.DB,order.id))
   result=await dispatchOrder(env,order,dispatch)
  }
  validateShipment(order,result,dispatch.reference)
