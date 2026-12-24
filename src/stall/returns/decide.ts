@@ -5,6 +5,7 @@ import { queueNotice,sendNotices } from '../customer-notices'
 import { actorLabel,fail,Problem,refuseUnrecorded,text,type Actor,type Order } from '../model'
 import { refundValue } from '../refund-values'
 import { reserveExchange } from '../pier'
+import { returnStock } from '../pier-holds'
 import { readOrder } from '../store'
 import { refreshShipments } from '../shipment-sync'
 import { taxFits } from '../tax/same-code'
@@ -116,5 +117,7 @@ export async function decideReturn(env:Bindings,actor:Actor,p:any,delegatedOrder
  ])
  // The minute's job sends what an agent's acceptance may send.
  if(told!==order&&!actor.agent) await sendNotices(env,next)
+ // Nothing leaves for a canceled order, so the next buyer can have its goods.
+ if(state==='accepted'&&row.kind==='cancellation') await returnStock(env,await readOrder(env.DB,order.id))
  return {id:row.id,state,reservation}
 }

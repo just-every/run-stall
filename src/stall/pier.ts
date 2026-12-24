@@ -1,13 +1,13 @@
 import { netLineCents } from './promotions/paid-values'
 import type { Bindings } from '../auth.server'
-import { fail,physicalLines,type Line,type Order,type ShipmentLine } from './model'
+import { fail,physicalLines,Problem,type Line,type Order,type ShipmentLine } from './model'
 import { products } from './store'
 import { listingState,sellables } from './listing'
 import { listingEntries } from './listing-view'
 import { demoEffect } from '../modules/demo/index.mjs'
 import { demoPier } from './demo/providers'
 import { paymentsReady } from './stripe'
-import { originalReservationWork,pierWrite } from './pier-work'
+import { originalReservationWork,pierWrite,type StockCommand } from './pier-work'
 import type { Held } from './held-stock'
 import { applyHolds,readHolds,type StockRead } from './stock-holds'
 export const SCALE=1000000n
@@ -30,9 +30,9 @@ async function request(env:Bindings,base:string,path:string,body?:unknown):Promi
  const value:any=await response.json().catch(()=>null)
  if(!response.ok||value?.ok===false) {
   const reason=typeof value?.error?.message==='string'?value.error.message.slice(0,1500):undefined
-  const code=typeof value?.error?.code==='string'?value.error.code:'REFUSED'
-  if(response.status===401||response.status===403) fail('PIER_CREDENTIAL',reason?`Pier: ${reason}`:'Pier did not accept the saved credential. It may be expired or revoked after a restore. In Pier, open Channels, create a new key for Stall, then paste it into Stall Settings → Connect Pier.',503)
-  fail(`PIER_${code}`,reason?`Pier: ${reason}`:`Pier returned HTTP ${response.status}. Check this order in Pier before reconciling.`,response.status>=500?503:409)
+  const code=typeof value?.error?.code==='string'?value.error.code:'REFUSED',said=typeof value?.error?.code==='string'?{code,details:value.error.details}:undefined
+  if(response.status===401||response.status===403) throw new Problem('PIER_CREDENTIAL',reason?`Pier: ${reason}`:'Pier did not accept the saved credential. It may be expired or revoked after a restore. In Pier, open Channels, create a new key for Stall, then paste it into Stall Settings → Connect Pier.',503,said)
+  throw new Problem(`PIER_${code}`,reason?`Pier: ${reason}`:`Pier returned HTTP ${response.status}. Check this order in Pier before reconciling.`,response.status>=500?503:409,said)
  }
  if(!value||typeof value!=='object') fail('PIER_RESPONSE','Pier did not return a readable response. Check its address in Settings.',502)
  return value
@@ -45,8 +45,8 @@ async function call(env:Bindings,path:string,body?:unknown):Promise<any> {
  return value
 }
 export const pierState=(env:Bindings)=>call(env,'/api/pier/state')
-export const pierCommand=(env:Bindings,command:Parameters<typeof pierWrite>[2])=>call(env,'/api/pier/commands',command)
-/** `ownCount` leaves out what buyers at the payment hold: Pier's stock, not what the next buyer can have. `except` is the order that is asking. */
+export const pierCommand=(env:Bindings,command:Parameters<typeof pierWrite>[2]|StockCommand)=>call(env,'/api/pier/commands',command)
+/** `ownCount` leaves out what buyers at the payment hold, here or in Pier: the pieces on the shelf, not what the next buyer can have. `except` is the order that is asking. */
 type StockView={snapshot?:any;ownCount?:true;except?:string}
 export async function catalogue(env:Bindings,view:StockView={}) {
  const {read,...found}=await catalogueForPricing(env,undefined,view)
@@ -74,17 +74,32 @@ export async function catalogueForPricing(env:Bindings,skus?:string[],view:Stock
  let stock:(sku:string)=>{itemId:string;available:string;held?:Held}|null=()=>null,read:StockRead|undefined
  if(entriesToPrice.some(entry=>!entry.variant?.digitalFile)) {
   const holds=view.ownCount?undefined:await readHolds(env.DB,view.except),state=view.snapshot??await pierState(env)
-  stock=stockLookup(env,state)
+  const count=stockLookup(env,state)
   if(holds) {
    const applied=applyHolds(holds,state)
-   stock=netStock(stock,applied);read=applied.read
+   stock=netStock(count,applied);read=applied.read
+  } else {
+   const held=heldInPier(state)
+   stock=sku=>{const found=count(sku),more=found&&held.get(found.itemId);return more?{...found,available:format(decimal(found.available)+more)}:found}
   }
  }
  const entries=listings.map(p=>listingEntries(p.value,stock)).filter(entry=>entry.items.length)
  return {items:entries.flatMap(entry=>entry.items),products:entries.map(entry=>entry.product),observedAt:new Date().toISOString(),checkoutReady:paymentsReady(env),read}
 }
+/** What this shop's checkouts hold in Pier, by item. Pier's free count is without it. */
+function heldInPier(state:any) {
+ const held=new Map<string,bigint>()
+ for(const hold of Array.isArray(state.checkoutHolds)?state.checkoutHolds:[]) if(hold?.status==='held')
+  for(const {itemId,quantity} of hold.lines??[]) held.set(itemId,(held.get(itemId)??0n)+decimal(quantity))
+ return held
+}
 /** The same count for goods the shop may not offer. */
 export const freeStock=(env:Bindings,state:any,holds:Awaited<ReturnType<typeof readHolds>>)=>netStock(stockLookup(env,state),applyHolds(holds,state))
+/** Whether Pier's count still covers what only this shop holds, for these goods. */
+export function coversOwnHolds(state:any,holds:Awaited<ReturnType<typeof readHolds>>,find:ReturnType<typeof stockLookup>,skus:string[]) {
+ const {units}=applyHolds(holds,state)
+ return skus.every(sku=>{const found=find(sku);return !!found&&decimal(found.available)>=BigInt(units.get(found.itemId)?.all??0)*SCALE})
+}
 /** What the next buyer can have: Pier's count less what other orders hold (stock-holds.ts). */
 function netStock(count:ReturnType<typeof stockLookup>,{units,read}:ReturnType<typeof applyHolds>) {
  return (sku:string)=>{
@@ -122,11 +137,24 @@ export async function substitutionStock(env:Bindings,order:Order) {
  const stock=await catalogue(env,{snapshot:state,except:order.id})
  return {...stock,items:stock.items.filter(item=>!item.digital)}
 }
+/** A paid order takes over the pieces its checkout holds. Pier refuses a hold it no longer knows, and an order that was
+ * entered without it. A payment is never lost to that: the same command goes on without what Pier refused. */
+async function createFromHold(env:Bindings,command:any,hold:NonNullable<Order['hold']>['pier']) {
+ const {holdId,shipTo}={holdId:hold?.id,shipTo:hold?.shipTo},ways=[...(holdId?[{holdId,...(shipTo?{shipTo}:{})}]:[]),...(shipTo?[{shipTo}]:[]),{}]
+ for(const [index,way] of ways.entries()) {
+  try { return await call(env,'/api/pier/commands',{...command,payload:{...command.payload,...way}}) }
+  catch(error) {
+   if(index===ways.length-1||!(error instanceof Problem)||!['NOT_FOUND','HOLD_USED','IDEMPOTENCY'].includes(error.pier?.code??'')) throw error
+  }
+ }
+}
 type DispatchGuard={checkStock:(state:any)=>void;claim:(attempt:D1PreparedStatement)=>Promise<void>}
 async function commandWork(env:Bindings,o:Order,command:Parameters<typeof pierWrite>[2],providerCorrelation:string,guard?:DispatchGuard) {
  assertOriginalPier(env,o)
+ // The journal keeps the sale itself. A hold only says which pieces to take, so it is no part of that.
+ const hold=command.commandId===originalReservationWork(o.id)?o.hold?.pier:undefined
  return pierWrite(env,{orderId:o.id,pierOrigin:o.pierOrigin,pierCustomerId:o.pierCustomerId,providerCorrelation},command,
-  async original=>(await call(env,'/api/pier/commands',original)).result,
+  async original=>(await (hold?createFromHold(env,original,hold):call(env,'/api/pier/commands',original))).result,
   async ()=>{
    assertOriginalPier(env,o)
    const state=await pierState(env)

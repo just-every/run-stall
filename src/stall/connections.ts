@@ -1,6 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { audit,commit } from './access'
 import { fail,requirePerson,text,type Actor } from './model'
+import { pierNotice } from './pier-holds'
 
 // Pier and Stripe connections the owner enters on Settings. They live sealed in
 // Stall's own database and are read on every request; a Worker secret or
@@ -41,7 +42,7 @@ export async function withConnections(env:Bindings):Promise<Bindings> {
 export async function connectionDetails(original:Bindings,env:Bindings) {
  const saved=new Set((await original.DB.prepare('SELECT name FROM st_connections').all<{name:string}>()).results.map(r=>r.name))
  const source=(name:Name)=>FIELDS[name].some(f=>(original as any)[f])?'server settings':saved.has(name)?'this page':null
- return {pier:{origin:env.PIER_ORIGIN??null,source:source('pier')},stripe:{mode:env.STRIPE_SECRET_KEY?.startsWith('sk_live_')||env.STRIPE_SECRET_KEY?.startsWith('rk_live_')?'live':env.STRIPE_SECRET_KEY?'test':null,source:source('stripe'),local:env.AUTH_LOCAL==='true',webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)}}
+ return {pier:{origin:env.PIER_ORIGIN??null,source:source('pier'),notice:(await pierNotice(original.DB))?.message},stripe:{mode:env.STRIPE_SECRET_KEY?.startsWith('sk_live_')||env.STRIPE_SECRET_KEY?.startsWith('rk_live_')?'live':env.STRIPE_SECRET_KEY?'test':null,source:source('stripe'),local:env.AUTH_LOCAL==='true',webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)}}
 }
 
 function origin(value:unknown,env:Bindings) {

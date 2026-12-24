@@ -14,6 +14,7 @@ import { live } from './access'
 import { canRetryReturnRefund,returnRefundQuantities } from './returns/inspection'
 import { fulfillmentStarted } from './returns/eligibility'
 import { observeShipment } from './shipment-sync'
+import { returnStock } from './pier-holds'
 import { refundCredit } from './customers/balances'
 import { sendNotices,withRefund } from './customer-notices'
 function refundResult(order:Order,r:Refund,result:any):Refund {
@@ -133,7 +134,9 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  }
  return finishRefund(env,actor,order,refund,undefined,allowCreate)
 }
-export async function finishRefund(env:Bindings,actor:Actor,order:Order,r:Refund,recoveredStripeId?:string,allowCreate=false) {
+/** A refund that closes the order also gives its stock back in Pier. */
+export const finishRefund=async(...given:Parameters<typeof payRefund>)=>returnStock(given[0],await payRefund(...given))
+async function payRefund(env:Bindings,actor:Actor,order:Order,r:Refund,recoveredStripeId?:string,allowCreate=false) {
  if(order.tax)requireTaxMode(env,order.tax)
  refundAuthority(actor,r.amountCents,r.preparedBy)
  await liveApproval(env,actor,r.approval,'finance')

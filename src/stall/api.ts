@@ -72,6 +72,7 @@ import { discover,readFilters,suggest,type Source } from './discover'
 import { recordSearch,searchReport } from './search-report'
 import { menuLinks } from './menu-links'
 import { checkAwaitingPayments,confirmReturn,leaveCheckout,reserveWaiting,webhook } from './payments'
+import { settlePierHolds,tellPierNotice } from './pier-holds'
 import { recordPaymentFees } from './payment-fees'
 import { noteStripeRefunds,recordStripeRefunds } from './stripe-refunds'
 import { carriesStops,newGrantId,personalTools,readsReports } from './personal-grants'
@@ -369,6 +370,8 @@ export async function stallScheduled(original:Bindings,now=Date.now()) {
  await expireCustomerRegistrations(env)
  await checkAwaitingPayments(env)
  await reserveWaiting(env)
+ await settlePierHolds(env,now)
+ await tellPierNotice(env)
  await recordPaymentFees(env)
  await noteStripeRefunds(env)
  await settleOpenTax(env,now)

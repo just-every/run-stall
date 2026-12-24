@@ -20,6 +20,9 @@ export const portabilityPolicy = {
  exportRow(table,row) {
   // The receiving owner says yes to mail about agents' work again.
   if(table==='st_operations'&&row.key==='agent-customer-mail')return {...row,value_json:JSON.stringify({on:false,restored:true})}
+  // The source shop tells its owner about Pier and gives back its own holds there.
+  if(table==='st_operations'&&row.key==='pier-checkout')return {...row,value_json:JSON.stringify({...JSON.parse(row.value_json),toldAt:'restored'})}
+  if(table==='st_operations'&&row.key.startsWith('pier-hold:'))return {...row,value_json:JSON.stringify({...JSON.parse(row.value_json),at:new Date(0).toISOString()})}
   if(table==='st_contact_messages')return {...row,client_key:null}
   if(table==='st_analytics_visitors')return {...row,id_hash:inert(row.id_hash),privacy_hash:inert(row.privacy_hash)}
   if(table==='st_analytics_sessions') {const value=JSON.parse(row.value_json);return {...row,visitor_hash:inert(row.visitor_hash),value_json:JSON.stringify({...value,privacyHash:inert(value.privacyHash),restored:true})}}

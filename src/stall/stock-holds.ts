@@ -2,9 +2,13 @@ import type { Held } from './held-stock'
 import { physicalLines, type Order } from './model'
 import { originalReservationWork } from './pier-work'
 
-// Pier keeps the stock and holds it once an order is paid. Before that, the order itself is the hold: what a buyer
-// at the payment is buying, and what is paid and not yet reserved in Pier, is not offered to anyone else. Nothing is
-// counted or stored twice, so a hold ends with its order and never has to be given back.
+// Pier keeps the stock. From v0.1.11 on it also holds what a buyer at the payment is buying (pier-holds.ts), and then
+// nothing here counts that again. Otherwise the order itself is the hold: a shop beside an older Pier, a paid order Pier
+// has not reserved yet, and a payment whose hold in Pier is over while the bank or Stripe still has to answer. What such
+// an order buys is not offered to anyone else here. A hold ends with its order and never has to be given back by hand.
+
+/** Whether this Pier holds stock during a checkout. One before v0.1.11 lists no holds. */
+export const holdsCheckouts = (state: any) => Array.isArray(state?.checkoutHolds)
 
 /** Stripe closes a payment page no earlier than 30 minutes after it opens. The rest is time to open it. */
 const holdMinutes = 35, openMinutes = 30.5
@@ -25,33 +29,41 @@ const holding = `${field('hold.until')} IS NOT NULL AND ${field('reservation')} 
    FROM json_each(o.value_json,'$.refunds') r WHERE json_extract(r.value,'$.status') IN ('pending','succeeded')) END`
 const horizon = () => new Date(Date.now() - unansweredMs).toISOString()
 
-type Row = { id: string; paid: number; until: string; lines: string; providerId: string | null }
+type Row = { id: string; paid: number; until: string; lines: string; holdId: string | null; providerId: string | null }
 /** The holds one stock reading was made with. Read them before Pier, so an order that is reserved in between is seen twice and never missed. */
 export async function readHolds(db: D1Database, except?: string) {
  const at = new Date().toISOString()
- const { results } = await db.prepare(`SELECT o.id,${field('payment')} IS NOT NULL AS paid,${field('hold.until')} AS until,${field('lines')} AS lines,w.provider_id AS providerId
+ const { results } = await db.prepare(`SELECT o.id,${field('payment')} IS NOT NULL AS paid,${field('hold.until')} AS until,${field('lines')} AS lines,${field('hold.pier.id')} AS holdId,w.provider_id AS providerId
   FROM st_orders o LEFT JOIN st_pier_work w ON w.id='${originalReservationWork('')}'||o.id WHERE ${holding}`).bind(horizon()).all<Row>()
  return { at, rows: results.filter(row => row.id !== except) }
 }
-export type StockRead = { at: string; held: string[]; inPier: string[]; free: Map<string, number> }
+/** `pierHolds`: this Pier takes the hold of the next checkout itself. */
+export type StockRead = { at: string; held: string[]; inPier: string[]; free: Map<string, number>; pierHolds: boolean }
 
-/** What the holds take from Pier's own count, by Pier item. An order Pier already lists is in that count. */
+/** What the holds take from Pier's own count, by Pier item. An order Pier already lists or holds for is in that count.
+ * `unpaid` is the part of `all` that a payment has not confirmed; `atPayment` also names what Pier holds. */
 export function applyHolds({ at, rows }: Awaited<ReturnType<typeof readHolds>>, state: any) {
  const listed = new Set((Array.isArray(state?.orders) ? state.orders : []).flatMap((entry: any) => [entry?.id, entry?.channelPayment?.orderReference]))
- const inPier = rows.filter(row => listed.has(row.id) || row.providerId && listed.has(row.providerId)).map(row => row.id)
- const units = new Map<string, { all: number; atPayment?: Held }>(), held: string[] = []
+ // A hold that became an order is in Pier's count too, even while this shop still waits for that answer.
+ const kept = new Set((holdsCheckouts(state) ? state.checkoutHolds : []).flatMap((hold: any) => ['held', 'converted'].includes(hold?.status) ? [hold.id] : []))
+ const inPier = rows.filter(row => listed.has(row.id) || row.providerId && listed.has(row.providerId) || row.holdId && kept.has(row.holdId)).map(row => row.id)
+ const units = new Map<string, { all: number; unpaid: number; atPayment?: Held }>(), held: string[] = []
  for (const row of rows) {
-  if (inPier.includes(row.id)) continue
-  held.push(row.id)
+  const counted = inPier.includes(row.id)
+  if (counted && (row.paid || !row.holdId)) continue
+  if (!counted) held.push(row.id)
   for (const { itemId, quantity } of JSON.parse(row.lines) as Order['lines']) if (itemId) {
-   const known = units.get(itemId) ?? { all: 0 }
-   known.all += quantity
+   const known = units.get(itemId) ?? { all: 0, unpaid: 0 }
+   if (!counted) known.all += quantity
    // Only an unpaid piece may come back. All of them are back by the last of these times.
-   if (!row.paid) known.atPayment = { quantity: (known.atPayment?.quantity ?? 0) + quantity, until: [known.atPayment?.until ?? '', row.until].sort()[1] }
+   if (!row.paid) {
+    if (!counted) known.unpaid += quantity
+    known.atPayment = { quantity: (known.atPayment?.quantity ?? 0) + quantity, until: [known.atPayment?.until ?? '', row.until].sort()[1] }
+   }
    units.set(itemId, known)
   }
  }
- return { units, read: { at, held, inPier, free: new Map<string, number>() } satisfies StockRead }
+ return { units, read: { at, held, inPier, free: new Map<string, number>(), pierHolds: holdsCheckouts(state) } satisfies StockRead }
 }
 
 /** Goes in the write that saves an order: together with every other buyer's hold, it may not take more than Pier had.

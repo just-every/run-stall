@@ -530,7 +530,7 @@ test('Delegated copy respects elected review, restricted policy, revoked consent
  assert.equal((await storefront())[0].description, 'Glazed stoneware')
 })
 
-test('Delegated copy checks authority and exact terms through the stock read', async t => {
+test('Delegated copy checks authority, its sponsor and exact terms through the stock read', async t => {
  let intervene
  const { context, shop, sku, refresh, copy, inspect, publishCopy, args, scope, call, policy, storefront } =
   await copyShop(t, () => intervene?.())
@@ -554,21 +554,18 @@ test('Delegated copy checks authority and exact terms through the stock read', a
  await attempt(() => policy([{ id: 'restrict', class: 'external', do: 'blocked' }]), writer)
  assert.equal(refusal(await publishCopy(args(draft.revision))), 'policy_blocked')
  await policy([])
+ // The person behind the grant changes during the stock read.
+ const sponsor = step => shop.db.prepare("UPDATE oa_operators SET version=version+? WHERE role='owner'").bind(step).run()
+ intervene = () => sponsor(1)
+ try { assert.equal(refusal(await publishCopy(args(draft.revision))), 'changed') }
+ finally { intervene = undefined; await sponsor(-1) }
+ assert.equal((await inspect()).revision, draft.revision)
+ assert.equal((await storefront())[0].description, 'Glazed stoneware')
  await attempt(() => shop.db.prepare("UPDATE st_products SET value_json=json_set(value_json,'$.draft.details.tags[0]','Other') WHERE id=?").bind(sku).run(), writer)
  assert.equal((await inspect()).ready, false)
  assert.equal((await storefront())[0].description, 'Glazed stoneware')
  const { audit } = await shop.api('/api/stall/state')
  assert.equal(audit.filter(row => row.action === 'product.published').length, 1)
-})
-
-test('Delegated copy cannot publish after a sponsor change during the stock read', async t => {
- let intervene
- const { shop, refresh, copy, publishCopy, args, storefront } = await copyShop(t, () => intervene?.())
- const draft = (await refresh(copy())).result.structuredContent
- intervene = () => shop.db.prepare("UPDATE oa_operators SET version=version+1 WHERE role='owner'").run()
- try { assert.equal(refusal(await publishCopy(args(draft.revision))), 'changed') }
- finally { intervene = undefined }
- assert.equal((await storefront())[0].description, 'Glazed stoneware')
 })
 
 const write = args => ({ ...args, idempotency_key: randomUUID() })

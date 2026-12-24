@@ -74,14 +74,14 @@ export async function reservePaid(env:Bindings,order:Order,actor?:Actor):Promise
  if(actor) await live(env,actor)
  order=await observeShipment(env,actor,order)
  if(order.shipment?.status==='shipped'||order.shipment?.status==='partial'||order.shipment?.dispatches?.length) return order
+ // A cancellation accepted while the order still waited, for its sales tax for example, needs no stock held. One that Pier reserved has given it back.
+ if(await cancellationAccepted(env.DB,order.id))return order
  let result:any
  if(order.reservation) {
   const state=await pierState(env)
   if(!Array.isArray(state.orders)) fail('PIER_RESPONSE','Pier orders are missing.',502)
   result=state.orders.find((x:any)=>x.id===order.reservation!.id)
  } else {
-  // A cancellation accepted while the order still waited, for its sales tax for example, needs no stock held.
-  if(await cancellationAccepted(env.DB,order.id))return order
   result=await reserveOrder(env,order)
  }
  if(typeof result?.id!=='string'||typeof result?.reference!=='string'||!Array.isArray(result?.lines)) fail('PIER_RESPONSE','Pier returned an incomplete reservation. Reconcile this order.',502)

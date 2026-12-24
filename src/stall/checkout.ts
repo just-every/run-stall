@@ -14,6 +14,7 @@ import { readOrder,saveOrder } from './store'
 import { confirmFromStripe,paidCheckoutResult,paidSession,reservePaid } from './payments'
 import { closeCheckout,settleHold } from './checkout-end'
 import { claimStock,newHold } from './stock-holds'
+import { holdInPier,leavesOwnHolds,noteOldPier,releaseHold } from './pier-holds'
 import { sendConfirmation,sendTransferInstructions,tellOwner } from './order-mail'
 import { sameTaxDestination } from './tax/commerce-provider'
 import { includedTaxTo } from './included-tax'
@@ -94,6 +95,19 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
    const shippingDetails=shopper?.address&&(({name,...address})=>({name,address}))(shopper.address)
    order={...order,status:'paid',...(shippingDetails?{shippingDetails}:{}),payment:{source:'store_credit',paidAt:at,remainingCreditCents:credit.creditCents-totalCents}}
   }
+  // Pier sets the whole basket aside before anyone is charged. Without it, on an older Pier, this shop's own hold stands.
+  let settled:D1PreparedStatement|undefined
+  if(order.hold&&read) {
+   const held=read.pierHolds?await holdInPier(env,order):void await noteOldPier(env)
+   if(held) {
+    settled=held.settled;pending.hold=order.hold={...order.hold,pier:held.hold}
+    if(!await leavesOwnHolds(env,order)) {
+     await releaseHold(env,order.pierOrigin!,held.hold.id);await settled.run()
+     await priceSelection(env,selection,undefined,p.shipping)
+     fail('STOCK','Another buyer got these items first. Nothing was charged. Refresh the shop.')
+    }
+   }
+  }
   // Unique checkout key prevents two orders even if concurrent requests observed no row.
   const files=lines.flatMap(line=>line.personalization?.flatMap(answer=>answer.fileId?[answer.fileId]:[])??[])
   const promotedCredit=credit&&qualified
@@ -112,13 +126,18 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
     systemAudit(env.DB,id,credit?'payment.store-credit-confirmed':'checkout.prepared','customer'),
     ...files.map(file=>env.DB.prepare('UPDATE st_uploads SET order_id=? WHERE id=? AND order_id IS NULL').bind(id,file)),
     env.DB.prepare('INSERT INTO st_guard(value) SELECT CASE WHEN (SELECT COUNT(*) FROM st_uploads WHERE order_id=?)=? THEN 1 ELSE 0 END').bind(id,files.length),
-    ...(order.hold&&read?claimStock(env.DB,order,read):[]),
+    ...(settled?[settled]:order.hold&&read?claimStock(env.DB,order,read):[]),
     env.DB.prepare('DELETE FROM st_guard')
    ])
    allowCreate=true;order=await readOrder(env.DB,id)
   }
   catch(error) {
    const winner=await env.DB.prepare("SELECT id FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?").bind(checkoutKey).first<any>()
+   // The same checkout sent twice shares one hold. Any other hold has no order now.
+   if(settled) {
+    if(!winner||(await readOrder(env.DB,winner.id)).hold?.pier?.id!==order.hold!.pier!.id) await releaseHold(env,order.pierOrigin!,order.hold!.pier!.id)
+    await settled.run()
+   }
    if(!winner) {
     if(credit&&(await creditBalance(env.DB,customerEmail))?.revision!==credit.revision)fail('CREDIT_CHANGED','Your store credit balance changed. Review the cart again.')
     if(qualified&&String(error).includes('ST_PROMOTION_')) fail('PROMOTION_CHANGED','Promotion availability or authority changed. Review a new quote before paying.')

@@ -6,6 +6,11 @@ type Command =
  | { commandId:string; type:'order.create'; payload:{customerId:string;channel:string;customerPO?:string;currency?:string;lines:{itemId:string;quantity:string;price?:string}[]} }
  | { commandId:string; type:'order.channelPayment'; payload:{orderId:string;payment:{provider:'stripe';reference:string;amount:string;currency:string;paidAt:string;orderReference:string}} }
  | { commandId:string; type:'dispatch.create'; payload:{orderId:string;shipmentReference:string;lines:{orderLineId:string;quantity:string}[]} }
+/** Safe to repeat and without a commercial effect of their own, so the order they belong to is their only record (pier-holds.ts). */
+export type StockCommand =
+ | { commandId:string; type:'checkout.hold'; payload:object }
+ | { commandId:string; type:'checkout.release'; payload:{holdId:string} }
+ | { commandId:string; type:'order.cancel'; payload:{orderId:string;reason:string} }
 export const originalReservationWork=(orderId:string)=>`stall-reserve-${orderId}`
 export type PierWork = {
  id:string; orderId:string; kind:Command['type']; intentHash:string;

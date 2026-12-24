@@ -2,15 +2,19 @@
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { resolve, join } from 'node:path'
+import { build } from 'esbuild'
 import { installation } from './harness.mjs'
 import { clockModule } from './clock.mjs'
 export const pierCommit = '7e60271bb15a905ff07acc56ff99f2a18c1c3ae0'
+/** Pier v0.1.11, the first one that holds stock during a checkout and takes an order back from its shop. */
+export const holdingPierCommit = '16b61220d93b5914f8adf62a80ce8f0c2d30dd8c'
 const openingStock=[['MUG-BLUE','Blue ceramic mug','24.50',20],['TOWEL-NAT','Natural linen towel','18.00',20]]
-export async function pierInstallation({stock=openingStock,clock}={}) {
- const source=resolve(process.env.PIER_SOURCE??'.cache/pier-source')
- if(process.env.PIER_SOURCE) {
+export async function pierInstallation({stock=openingStock,clock,holds=false}={}) {
+ const [given,folder,commit]=holds?[process.env.PIER_HOLDS_SOURCE,'.cache/pier-holds-source',holdingPierCommit]:[process.env.PIER_SOURCE,'.cache/pier-source',pierCommit]
+ const source=resolve(given??folder)
+ if(given) {
   await access(source).catch(error=>{
-   throw new Error(`PIER_SOURCE does not provide the pinned Pier fixture (${pierCommit}) at ${source}`,{cause:error})
+   throw new Error(`${holds?'PIER_HOLDS_SOURCE':'PIER_SOURCE'} does not provide the pinned Pier fixture (${commit}) at ${source}`,{cause:error})
   })
  } else {
   try { await access(join(source,'.git')) }
@@ -18,7 +22,7 @@ export async function pierInstallation({stock=openingStock,clock}={}) {
    await mkdir('.cache',{recursive:true})
    execFileSync('git',['clone','--no-checkout','https://github.com/just-every/run-pier.git',source],{stdio:'pipe'})
   }
-  execFileSync('git',['checkout','--detach',pierCommit],{cwd:source,stdio:'pipe'})
+  execFileSync('git',['checkout','--detach',commit],{cwd:source,stdio:'pipe'})
  }
  const cache=resolve('.cache')
  await mkdir(cache,{recursive:true})
@@ -32,7 +36,13 @@ export async function pierInstallation({stock=openingStock,clock}={}) {
   if(clock) {
    await writeFile(join(directory,'clocked.mjs'),clockModule('./worker.ts'))
   }
-  h=await installation({source,entry:clock?join(directory,'clocked.mjs'):entry,clock,base:'/api/pier',outboundService:async()=>new Response('Shop not connected yet',{status:503})})
+  const start=clock?join(directory,'clocked.mjs'):entry,bundled=join(directory,'pier.mjs')
+  // The clone has no packages of its own. Printing and spreadsheet uploads need some that the shop does not have, and no journey here uses them.
+  if(holds) await build({entryPoints:[start],outfile:bundled,nodePaths:[resolve('node_modules')],bundle:true,format:'esm',platform:'neutral',target:'es2022',external:['node:*','cloudflare:*'],loader:{'.css':'text','.svg':'text'},logLevel:'error',plugins:[{name:'paper',setup:build=>{
+   build.onResolve({filter:/^(pdf-lib|@pdf-lib\/fontkit|fflate|fast-xml-parser)$/},({path})=>({path,namespace:'paper'}))
+   build.onLoad({filter:/.*/,namespace:'paper'},()=>({contents:'exports.rgb=()=>({})'}))
+  }}]})
+  h=await installation({source,entry:holds?bundled:start,clock,base:'/api/pier',outboundService:async()=>new Response('Shop not connected yet',{status:503})})
  }finally{await rm(directory,{recursive:true,force:true})}
  try {
  const location=await h.command('location.save',{name:'Shelf A1',warehouse:'Brisbane',kind:'bin'})

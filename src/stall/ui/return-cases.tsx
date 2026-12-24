@@ -124,7 +124,7 @@ export function ReturnCases({cases,reload,run}:{cases:StaffCase[];reload:()=>Pro
    {item.kind==='return'&&item.state==='accepted'&&(item.inspection?<InspectedReturn item={item} reload={reload} run={run} />:<InspectionForm item={item} reload={reload} />)}
    {item.kind==='cancellation'&&item.state==='accepted'&&<section className="st-stack" aria-label="Cancellation refund">
     <CaseRefund item={item} reload={reload} run={run} label="Prepare cancellation refund">
-     <p>This returns the whole payment, shipping and tax included. Shipping is stopped in this shop. Release the reserved stock in your stock system before you approve the refund.</p>
+     <p>This returns the whole payment, shipping and tax included. Shipping is stopped in this shop, and Pier gets the reserved stock back by itself. The order says so if a person has to do that in Pier.</p>
     </CaseRefund>
    </section>}
   </article>)}

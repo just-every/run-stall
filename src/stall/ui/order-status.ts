@@ -113,6 +113,11 @@ export function matches(order: Order, query: string) {
   return [order.id.slice(0, 8), ...(order.id === q ? [order.id] : []), order.movedFrom?.recordId, order.customerEmail, customerName(order), address?.city, address?.state, order.shipment?.reference, ...order.lines.flatMap(line => [line.name, line.sku])]
     .some(value => value?.toLowerCase().includes(q))
 }
+/** Where the goods of a canceled order are, in Pier's own words when it refused. */
+export const stockBack = (order: Order) => order.stockReturn?.status === 'returned' ? ' Pier has its stock back.'
+  : order.stockReturn?.status === 'due' ? ' Pier has not answered yet. The shop asks it for the stock again every minute.'
+  : order.stockReturn?.status === 'sent' ? ' Goods on this order have already left Pier, so Pier canceled nothing. A person in Pier cancels what is still waiting and records what comes back.'
+  : order.reservation ? ' Release the stock Pier still holds for this order.' : ''
 /** The order's next step, in one sentence. */
 export function statusLine(order: Order) {
   if (disputeOf(order)) return `The customer’s bank took ${money(unrecordedCents(order), order.currency)} of this payment back. ${disputeOf(order) === 'open' ? 'Answer the dispute in Stripe before the date it names. Nothing can be sent or refunded from this order until it is closed.' : 'The dispute is lost. An owner or administrator records it here. Until then nothing can be sent or refunded from this order.'}`
@@ -121,7 +126,8 @@ export function statusLine(order: Order) {
   if (wholeRefundDue(order)) return 'Payment received, but its sales tax cannot be recorded. Do not send this order. Return the whole payment.'
   if (saleTaxPending(order)) return digitalOnly(order) ? 'Payment received. The buyer can download the files once Stripe holds this order’s sales tax.' : 'Payment received. Nothing can be sent until Stripe holds this order’s sales tax.'
   if (needs(order) === 'Sales tax pending') return 'Stripe does not hold the sales tax of a refund on this order yet.'
-  return canceledOrder(order) ? (order.reservation ? 'Canceled and refunded. Release the stock Pier still holds for this order.' : 'Canceled and refunded.')
+  if (!canceledOrder(order) && order.stockReturn?.status === 'sent' && order.shipment?.status === 'partial') return `The shop canceled this order.${stockBack(order)} Nothing was refunded. Use a return, or refund the items on the order.`
+  return canceledOrder(order) ? `Canceled and refunded.${stockBack(order)}`
     : order.shipment?.status === 'partial' ? 'Part of this order has shipped. Prepare the next parcel here, or dispatch it in Pier and refresh Stall.'
     : order.substitution?.status === 'accepted' && !order.shipment ? 'The shopper accepted replacement goods. Review the replacement shipment draft.'
     : order.bankTransferArchived ? 'This restored order is historical. Record any outstanding receipt on the original installation.'

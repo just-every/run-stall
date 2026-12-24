@@ -4,7 +4,7 @@ import { defineTool, ToolRefusal, type JsonSchema, type ToolDefinition } from '.
 import { businessActor, type BusinessDoor } from './agent-authority'
 import { refundSummary } from './agent-order-summary'
 import { analyticsTestOrder } from './analytics/test-mode'
-import { canceledOrder, moneyBack, Problem, refundedCents } from './model'
+import { canceledOrder, moneyBack, Problem, refundedCents, type Order } from './model'
 import { stripeRefundSchema, stripeRefundView } from './order-refund-view'
 import { noticeSchema, noticeView } from './order-notices'
 import { authorizeCommand } from './permissions'
@@ -44,6 +44,10 @@ async function paidOrder(db: D1Database, id: string) {
  return order
 }
 
+/** What became of a canceled order's stock. */
+const stockView = (order: Order) => order.stockReturn ? { stockInPier: ({ returned: 'returned', due: 'waiting', sent: 'already_sent', by_hand: 'release_by_hand' } as const)[order.stockReturn.status] }
+ : canceledOrder(order) && order.reservation ? { stockInPier: 'release_by_hand' as const } : {}
+
 export function refundTools(env: Bindings, door: BusinessDoor) {
  const proposal = surface.tools.find(tool => tool.name === 'stall.refund.prepare')!
  return [
@@ -56,7 +60,7 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
     status: { enum: ['paid', 'shortfall', 'reserved', 'shipped', 'picked_up', 'canceled'] }, netRecordedCents: cents, pendingRefundsCents: cents,
     refunds: { type: 'array', items: fields(receipt) }, refundedInStripe: stripeRefundSchema, test: { type: 'boolean' },
     lines: { type: 'array', items: fields({ sku, quantity: count, unitCents: cents, refundedQuantity: cents }) },
-    mail: noticeSchema, movedFrom: movedSchema,
+    mail: noticeSchema, movedFrom: movedSchema, stockInPier: { enum: ['returned', 'waiting', 'already_sent', 'release_by_hand'] },
    }), required: ['orderId', 'revision', 'currency', 'totalCents', 'status', 'netRecordedCents', 'pendingRefundsCents', 'refunds', 'test', 'lines', 'mail'] },
    async run({ orderId }, { db }) {
     const order = await paidOrder(db, String(orderId))
@@ -69,7 +73,7 @@ export function refundTools(env: Bindings, door: BusinessDoor) {
     return { result: {
      orderId, revision: order.revision, currency: order.currency.toUpperCase(), totalCents: order.totalCents,
      status: canceledOrder(order) ? 'canceled' : order.status, netRecordedCents: order.totalCents - refundedCents(order), pendingRefundsCents, refunds, ...stripeRefundView(order), test: analyticsTestOrder(order), lines,
-     mail: noticeView(order), ...movedView(order),
+     mail: noticeView(order), ...movedView(order), ...stockView(order),
     } }
    },
   }),

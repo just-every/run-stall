@@ -2,7 +2,7 @@
 // Stall's own database. Nothing to edit in files and no restart.
 import { useState } from 'react'
 import type { Run, State } from './types'
-import { Badge } from './primitives'
+import { Badge, Notice } from './primitives'
 import { SalesTaxLimit } from './sales-tax-limit'
 
 function where(source: string | null) { return source === 'server settings' ? 'Set in Stall’s server settings, which take priority over this page.' : source === 'this page' ? 'Saved on this page.' : '' }
@@ -13,6 +13,7 @@ export function ConnectPier({ state, busy, run }: { state: State; busy: boolean;
     <h3>Connect Pier {state.connections.pier ? <Badge value="Connected" /> : <Badge value="Not connected" tone="need" />}</h3>
     <p className="st-small">Pier is <a href="https://github.com/just-every/run-pier/blob/main/LICENSE" target="_blank" rel="noreferrer">free, MIT-licensed software</a>. You pay your hosting provider for running it; see <a href="https://developers.cloudflare.com/workers/platform/pricing/" target="_blank" rel="noreferrer">Cloudflare hosting pricing</a> if you use Cloudflare. Pier records dispatches; it does not buy postage. Pay your carrier separately for delivery.</p>
     {state.connections.pier ? <p className="st-small">Stock and paid orders go to Pier at {details?.origin}. {where(details?.source ?? null)}</p> : <p className="st-small">Pier is the stock desk this shop sells from. In Pier, open <strong>Channels</strong>, add the Stall connection, choose the shop customer and choose <strong>Create Stall’s key to Pier</strong>. Paste the address and key Pier shows here.</p>}
+    {state.connections.pier && details?.notice && <Notice>{details.notice}</Notice>}
     <label>Pier address<input name="origin" type="url" required placeholder="http://localhost:8787" value={origin} onChange={event => setOrigin(event.target.value)} /><small>From Pier’s browser tab, up to the first single slash.</small></label>
     <label>Pier key<input name="key" type="password" required autoComplete="off" spellCheck={false} placeholder="pier_stall_…" value={key} onChange={event => setKey(event.target.value)} /><small>Pier shows it once. Stall checks it with Pier before saving and keeps it encrypted.</small></label>
     <div className="st-actions"><button disabled={busy || !origin.trim() || !key.trim()}>{state.connections.pier ? 'Save new Pier key' : 'Connect Pier'}</button>{details?.source === 'this page' && <button type="button" className="st-secondary" disabled={busy} onClick={() => void run('connection.remove', { name: 'pier' })}>Disconnect Pier</button>}</div>

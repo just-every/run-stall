@@ -35,7 +35,7 @@ export async function sellElsewhere(env: Bindings, input: ElsewhereSale) {
  const wanted = new Map<string, number>()
  for (const { sku, quantity } of input.items) wanted.set(sku, (wanted.get(sku) ?? 0) + integer(quantity, 'Quantity', 1, 1000))
  const holds = await readHolds(env.DB), state = await pierState(env), find = stockLookup(env, state), { units } = applyHolds(holds, state)
- const paidHere = (itemId: string) => { const held = units.get(itemId); return held ? held.all - (held.atPayment?.quantity ?? 0) : 0 }
+ const paidHere = (itemId: string) => { const held = units.get(itemId); return held ? held.all - held.unpaid : 0 }
  const lines = [...wanted].sort(([a], [b]) => a < b ? -1 : 1).map(([sku, quantity]) => {
   const item = find(sku) ?? fail('ELSEWHERE_ITEM', `Pier has no item ${sku}, so there is no stock to lower. Find the SKU of the piece with stall.work.list or in Pier.`)
   return { sku, quantity, ...item }
@@ -54,6 +54,10 @@ export async function sellElsewhere(env: Bindings, input: ElsewhereSale) {
    if (entered) fail('ELSEWHERE_IN_PIER', `Pier already has an order for ${label}, entered there and not with this call. Its goods are off the shelf, so nothing was taken off again. Mark that order as sent in Pier.`)
    for (const line of lines) {
     const paid = BigInt(paidHere(line.itemId)) * SCALE, counted = decimal(line.available), free = counted > paid ? counted - paid : 0n
+    // Pier keeps these for a buyer who is paying here right now, so it cannot give them to this sale.
+    const own = units.get(line.itemId), paying = own?.atPayment && own.atPayment.quantity - own.unpaid
+    if (paying && free < BigInt(line.quantity) * SCALE && free + BigInt(paying) * SCALE >= BigInt(line.quantity) * SCALE)
+     fail('ELSEWHERE_AT_PAYMENT', `A buyer in this shop is paying for ${line.sku} right now, and Pier keeps it for them until ${own.atPayment!.until} at the latest. Nothing was recorded. Tell this sale again after that. If that buyer pays, one of the two buyers cannot have it.`)
     if (free < BigInt(line.quantity) * SCALE) fail('ELSEWHERE_SOLD_OUT', `Only ${Number(free) / Number(SCALE)} of ${line.sku} is free on the shelf and ${line.quantity} sold at ${place}. Nothing was recorded. A paid order in this shop may have the goods, so one of the two buyers cannot have them.`)
    }
   }

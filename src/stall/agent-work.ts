@@ -21,6 +21,7 @@ import { approvedQuantities, parseInspection } from './returns/inspection'
 import { riskBlock } from './risk'
 import { refreshShipments } from './shipment-sync'
 import { readHolds } from './stock-holds'
+import { pierNotice } from './pier-holds'
 import { orders } from './store'
 import { taxCommerceState } from './tax/commerce'
 import { openTax, taxTransactionDue, unresolvedRefund, wholePaymentBack, wholeRefundDue } from './ui/order-status'
@@ -119,7 +120,7 @@ async function readStock(env: Bindings, live: Order[], now: number) {
   const connected = env.RER_DEMO === '1' ? env : await withConnections(env)
   // Holds first, then Pier, so an order that is reserved in between is seen twice and never missed.
   const holds = await readHolds(env.DB), state = pierConfigured(connected) ? await pierState(connected) : undefined
-  const { items } = await catalogue(connected, { snapshot: state })
+  const { items } = await catalogue(connected, { snapshot: state }), told = await pierNotice(env.DB), notice = told ? { notice: told.message } : {}
   const since = new Date(now - 7 * day).toISOString()
   const sold = new Map<string, number>(), short = new Map<string, number>()
   for (const order of live) {
@@ -138,13 +139,13 @@ async function readStock(env: Bindings, live: Order[], now: number) {
    return [{ ...row, restock: left <= 0 || row.shortForPaidOrders > 0 || left < row.soldLast7Days }]
   })
   rows.sort((a, b) => Number(b.restock) - Number(a.restock) || b.shortForPaidOrders - a.shortForPaidOrders || a.available - b.available || a.sku.localeCompare(b.sku))
-  if (!state) return { read: true, products: rows }
+  if (!state) return { read: true, ...notice, products: rows }
   const find = freeStock(connected, state, holds), offered = new Set(items.map(item => item.sku)), { soldItems, ...others } = await otherPlaces(env.DB, state.orders ?? [], since)
   const shelf = (state.items as { id: string; sku: string; name: string; archived: boolean }[]).filter(item => !item.archived)
    .map(({ id, sku, name }) => ({ id, sku, name, available: Number(find(sku)!.available) }))
   const plain = ({ sku, name, available }: typeof shelf[number]) => ({ sku, name, available })
   const kept = shelf.filter(item => item.available > 0 && !offered.has(item.sku)).sort((a, b) => a.name.localeCompare(b.name))
-  return { read: true, products: rows, notInShop: { count: kept.length, products: kept.slice(0, 50).map(plain) },
+  return { read: true, ...notice, products: rows, notInShop: { count: kept.length, products: kept.slice(0, 50).map(plain) },
    ...(others.places.length ? { elsewhere: { ...others, show: shelf.filter(item => soldItems.has(item.id) || sold.has(item.sku)).map(plain) } } : {}) }
  } catch (error) {
   // The rest of the list stands without Pier. Say so instead of showing zero stock.
@@ -334,7 +335,7 @@ export function workTool(env: Bindings) {
    owedToCustomers: owedFields({ const: currencyCode }), owedInOtherCurrencies: { type: 'array', items: owedFields(code) },
    unpaidCheckouts: amount, messagesLast7Days: count,
    shipments: fields({ read: { type: 'boolean' }, reason: string }, ['read']),
-   stock: fields({ read: { type: 'boolean' }, reason: string, products: { type: 'array', items: fields({
+   stock: fields({ read: { type: 'boolean' }, reason: string, notice: string, products: { type: 'array', items: fields({
     sku: string, name: string, available: units, heldAtPayment: units, heldUntil: instant, soldLast7Days: units, shortForPaidOrders: units, restock: { type: 'boolean' },
    }, ['sku', 'name', 'available', 'soldLast7Days', 'shortForPaidOrders', 'restock']) }, notInShop: fields({ count, products: { type: 'array', items: free } }),
    elsewhere: fields({ places: { type: 'array', items: string }, notSent: { type: 'array', items: string }, show: { type: 'array', items: free } }) }, ['read', 'products']),
