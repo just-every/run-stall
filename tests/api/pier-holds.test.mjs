@@ -14,12 +14,13 @@ const minute = 60000, built = process.env.STALL_BUILT === '1'
 const stock = [['MUG-BLUE', 'Blue ceramic mug', '24.50', 1], ['TOWEL-NAT', 'Natural linen towel', '18.00', 5]]
 
 async function shopWithPier() {
- let now = Date.now(), old = false, silent = 0, sent
+ let now = Date.now(), old = false, silent = 0, sent, meet
  const clock = () => new Date(now).toISOString(), pier = await pierInstallation({ clock, holds: true, stock })
  // What a Pier before v0.1.11 answers: it knows none of these commands and lists no holds.
  const forward = async request => {
   if (request.method === 'POST') {
    const { type } = await request.clone().json()
+   if (type === 'checkout.hold') await meet?.()
    if (silent && ['checkout.hold', 'checkout.release', 'order.cancel'].includes(type)) { silent--; return new Response('', { status: 503 }) }
    if (type === 'order.cancel') { await sent?.(); sent = undefined }
    if (old && ['checkout.hold', 'checkout.release', 'order.cancel'].includes(type)) return Response.json({ error: { code: 'STALL_KEY', message: 'This key cannot do that.' } }, { status: 403 })
@@ -38,8 +39,8 @@ async function shopWithPier() {
  await h.command('shipping.configure', { shippingCents: 625 })
  for (const [sku, name, price] of stock) await publish(h, sku, name, Number(price) * 100)
  let client = 0
- const buy = async (lines, key = randomUUID()) => {
-  const response = await h.request('/api/stall/checkout', { method: 'POST', as: '', headers: { 'cf-connecting-ip': `203.0.113.${++client}` }, body: { customerEmail: `buyer-${client}@example.test`, idempotencyKey: key, lines: Object.entries(lines).map(([sku, quantity]) => ({ sku, quantity })) } })
+ const buy = async (lines, more = {}) => {
+  const response = await h.request('/api/stall/checkout', { method: 'POST', as: '', headers: { 'cf-connecting-ip': `203.0.113.${++client}` }, body: { customerEmail: `buyer-${client}@example.test`, idempotencyKey: randomUUID(), lines: Object.entries(lines).map(([sku, quantity]) => ({ sku, quantity })), ...more } })
   const value = await response.json()
   return { ...value, status: response.status, receipt: response.headers.getSetCookie().find(cookie => cookie.includes('; Path=/api/stall/checkout;'))?.split(';')[0], session: [...edge.sessions.values()].find(session => session.client_reference_id === value.orderId) }
  }
@@ -48,6 +49,8 @@ async function shopWithPier() {
   wait: ms => { now += ms },
   olderPier: value => { old = value },
   silence: requests => { silent = requests },
+  // The next two baskets reach Pier in the same moment.
+  together: () => { let waiting = 2; const both = Promise.withResolvers(); meet = () => { if (!--waiting) { meet = undefined; both.resolve() } return both.promise } },
   beforeCancel: work => { sent = work },
   pay: ({ session }) => deliverWebhook(h, secret, edge.pay(session.id), { timestamp: Math.floor(now / 1000) }),
   minute: async () => {
@@ -122,6 +125,21 @@ async function checkouts() {
   await shop.minute()
   const short = await shop.order(late)
   assert.deepEqual([short.status, Boolean(short.payment), short.refunds.map(refund => refund.status), edge.refunds.size], ['shortfall', true, ['draft'], 1])
+  // Stripe pays that refund and its answer is lost. The minute's run finds it, and Pier has the backorder off its books.
+  edge.loseNextRefundResponse()
+  await h.command('refund.approve', { orderId: short.id, revision: short.revision, refundId: short.refunds[0].id }, { status: 503 })
+  shop.wait(2 * minute); await shop.minute(); await shop.minute()
+  const closed = await shop.order(late)
+  assert.deepEqual([closed.refunds[0].status, closed.stockReturn?.status, edge.refunds.size], ['succeeded', 'returned', 2])
+
+  // A bank debit outlasts Pier's hold, so only this shop knows of its goods. Two buyers at once cannot take them.
+  await pier.command('order.cancel', { orderId: elsewhere.id, reason: 'Not needed' })
+  const debit = await buy({ 'TOWEL-NAT': 4 }); edge.payByBank(debit.session.id); await shop.minute()
+  shop.wait(46 * minute); await shop.minute(); shop.together()
+  const rush = await Promise.all([buy({ 'TOWEL-NAT': 1 }), buy({ 'TOWEL-NAT': 1 })])
+  assert.deepEqual([await shop.free('TOWEL-NAT'), rush.map(buyer => buyer.error?.code), (await shop.holds()).held], [1, ['STOCK', 'STOCK'], undefined], JSON.stringify(rush))
+  debit.session.payment_status = 'paid'; await shop.minute()
+  assert.equal((await shop.order(debit)).status, 'reserved')
  } finally { await shop.close() }
 }
 
@@ -138,7 +156,7 @@ async function cancellations() {
   assert.deepEqual([(await shop.order(bought)).stockReturn.status, await shop.free('MUG-BLUE')], ['returned', 1])
 
   // One of two parcels leaves the warehouse in the moment the shop cancels. Pier refuses, and nobody asks it again.
-  const both = await buy({ 'MUG-BLUE': 1, 'TOWEL-NAT': 1 }); await shop.pay(both)
+  const both = await buy({ 'MUG-BLUE': 1, 'TOWEL-NAT': 1 }, { shipping: { country: 'US', postalCode: '78702' }, shopper: { address: { name: 'Jo Doe', line1: '1 Maker Lane', line2: '', city: 'Austin', state: 'TX', postal_code: '78702', country: 'US' } } }); await shop.pay(both)
   const order = await shop.order(both), native = (await pier.api('/api/pier/state')).orders.find(entry => entry.id === order.reservation.id)
   shop.beforeCancel(() => pier.command('dispatch.create', { orderId: native.id, shipmentReference: 'PARCEL-ONE', lines: [{ orderLineId: native.lines[0].id, quantity: '1' }] }))
   const refused = await h.command('order.cancel', { orderId: order.id, revision: order.revision, reason: 'We cannot send it.' }, { status: 409 })
@@ -148,6 +166,13 @@ async function cancellations() {
   assert.deepEqual([sent.stockReturn.status, sent.shipment.status, sent.refunds.length, edge.refunds.size], ['sent', 'partial', 0, 1])
   assert.equal(edge.pierCalls.filter(call => call.commandId === `stall-cancel-${order.id}`).length, 1)
   assert.notEqual(stock.status, 'canceled')
+  // Nothing more is sent, so the goods that stayed here can be paid back, and the buyer forgotten.
+  const back = await h.command('refund.prepare', { orderId: order.id, revision: sent.revision, lines: [{ sku: 'TOWEL-NAT', quantity: 1 }], reason: 'This one stayed here' })
+  assert.equal((await h.command('refund.approve', { orderId: order.id, revision: back.revision, refundId: back.refunds[0].id })).refunds[0].status, 'succeeded')
+  const place = { country: 'US', state: 'TX', postalCode: '78702' }, text = async () => (await h.db.prepare('SELECT value_json AS text FROM st_orders WHERE id=?').bind(order.id).first()).text
+  assert.deepEqual(JSON.parse(await text()).hold.pier.shipTo, place)
+  await h.command('customer.erase', { email: sent.customerEmail, confirm: 'ERASE' })
+  assert.doesNotMatch(await text(), /78702/)
 
   // An older Pier refuses the command. The shop sells with its own hold, and the owner reads once what Pier wants.
   shop.olderPier(true)
@@ -164,5 +189,18 @@ async function cancellations() {
   assert.equal((await h.api('/api/stall/state')).connectionDetails.pier.notice, undefined)
   await shop.pay(own)
   assert.equal((await shop.order(own)).status, 'reserved')
+
+  // One parcel has left when the customer's bank takes the whole payment back. The second stays, also after a person recorded it.
+  const step = async (type, more, options) => h.command(type, { orderId: own.orderId, revision: (await shop.order(own)).revision, ...more }, options), parcel = { lines: [{ sku: 'TOWEL-NAT', quantity: 1 }] }
+  await step('shipment.prepare', { reference: 'ONE', ...parcel }); await step('shipment.approve')
+  await step('shipment.prepare', { reference: 'TWO', ...parcel })
+  edge.dropNextPierRequest('dispatch.create'); await step('shipment.approve', {}, { status: 503 })
+  edge.dispute(own.session, 'lost'); await shop.minute()
+  assert.equal((await step('shipment.approve', {}, { status: 409 })).error.code, 'STRIPE_DISPUTE')
+  await step('refund.record', { reason: 'The bank decided for the customer' })
+  assert.equal((await step('shipment.approve', {}, { status: 409 })).error.code, 'REFUNDED')
+  const { shipment } = await shop.order(own)
+  assert.deepEqual([shipment.status, shipment.dispatches.map(dispatch => dispatch.reference)], ['partial', ['ONE']], 'the parcel that stays is off the order')
+  assert.equal((await step('shipment.prepare', { reference: 'THREE', ...parcel }, { status: 409 })).error.code, 'REFUNDED')
  } finally { await shop.close() }
 }

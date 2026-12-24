@@ -8,7 +8,7 @@ import { refuseUndecided } from './address-change'
 import { ordersWithTracking,parcelTracking } from './parcel-tracking'
 import { observeShipment } from './shipment-sync'
 import { orders,readOrder,saveOrder,type OrderWriteContext } from './store'
-import { approval,actorLabel,fail,integer,physicalLines,refuseUnrecorded,requirePerson,text,unrecordedCents,type Actor,type Approval,type Order,type ParcelTracking } from './model'
+import { approval,actorLabel,fail,integer,paidBack,physicalLines,refuseUnrecorded,requirePerson,text,unrecordedCents,type Actor,type Approval,type Order,type ParcelTracking,type Shipment } from './model'
 export function approvalAuthority(a:Approval,right='fulfillment') {
  return {
   sql:`SELECT o.id FROM oa_operators o LEFT JOIN st_staff g ON g.actor_id=o.id WHERE o.id=? AND o.version=? AND o.status='active' AND (o.role IN ('owner','admin') OR (g.revision=? AND g.staff_role IN (?,'administrator')))`,
@@ -41,6 +41,11 @@ function assertParcelAvailable(order:Order) {
  if(approvedShipmentLines(order).some(line=>decimal(line.quantity)>(remaining.get(line.orderLineId)??0n))||
   order.shipment?.dispatches?.some(dispatch=>dispatch.reference===order.shipment?.reference))
   fail('SHIPMENT_CHANGED','Pier already dispatched stock or used the reference for this parcel. Review the dispatch history before continuing.')
+}
+/** Goods leave only while the shop still has money for them. A second parcel counts too. */
+function refuseUnpaid(order:Order) {
+ refuseUnrecorded(order)
+ if(paidBack(order)) fail('REFUNDED','The customer has the whole payment back, so nothing more can be sent. Release what Pier still keeps for this order there.')
 }
 /** What keeps an agent from sending this order, whoever says yes. */
 function refuseUnready(order:Order) {
@@ -141,7 +146,7 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  if(type==='shipment.prepare') {
   if(order.shipment?.status==='shipped') fail('ALREADY_SHIPPED',`Pier already shipped this order (${order.shipment.reference}).`)
   exactRevision(order,p)
-  refuseUnrecorded(order)
+  refuseUnpaid(order)
   refuseUndecided(order)
   if(order.status!=='reserved'||!order.payment||!order.reservation) fail('SHIPMENT','Only paid orders with fully reserved stock can be shipped.')
   if(order.shipment?.status==='pending') fail('SHIPMENT','Reconcile the approved parcel before preparing the next one.')
@@ -161,7 +166,7 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  if(!order.shipment||order.shipment.status==='partial') fail('SHIPMENT','Prepare and review the next parcel first.')
  if(order.shipment.status==='draft') {
   exactRevision(order,p)
-  refuseUnrecorded(order)
+  refuseUnpaid(order)
   refuseUndecided(order)
   assertParcelAvailable(order)
   order=await saveOrder(env,{...order,shipment:{...order.shipment,status:'pending',approval:approval(actor,order.revision)}},'shipment.approved',actor)
@@ -171,6 +176,11 @@ export async function shipmentCommand(env:Bindings,actor:Actor,type:string,p:any
  }
  return finishShipment(env,actor,order)
 }
+/** What Pier sent, without the parcel that stays here. */
+function sentOnly({dispatches=[],fulfilledSkus}:Shipment):Shipment|undefined {
+ const last=dispatches.at(-1),parcel=last?.parcel
+ return last&&{id:parcel?.id??last.id,reference:dispatches.map(dispatch=>dispatch.reference).join(' · '),status:'partial',preparedBy:parcel?.preparedBy??'pier',...(parcel?{approval:parcel.approval}:{}),pierShipmentId:last.id,dispatches,fulfilledSkus}
+}
 export async function finishShipment(env:Bindings,actor:Actor,order:Order) {
  if(order.shipment?.status!=='pending') return order
  await liveApproval(env,actor,order.shipment.approval)
@@ -178,6 +188,8 @@ export async function finishShipment(env:Bindings,actor:Actor,order:Order) {
  if(observed.shipment?.status!=='pending') return observed
  // Pier has not sent this parcel yet, so a refund made in Stripe since its approval still holds it back.
  refuseUnrecorded(observed)
+ if(paidBack(observed)) await saveOrder(env,{...observed,shipment:sentOnly(observed.shipment)},'shipment.withdrawn',actor)
+ refuseUnpaid(observed)
  assertParcelAvailable(observed)
  await assertRiskClear(env,order.id)
  const result=await dispatchOrder(env,observed)
@@ -242,7 +254,7 @@ export async function pickupCommand(env:Bindings,actor:Actor,type:'pickup.ready'
   fail('PICKUP','This order has no saved local pickup location.')
  if(order.status==='picked_up'||(type==='pickup.ready'&&order.pickup)) return order
  if(type==='pickup.collect'&&!order.pickup) fail('PICKUP','Mark the order ready for pickup first.')
- if(!order.pickup?.collection) {refuseUnrecorded(order);await assertRiskClear(env,order.id)}
+ if(!order.pickup?.collection) {refuseUnpaid(order);await assertRiskClear(env,order.id)}
  if(!order.pickup) order=await observeShipment(env,actor,order)
  if(!order.payment||!order.reservation||order.status!=='reserved'||(order.shipment&&order.shipment.status!=='draft'))
   fail('PICKUP','Only paid pickup orders with fully reserved stock and no dispatch can be collected here.')
@@ -282,7 +294,10 @@ export async function pickupCommand(env:Bindings,actor:Actor,type:'pickup.ready'
   await live(env,actor)
   await assertRiskClear(env,order.id)
   // The goods are still here, so money that went back since the collection was approved keeps them here.
-  refuseUnrecorded(await readOrder(env.DB,order.id))
+  const current=await readOrder(env.DB,order.id)
+  refuseUnrecorded(current)
+  if(paidBack(current)) await saveOrder(env,{...current,pickup:{...current.pickup!,collection:undefined}},'pickup.collection-withdrawn',actor)
+  refuseUnpaid(current)
   result=await dispatchOrder(env,order,dispatch)
  }
  validateShipment(order,result,dispatch.reference)

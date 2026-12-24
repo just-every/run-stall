@@ -37,7 +37,11 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
    )
   ELSE json_extract(value_json,'$.status') NOT IN ('shipped','picked_up') AND NOT EXISTS (
    SELECT 1 FROM json_each(value_json,'$.refunds') r
-   WHERE json_extract(r.value,'$.kind')='cancellation' AND json_extract(r.value,'$.status')='succeeded') END
+   WHERE json_extract(r.value,'$.status')='succeeded' AND (json_extract(r.value,'$.kind')='cancellation'
+    OR json_extract(st_orders.value_json,'$.shipment.status')='partial' AND json_type(st_orders.value_json,'$.stockReturn')='object')
+  ) AND (
+   SELECT coalesce(sum(json_extract(r.value,'$.amountCents')),0) FROM json_each(value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='succeeded'
+  )<max(json_extract(value_json,'$.totalCents'),1) END
   OR json_extract(value_json,'$.shipment.status')='pending'
   OR EXISTS (SELECT 1 FROM json_each(value_json,'$.refunds') r WHERE json_extract(r.value,'$.status')='pending')
  )`
@@ -86,7 +90,7 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
     'id',json_extract(note.value,'$.id'),'by',json_extract(note.value,'$.by'),
     'at',json_extract(note.value,'$.at'),'text','Erased with customer contact'))
     FROM json_each(st_orders.value_json,'$.notes') note))),
-   '$.shopper','$.shippingDetails','$.taxBillingAddress','$.tags','$.manualPayment.reference','$.movedFrom.recordId','$.shipping.postalCode','$.shipping.quote'),revision=lower(hex(randomblob(16)))
+   '$.shopper','$.shippingDetails','$.taxBillingAddress','$.tags','$.manualPayment.reference','$.movedFrom.recordId','$.shipping.postalCode','$.shipping.quote','$.hold.pier.shipTo'),revision=lower(hex(randomblob(16)))
    WHERE json_extract(value_json,'$.customerEmail')=?`).bind(erasedAt, address),
   audit(env.DB, actor, crypto.randomUUID(), 'customer.email-erased'),
  ])

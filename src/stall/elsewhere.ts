@@ -27,7 +27,8 @@ export async function otherPlaces(db: D1Database, orders: PierOrder[], since: st
 /**
  * Take goods sold in another place off the one shelf in Pier. The place and its order number identify the sale,
  * so telling it twice changes nothing. The shop's own orders and sales figures never see it.
- * It has sold already, so it comes before a buyer here who has not paid. A paid order here that Pier has not reserved yet keeps its goods.
+ * A Pier that holds the goods of a buyer who is paying here keeps them for that buyer. With an older one this sale comes first,
+ * because it has sold already. A paid order here that Pier has not reserved yet keeps its goods.
  */
 export async function sellElsewhere(env: Bindings, input: ElsewhereSale) {
  const reference = words(input.reference, 'Order number', 80).replace(/^#\s*/, ''), told = `${words(input.place, 'Place', 40)} ${reference}`

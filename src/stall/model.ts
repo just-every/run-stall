@@ -48,6 +48,10 @@ export const moneyBack=(order:Pick<Order,'refunds'|'stripeRefunds'>):Refund[]=>[
 /** What the customer has back, recorded on the order or not. A pending refund is not there yet. */
 export const refundedCents=(order:{refunds:{status:string;amountCents:number}[]}&StripeSide)=>
  [...order.refunds.filter(refund=>refund.status==='succeeded'),...unrecordedRefunds(order).filter(refund=>!refund.pending)].reduce((sum,refund)=>sum+refund.amountCents,0)
+/** Canceled here after part of it had left. Nothing more is sent, so what the customer gets back is decided like after a whole shipment. */
+export const canceledPartly=(order:Pick<Order,'shipment'|'stockReturn'>)=>order.shipment?.status==='partial'&&!!order.stockReturn
+/** The shop keeps nothing of this payment. */
+export const paidBack=(order:Parameters<typeof refundedCents>[0]&{totalCents:number})=>order.totalCents>0&&refundedCents(order)>=order.totalCents
 /** Money or goods leave only once the order agrees with Stripe, so nobody is refunded twice. */
 export function refuseUnrecorded(order:Pick<Order,'stripeRefunds'>) {
  if(disputeOf(order)) fail('STRIPE_DISPUTE',disputeOf(order)==='open'?'The customer’s bank took this payment back and has not decided yet. Nothing can be sent or refunded until the dispute in Stripe is closed.':'The customer’s bank took this payment back for good. Record it on the order first.')

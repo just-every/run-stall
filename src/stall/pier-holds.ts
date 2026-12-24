@@ -94,11 +94,11 @@ export async function holdInPier(env: Bindings, order: Order): Promise<{ hold: P
  return fail('STOCK_UNAVAILABLE', 'The shop could not set these items aside, so nothing was charged. Start the checkout again.', 503)
 }
 
-/** Pier does not know of a paid order it has not reserved yet, or of a checkout that was opened before Pier held stock.
- * Whether their pieces are still there now that Pier has set these aside. */
+/** Pier does not know of a paid order it has not reserved yet, of a checkout that was opened before Pier held stock, or of
+ * a bank debit that outlasts its hold. Whether their pieces are still there now that Pier has set these aside. */
 export async function leavesOwnHolds(env: Bindings, order: Order) {
  const holds = await readHolds(env.DB), lines = physicalLines(order.lines), wanted = lines.map(line => line.itemId)
- if (!holds.rows.some(row => (row.paid || !row.holdId) && (JSON.parse(row.lines) as Line[]).some(line => line.itemId && wanted.includes(line.itemId)))) return true
+ if (!holds.rows.some(row => (JSON.parse(row.lines) as Line[]).some(line => line.itemId && wanted.includes(line.itemId)))) return true
  const state = await pierState(env)
  return coversOwnHolds(state, holds, stockLookup(env, state), lines.map(line => line.sku))
 }
@@ -164,8 +164,12 @@ async function cancelInPier(env: Bindings, order: Order): Promise<StockReturn['s
 export async function returnStock(env: Bindings, order: Order): Promise<Order> {
  if (!order.pierOrigin || !physicalLines(order.lines).length || order.pickup?.collection || order.stockReturn && order.stockReturn.status !== 'due') return order
  const canceled = canceledOrder(order) || await cancellationAccepted(env.DB, order.id)
- // The refund that closes a sold-out order may take Stripe a while.
- if (!canceled && !order.refunds.some(refund => refund.kind === 'cancellation' && refund.status === 'pending')) return order
+ // The refund that closes a sold-out order may take Stripe a while. If it fails after all, the order keeps its stock.
+ if (!canceled && !order.refunds.some(refund => refund.kind === 'cancellation' && refund.status === 'pending')) {
+  if (!order.stockReturn) return order
+  await env.DB.prepare("UPDATE st_orders SET value_json=json_remove(value_json,'$.stockReturn') WHERE id=?").bind(order.id).run()
+  return { ...order, stockReturn: undefined }
+ }
  const status = canceled ? await cancelInPier(env, order) : 'due'
  if (order.stockReturn?.status === status) return order
  const stockReturn: StockReturn = { status, at: new Date().toISOString() }

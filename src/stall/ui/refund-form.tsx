@@ -3,7 +3,7 @@ import { refundedLineCents } from '../promotions/paid-values'
 import { refundTaxAllocation } from '../tax/transactions-refunds'
 import { Notice } from './primitives'
 import { useState, type FormEvent } from 'react'
-import type { Refund, RefundKind } from '../model'
+import { canceledPartly, type Refund, type RefundKind } from '../model'
 import type { Order, Run } from './types'
 import { money as inCurrency } from './api'
 import { openTax, wholeRefundDue } from './order-status'
@@ -19,7 +19,7 @@ function cents(value: string): number {
 }
 export function RefundForm({ order, busy, run, initial, onCancel }: { order: Order; busy: boolean; run: Run; initial?: Refund; onCancel?: () => void }) {
  const currencyCode = order.currency.toUpperCase(), money = (cents: number) => inCurrency(cents, order.currency)
- const shipped = order.shipment?.status === 'shipped' || order.status === 'picked_up'
+ const shipped = order.shipment?.status === 'shipped' || order.status === 'picked_up' || canceledPartly(order)
  const refundableLines = shipped ? order.lines : order.lines.filter(line => line.digitalFile)
  const [chosen, setKind] = useState(initial?.kind)
  const [lost, setLost] = useState(initial?.cause === 'lost_parcel')

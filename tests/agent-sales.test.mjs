@@ -769,7 +769,8 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  assert.equal(tracked.shipment.dispatches[0].trackingNotice.status, 'suppressed')
  assert.deepEqual(tracked.shipment.dispatches, [{ ...receipt, tracking: [{ trackingCode: 'TEST-TRACK' }] }])
  assert.deepEqual(await run('shipment.dispatch', dispatch), shipped)
- assert.equal(shop.messages.length, 0)
+ // The owner has read that this Pier cannot hold stock, and the customer nothing.
+ assert.deepEqual(shop.messages.map(message => message.subject), ['Pier wants an update'])
  // The agent sees that nobody told the customer. A person sends that mail, once.
  const { mail } = await run('order.read', { orderId }, await token('orders:read'))
  assert.deepEqual(mail.filter(entry => entry.notice !== 'confirmation').map(entry => [entry.notice, entry.status, entry.next]), [
@@ -781,7 +782,7 @@ test('Signed queues dispatch autonomously and accept a routine return before ret
  assert.equal(mailed.shipment.dispatches[0].trackingNotice.status, 'submitted')
  assert.equal((await shop.command('order.mail.send', { ...tell, revision: mailed.revision }, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
  await shop.command('order.mail.send', { orderId, revision: mailed.revision, notice: 'return', noticeId: caseId })
- assert.deepEqual(shop.messages.map(message => message.subject), ['Track your shipment', 'Your return is accepted'])
+ assert.deepEqual(shop.messages.map(message => message.subject), ['Pier wants an update', 'Track your shipment', 'Your return is accepted'])
  await policy([], { revoked: { agents: [], consents: [context.consent] } })
  await invoke('order.list', {}, reader, 401)
  await invoke('return.list', {}, cases, 401)

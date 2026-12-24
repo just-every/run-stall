@@ -2,7 +2,7 @@ import { paidTaxAddress,requireTaxMode,sameTaxDestination } from './tax/commerce
 import { ensureRefundTax } from './tax/transactions'
 import { refundAuthority } from './permissions'
 import type { Bindings } from '../auth.server'
-import { actorLabel,approval,caseRefundDraft,fail,refundedCents,refuseUnrecorded,requirePerson,shipmentStarted,text,unrecordedRefunds,type Actor,type Order,type Refund } from './model'
+import { actorLabel,approval,canceledPartly,caseRefundDraft,fail,refundedCents,refuseUnrecorded,requirePerson,shipmentStarted,text,unrecordedRefunds,type Actor,type Order,type Refund } from './model'
 import { createRefund,retrieveRefund,StripeRefusal } from './stripe'
 import { readOrder,saveOrder } from './store'
 import { refundValue } from './refund-values'
@@ -90,7 +90,7 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  let order=await readOrder(env.DB,text(p.orderId,'Order'))
  if(actor.businessConsent && (order.erasedAt || !order.payment)) fail('NOT_FOUND','Order not found.',404)
  const target=p.refundId?order.refunds.find(r=>r.id===p.refundId):order.refunds.at(-1),remedy=type==='refund.prepare'?p.kind==='address_change':target?.kind==='address_change'
- const fulfilled=order.shipment?.status==='shipped'||order.status==='picked_up'
+ const fulfilled=order.shipment?.status==='shipped'||order.status==='picked_up'||canceledPartly(order)
  if(!order.payment||(remedy&&fulfilled)) fail('REFUND',remedy?'Only an unshipped payment can be refunded for a different address.':'Confirm payment before preparing a refund.')
  const requiresShipment=()=>fail('REFUND','Ship the paid order before refunding physical items or shipping. Digital items can be refunded after payment.')
  if(type!=='refund.prepare'&&!remedy&&!fulfilled&&target?.kind!=='cancellation'&&!digitalRefund(order,target))requiresShipment()
@@ -134,8 +134,12 @@ export async function refundCommand(env:Bindings,actor:Actor,type:string,p:any) 
  }
  return finishRefund(env,actor,order,refund,undefined,allowCreate)
 }
-/** A refund that closes the order also gives its stock back in Pier. */
-export const finishRefund=async(...given:Parameters<typeof payRefund>)=>returnStock(given[0],await payRefund(...given))
+/** A refund that closes the order also gives its stock back in Pier. When Stripe's answer got lost, the minute's run does it. */
+export async function finishRefund(...given:Parameters<typeof payRefund>) {
+ const [env,,order]=given
+ try {return await returnStock(env,await payRefund(...given))}
+ catch(error) {await returnStock(env,await readOrder(env.DB,order.id));throw error}
+}
 async function payRefund(env:Bindings,actor:Actor,order:Order,r:Refund,recoveredStripeId?:string,allowCreate=false) {
  if(order.tax)requireTaxMode(env,order.tax)
  refundAuthority(actor,r.amountCents,r.preparedBy)
