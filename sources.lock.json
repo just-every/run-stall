@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "2a94906119f39f875aebf81fc2341759dbaf23806475bb0ea4ae29341e88e447",
+      "sha256": "a5ec05af630c1aec0f71df014c4fcb7e0d9e3daffa530004f499ee7e41a00ecb",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -292,7 +292,7 @@
       "executable": false
     },
     "docs/MOVE-IN.md": {
-      "sha256": "c2275ce6c8c71c8aede03b02eba5ddc609ddb9905b43ff9f0fcdc6601edb60e6",
+      "sha256": "c417902c2403de3bdcd43d91aa2dc85992499c8455f54c7eb7254dd6d06bc241",
       "executable": false
     },
     "docs/OPERATIONS.md": {
@@ -1052,7 +1052,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "383b32a570096990727d36818b39cb02664f9b6bd406484d4e14d2aaaecf4653",
+      "sha256": "c8a181337fb30a49e54f6c4fb1e337f9c267f65aeb88e2d8ffed24e0deaf462c",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {
@@ -3968,7 +3968,7 @@
       "executable": false
     },
     "src/stall/agent-elsewhere.ts": {
-      "sha256": "ff87b36a5e1b5c8dd027e1280b5ed65e43845659deb315a249da3ab492b349d3",
+      "sha256": "cb1637d7ab38e2110ad740b411c5a3644402cb6a755eeef7a7800fd0ada1f4c2",
       "executable": false
     },
     "src/stall/agent-operations.ts": {
@@ -4228,11 +4228,15 @@
       "executable": false
     },
     "src/stall/elsewhere-income.ts": {
-      "sha256": "c3e8752b63a38f75fb94d67cb95a4d16dfc713432bf288fe9d4911397da471d2",
+      "sha256": "0060e3bf59d210e5e4d34572c0695531ed6eb69e46d932595cd66e98854f93cf",
+      "executable": false
+    },
+    "src/stall/elsewhere-pier.ts": {
+      "sha256": "8ade35aff30c425dfa4c95cd7cdda8c370fd0d220f21f16605c2fab6812a02f2",
       "executable": false
     },
     "src/stall/elsewhere.ts": {
-      "sha256": "8ea1791e13aa6335fe441ae04a5c1644ef243998474f7d75f83802d06eeefa6f",
+      "sha256": "bb833c622eaebc81baa136c6014c543634ae9e11f20486623ad36c7be9251558",
       "executable": false
     },
     "src/stall/erasure.ts": {
@@ -4516,7 +4520,7 @@
       "executable": false
     },
     "src/stall/pier-work.ts": {
-      "sha256": "ff0e83c89b2ebd861973e2568cf7b94fd79e847500f4af0ef5de840dbb0f5cb4",
+      "sha256": "649decc26cffb1d57964d58cf16cd656d0c5baed5eaeaf4265f09159b4b5cae4",
       "executable": false
     },
     "src/stall/pier.ts": {
@@ -5444,7 +5448,7 @@
       "executable": false
     },
     "tests/agent-elsewhere.mjs": {
-      "sha256": "8f64bf5bbf9e0ee181d4703b8a1032314c9f88407082d836e76d4ef58541bbe7",
+      "sha256": "3845a6d30b6731daca27ef7f18c2f6d9970411b9dda134aef9b0b57b2d1bf5a5",
       "executable": false
     },
     "tests/agent-fixture.mjs": {
@@ -5676,7 +5680,7 @@
       "executable": false
     },
     "tests/api/volume-stock.mjs": {
-      "sha256": "4123b79a65c6ee5fa3481c535efaf434c613fe62352b06338c9c14ad97f4d4d4",
+      "sha256": "5059c4d600f7466f311d91b39218f7995e0ae5a741deff93c175e89885558eff",
       "executable": false
     },
     "tests/api/woocommerce-variants.mjs": {
