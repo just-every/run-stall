@@ -672,6 +672,25 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.23 to v0.1.22 changes no data by itself, and there is no migration.
+Before you go back:
+
+- Have the owner answer every request that waits. In the older version a yes to
+  `stall.sale.income`, or to a sale with amounts, runs nothing and uses the request up. Ask
+  again with a new `idempotency_key` after coming forward.
+- If Pier enters nothing because the income comes from Stall's sales export, carry
+  `stall.sales.export` to the books up to today. The older version leaves the sales made in
+  other places out of it without a word.
+- If Pier's answer to a call with amounts was lost, repeat that call first. The older version
+  can refuse it as different.
+- Have a person send in Pier what is left of an order that went out in part. The older version
+  answers the same call without sending the second parcel.
+
+The older version refuses `paidCents`, `shippingCents`, `refundedCents` and `currency`, and
+does not know `stall.sale.income`. Record further sales there without amounts. It keeps the
+amounts it does not show, and after coming forward the export lists all of them again with the
+same numbers, so the books take none twice. State the amounts of the sales made meanwhile then.
+
 Going back from v0.1.22 to v0.1.21 changes no data by itself, and there is no migration.
 Before you go back:
 
@@ -684,10 +703,6 @@ Before you go back:
   cannot record it, and keeps the order from being sent also when the shop wins.
 - Look for canceled orders whose stock Pier has not given back yet (`stockInPier` is
   `waiting`) and wait a minute for them. The older version does not ask Pier again.
-- Carry `stall.sales.export` to the books up to today. The older version leaves the sales made
-  in other places out of it without a word, and refuses `paidCents`. The amounts you gave are
-  kept, and the export lists them again after coming forward. If Pier's answer to a call with
-  `paidCents` was lost, repeat that call first: the older version refuses it as different.
 
 The older version keeps its own hold beside Pier, notices no new dispute, and lets a second
 parcel go out after the whole payment went back. From then on a person releases the stock of

@@ -1,5 +1,50 @@
 # Changes
 
+## 0.1.23 — 2026-12-24
+
+A sale you made on Etsy, on Shopify or at a market can now reach your books once, at what the buyer paid you. Until now an agent could only take such goods off the shelf.
+
+Read this first. Choose who enters these sales, in Pier under Books, Paid Stall sales. With Entered from Stall's sales export, that export lists them with goods, postage and refunds. With Pier enters each sale when its parcel leaves, Pier enters the goods and you enter the postage. Never use both, or every sale is in the books twice. If you or the other place sell in another currency than US dollars, choose the export.
+
+What an agent can now do: with the new grant income:elsewhere it can say what the buyer paid for each item and for postage, in which currency, and how much went back. It says so in stall.sale.elsewhere, or later with the new tool stall.sale.income, which moves no stock. Told twice, it counts once. A recorded amount never changes. stall.sales.export lists each such sale under a number that starts with E-, and names each one whose amount is missing. The answer tells the agent what Pier keeps as the price. If that differs from what the buyer paid, it says how to find the invoices and correct them once.
+
+No existing grant or credential gains the new right. An agent that may only take goods off the shelf goes on as before, and is refused when it names an amount: nothing is recorded and you are not asked. If you approve such calls yourself, the request shows the amounts and says that they go to your books. Agent clients should list the tools again.
+
+Also mended: when only part of an outside order could leave, the rest now leaves with the next call. Before, the answer never said that the second parcel stayed on the shelf.
+
+What you still do by hand: tell your agent of each sale and what it paid. Record a parcel that comes back in Pier. Money back and goods back are two steps. When only part of an order leaves, send that part in Pier. If Pier enters your sales, enter the postage, and the money you gave back without a parcel. Stall's Reports, the morning list, sales by code and the payout comparison leave outside sales out: read your books for the whole business. Lower the other shop's number after each sale here.
+
+After the update the export names the sales told before without an amount. State it only for those whose income is not in your books yet, entered by hand or by Pier.
+
+If you go back to v0.1.22, first answer every waiting request, carry the export to the books up to today, and send in Pier what is left of an order that went out in part. The older version leaves outside sales out of the export without a word. The amounts are kept and return when you come forward.
+
+Known faults that can cost money or lose a record:
+
+- If Pier enters your sales, Pier v0.1.11 can post its own US dollar list price for a sale in another currency, without a warning. A cup sold for AUD 22.00 stands in the books as 24.50. Without a list price it posts nothing and waits. This also holds for this shop's own orders when it does not sell in US dollars. Choose the export, and correct what is posted once as docs/MOVE-IN.md shows.
+- Pier writes one invoice for each parcel and names no currency. Add all of them up before you correct anything.
+- If goods come back after you corrected an invoice, Pier credits its own price and not the corrected one. Add up once more and correct the difference.
+- An amount stated for a sale that somebody entered in the books by hand is there twice. Stall cannot see your books. Ask first.
+- Books take only their own currency from the export. A sale in another one is refused and named each time: enter it by hand once, with a rate that you choose.
+- A piece you have only one of can be sold here and on Etsy in the same minutes. One of the two buyers then gets the money back. Offer such a piece in one place only.
+- If a person entered a sale in Pier under another name than the place and its order number, Stall cannot see that and the call takes the goods off a second time. Pier's stock then shows too little: cancel the second order there.
+- Pier keeps goods for 45 minutes. A bank debit takes days, and after those minutes a sale entered in Pier can take its goods. The payment is kept and you get a drafted refund. Before you sell your last piece somewhere else, look at the shop.
+- With a Pier before v0.1.11, its screens still show a piece as free while a buyer pays for it here.
+- An order to be paid by bank transfer holds no stock until you record the money. Check the stock before you ask for it.
+- When goods sell out during a payment, the page the buyer comes back to says so, but the confirmation mail does not. Write to that buyer the same day. Stripe's own payment page was never tried with such an order.
+- If Stripe does not answer when a payment page should close, this shop can keep its goods for up to a day longer. They come back by themselves.
+- Pier's address must stay the same while orders are open. If it changes, moved orders cannot be sent from Stall, and you release the stock of canceled ones in the old Pier.
+- Stall asks Stripe just before it sends a refund. A refund made in Stripe within that instant is still paid as well. Refund in one place only.
+- Stall looks for refunds that failed later for 90 days. After that, check failed refunds in Stripe.
+- A failed refund that you pay in another way, such as cash, stays open on the order. Note it there and do not approve a second one.
+- Stall sees a bank dispute within a few minutes, not at once. A parcel that leaves in that time is gone. Stripe's fee for a dispute is not in Stall's figures: stall.payout.read lists it.
+- If a dispatch reached Pier and its answer was lost, the agent's daily limit does not count that parcel. Check the parcels in Pier before you raise a limit.
+- If you give money back as goodwill after making an archive, and later restore that archive, the restored shop records that refund with a share of the tax, also when it was a gift. Compare it with Stripe's record before you file.
+- If your own address said stop at the relay, messages from the contact form are not forwarded to you. They stay in the desk inbox: read them there.
+
+Back up both stores and keys. No migration. No setting or binding change.
+
+Undo is signed v0.1.22 on the same store. Follow docs/agents.md.
+
 ## 0.1.22 — 2026-12-24
 
 A shop that keeps its stock in Pier no longer sells a piece it does not have, and gives the stock back by itself when a buyer leaves or you cancel. When a customer's bank takes a payment back, the order now stops.

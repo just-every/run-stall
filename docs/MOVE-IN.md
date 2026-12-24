@@ -209,6 +209,61 @@ counts agree only while someone corrects them:
   day, and before any letter goes out.
 - A discount code or a gift card of one shop is not known to the other.
 
+#### Books when you sell in two places
+
+Every sale in the other place must reach your books once, at what its buyer paid you. This
+holds for every other shop, a market and a counter. Choose who enters it before the first
+sale: in Pier under **Books**, **Paid Stall sales**.
+
+- **Entered from Stall's sales export.** You or your agent carry `stall.sales.export` to the
+  books. It lists goods and postage of each sale in the currency its buyer paid in. Choose
+  this if you or the other place sell in another currency than US dollars.
+- **Pier enters each sale when its parcel leaves.** Pier enters the goods, and you enter the
+  postage. Never record the export as well, or every sale is in the books twice.
+
+Before the first sale and after:
+
+- **Earlier sales.** Do not give amounts for sales that are in your books already, by hand or
+  from the other shop's own reports. Tell your agent from which order number on it should.
+- **The agent's right.** Taking goods off the shelf and stating money are two rights. Add
+  `income:elsewhere` to the agent's grant if it may state amounts. Without it the goods still
+  come off, and you enter the income.
+- **A missing amount.** The export names the sale until somebody gives the amount. If Pier
+  enters the sales, one without a price waits in Pier for **Price this order**.
+- **Money back and goods back** are two steps. Tell your agent how much the buyer got back. Take
+  the parcel in at Pier. If Pier enters your sales, it credits goods that came back at its own
+  price, and nothing when only money went back: enter that yourself.
+- **Figures without these sales.** Stall's Reports, the money in the morning list, sales by
+  code and the payout comparison show this shop's own orders only. For the whole business
+  read your books.
+
+##### When the other place pays in another currency
+
+Pier v0.1.11 enters prices in US dollars only and does not say when it used its own list
+price instead. Example: Etsy order 3344556677 sold for AUD 22.00 and AUD 4.50 postage, and
+the item costs USD 24.50 in Pier's price list. If Pier enters your sales, it posts 24.50. No
+list price at all is safer to spot: then nothing is posted, and the invoice waits in Pier.
+With the export, the sale is listed as AUD 26.50 in both cases. Books kept in Australian
+dollars take it. Books kept in US dollars refuse it, and you enter it by hand.
+
+To check a sale and correct it once when Pier has entered it:
+
+1. In Pier, open the sales order with the place and number and count its parcels. Wait until
+   the last one has left.
+2. In your books, look for invoices with the note `Your order Etsy 3344556677`. There is one
+   for each parcel, and its number starts with `PIER-INV-`. Add them up. Three pieces sold
+   for AUD 50.00 and sent in two parcels stand there as 24.50 and 49.00, together 73.50.
+3. If your books are in Australian dollars, credit the difference on the last invoice, here
+   23.50. If they are in US dollars, credit all of these invoices in full and enter one
+   invoice in Australian dollars with the exchange rate you use for that day. Stall and Pier
+   know no rate, and your agent must not make one up.
+4. Enter the postage, with the place and number in the note.
+5. After Pier has next sent its records, add up once more. The total must not have changed.
+   If goods come back later, Pier credits its own price: compare again.
+
+If an invoice waits for a price in Pier, do not type the Australian amount there. Pier would
+read it as US dollars. Enter the sale in your books by hand.
+
 ### What does not come across
 
 - Orders still to be sent to a country the shop does not deliver to. Without a
@@ -280,7 +335,7 @@ customers, orders and reviews leave as ordinary CSV files. Product imports can
 also be undone from their journal. Moved orders and imported history have no bulk
 undo, and importing them again adds nothing twice.
 
-**To an earlier version of Stall.** v0.1.21 runs on the same store and changes no
+**To an earlier version of Stall.** v0.1.22 runs on the same store and changes no
 data by itself. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
 says what to do first and what it shows of each new record.
 
@@ -413,11 +468,14 @@ good. `report.json` lists where Etsy's count and the shelf differ on the first d
 - What the buyer paid is what your books need, before Etsy's fees and without the sales tax
   that Etsy collects itself. [Who enters it](agents.md#income-of-a-sale-made-in-another-place)
   is your choice in Pier's **Books**: Pier, or Stall's sales export. A sale without its amount
-  is named in that export until you give it.
+  is named in that export until you give it. If Etsy pays you in another currency than US
+  dollars, choose the export and read
+  [Books when you sell in two places](#books-when-you-sell-in-two-places).
 - Once a week, send your agent Etsy's monthly statement (**Finances**), and after the
   end of a month that month's once more. It lists every order number, so the agent
   finds the sale you forgot to tell it about.
-- That call needs an agent of a paired Business with `stock:elsewhere`. The personal
+- That call needs an agent of a paired Business with `stock:elsewhere`, and
+  `income:elsewhere` for the amounts. The personal
   credential of a standalone shop only reads. Then, or without an agent, enter a sales
   order in Pier for one customer such as "Etsy sales", with `Etsy` and the order number
   as its PO. Name the warehouse, or nothing is set aside. Enter the price the buyer paid:
