@@ -278,15 +278,22 @@ If neither is safe, leave the order waiting for your bookkeeper.
 - For outside sales on contract 1, have your agent report a late receipt before
   pricing anything. Sync Pier. With USD books, three pieces at USD 22 together
   plus 4.95 postage give invoices of 12.28 and 14.67 when one leaves first.
-  A return alone leaves 26.95. Refunding 7.34 then 19.61 leaves zero. A non-USD
-  receipt waits. If still unbooked and never exported, have the bookkeeper enter
-  it once in Pantry under its export number and verify it before **Skip**.
-- For **checkout** with the Pier v0.1.12 candidate, check whether your installation lets you price
-  in the actual currency or skip an already booked order. Do not assume either option.
-  Even on USD checkout, automatic entries missed postage and refunds without goods.
-  Pier also credited returned goods when no money went back. For example, USD 20 in
-  goods plus USD 5 postage less a USD 3 refund leaves USD 22 to account for, even if
-  no parcel came back. A return without that refund leaves USD 25.
+  A return alone leaves 26.95. Refunding 7.34 then 19.61 leaves zero.
+- **A sale waits** when it is not in US dollars, or when your books are not. Nothing of it
+  is in the books until you settle it. Your agent says which currency holds it.
+  Look in Pantry first. If it is not there and no export will bring it, enter the whole
+  sale once at your own rate, then choose **Skip** in Pier. If the wrong books are connected,
+  connect the right ones: Pier then enters it. All steps are in
+  [Settle a sale that waits](agents.md#settle-a-sale-that-waits).
+- **Your own checkout** needs Pier v0.1.12 or later on this route. It enters what the buyer
+  paid with postage, and each refund once. Orders with sales tax wait. Pier v0.1.11
+  missed postage and refunds without goods, and credited returned goods when no money went
+  back: USD 20 in goods plus USD 5 postage less a USD 3 refund leaves USD 22 to account for.
+- **Cash and bank transfers** that you recorded in Stall stand in the books as owed.
+  [Record the payment](agents.md#carry-sales-to-a-bookkeeping-tool) in Pantry once.
+- **A payout from Stripe** is recorded in [two steps](agents.md#when-pier-entered-the-sales) here:
+  first each refund, then one entry for the payout.
+- What goods cost and your suppliers' bills stay at their US dollar figure in books of any currency.
 
 Record goods back in Pier and tell your agent separately how much money went back.
 For outside sales use the total refunded so far. Stall's Reports, morning totals, sales
@@ -363,7 +370,7 @@ customers, orders and reviews leave as ordinary CSV files. Product imports can
 also be undone from their journal. Moved orders and imported history have no bulk
 undo, and importing them again adds nothing twice.
 
-**To an earlier version of Stall.** v0.1.22 runs on the same store and changes no
+**To an earlier version of Stall.** v0.1.23 runs on the same store and changes no
 data by itself. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
 says what to do first and what it shows of each new record.
 

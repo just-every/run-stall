@@ -148,7 +148,7 @@ export async function incomeAnswer(db: D1Database, income: Income | undefined, o
   `If using Stall export, ${late ? 'reread the original day and ' : ''}record it first with pantry.sales.record in matching ${currency} books and again after refunds. Never enter it by hand or price it in Pier.`,
   'If Pier enters sales, do not record the export. Check for missing postage, refunds without goods and credits without refunds.')
  if (pier === null || pier === undefined) next.push(
-  'On the Pier route, price only an unbooked order in its confirmed currency if supported. Use Skip only if offered (Pier v0.1.12 candidate) and the entire sale is verified in Pantry. If unsure, leave it waiting.')
+  'On the Pier route, price only an unbooked order in its confirmed currency if supported. Use Skip only if offered (Pier v0.1.12 or later) and the entire sale is verified in Pantry. If unsure, leave it waiting.')
  next.push('After the last parcel and sync, compare invoices less credits with goods plus postage less refunds. Have the owner correct only the difference. Never void an invoice named by a credit.')
  if (back) next.push('Recheck each refund day and any later returns.')
  if (canceledIn(order) && !back) next.push(canceled)

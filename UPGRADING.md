@@ -1,6 +1,6 @@
 # Update Stall, also over several versions
 
-Go straight from the version you run to the newest one. Do not install the versions between. Two filled synthetic shops went from 0.1.9 and from 0.1.13 to 0.1.18 this way, on a local store. Orders, refunds, returns, customer links, credit, keys, the scheduled product and the reminders came out the same as in a copy left on the old version, and no mail, refund or parcel went out a second time. The step from 0.1.23 back to 0.1.22 and forward again was tried on one store too, with sales made elsewhere and waiting requests. The whole jump to 0.1.23 was not.
+Go straight from the version you run to the newest one. Do not install the versions between. Two filled synthetic shops went from 0.1.9 and from 0.1.13 to 0.1.18 this way, on a local store. Orders, refunds, returns, customer links, credit, keys, the scheduled product and the reminders came out the same as in a copy left on the old version, and no mail, refund or parcel went out a second time. The step from 0.1.24 back to 0.1.23 and forward again was tried on one store too, with sales made elsewhere, refunds and Pier v0.1.12. The whole jump to 0.1.24 was not.
 
 Read this page as it is in the new release while the old one still runs:
 
@@ -21,7 +21,7 @@ The agent does the steps below. These are for the owner:
 - **Sales tax in the United States.** From 0.1.20 Stall can add it to live orders. It stays off until the owner turns it on. Read [docs/SALES-TAX.md](docs/SALES-TAX.md) first.
 - **Pier.** From 0.1.22 Pier itself keeps the goods of a buyer who is paying, and has the stock of a canceled order back. That needs Pier v0.1.11 or later. Either one can be updated first, also while buyers pay. With an older Pier the shop goes on as before and says once that Pier wants an update.
 - **Bank disputes.** From 0.1.22 an order stops when the customer's bank takes the payment back. If Stall uses a restricted Stripe key, give it the right to read disputes. Without it Stall does not notice them.
-- **Sales made elsewhere.** From 0.1.23 an agent with a grant of its own can state what their buyers paid. Pier may have entered earlier ones at its own list price, or not at all. Compare them with the other place's statement and [check whole days in Pantry](docs/MOVE-IN.md#books-when-you-sell-in-two-places) before switching routes.
+- **Sales made elsewhere.** From 0.1.23 an agent with a grant of its own can state what their buyers paid. Pier may have entered earlier ones at its own list price, or not at all. Compare them with the other place's statement and [check whole days in Pantry](docs/MOVE-IN.md#books-when-you-sell-in-two-places) before switching routes. From 0.1.24, with Pier v0.1.12 or later and your yes in Pier, Pier can enter them at what was paid, in US dollar books.
 - **When.** The shop is closed for a few minutes on one computer.
 - **Going back.** It is possible, also over the whole jump, and keeps every order. What was told to the relay stays told. Below 0.1.13 agents stop after you went back, until you send the policy again from the Business. Do not go below 0.1.14 while an order in Australian or New Zealand dollars is open. Read [Go back](#go-back-over-several-versions) before you say yes.
 
@@ -52,6 +52,7 @@ The agent does the steps below. These are for the owner:
 | [0.1.21](CHANGELOG.md#0121--2026-12-23) | Agree on one way to enter a sale made elsewhere: the new call or Pier, never both | Record or clear each refund that Stripe reports as failed. New: `stock:elsewhere` | Send the tracking mail of parcels that agents sent with a number. Wait two minutes for mail. Record or clear every refund made in Stripe |
 | [0.1.22](CHANGELOG.md#0122--2026-12-24) | Let a restricted Stripe key read disputes | Update Pier to v0.1.11 or later if it is older. Record each order that says **Bank dispute lost**. No new permissions | Have no buyer at the payment for 45 minutes. Settle open bank disputes and record the lost ones. Wait until Pier has the stock of canceled orders back |
 | [0.1.23](CHANGELOG.md#0123--2026-12-24) | Decide who enters the income of sales made elsewhere: Pier, or Stall's sales export. Never both | Look at the sales told before: the export now names each one without an amount. State it only if its income is not in the books. New: `income:elsewhere` | Answer every waiting request. Record the sales export through today only for days on the export route. Send in Pier what is left of an order that went out in part |
+| [0.1.24](CHANGELOG.md#0124--2026-12-25) | If Pier shall enter sales made elsewhere, update it to v0.1.12 or later, keep the books in US dollars and select **Let Stall say what was paid** in Pier under **Channels** | Read `income.books` and `income.next`. [Settle what waits](docs/agents.md#settle-a-sale-that-waits) once. No new permissions | Answer every waiting request. Settle what waits in Pier's review queue. While you are back, record no sales export if Pier enters the sales, and add the postage of sales first told there once in Pantry |
 
 **New** names permissions that an agent gets only when the owner gives them.
 
@@ -67,7 +68,7 @@ It holds everybody imported as `unsubscribed`. Somebody imported as `unknown` in
 
 ## Go back over several versions
 
-Go straight back to the version you came from. This was tried from 0.1.18 to 0.1.9 and to 0.1.13 on the same local stores, after refunds, parcels, a return and a scheduled product. The older versions served every order, link and refund, and ran ten more days without a second mail or payment. From 0.1.23 only the step to 0.1.22 was tried.
+Go straight back to the version you came from. This was tried from 0.1.18 to 0.1.9 and to 0.1.13 on the same local stores, after refunds, parcels, a return and a scheduled product. The older versions served every order, link and refund, and ran ten more days without a second mail or payment. From 0.1.24 only the step to 0.1.23 was tried.
 
 1. Do the last column of the table, from the newest row to the first one above your old version. The details are in [Roll back with the store intact](docs/agents.md#roll-back-with-the-store-intact). Answer every waiting request.
 2. Pause agents, stop the app and back up again. Do not put the older backup back: it lacks everything that happened since.

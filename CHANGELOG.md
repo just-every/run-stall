@@ -1,5 +1,62 @@
 # Changes
 
+## 0.1.24 — 2026-12-25
+
+A sale you make on Etsy, on Shopify or at a market now reaches your books once on either route, and Stall says plainly when it waits and why. Until now Pier entered such a sale at its own price or without the postage.
+
+Read this first. For Pier to enter these sales at what the buyer paid you need Pier v0.1.12 or later, books kept in US dollars, and your yes: in Pier open Channels, choose the Stall connection and select Let Stall say what was paid. With an older Pier everything works as before, and Stall says what to check by hand. Either one can be updated first. Your choice of who enters the sales, in Pier under Books, Paid Stall sales, stays as it is. Never use both ways for the same day.
+
+What an agent can now do: when Pier enters your sales, it tells Pier what the buyer paid with the postage, also when the amount becomes known later, and what went back. Pier writes one invoice for each parcel, and together they are the amount paid to the cent. The export then leaves those sales out by itself, so none counts twice. Each answer says in income.books who enters the sale, how far it is and in which currency your books are. If a sale waits because of the currency, the answer says so and what you do: look in Pantry first, enter the whole sale once at your own rate, then choose Skip in Pier. When Pier does not say which currency the books are in, the answer says that it is unknown. Pier checks the currency itself right before it sends anything.
+
+Also mended:
+
+- When a refund fails days after it was paid, the export said to reverse its credit. If you then paid the buyer again, sales stayed too high. It now says to keep the credit when the buyer will be paid again, and to take it back once when not.
+- Ticks in the risk rules under Settings stay until you save them. Before, a click right after the page opened could be lost, and so could unsaved changes when the page read its data again. When somebody else changed the rules meanwhile, you see their change and keep yours.
+- When two people send the same tracking notice by hand, the second one is told that the order changed. Before, the customer could get it twice.
+
+There is no new grant, and no existing grant or credential gains anything. Agent clients should list the tools again.
+
+What you still do by hand. docs/agents.md has the steps:
+
+- Settle a sale that waits, once: look in Pantry, enter it if it is not there and no export will bring it, then choose Skip in Pier.
+- An order paid in cash, by check or by bank transfer stands in the books as owed. Record its payment in Pantry, in the account the money arrived in.
+- When Pier enters your sales, record a payout from Stripe in two steps: first each refund, from the Stripe account, then one entry that moves the payout to your bank. Do not use Pantry's payout import for it, or the payout is there twice.
+- Tell your agent of each sale and what it paid, and of each refund. Record a parcel that comes back in Pier. Money back and goods back are two steps.
+- Lower the other shop's number after each sale here. Stall's Reports, the morning list, sales by code and the payout comparison leave outside sales out: read your books for the whole business.
+- Never void an invoice that a credit names. Apply the credit to it and credit only the rest.
+
+If you go back to v0.1.23, first answer every waiting request and settle what waits in Pier. While you are back, record no sales export if Pier enters your sales: the older version lists those sales too, and they would count twice. It also gives Pier no postage for a sale you first tell it about there: add that postage once in Pantry.
+
+Known faults that can cost money or lose a record:
+
+- Pier and the export recognize their own entries, not yours. A sale you typed in by hand and then priced in Pier counts twice. So does the export of a day on which Pier entered sales, also when you wanted only one sale from it. And a credit typed in by hand is credited again when the export brings that refund.
+- Pier enters US dollars only, and only in books kept in US dollars. Every other sale waits for you. If the export enters your sales and one is in another currency than your books, Pantry refuses it and no line in Pier names it.
+- What goods cost, and your suppliers' bills, go into the books at their US dollar figure, also when the books are in another currency. USD 10.00 stands there as 10.00.
+- With Pier, orders with sales tax wait. Choose the export if you collect it.
+- Neither way records that Etsy or another place paid you. The sale stays owed until somebody records that payment.
+- A wrong amount cannot be replaced in Stall. Correct the difference once in Pantry.
+- Pier v0.1.11 can post its own US dollar list price for a sale in another currency, without a warning, and leaves out postage and refunds without goods. What it entered stays as it is after its update. Compare each such sale with its receipt and correct the difference once. The same goes for the postage of sales that Stall v0.1.23 told to a newer Pier.
+- An amount stated for a sale that somebody entered in the books by hand is there twice when the export lists it under another number. Stall cannot see your books. Ask first.
+- A piece you have only one of can be sold here and on Etsy in the same minutes. One of the two buyers then gets the money back. Offer such a piece in one place only.
+- If a person entered a sale in Pier under another name than the place and its order number, Stall cannot see that and the call takes the goods off a second time. Pier's stock then shows too little: cancel the second order there.
+- Pier keeps goods for 45 minutes. A bank debit takes days, and after those minutes a sale entered in Pier can take its goods. The payment is kept and you get a drafted refund. Before you sell your last piece somewhere else, look at the shop.
+- With a Pier before v0.1.11, its screens still show a piece as free while a buyer pays for it here.
+- An order to be paid by bank transfer holds no stock until you record the money. Check the stock before you ask for it.
+- When goods sell out during a payment, the page the buyer comes back to says so, but the confirmation mail does not. Write to that buyer the same day. Stripe's own payment page was never tried with such an order.
+- If Stripe does not answer when a payment page should close, this shop can keep its goods for up to a day longer. They come back by themselves.
+- Pier's address must stay the same while orders are open. If it changes, moved orders cannot be sent from Stall, and you release the stock of canceled ones in the old Pier.
+- Stall asks Stripe just before it sends a refund. A refund made in Stripe within that instant is still paid as well. Refund in one place only.
+- Stall looks for refunds that failed later for 90 days. After that, check failed refunds in Stripe.
+- A failed refund that you pay in another way, such as cash, stays open on the order. Note it there and do not approve a second one.
+- Stall sees a bank dispute within a few minutes, not at once. A parcel that leaves in that time is gone. Stripe's fee for a dispute is not in Stall's figures: stall.payout.read lists it.
+- If a dispatch reached Pier and its answer was lost, the agent's daily limit does not count that parcel. Check the parcels in Pier before you raise a limit.
+- If you give money back as goodwill after making an archive, and later restore that archive, the restored shop records that refund with a share of the tax, also when it was a gift. Compare it with Stripe's record before you file.
+- If your own address said stop at the relay, messages from the contact form are not forwarded to you. They stay in the desk inbox: read them there.
+
+Back up both stores and keys. No migration. No setting or binding change.
+
+Undo is signed v0.1.23 on the same store. Follow docs/agents.md.
+
 ## 0.1.23 — 2026-12-24
 
 A sale you made on Etsy, on Shopify or at a market can now reach your books once, at what the buyer paid you. Until now an agent could only take such goods off the shelf.
