@@ -526,7 +526,9 @@ asks for, and \`returns:prepare\` to draft a refund. Each needs its own consent.
    that was paid in the old shop and is sent from here. A person refunds it in
    the old shop, and Stall only records that. Never say Stall has paid it back.
    \`mail\` shows what the customer was sent. For a mail with \`not_sent\`, give
-   its \`why\` and follow its \`next\`. After \`business_mail_recipient_opted_out\`
+   its \`why\` and follow its \`next\`. A mail with \`unconfirmed\` may have been sent.
+   Do not send it again. Look at this order and at the sent messages in the mail
+   service, and tell the owner. After \`business_mail_recipient_opted_out\`
    send that person no letters; mail about their own order may still go. After
    \`business_mail_recipient_did_not_ask\` do not write to that person first.
 3. When \`cancellation.eligible\` or a \`returns\` line is \`eligible\`, record the
@@ -679,15 +681,18 @@ Keep the decision ID, order or case ID and original request for the owner.
   (\`shipment_changed\`), a journal conflict (\`idempotency\`) or a failed guard
   (\`changed\`) can leave it with zero attempts. A later
   \`changed\` can follow a successful Pier command if authority or the order
-  changes before confirmation. Treat all \`pier_\` errors as potentially
-  ambiguous. Even \`pier_refused\` can mean a lost response after dispatch.
-  \`pier_unavailable\` or \`pier_response\` can mean missing or inconsistent evidence.
+  changes before confirmation. Read \`uncertain\`, not the code: every \`pier_\`
+  error can come before or after the parcel was saved. With \`uncertain: true\` a
+  parcel may have been sent. Without it, and with \`next\` starting "No parcel was
+  sent", nothing left. After the owner's yes the same doubt reads
+  \`approval_uncertain\`.
 - For either write, \`output_invalid\` can withhold a completed result.
   A transport failure or \`execution_failed\` also leaves the outcome uncertain.
   Check native history even if the door recorded no successful review.
 
-**Do not resubmit an uncertain write.** For returns, compare \`stall.return.list\`
-with case progress and the desk audit. For dispatch, read \`stall.order.list\` by
+**Do not resubmit an uncertain write.** It may have been sent. Look at the record
+and at the service that sends it, do not repeat it, and tell the owner.
+For returns, compare \`stall.return.list\` with case progress and the desk audit. For dispatch, read \`stall.order.list\` by
 order ID. It shows saved state only. Ask the owner to compare the original Pier order,
 parcel reference, dispatch ID if known, lines and quantities, then use
 **Orders → Refresh shop** to observe it without issuing another dispatch.

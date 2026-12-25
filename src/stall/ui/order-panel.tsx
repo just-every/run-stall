@@ -37,7 +37,7 @@ const moneyOf = (order: Order) => (cents: number) => inCurrency(cents, order.cur
 type Editing = 'shipment' | 'refund' | null
 
 const pickupNotice = {
-  pending: 'Ready email confirmation is pending.',
+  pending: 'Ready email may have been sent. Its result is not recorded.',
   sent: 'Ready email submitted.',
   failed: 'Ready email could not be sent.',
   uncertain: 'Ready email status is uncertain.',
@@ -208,7 +208,7 @@ function OrderDetails({ order, orders, staff, busy, run, canApprove, owner, agen
     <section className="st-panel-block"><h3>Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})</h3>
       <ul className="st-items">{order.lines.map(line => { const gap = line.itemId ? short[line.itemId] : undefined; return <li key={line.sku}><div><span>{line.name}</span><small>{line.sku}{line.digitalFile && ' · Digital download'}</small>{line.description && <small>{line.description}</small>}{line.variant && <small>{Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')}</small>}{line.personalization?.map(answer => <small key={answer.key}>{answer.label}: {answer.fileId ? <a href={`/api/stall/uploads/${answer.fileId}`} target="_blank" rel="noreferrer">{answer.value}</a> : answer.value}{answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}</small>)}</div><span className="st-num">{money(line.unitCents)}</span><span className="st-qty">× {line.quantity}</span><span className="st-num">{money(line.quantity * line.unitCents)}</span>{gap && <p className="st-short">Short in Pier ({gap.reserved} of {gap.quantity} reserved)</p>}</li> })}</ul>
     </section>
-    <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : order.confirmation.refusal ? '' : `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
+    <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : order.confirmation.refusal ? '' : order.confirmation.code ? `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. ` : `Confirmation email may have been sent (${shortTime(order.confirmation.at)}). Look at the sent messages in your mail service before you write to the customer again. `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
     <UnsentMail order={order} busy={busy} run={run} canApprove={canApprove} agentMail={!!agentMail} />
     <section className="st-panel-block st-sums">
       <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(sums.shippingCents)}</span></p>

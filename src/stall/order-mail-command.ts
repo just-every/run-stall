@@ -23,5 +23,5 @@ export async function sendOrderMail(env: Bindings, actor: Actor, p: { orderId?: 
   await saveOrder(env, { ...order, pickup: { ...order.pickup!, ready: { ...ready, notice: 'pending' } } }, 'pickup.notice-requested', actor)
   return sendPendingPickup(env, order.id)
  }
- return sendConfirmation(env, await saveOrder(env, { ...order, confirmation: { status: 'failed', at: new Date().toISOString() } }, 'confirmation.requested', actor))
+ return sendConfirmation(env, await saveOrder(env, order, 'confirmation.requested', actor))
 }

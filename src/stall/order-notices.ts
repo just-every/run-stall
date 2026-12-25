@@ -16,6 +16,8 @@ const later = {
  outside_mail_off: { why: 'The owner has not turned on mail to customers.', next: 'Keep the mail. Once the owner turns on mail to customers, a person sends it from the order.' },
  business_mail_reply_address_forbidden: { why: 'The mail relay does not accept the shop’s reply address.', next: 'The owner fixes the reply address. Then a person sends the mail from the order.' },
 }
+/** The mail service may have taken this mail: its answer was lost, or the result could not be saved. */
+const unclear = { why: 'This mail may have been sent: its result is not known.', next: 'Do not send it again. Look at this order and at the sent messages in the mail service, and tell the owner.' }
 /** Either answer ends letters, such as a basket reminder. */
 export const isStop = (refusal?: MailRefusal) => !!refusal && refusal.code in stopped
 /** The owner can clear this one, and then the same mail can go. */
@@ -80,7 +82,7 @@ export function sendableNotices(order: MailedOrder) {
 export function noticeView(order: MailedOrder) {
  return orderNotices(order).map(entry => {
   const { notice, status, at, refusal, byAgent, byHand, off, tracked } = entry, parcel = entry.typed ? undefined : entry.parcel
-  const told = refusal ? explainRefusal(refusal) : byAgent && notice === 'return' ? { why: 'An agent accepted this return, and agents do not mail customers.', next: 'A person sends the mail from the order.' } : byAgent ? { why: 'An agent sent this parcel, and agents do not mail customers.', next: tracked ? 'A person sends the tracking mail from the order.' : 'Pier has no tracking for this parcel yet. A person can send the tracking mail once it has.' }
+  const told = status === 'unconfirmed' ? unclear : refusal ? explainRefusal(refusal) : byAgent && notice === 'return' ? { why: 'An agent accepted this return, and agents do not mail customers.', next: 'A person sends the mail from the order.' } : byAgent ? { why: 'An agent sent this parcel, and agents do not mail customers.', next: tracked ? 'A person sends the tracking mail from the order.' : 'Pier has no tracking for this parcel yet. A person can send the tracking mail once it has.' }
    : byHand ? { why: 'A person sent this parcel and Pier has no tracking code for it.', next: 'A person can send the customer its shipping reference from the order.' }
    : off ? { why: 'This shop runs without outbound mail.', next: 'A person tells the customer another way.' } : null
   return { notice, status, at, ...(parcel ? { parcel } : {}), ...(refusal ? { code: refusal.code, ...(refusal.reason ? { reason: refusal.reason } : {}) } : {}), ...(told ?? {}) }

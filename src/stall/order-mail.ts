@@ -37,14 +37,15 @@ export const helpText = (env: Bindings, order: Order) => `Order: ${order.id.slic
 /** How to pay a bank transfer order, sent once when it is placed: the page with the details is easily closed before the
  * money is sent. Anyone can type this address, so the mail repeats no words of the buyer. */
 export async function sendTransferInstructions(env: Bindings, order: Order, instructions: string, page: string) {
- let sent = false
+ let outcome: 'sent' | 'not-sent' | 'uncertain' = 'uncertain'
  try {
   const total = `${money(order.totalCents, order.currency)} ${order.currency.toUpperCase()}`
   const text = [`Your order at ${shopName} is waiting for your bank transfer.`, '', ...order.lines.map(line => `${line.quantity} × ${line.name}`), '',
    `Amount: ${total}`, `Reference: ${orderNumber(order)}`, '', instructions, '', `This order: ${page}`, '', helpText(env, order)].join('\n')
-  sent = (await deliver(env, order, { deliveryId: `stall-bank-transfer-${order.id}`, subject: `How to pay for your ${shopName} order`, text, html: plainHtml(text) })).status === 'accepted'
+  const { status } = await deliver(env, order, { deliveryId: `stall-bank-transfer-${order.id}`, subject: `How to pay for your ${shopName} order`, text, html: plainHtml(text) })
+  if (status !== 'uncertain') outcome = status === 'accepted' ? 'sent' : 'not-sent'
  } catch { /* The order stands and its page shows the same details. */ }
- await systemAudit(env.DB, order.id, sent ? 'bank-transfer.instructions-sent' : 'bank-transfer.instructions-not-sent', 'system').run()
+ await systemAudit(env.DB, order.id, `bank-transfer.instructions-${outcome}`, 'system').run()
 }
 /** Whether an earlier order mail to this mailbox was one its reader did not ask for. The quotes keep a customer's own text from matching. */
 const wrongMailbox = (env: Bindings, email: string) =>
@@ -83,22 +84,35 @@ export async function sendPickupReady(env: Bindings, order: Order): Promise<Pick
   return { notice: 'uncertain' }
  }
 }
+type Confirmation = NonNullable<Order['confirmation']>
+/** Only a mail that certainly did not go out may go now. An older plain `failed` can hide a lost answer. */
+const confirmationDue = ({ confirmation, erasedAt, customerEmail }: Order) =>
+ !erasedAt && !!customerEmail && (!confirmation || confirmation.status === 'failed' && !!(confirmation.code || confirmation.refusal))
+/** Saves on the order as it is now. `saved` is false once `applies` no longer holds for it, or when the record cannot be written. */
+async function saveConfirmation(env: Bindings, order: Order, applies: (order: Order) => boolean, confirmation: Confirmation) {
+ for (let attempt = 0; attempt < 3 && applies(order); attempt++) {
+  try { return { order: await saveOrder(env, { ...order, confirmation }, `confirmation.${confirmation.status}`, undefined, order.bankTransfer ? 'system' : 'stripe'), saved: true } }
+  catch { order = await readOrder(env.DB, order.id) }
+ }
+ return { order, saved: false }
+}
+/** The claim commits before sending. A lost answer, or a result that could not be saved, leaves it uncertain and it is not sent again. */
 export async function sendConfirmation(env: Bindings, order: Order): Promise<Order> {
- if (order.confirmation?.status === 'sent' || order.erasedAt || !order.customerEmail) return order
- let status: 'sent' | 'failed' = 'failed', off = false, refusal: MailRefusal | undefined
+ if (!confirmationDue(order)) return order
+ const now = () => new Date().toISOString()
+ if (!operatorMail(env) || !env.MAIL_FROM)
+  return (await saveConfirmation(env, order, confirmationDue, { status: 'failed', at: now(), code: env.MAIL_PROVIDER === 'none' ? 'mail_off' : 'not_sent' })).order
+ const claimed: Confirmation = { status: 'uncertain', at: now() }, claim = await saveConfirmation(env, order, confirmationDue, claimed)
+ order = claim.order
+ if (!claim.saved) return order
+ let result: Awaited<ReturnType<typeof deliver>>
  try {
-  const sender = operatorMail(env)
-  if (!sender && env.MAIL_PROVIDER === 'none') off = true
-  if (sender && env.MAIL_FROM) {
-   const text = `${confirmationText(order)}\n\n${helpText(env, order)}`, html = plainHtml(text)
-   const result = await deliver(env, order, { deliveryId: `stall-confirmation-${order.id}`, subject: shopName === 'Stall' ? 'Your order is confirmed' : `Your ${shopName} order is confirmed`, text, html })
-   if (result.status === 'accepted') status = 'sent'
-   off = result.status === 'development'
-   refusal = result.refusal
-  }
- } catch { /* The order stays paid; the recorded status shows the notice did not go out. */ }
- try { return await saveOrder(env, { ...order, confirmation: { status, at: new Date().toISOString(), ...(off ? { code: 'mail_off' as const } : {}), ...(refusal ? { refusal } : {}) } }, status === 'sent' ? 'confirmation.sent' : 'confirmation.failed', undefined, order.bankTransfer?'system':'stripe') }
- catch { return readOrder(env.DB, order.id) }
+  const text = `${confirmationText(order)}\n\n${helpText(env, order)}`
+  result = await deliver(env, order, { deliveryId: `stall-confirmation-${order.id}`, subject: shopName === 'Stall' ? 'Your order is confirmed' : `Your ${shopName} order is confirmed`, text, html: plainHtml(text) })
+ } catch { return order }
+ if (result.status === 'uncertain') return order
+ return (await saveConfirmation(env, order, ({ confirmation }) => confirmation?.status === 'uncertain' && confirmation.at === claimed.at, result.status === 'accepted' ? { status: 'sent', at: now() }
+  : { status: 'failed', at: now(), ...(result.refusal ? { refusal: result.refusal } : { code: result.status === 'development' ? 'mail_off' : 'not_sent' }) })).order
 }
 
 /** Tells the owner that a paid order came in and whether its stock is set aside. The caller has just recorded the first

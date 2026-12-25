@@ -1,6 +1,6 @@
 import surface from '../../agent-surface.json'
 import type { Bindings } from '../auth.server'
-import { defineTool, type JsonSchema, type ToolDefinition } from '../modules/agent-door/index.ts'
+import { defineTool, type JsonSchema, type ToolContext, type ToolDefinition } from '../modules/agent-door/index.ts'
 import { businessActor, commerceRefusal, type BusinessDoor } from './agent-authority'
 import { acceptSummary, caseRefundSummary, dispatchSummary } from './agent-order-summary'
 import { withConnections } from './connections'
@@ -34,6 +34,14 @@ const notSent = (error: unknown) => 'No parcel was sent. ' + ({
  CHANGED: 'Read the order again with stall.order.list. If it is still reserved, call with its current revision and a new idempotency key.',
 }[error instanceof Problem ? error.code : ''] ?? 'Find the order in stall.work.list. It says what has to happen first and who does it.')
 const maybeSent = 'Do not resubmit. A parcel may be pending or already dispatched. Check stall.order.list and ask the owner to refresh the shop and match the original parcel in Pier.'
+/** The parcel is saved before Pier is asked, so the order tells a send that never began from one that may have gone.
+ * After the owner's yes the error goes on as it is: the approval then reads as unclear, not as refused. */
+async function dispatchRefusal(ctx: ToolContext, orderId: unknown, error: unknown): Promise<never> {
+ const begun = await ctx.db.prepare("SELECT 1 FROM st_orders WHERE id=? AND coalesce(json_extract(value_json,'$.shipment.status'),'draft')<>'draft'").bind(String(orderId)).first()
+ if (!begun) return commerceRefusal(error, { next: notSent(error) })
+ if (ctx.approvers.length) throw error
+ return commerceRefusal(error, { uncertain: true, next: maybeSent })
+}
 const explanation = 'Your request meets the published return rules. The shop will inspect the goods on receipt.'
 
 export function operationTools(env: Bindings, door: BusinessDoor) {
@@ -58,7 +66,7 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
   defineTool({
    ...dispatch, classes: ['external'],
    async classify(args, ctx, completed) {
-    if (!completed && !ctx.approvers.length) await checkDispatch(ctx.db, parcel(args)).catch(error => commerceRefusal(error, { next: error instanceof Problem && error.code === 'PARCEL_REFUNDED' ? maybeSent : notSent(error) }))
+    if (!completed && !ctx.approvers.length) await checkDispatch(ctx.db, parcel(args)).catch(error => dispatchRefusal(ctx, args.orderId, error))
     return external(args, ctx, completed)
    },
    target: args => ({ kind: 'order', id: String(args.orderId) }),
@@ -72,11 +80,7 @@ export function operationTools(env: Bindings, door: BusinessDoor) {
      const connected = env.RER_DEMO === '1' ? env : await withConnections(env)
      const order = await dispatchReserved(connected, actor, parcel(args), ctx.operationId)
      return { result: { orderId: order.id, revision: order.revision, status: order.status, parcelId: order.shipment!.id } }
-    } catch (error) {
-     commerceRefusal(error, {
-      next: error instanceof Problem && ['ADDRESS_DECISION', 'TAX_OPEN', 'TRACKING_USED'].includes(error.code) ? notSent(error) : maybeSent,
-     })
-    }
+    } catch (error) { return dispatchRefusal(ctx, args.orderId, error) }
    },
   }),
   defineTool({

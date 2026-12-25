@@ -12,7 +12,7 @@ import { volumeStock } from './volume-stock.mjs'
 test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 300_000 }, async () => {
  const stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
  let refusal
- const h = await installation({ outboundService: edge.handle, mailResponse: () => refusal && Response.json(refusal, { status: 403 }), bindings: {
+ const h = await installation({ outboundService: edge.handle, mailResponse: () => refusal && Response.json(refusal, { status: refusal.lost ? 503 : 403 }), bindings: {
   PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
   MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: 'https://mail-relay.example.test/send' } })
  try {
@@ -82,6 +82,26 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
     assert.deepEqual((await buy(email)).confirmation.refusal, { code })
    }
    assert.equal(written() - count, goes ? 2 : 0)
+  }
+
+  // The relay took the confirmation, then its answer was lost or the result could not be saved. Stripe repeats the
+  // payment while Pier is silent, and the buyer still has one mail.
+  for (const lost of ['answer', 'record']) {
+   const email = `lost-${lost}@example.test`, bought = await purchase(h, edge, { email, skus: ['MUG-BLUE'], quantities: [1] }), paid = edge.pay(bought.session.id)
+   if (lost === 'answer') refusal = { lost: true }
+   else await h.db.prepare("CREATE TRIGGER lost_record BEFORE UPDATE ON st_orders WHEN json_extract(NEW.value_json,'$.confirmation.status')='sent' BEGIN SELECT RAISE(ABORT,'not saved'); END").run()
+   stock.silent = true
+   const { response, id } = await deliverWebhook(h, secret, paid)
+   assert.equal(response.status, 503)
+   refusal = undefined
+   if (lost === 'record') await h.db.prepare('DROP TRIGGER lost_record').run()
+   await deliverWebhook(h, secret, paid, { id })
+   await deliverWebhook(h, secret, paid)
+   stock.silent = false
+   assert.equal((await deliverWebhook(h, secret, paid, { id })).response.status, 200)
+   const unclear = await order(bought.orderId)
+   assert.deepEqual([unclear.status, unclear.confirmation.status, h.messages.filter(message => message.to === email).length], ['reserved', 'uncertain', 1], lost)
+   assert.equal((await send(unclear, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
   }
 
   // A basket reminder waits for the owner, and a stop ends all marketing mail to that person.

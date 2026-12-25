@@ -53,7 +53,7 @@ export async function businessActor(door: BusinessDoor, ctx: ToolContext, tool: 
   agent: true, grantId: agent.id, businessConsent: consent, businessTool: tool.name, businessGuards: guards }
 }
 
-export function commerceRefusal(error: unknown, details?: { next: string }): never {
+export function commerceRefusal(error: unknown, details?: { next: string; uncertain?: true }): never {
  if (error instanceof Problem) throw new ToolRefusal(error.code.toLowerCase(), error.message, details)
  if (error instanceof Error && /CHECK constraint failed|UNIQUE constraint failed/.test(error.message))
   throw new ToolRefusal('changed', 'Record or authority changed. Inspect the current state again.', details)

@@ -131,6 +131,10 @@ If the order says that the buyer paid for another address, or that its tax can n
 
 A refund changes money only. Handle a physical return and any restock separately in Pier. **Activity** and **Payment, stock reservation & provider details** retain actors and provider references.
 
+## When it is not clear whether a mail went out
+
+Stall saves each order mail before it sends it. If the mail service's answer is lost, or its result cannot be saved, the order says that the mail may have been sent, or that its outcome is unconfirmed. Stall does not send it again. Look at the order and at the sent messages in your mail service before you write to the customer yourself.
+
 ## Mail about refunds, cancellations and returns
 
 The customer gets one email, once, when:

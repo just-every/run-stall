@@ -929,6 +929,12 @@ test('The work list follows a cancellation and an item refund without a refused 
   assert.deepEqual(found.mail, [told])
   assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent'], ...(waits ? [['tell_customer', 'person']] : [])])
  }
+ // A mail that may have gone is never work for anyone to send.
+ await shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json('{\"status\":\"uncertain\",\"at\":\"2026-01-01T00:00:00.000Z\"}')) WHERE id=?").bind(ana).run()
+ const [unclear] = (await act('order.read', { orderId: ana })).mail
+ assert.equal(unclear.status, 'unconfirmed')
+ assert.match(unclear.next, /not send it again.*mail service.*owner/)
+ assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
  await mailSaid()
  const canceling = await ask(ana, 'cancellation')
  assert.deepEqual(await work(ana), { steps: [['decide_request', 'person']], call: undefined, owed: [4900, 0, 4900], sold: 2 })
@@ -1078,12 +1084,17 @@ test('Cancellation, item and goodwill refunds on one payment never return more t
 })
 
 test('Delegated dispatch reconciles only its exact Pier receipt after a lost reply and on later refresh', async t => {
- const { shop, stock, edge, sale, product, run, invoke } = await operationsShop(t)
+ const { shop, stock, edge, sale, product, run, invoke, policy } = await operationsShop(t)
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const order = await sale(), orderId = order.id
  const name = 'shipment.dispatch'
+ const read = answer => { const { code, uncertain } = answer.result._meta['com.runeditrun/error']; return [code, uncertain] }
+ // Pier was away before the parcel was saved, so nothing can have left.
+ stock.silent = true
+ assert.deepEqual(read(await invoke(name, write({ orderId, revision: order.revision }))), ['pier_refused', undefined])
+ stock.silent = false
  edge.loseNextPierResponse('dispatch.create')
- assert.equal(refusal(await invoke(name, write({ orderId, revision: order.revision }))), 'pier_refused')
+ assert.deepEqual(read(await invoke(name, write({ orderId, revision: order.revision }))), ['pier_refused', true])
  const [receipt] = stock.shipments.values()
  const stored = async () => (await shop.api('/api/stall/orders')).orders.find(o => o.id === orderId)
  const pending = await stored()
@@ -1119,6 +1130,16 @@ test('Delegated dispatch reconciles only its exact Pier receipt after a lost rep
  for (const key of ['lines', 'reservation', 'payment', 'currency', 'totalCents']) assert.deepEqual(tracked[key], order[key])
  assert.deepEqual(await run(name, retry), confirmed)
  assert.deepEqual(edge.pierCalls.filter(c => c.type === 'dispatch.create').map(c => c.commandId), ['stall-ship-' + confirmed.parcelId])
+ // Asked again under a new key, the order still says that a parcel may have gone.
+ for (const [revision, code] of [[order.revision, 'changed'], [tracked.revision, 'shipment']]) assert.deepEqual(read(await invoke(name, write({ orderId, revision }))), [code, true])
+ // After the owner's yes a lost answer is unclear, not refused.
+ const second = await sale()
+ await policy([{ id: 'warehouse', class: 'external', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }])
+ const held = await invoke(name, write({ orderId: second.id, revision: second.revision }))
+ const path = '/agents/api/approvals/' + held.result._meta['com.runeditrun/error'].approval.id, { approval } = await shop.api(path)
+ edge.loseNextPierResponse('dispatch.create')
+ assert.equal((await shop.api(path + '/approve', { revision: approval.revision, summary_sha256: approval.summary_sha256 })).approval.state, 'uncertain')
+ assert.equal(stock.shipments.size, 2)
  assert.equal(shop.messages.length, 0)
 })
 

@@ -179,8 +179,14 @@ async function cancellations() {
   const own = await buy({ 'TOWEL-NAT': 3 })
   assert.deepEqual([own.status, await shop.free('TOWEL-NAT'), (await shop.order(own)).hold.pier], [200, 1, undefined], JSON.stringify(own))
   assert.match((await h.api('/api/stall/state')).connectionDetails.pier.notice, /Update Pier to v0\.1\.11/)
+  // What cannot be saved is not mailed, so no run repeats a mail that went out.
+  const told = () => h.messages.filter(message => message.subject === 'Pier wants an update').length
+  await h.db.prepare("CREATE TRIGGER lost_record BEFORE UPDATE ON st_operations WHEN json_extract(NEW.value_json,'$.toldAt') IS NOT NULL BEGIN SELECT RAISE(ABORT,'not saved'); END").run()
+  await shop.minute()
+  assert.equal(told(), 0)
+  await h.db.prepare('DROP TRIGGER lost_record').run()
   await shop.minute(); await shop.minute()
-  assert.equal(h.messages.filter(message => message.subject === 'Pier wants an update').length, 1)
+  assert.equal(told(), 1)
   // Pier is updated while that buyer still pays. The next buyer cannot take the same pieces.
   shop.olderPier(false)
   assert.equal((await buy({ 'TOWEL-NAT': 2 })).status, 409)

@@ -186,8 +186,13 @@ export async function tellPierNotice(env: Bindings) {
  const known = await pierNotice(env.DB), sender = operatorMail(env)
  if (!known || known.toldAt || !sender || !env.MAIL_FROM || env.RER_DEMO === '1') return
  const subject = known.kind === 'update' ? 'Pier wants an update' : 'Buyers cannot pay: Pier refused', text = `${known.message}\n\nOpen Settings: ${env.AUTH_ORIGIN}/app#connections`
+ // Saved before the mail, so a lost answer or a stopped run never sends it twice. A newer notice is left as it is.
+ const told = { ...known, toldAt: new Date().toISOString() }
+ const swap = (from: CheckoutNotice, to: CheckoutNotice) => env.DB.prepare('UPDATE st_operations SET value_json=? WHERE key=? AND value_json=?').bind(JSON.stringify(to), notice, JSON.stringify(from)).run()
  try {
+  if (!(await swap(known, told)).meta.changes) return
   const { status } = await sender.send({ deliveryId: `stall-pier-${known.kind}-${known.since.replace(/\D/g, '')}`, kind: 'transactional', from: env.MAIL_FROM, to: [env.OWNER_EMAIL], subject, text, html: plainHtml(text), headers: { 'Auto-Submitted': 'auto-generated' } })
-  if (['accepted', 'uncertain', 'development'].includes(status)) await put(env.DB, notice, { ...known, toldAt: new Date().toISOString() }).run()
- } catch { /* Settings shows it, and the next run tries the same mail again. */ }
+  // Nothing was sent, so the next run tries again.
+  if (['rejected', 'rate_limited'].includes(status)) await swap(told, known)
+ } catch { /* Settings shows it. */ }
 }
