@@ -27,7 +27,8 @@ let browser,page,h,pier,restored,original,dev,cleaning,journeyError
 function cleanup() {
  return cleaning??=(async()=>{
   const resources=new Set([browser,restored,h,original,pier].filter(Boolean))
-  // Drain browser routes before disposing their Worker transports.
+  // A request may still be on its way. Its end no longer matters, and its Worker goes next.
+  if(page&&!page.isClosed())await page.unrouteAll({behavior:'ignoreErrors'})
   if(browser)await browser.close()
   resources.delete(browser)
   const results=await Promise.allSettled([...resources].map(resource=>resource.close()).concat(dev?[dev.stop()]:[]))
@@ -392,6 +393,8 @@ try {
   await page.getByRole('button',{name:'Refunds',exact:true}).click()
   await page.locator('#orders .st-order-id').first().click()
   await page.waitForFunction(()=>!document.querySelector('.st-app button:disabled[type=submit]'))
+  // The refund is pending until Stripe has answered.
+  await panel.locator('.st-panel-block').filter({hasText:'Refund · $'+approvedAmount}).getByText('Succeeded',{exact:true}).waitFor()
   const recorded=(await h.api('/api/stall/state')).orders[0].refunds.at(-1)
   assert.equal(recorded.kind,kind);assert.equal(recorded.status,'succeeded');assert.equal(recorded.lines.length,0)
   await capture('ORDER-003-'+kind+'-terminal','.st-order-panel')

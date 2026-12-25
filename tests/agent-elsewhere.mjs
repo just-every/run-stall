@@ -179,7 +179,7 @@ async function checkPierKeepsSales({ stock, sku, tell, state, read, shelf }) {
 
  // The owner has not let this shop state money in Pier. The goods leave the shelf all the same, and the answer says whose turn it is.
  const { income: held, status } = await tell('70020003', { quantity: 3, paidCents: 5000 }, { shippingCents: 450 }), order = last()
- assert.deepEqual([held.books, status, order.outsideSale.amounts], [{ enteredBy: 'pier', status: 'waiting' }, 'set_aside', null])
+ assert.deepEqual([held.books, status, order.outsideSale.amounts], [{ enteredBy: 'pier', status: 'waiting', currency: null }, 'set_aside', null])
  stock.sales.mayTellAmounts = true
  const stockOnly = await tell('70020003', { quantity: 3 }, {}, shelf)
  assert.deepEqual([stockOnly.income.goodsCents, order.outsideSale.amounts], [undefined, null])
@@ -195,6 +195,12 @@ async function checkPierKeepsSales({ stock, sku, tell, state, read, shelf }) {
  assert.equal(waiting.outsideSale.amounts.goods, '22.00')
  const posted = (await late('70020002')).income
  assert.deepEqual([posted.pierGoodsCents, posted.goodsCents, await books('70020002')], [2450, 2200, [[], ['sale']]])
+ // Pier posts US dollars into US dollar books only. In others this sale waits, and the call and the export both name the currency that holds it.
+ const inUsd = (stock.sales.bookCurrency = 'USD', (await tell('70020003', { quantity: 3 })).income)
+ stock.sales.bookCurrency = 'AUD'
+ const inAud = (await tell('70020003', { quantity: 3 })).income, reason = (await read()).about('70020003')[0].reason
+ assert.deepEqual([inUsd.books.currency, inAud.books.currency, [inUsd.next, inAud.next, reason].map(text => /\bAUD\b/.test(text))], ['USD', 'AUD', [false, true, true]])
+ delete stock.sales.bookCurrency
  // The owner has the export enter new sales. Those are listed there, and the earlier one still is not.
  stock.sales.enteredBy = 'stall-export'
  stock.sales.exportDays = [{ from: null, until: null }]

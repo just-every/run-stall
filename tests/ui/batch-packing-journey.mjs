@@ -107,6 +107,8 @@ try {
   assert.deepEqual(errors, [])
   console.log('Batch selection, printing, and retry passed in Chromium at desktop and mobile widths.')
 } finally {
+  // The desk may still be reading. The end of those requests no longer matters, and their Worker goes next.
+  for (const context of browser?.contexts() ?? []) await context.unrouteAll({ behavior: 'ignoreErrors' })
   await browser?.close()
   await h.close()
 }

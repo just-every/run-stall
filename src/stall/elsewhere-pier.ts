@@ -100,29 +100,44 @@ export async function tellRefunds(env: Bindings, state: any, id: string, { order
 export const piecesBack = (state: any, order: SaleOrder) => (state?.returns ?? []).filter((back: { orderId: string }) => back.orderId === order.id)
  .reduce((sum: number, back: { quantity: string }) => sum + Number(decimal(back.quantity)) / Number(SCALE), 0)
 
+/** The currency of the books as Pier last read it, or null when Pier does not say. Pier reads it again before it sends anything, and that check decides. */
+const booksCurrency = (state: any): string | null => state?.sales?.bookCurrency ?? null
+/** Why Pier enters nothing of a sale in this currency: it posts US dollars into US dollar books and converts nothing. */
+export function currencyWait(state: unknown, currency: string) {
+ const held = booksCurrency(state)
+ if (currency !== 'USD') return `it is in ${currency}, Pier posts only USD${held ? ` and the books are in ${held}` : ''}`
+ if (held && held !== 'USD') return `it is in USD, the books are in ${held} and Pier converts nothing`
+}
+
 /** The route is known before sync. Only the merchant can verify what actually reached Pantry. */
 export function booksAnswer(state: unknown, order: SaleOrder, income: PaidIncome | undefined, refused: Refusal | undefined, date: string) {
  const by = enteredBy(state, order)
  if (by === undefined) return
- const status = order.outsideSale?.entry?.status, next: string[] = [], back = piecesBack(state, order)
+ const status = order.outsideSale?.entry?.status, next: string[] = [], back = piecesBack(state, order), held = booksCurrency(state)
  if (!income) next.push('Stall has no receipt amount. Never infer it from a list price, enter zero or Skip an unknown sale. If unbooked, confirm payment and use stall.sale.income with paidCents for each item, shippingCents and currency.')
  if (by === null) next.push('No confirmed Books route for this day. Stall leaves the sale out. Check the connection, export days and any earlier entries in Pier and Pantry, then read the original day again.')
  else if (by === 'stall-export') {
   next.push(`Use stall.sales.export for ${date}. Pier handles stock and cost. Never price this order in Pier or enter the same money by hand.`)
-  if (income) next.push(`Record the sale first with pantry.sales.record in matching ${income.currency.toUpperCase()} books, then reread each refund day. If the currencies differ, stop and ask the bookkeeper.`)
+  const currency = income?.currency.toUpperCase()
+  if (currency && held && held !== currency) next.push(`The books are in ${held}, so Pantry refuses this ${currency} sale and it is missing until the owner enters it once under the export number, at their own rate. Its refunds are refused too: enter each once. Never invent a rate.`)
+  else if (currency) next.push(`Record the sale first with pantry.sales.record in matching ${currency} books, then reread each refund day. If the currencies differ, stop and ask the bookkeeper.`)
  } else {
   next.push('Pier handles this sale. Stall leaves it out of the export.')
   if (refused === 'SALE_PERMISSION') next.push('Leave it waiting. Do not price, enter, correct or skip it while approval is pending.')
   else if (income) {
-   const currency = income.currency.toUpperCase(), paid = income.items.reduce((n, item) => n + item.cents, income.shippingCents)
+   const currency = income.currency.toUpperCase(), paid = income.items.reduce((n, item) => n + item.cents, income.shippingCents), waits = currencyWait(state, currency)
    const given = income.refunds.reduce((n, refund) => n + refund.cents, 0)
    if (status === 'person' || refused) next.push('Pier may have a previous price, posting or manual decision. Have the owner reconcile it in Pantry, including later refunds. Do not price it again.')
-   else if (currency !== 'USD') next.push('Pier posts only USD. Never invent a rate. Only if unbooked and never to be exported, have the owner enter it once in Pantry in the actual currency under the export number. Skip only after verifying the whole sale.')
-   else next.push(paid ? 'Sync Books after dispatch. Pier includes postage on the first parcel and credits reported refunds. Verify USD books.' : 'The buyer paid nothing. No income is due.')
-   next.push(`After the last parcel and sync, compare all invoices less credits with ${sum(paid, currency)} including postage less ${sum(given, currency)} refunded. Correct only the remaining difference. Never void an invoice named by a credit.`)
+   else if (!paid) next.push('The buyer paid nothing. No income is due.')
+   else if (waits && (status === 'sent' || status === 'posted')) next.push(`Pier has sent this sale, or a part of it, but now ${waits}. Later parcels and refunds wait. If the books were changed by mistake, connect the USD books again: Pier then enters what waits, once. Otherwise have the owner settle each line in Pantry.`)
+   else if (waits) next.push(`This sale waits in Pier and nothing of it is sent: ${waits}. If it is not in Pantry and no export will bring it, the owner enters the whole sale once, with postage, under the export number, ${held === currency ? `in ${currency}` : 'at their own rate'}, credits what was paid back, and then chooses Skip in Pier for each of its lines. Never invent a rate.${currency === 'USD' ? ' If the wrong books are connected, connect the USD books instead: Pier then enters the sale itself.' : ''}`)
+   else next.push(`Sync Books after dispatch. Pier includes postage on the first parcel and credits reported refunds.${held ? '' : ' Pier does not say which currency the books are in, so it is unknown whether it will enter this USD sale. After the sync read its line in Pier under Books, Review queue.'}`)
+   // At the owner's own rate the total in the books is another one, so there is no difference to correct.
+   if (!waits || held === currency) next.push(`After the last parcel and sync, compare all invoices less credits with ${sum(paid, currency)} including postage less ${sum(given, currency)} refunded. Correct only the remaining difference.`)
+   next.push('Never void an invoice named by a credit.')
   }
  }
  if (refused === 'SALE_PERMISSION') next.push('Pier has not accepted these amounts or refunds. For permission the owner opens Channels in Pier, chooses the Stall connection and selects “Let Stall say what was paid”. Then repeat this call with amount access and sync Books before comparing totals.')
  if (back && !income?.refunds.length) next.push('Goods came back in Pier. Report refundedCents only for money actually given back.')
- return { books: { enteredBy: by, ...(status ? { status } : {}) }, next }
+ return { books: { enteredBy: by, ...(status ? { status } : {}), currency: held }, next }
 }

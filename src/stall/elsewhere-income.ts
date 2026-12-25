@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { commit } from './access'
 import { withConnections } from './connections'
-import { booksAnswer, enteredBy, keepsSales, piecesBack, saleId, type OutsideSale, type Refusal } from './elsewhere-pier'
+import { booksAnswer, currencyWait, enteredBy, keepsSales, piecesBack, saleId, type OutsideSale, type Refusal } from './elsewhere-pier'
 import { sum as exact } from './agent-summary'
 import { currencyCode, plainMoney } from './market'
 import { fail, integer, Problem, type Actor } from './model'
@@ -179,9 +179,11 @@ export async function elsewhereEntries(env: Bindings, dayOf: (at: string) => str
    ? 'Canceled in Pier. Confirm payment and refund with the owner. Search Pantry by the first 18 characters of the Pier order ID and check all invoices and credits before entry or Skip.'
    : 'Nobody has said what the buyer paid. Check Pantry for the first 18 characters of the Pier order ID, hand entries and credits across all parcels before entry or Skip. If unbooked, confirm payment with the owner, state it with stall.sale.income and read this day again.')]
   if (!state) return [leftOut('sale', 'Pier could not be read, so this answer does not know whether Pier enters this sale in the books. Do not record it yet. Read this period again later.')]
+  const settled = order?.outsideSale?.entry?.status, waits = currencyWait(state, income.currency.toUpperCase())
   if (keepsSales(state) && by !== 'stall-export') return [leftOut('sale', by === undefined ? 'Pier no longer shows this order, so this answer does not know who enters it in the books. Have the owner look for it in Pier before it is recorded.'
    : by === null ? 'No confirmed Books route for this day. Check the connection, export dates and any previous entries in Pantry before recording anything. Read this period again.'
-   : income.currency !== 'usd' ? 'Pier enters this shop’s sales, but only those in US dollars. Check Pantry for the export number, hand entries and all parcel invoices and credits before entry or Skip. Do not record this sale from here.'
+   : settled === 'person' ? 'A person has priced or settled this sale in Pier. Do not record it from here.'
+   : waits && settled !== 'sent' && settled !== 'posted' ? `Pier has this shop’s sales to enter, but this one waits there: ${waits}. Check Pantry for the export number, hand entries and all parcel invoices and credits before entry or Skip. Do not record this sale from here.`
    : `Pier enters this sale in the books. Do not record it as well.${order!.outsideSale?.amounts ? '' : ' Check Pantry first for all invoices, hand entries and credits. Read income.next with stall.sale.elsewhere before adding amounts or choosing Skip.'}`)]
   const total = totalCents(income), currency = income.currency.toUpperCase(), number = id.slice(0, 18)
   if (!total) return [leftOut('sale', 'The buyer paid nothing.')]

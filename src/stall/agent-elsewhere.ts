@@ -24,7 +24,7 @@ const amounts = {
 const income = { type: 'object', additionalProperties: false, required: ['recorded', 'currency', 'date', 'parcels', 'next'], properties: {
  recorded: { type: 'boolean' }, currency: code, date: { type: 'string', format: 'date' }, parcels: { type: 'integer', minimum: 0 }, goodsCents: cents, shippingCents: cents, refundedCents: cents,
  pierGoodsCents: { type: ['integer', 'null'], minimum: 0 }, pierCurrency: code,
- books: { type: 'object', additionalProperties: false, required: ['enteredBy'], properties: { enteredBy: { enum: ['pier', 'stall-export', null] }, status: { type: 'string' } } }, next: { type: 'string' } } }
+ books: { type: 'object', additionalProperties: false, required: ['enteredBy'], properties: { enteredBy: { enum: ['pier', 'stall-export', null] }, status: { type: 'string' }, currency: { type: ['string', 'null'], pattern: '^[A-Z]{3}$', description: 'The currency of the books as Pier last read it. Null means unknown.' } } }, next: { type: 'string' } } }
 
 type Item = { sku: string; quantity?: number; paidCents?: number }
 type Asked = { place: string; reference: string; items?: Item[]; shippingCents?: number; refundedCents?: number; currency?: string }

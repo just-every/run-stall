@@ -10,7 +10,8 @@ export function RiskReview({state,busy,run}:{state:State;busy:boolean;run:Run}) 
  const [data,setData]=useState<Snapshot>(),[error,setError]=useState(''),[selected,setSelected]=useState('')
  const load=async()=>setData(await request<Snapshot>('/api/stall/risk'))
  useEffect(()=>{void load().catch(e=>setError(errorMessage(e)))},[])
- async function save(type:string,p:unknown){setError('');if(await run(type,p))try{await load()}catch(e){setError(errorMessage(e))}}
+ /** Reads again after a refusal too, so that a change by somebody else shows. True when it is saved and the page shows the saved state. */
+ async function save(type:string,p:unknown){setError('');const saved=await run(type,p);try{await load();return saved}catch(e){setError(errorMessage(e));return false}}
  return <Section id="risk-review" title="Risk review">
   <p>Processor signals are advisory, not a finding of fraud. Configured holds stop fulfillment until an owner or administrator records a release or cancellation.</p>
   {error&&<Notice error>{error}</Notice>}
@@ -30,12 +31,12 @@ export function RiskReview({state,busy,run}:{state:State;busy:boolean;run:Run}) 
   </>}
  </Section>
 }
-function RiskRules({rules,busy,save}:{rules:Rules;busy:boolean;save:(p:unknown)=>Promise<void>}) {
- const [value,setValue]=useState(rules)
- useEffect(()=>setValue(rules),[rules])
- return <form className="st-stack" aria-label="Risk hold rules" onSubmit={e=>{e.preventDefault();void save(value)}}>
-  {([['enabled','Enable fulfillment holds'],['holdElevated','Hold elevated processor risk'],['holdHighest','Hold highest processor risk'],['holdAddressMismatch','Hold failed address checks'],['holdPaymentMismatch','Hold failed payment checks']] as const).map(([key,label])=><label className="st-check" key={key}><input type="checkbox" checked={value[key]} onChange={e=>setValue({...value,[key]:e.target.checked})} />{label}</label>)}
-  <label>Hold at processor risk score (optional)<input type="number" min="0" max="100" value={value.scoreThreshold??''} onChange={e=>setValue({...value,scoreThreshold:e.target.value===''?null:Number(e.target.value)})} /></label>
+function RiskRules({rules,busy,save}:{rules:Rules;busy:boolean;save:(p:unknown)=>Promise<boolean>}) {
+ // Only what the owner changed is kept here, on top of the saved rules. Reading the shop again leaves it alone, and a completed save ends it.
+ const [edits,setEdits]=useState<Partial<Rules>>({}),value={...rules,...edits},edit=(change:Partial<Rules>)=>setEdits(now=>({...now,...change}))
+ return <form className="st-stack" aria-label="Risk hold rules" onSubmit={e=>{e.preventDefault();void save(value).then(saved=>{if(saved)setEdits(now=>now===edits?{}:now)})}}>
+  {([['enabled','Enable fulfillment holds'],['holdElevated','Hold elevated processor risk'],['holdHighest','Hold highest processor risk'],['holdAddressMismatch','Hold failed address checks'],['holdPaymentMismatch','Hold failed payment checks']] as const).map(([key,label])=><label className="st-check" key={key}><input type="checkbox" checked={value[key]} onChange={e=>edit({[key]:e.target.checked})} />{label}</label>)}
+  <label>Hold at processor risk score (optional)<input type="number" min="0" max="100" value={value.scoreThreshold??''} onChange={e=>edit({scoreThreshold:e.target.value===''?null:Number(e.target.value)})} /></label>
   <p>Saving rules requires a fresh provider observation before another Stripe-paid order can be approved. Disabling rules does not release existing holds. Repeat signals preserve an explicit release; changed signals may require review again.</p><button disabled={busy}>Save risk rules</button>
  </form>
 }

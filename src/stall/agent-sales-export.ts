@@ -128,7 +128,7 @@ export function orderEntries(order: ReportOrder, dayOf: (at: string) => string):
   `${plainMoney(amountCents, order.currency)} was ${dispute ? 'taken back by the customer’s bank' : 'refunded in Stripe itself'} on order ${id} and nobody has recorded it there. Read this period again when a person has.`))
  return [sale, ...toRecord, ...order.refunds.flatMap((refund, index) => {
   if (refund.failedAt) return [unusable(refund.id, refund.failedAt,
-   `This refund of ${plainMoney(refund.amountCents, order.currency)} on order ${id} was recorded as paid on ${dayOf(refund.startedAt ?? refund.failedAt)} and failed on this day. The money is back with the shop. If it is in your books, reverse it.`)]
+   `This refund of ${plainMoney(refund.amountCents, order.currency)} on order ${id} was recorded as paid on ${dayOf(refund.startedAt ?? refund.failedAt)} and failed on this day. The money is back with the shop. If your books have its credit (${'R-' + saleNumber(refund.id)}, or PIER-CR-… when Pier entered it), ask the owner whether the buyer will be paid again. If yes, keep that credit: it stands for the new payment. Pantry then refuses the new refund, or it waits in Pier for Skip. If both credits went in, take one of them back. If the buyer will not be paid again, take the credit back, once. docs/agents.md says how.`)]
   if (refund.status !== 'pending' && refund.status !== 'succeeded') return []
   const kind = refund.kind ?? 'lines', whole = kind === 'address_change' || kind === 'cancellation' && refund.amountCents === order.totalCents
   const lines = taxedLines(order, whole ? saleParts(order) : refundParts(order, index), refund.amountCents,
