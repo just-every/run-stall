@@ -718,8 +718,8 @@ Keep the decision ID, order or case ID and original request for the owner.
 
 **Do not resubmit an uncertain write.** It may have been sent. Look at the record
 and at the service that sends it, do not repeat it, and tell the owner.
-For returns, compare `stall.return.list` with case progress and the desk audit. For dispatch, read `stall.order.list` by
-order ID. It shows saved state only. Ask the owner to compare the original Pier order,
+For returns, compare `stall.return.list` with case progress and the desk audit.
+For dispatch, read `stall.order.list` by order ID. It shows saved state only. Ask the owner to compare the original Pier order,
 parcel reference, dispatch ID if known, lines and quantities, then use
 **Orders → Refresh shop** to observe it without issuing another dispatch.
 Check for a matching shipment, suppressed mail and a single dispatch in Pier.
