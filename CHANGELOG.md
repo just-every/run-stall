@@ -1,5 +1,23 @@
 # Changes
 
+## 0.1.25 — 2026-12-25
+
+An order confirmation whose result is unclear is never sent a second time. Before, when the mail service took the mail but its answer was lost, each repeat of the payment message sent the customer another copy.
+
+This touches every shop that mails order confirmations. It was found in tests with invented data, and no live case is known. Also mended:
+
+- When a parcel may already have left, agents and the owner read that. Before, they could read "No parcel was sent" or "Refused". No parcel was sent twice in our tests.
+- An order whose mail or bank transfer instructions may have been sent says so, and no longer that they were not sent.
+- The mail that Pier wants an update reaches the owner once, also when saving its result fails.
+
+What to do. Agents should read `uncertain` in a refusal: with `uncertain: true` a parcel may have left, so do not repeat the call. When an order says that a mail may have been sent, look at the sent messages in your mail service before you write to the customer. Older confirmations marked as failed are not sent again either.
+
+**Sales made elsewhere need Pier's connection to Pantry.** While Pier 0.1.12 or later is not connected to Pantry, the sales export leaves out sales from another shop and names them under what was left out. Orders of your own shop stay in it. Connect Pier to Pantry, or enter those sales by hand once. This is not new in this version, but the notes of 0.1.24 did not say it.
+
+Limits. If the program stops after saving a confirmation and before sending it, the customer gets none. The order says that it may have been sent, and there is no button to send it again: write to the customer yourself. No real mail service was used in the tests. The known faults listed under 0.1.24 remain.
+
+There is no migration, setting or new permission. To go back, run 0.1.24 on the same store. It shows an unclear confirmation as not sent, and sends it again if the payment message still repeats.
+
 ## 0.1.24 — 2026-12-25
 
 A sale you make on Etsy, on Shopify or at a market now reaches your books once on either route, and Stall says plainly when it waits and why. Until now Pier entered such a sale at its own price or without the postage.

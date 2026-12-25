@@ -702,6 +702,10 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.25 to v0.1.24 changes no data by itself, and there is no migration. The older
+version shows an order confirmation with an unclear result as not sent, and sends it again when its
+payment message repeats. It can also say that no parcel was sent when one may have left.
+
 Going back from v0.1.24 to v0.1.23 changes no data by itself, and there is no migration.
 Before you go back:
 

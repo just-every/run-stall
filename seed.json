@@ -1,7 +1,7 @@
 {
   "id": "stall",
   "name": "Stall",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "maturity": "first-release-candidate",
   "category": "commerce",
   "spine": {
