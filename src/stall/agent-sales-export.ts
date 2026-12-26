@@ -61,6 +61,9 @@ const saleParts = (order: Order) => [...order.lines.map((_, index) => goods(orde
 
 function refundParts(order: Order, index: number): Part[] {
  const refund = order.refunds[index], { taxAllocation, amountCents } = refund
+ // Part may already have gone back in Stripe. The balance has no item or tax allocation.
+ if (refund.kind === 'address_change') return [{ kind: 'other', description: 'Rest of a payment after an address change',
+  quantity: 1, cents: amountCents, tax: null, taxRate: null }]
  if (refund.kind === 'goodwill' || refund.kind === 'cancellation') {
   // Stripe names the tax inside such a refund once it has taken it back. Until then it is unknown, not zero.
   const tax = taxAllocation ? taxAllocation.taxCents : order.tax && refund.taxTreatment !== 'proportional_tax_reversed' ? 0 : null
@@ -130,7 +133,7 @@ export function orderEntries(order: ReportOrder, dayOf: (at: string) => string):
   if (refund.failedAt) return [unusable(refund.id, refund.failedAt,
    `This refund of ${plainMoney(refund.amountCents, order.currency)} on order ${id} was recorded as paid on ${dayOf(refund.startedAt ?? refund.failedAt)} and failed on this day. The money is back with the shop. If your books have its credit (${'R-' + saleNumber(refund.id)}, or PIER-CR-… when Pier entered it), ask the owner whether the buyer will be paid again. If yes, keep that credit: it stands for the new payment. Pantry then refuses the new refund, or it waits in Pier for Skip. If both credits went in, take one of them back. If the buyer will not be paid again, take the credit back, once. docs/agents.md says how.`)]
   if (refund.status !== 'pending' && refund.status !== 'succeeded') return []
-  const kind = refund.kind ?? 'lines', whole = kind === 'address_change' || kind === 'cancellation' && refund.amountCents === order.totalCents
+  const kind = refund.kind ?? 'lines', whole = (kind === 'address_change' || kind === 'cancellation') && refund.amountCents === order.totalCents
   const lines = taxedLines(order, whole ? saleParts(order) : refundParts(order, index), refund.amountCents,
    () => includedTaxRefunded(order, order.includedTax!, index), whole ? order.tax?.taxCents : refund.taxAllocation?.taxCents)
   const problem = barred ?? (refund.status === 'pending' ? 'This refund is still pending. Read this period again when it is complete.'

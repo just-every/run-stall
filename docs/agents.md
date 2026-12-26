@@ -1019,8 +1019,16 @@ Request `sales:export`. `stall.sales.export` lists each sale and each refund in 
 ```
 
 Prefer **Entered from Stall's sales export** in Pier's **Books → Paid Stall sales**
-from the first checkout. It carries sales tax and works in books of any one currency, and
-Stripe's payouts match it by themselves. Record the physical return in Pier separately.
+from the first checkout. It carries sales tax and works in books of the sale's currency.
+Record the physical return in Pier separately.
+
+**A paid card sale can still look open in Pantry.** Check the original Stall order and
+receipt first. With `orders:read`, use `stall.order.read` on the export's `id`. Check the
+amount, currency, test flag and refunds. The export gives the Stripe payment ID in
+`payment.reference`. The invoice can stay open until Pantry records the matching
+payout. Never collect again, mark that receipt paid by hand or use
+`pantry.receipt.record` for it. [Check the payout](#carry-a-card-payout-to-a-bookkeeping-tool)
+and ask the bookkeeper about any difference.
 
 Pier can enter the shop's own orders instead:
 
@@ -1037,10 +1045,11 @@ Pier can enter the shop's own orders instead:
   missing postage, so compare each with its receipt and correct the difference once.
 
 When the export enters the sales and one is in another currency than the books, Pantry refuses
-it under `refused` and no line in Pier names it. Enter it once by hand under its number.
+it under `refused` and no line in Pier names it. Have the bookkeeper check the existing
+entries and handle that sale once under its number.
 
-**Cash, checks and bank transfers.** For an order that staff recorded as paid, Stall tells Pier
-that it was paid and on which day, but not into which account. On either route the
+**Cash, checks and bank transfers only.** When staff record the payment, Stall tells
+Pier the day it arrived but leaves out the account. On either route the
 sale enters the books as an invoice that is still owed, dated the day the money was received.
 Record the payment on that invoice in Pantry once, in the account it arrived in: **Record a
 payment**, or `pantry.receipt.record`. A refund lowers what is owed. When the export
@@ -1060,8 +1069,11 @@ export is safe. Recording it over Pier or manual entries can duplicate income.
 1. On the export route, record sales first in matching currency books. Pass each
    whole page unchanged to `pantry.sales.record`. Never enter the same money by hand,
    price it in Pier, round or convert it.
-2. Follow `next` as `cursor` with the same dates until null. Check Pantry for the
-   invoices and report `leftOut` to the owner.
+2. Follow `next` as `cursor` with the same dates until null. Each further page is a
+   separate call. Recording a further page in Pantry may need fresh approval. If a
+   call is held, wait for approval and resume the exact saved call. Check each result
+   for refusals and verify the invoices and credits in Pantry. Report `leftOut` and
+   any missing entries to the owner.
 3. After refunds, record the export again for the refund days. Verify the original
    sale first, even if it falls in an earlier period. Check the existing credits
    against `saleNumber`. A return by itself does not prove a refund.
@@ -1080,7 +1092,8 @@ recorded twice can be recognized.
   `shipping` line.
 - `date` is the day of payment in the shop's time zone. For a payment staff recorded it
   is the day they received it. A refund has the day a person approved it, which can be in a
-  later period than its sale. `saleId` and `saleNumber` name the sale.
+  later period than its sale. For a refund made directly in Stripe, use the day
+  Stripe reported for it. `saleId` and `saleNumber` name the sale.
 - `payment.reference` is the Stripe payment (`pi_`) or refund (`re_`). It is null for
   payments staff recorded, because their notes can name a person. For a sale made in another
   place it is the order number there.
@@ -1091,6 +1104,8 @@ recorded twice can be recognized.
   refund is one `other` line, described as `Lost parcel` when that was the cause. Its `tax` is the part inside it when the
   shop's prices include tax. Where sales tax was added at checkout, `tax` is the share that
   Stripe took back, null until Stripe has confirmed it, and 0 when the refund was a gift.
+  If part of a payment already went back before an address change refund, the balance
+  appears as one `other` line with unknown tax. Check both refunds against the sale.
 
 `leftOut` gives the ID and reason of each record in the period that is not in the
 figures. Test payments, store credit, orders paid in another shop and paid imported
@@ -1130,26 +1145,44 @@ bookkeeper. Never void the invoice of the sale: a credit names it.
 
 ## Carry a card payout to a bookkeeping tool
 
-Request `payouts:read`. Stripe sends the bank one amount for many orders, less its fees.
-Stall reads what is inside it with the Stripe key the owner saved, so nobody has to
-download a file. First list the payouts, then read each one whose `status` is `paid`.
+Request `payouts:read` in Stall. These calls only read Stripe. List payouts by
+bank arrival date (both dates included), which can be later than the sale or refund
+day. Read each automatic payout whose `status` is `paid`. Check its ID and status
+again and verify the deposit amount and currency independently with the bank.
+A read alone proves neither bank receipt nor an entry in Pantry.
 
 ```json
 {"name":"stall.payout.list","arguments":{"from":"2026-12-01","to":"2026-12-31"}}
 {"name":"stall.payout.read","arguments":{"payoutId":"po_1ABC"}}
 ```
 
-If the export covers these sales, [record it first](#carry-sales-to-a-bookkeeping-tool).
-Pantry matches sales by payment ID. Then give the whole answer of `stall.payout.read`
-unchanged as the `stripe` argument of `pantry.payout.record`. If a person
-booked the sales by hand, have the bookkeeper reconcile the payout. Never record the export
-over those entries to get a match.
+For [Pier entries](#when-pier-entered-the-sales) follow the steps below instead.
+For hand entries or mixed routes, stop and have the bookkeeper reconcile the payout.
+Never record the export over existing entries to get a match.
 
-- Amounts are Stripe's own whole numbers in the smallest unit of `currency`. `net` of all
-  lines adds up to `amount` of the payout. If it does not, the read is refused with
-  `payout_does_not_add_up`.
-- The account may take money outside this shop. Those lines are listed too, without a
-  `stall_order_id`.
+1. On the export route, [record and verify the sales and refunds first](#carry-sales-to-a-bookkeeping-tool),
+   including earlier shop days. Until payout recording, a paid card sale may still
+   look open. Never charge the buyer again or manually mark it paid.
+2. Compare each charge's `source.payment_intent` with the exported sale's
+   `payment.reference`. For a refund compare `source.id` with the refund reference
+   and check the original sale. Check currency and the amount before fees, with
+   refunds negative. A charge ID alone cannot identify a payment intent.
+3. Request `payouts:record` separately in Pantry. For a payout on this route, give
+   the whole `stall.payout.read` answer unchanged as the `stripe` argument of
+   `pantry.payout.record`. Wait for any required approval. Check the actual result
+   and verify the matched invoices, credits, fees and remaining balances in Pantry.
+   Check for unmatched lines even when the payout was accepted. Approval alone
+   does not tell you what was recorded.
+4. For an unmatched line or open sale, check further export pages, `leftOut`, refusals
+   and later paid payouts. The Stripe account can also take money for another channel.
+   Missing `stall_order_id` alone cannot tell you which. Never pair by amount or date
+   alone. Give unresolved IDs, amounts and currencies to the bookkeeper. Do not
+   enter another sale or payment to clear a difference.
+
+- Amounts are Stripe's own whole numbers in the smallest unit of `currency`. Sum
+  `net` across all lines, including separate fees. Do not deduct `fee` again. If the
+  sum differs from the payout `amount`, Stall refuses the read with
+  `payout_does_not_add_up`. Never record a partial payout.
 - `manual_payout` means the owner paid the money out by hand, and Stripe does not say what
   is in it. `payouts_not_read` can mean that a restricted key lacks read access to Balance
   and Payouts. A payout of more than 500 lines needs Stripe's own report.

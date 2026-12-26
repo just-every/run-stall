@@ -8,6 +8,7 @@ import { checkApprovalWait } from './agent-approval-wait.mjs'
 import { checkSoldElsewhere } from './agent-elsewhere.mjs'
 import { checkOwnerRequest } from './agent-owner-request.mjs'
 import { checkCodeSales } from './agent-code-sales.mjs'
+import { checkSettlement } from './agent-settlement.mjs'
 import { checkPayouts } from './agent-payouts.mjs'
 import { checkRefundTruth } from './agent-refund-truth.mjs'
 import { installation } from './api/harness.mjs'
@@ -1492,6 +1493,7 @@ test('A new shop reaches its first test sale, one refunded item, readable totals
  // The same sales reach a partner programme by checkout code, and a card payout is explained line by line.
  await checkCodeSales(await operationsShop(t))
  await checkPayouts(await operationsShop(t))
+ await checkSettlement(t)
 })
 
 // Sales, refunds and postage reach bookkeeping with exact tax, one page at a time.
@@ -1610,6 +1612,13 @@ async function reachesBookkeeping(t) {
  assert.deepEqual([june.refunds[0].saleId, june.refunds[0].reason, june.refunds[0].total], [canceled, 'cancellation', 7524])
  assert.deepEqual(june.refunds[0].lines, june.sales[0].lines)
  assert.deepEqual(june.leftOut.map(entry => entry.id), ['history-1'])
+
+ // An address change refunded in one payment still returns all the original lines and tax.
+ const whole = await place(taxed, order => ({ ...paidOn('2026-06-03T15:00:00.000Z')(order),
+  status: 'paid', shipment: undefined, reservation: undefined, tax: { ...order.tax, transactionId: undefined },
+  refunds: [{ id: randomUUID(), kind: 'address_change', lines: [], amountCents: 7524, status: 'succeeded', startedAt: '2026-06-03T16:00:00.000Z', stripeId: 're_whole' }] }))
+ const single = (await read('2026-06-03')).refunds.find(row => row.saleId === whole)
+ assert.deepEqual([single.payment.reference, single.lines], ['re_whole', march.sales[0].lines])
 
  // Thirty sales on one day fill two pages, the same way each time.
  const ids = Array.from({ length: 30 }, () => randomUUID())
