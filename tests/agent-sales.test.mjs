@@ -8,6 +8,7 @@ import { checkApprovalWait } from './agent-approval-wait.mjs'
 import { checkSoldElsewhere } from './agent-elsewhere.mjs'
 import { checkOwnerRequest } from './agent-owner-request.mjs'
 import { checkCodeSales } from './agent-code-sales.mjs'
+import { checkSettlement } from './agent-settlement.mjs'
 import { checkPayouts } from './agent-payouts.mjs'
 import { checkRefundTruth } from './agent-refund-truth.mjs'
 import { installation } from './api/harness.mjs'
@@ -929,12 +930,23 @@ test('The work list follows a cancellation and an item refund without a refused 
   assert.deepEqual(found.mail, [told])
   assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent'], ...(waits ? [['tell_customer', 'person']] : [])])
  }
+ // The mail service took nothing and gave no reason.
+ await shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json(?)) WHERE id=?").bind(JSON.stringify({ status: 'failed', at: new Date().toISOString(), code: 'not_sent' }), ana).run()
+ const [untaken] = (await act('order.read', { orderId: ana })).mail
+ assert.deepEqual([untaken.status, untaken.why, untaken.next], ['not_sent', 'The mail service did not take this mail, so the customer does not have it.', 'A person sends it from the order.'])
+ const [, telling] = (await act('work.list')).steps.filter(step => step.orderId === ana)
+ assert.deepEqual([telling.do, telling.by, telling.why], ['tell_customer', 'person', `The confirmation mail was not sent. ${untaken.why} ${untaken.next}`])
  // A mail that may have gone is never work for anyone to send.
  await shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json('{\"status\":\"uncertain\",\"at\":\"2026-01-01T00:00:00.000Z\"}')) WHERE id=?").bind(ana).run()
  const [unclear] = (await act('order.read', { orderId: ana })).mail
  assert.equal(unclear.status, 'unconfirmed')
  assert.match(unclear.next, /not send it again.*mail service.*owner/)
  assert.deepEqual((await work(ana)).steps, [['dispatch', 'agent']])
+ // A recent one is a person's step, without a call. No agent can close it.
+ await shop.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation.at',?) WHERE id=?").bind(new Date(Date.now() - 3600_000).toISOString(), ana).run()
+ const [, looking] = (await act('work.list')).steps.filter(step => step.orderId === ana)
+ assert.deepEqual([looking.do, looking.by, looking.call], ['check_mail', 'person', undefined])
+ assert.match(looking.why, /^The confirmation email may have been sent: .*“It was sent” or “It was not sent: send it now”\. Never send it again yourself\.$/)
  await mailSaid()
  const canceling = await ask(ana, 'cancellation')
  assert.deepEqual(await work(ana), { steps: [['decide_request', 'person']], call: undefined, owed: [4900, 0, 4900], sold: 2 })
@@ -1385,6 +1397,11 @@ test('Scoped storefront writes keep theme drafts private and retry without publi
  assert.deepEqual(await run('collection.save', grouping, curator), collection)
  assert.equal((await check()).collection.revision, collection.revision)
  assert.equal((await check()).publishedId, live.publishedId)
+ // A collection that came in with a product file carries the long revision of that change. An agent can change it too.
+ const filed = await run('collection.save', write({ ...grouping, handle: 'filed' }), curator), revision = '4e'.repeat(32)
+ await shop.db.prepare('UPDATE st_collections SET revision=? WHERE id=? AND revision=?').bind(revision, filed.handle, filed.revision).run()
+ assert.equal((await run('storefront.inspect', { handle: 'filed' }, reader)).collection.revision, revision)
+ await run('collection.save', write({ ...grouping, handle: 'filed', title: 'Cups to go', revision }), curator)
  const { published } = await shop.api('/api/stall/theme/editor')
  await shop.command('theme.save', { ...live, draftId: null, theme: { ...published.theme, heroTitle: 'Private' } })
  assert.equal((await check()).hasDraft, true)
@@ -1492,6 +1509,7 @@ test('A new shop reaches its first test sale, one refunded item, readable totals
  // The same sales reach a partner programme by checkout code, and a card payout is explained line by line.
  await checkCodeSales(await operationsShop(t))
  await checkPayouts(await operationsShop(t))
+ await checkSettlement(t)
 })
 
 // Sales, refunds and postage reach bookkeeping with exact tax, one page at a time.
@@ -1610,6 +1628,13 @@ async function reachesBookkeeping(t) {
  assert.deepEqual([june.refunds[0].saleId, june.refunds[0].reason, june.refunds[0].total], [canceled, 'cancellation', 7524])
  assert.deepEqual(june.refunds[0].lines, june.sales[0].lines)
  assert.deepEqual(june.leftOut.map(entry => entry.id), ['history-1'])
+
+ // An address change refunded in one payment still returns all the original lines and tax.
+ const whole = await place(taxed, order => ({ ...paidOn('2026-06-03T15:00:00.000Z')(order),
+  status: 'paid', shipment: undefined, reservation: undefined, tax: { ...order.tax, transactionId: undefined },
+  refunds: [{ id: randomUUID(), kind: 'address_change', lines: [], amountCents: 7524, status: 'succeeded', startedAt: '2026-06-03T16:00:00.000Z', stripeId: 're_whole' }] }))
+ const single = (await read('2026-06-03')).refunds.find(row => row.saleId === whole)
+ assert.deepEqual([single.payment.reference, single.lines], ['re_whole', march.sales[0].lines])
 
  // Thirty sales on one day fill two pages, the same way each time.
  const ids = Array.from({ length: 30 }, () => randomUUID())

@@ -5,6 +5,7 @@ import { humanLabel } from './presentation'
 import { addressUndecided } from '../address-change'
 import { asksPierAgain, canceledOrder, customerName, disputeOf, refundedCents, unrecordedCents } from '../model'
 import { money } from '../market'
+import { mailNames, openNotices } from '../order-notices'
 import { settledInStripe } from '../payment-labels'
 import { pickupLabels, pickupSummary } from '../pickup'
 
@@ -34,8 +35,8 @@ const addressToDecide = (order: Order) => ['paid', 'reserved', 'shortfall'].incl
 export const checkoutClosed = (order: Order) => !order.payment && !!order.checkoutExpiredAt
 const atPayment = (order: Order) => ['awaiting_payment', 'checkout_pending'].includes(order.status) && !checkoutClosed(order)
 
-/** What a person must do next, or null when the order needs nobody. */
-export function needs(order: Order): string | null {
+/** What a person must do next with the money or the goods, or null. */
+export function workNeeds(order: Order): string | null {
   if (disputeOf(order)) return disputeOf(order) === 'open' ? 'Bank dispute open' : 'Bank dispute lost'
   if (unrecordedCents(order)) return 'Refunded in Stripe'
   if (wholePaymentBack(order)) return null
@@ -56,6 +57,14 @@ export function needs(order: Order): string | null {
   if (order.status === 'paid' && !digitalOnly(order)) return 'Not reserved'
   return null
 }
+
+/** The mail a person must look at: its result is not known, or it certainly did not go. */
+export function mailNeeds(order: Order): string | null {
+  const [entry] = openNotices(order), name = entry && mailNames[entry.notice]
+  return entry ? `${name[0].toUpperCase()}${name.slice(1)} ${entry.status === 'unconfirmed' ? 'may not have arrived' : 'not sent'}` : null
+}
+/** What a person must do next, or null when the order needs nobody. */
+export const needs = (order: Order) => workNeeds(order) ?? mailNeeds(order)
 
 /** The draft a person can approve now (shipping or a refund), with who prepared it. */
 export function draftOf(order: Order) {
@@ -89,7 +98,7 @@ export function paymentPill(order: Order): [string, Tone] {
 export function fulfilmentPill(order: Order): [string, Tone] {
   if (canceledOrder(order)) return ['Canceled', undefined]
   if (wholePaymentBack(order)) return ['Not sent', undefined]
-  const need = needs(order)
+  const need = workNeeds(order)
   if (need) return [need, ['Refund failed', 'Refund canceled'].includes(need) ? 'bad' : 'need']
   const pickup = pickupSummary(order)
   if (pickup && order.payment) return [pickupLabels[pickup.status], pickup.status === 'picked_up' ? 'good' : undefined]
@@ -134,10 +143,10 @@ export function statusLine(order: Order) {
     : order.bankTransfer && !order.payment && order.checkoutExpiredAt ? 'Closed without a payment. If the transfer still arrives, record its receipt here.'
     : order.bankTransfer && !order.payment ? 'Awaiting bank transfer. Record receipt of the exact total before reserving stock.'
     : order.bankTransfer && order.status === 'paid' ? 'Receipt recorded. Retry the bank transfer reservation to confirm stock with Pier.'
-    : order.bankTransfer && order.status === 'shortfall' ? 'Receipt recorded. Resolve the shortfall in Pier, then retry the bank transfer reservation.'
+    : order.bankTransfer && order.status === 'shortfall' ? 'Receipt recorded. When the goods are in Pier, open this order there under Sales orders and choose Reserve newly available stock. Then retry the bank transfer reservation.'
     : checkoutClosed(order) ? 'The payment page closed and no payment was taken. Its items are for sale again.'
     : order.status === 'awaiting_payment' || order.status === 'checkout_pending' ? 'Payment is not yet confirmed. Reconcile to check Stripe and stock reservation.'
-    : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. Resolve stock in Pier, then reconcile this order. If you cannot fill it, open More actions and cancel it to refund the customer.'
+    : order.status === 'shortfall' ? 'Payment received, but stock reservation has a shortfall. When the goods are in Pier, open this order there under Sales orders and choose Reserve newly available stock, then reconcile it here. Until then the shop offers them to everybody. If you cannot fill it, open More actions and cancel it to refund the customer.'
     : order.status === 'paid' && digitalOnly(order) ? 'Payment received. Downloads are delivered through the buyer’s order page.'
     : order.status === 'paid' && asksPierAgain(order) ?'Payment received. Pier has not set the stock aside yet. The shop sells these pieces to nobody else and asks Pier again every minute. Reconcile to ask now.'
     : order.status === 'paid' ? 'Payment received. Reconcile to complete or check the stock reservation.'

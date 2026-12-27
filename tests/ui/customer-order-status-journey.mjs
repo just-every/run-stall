@@ -37,6 +37,24 @@ try {
   assert.equal(await shipping.getByRole('link',{name:'Track '+label.trackingCode,exact:true}).getAttribute('href'),label.trackingUrl)
  }
 
+ // The desk names an order whose mail may not have arrived. The person who found it in the mail service closes it there.
+ await h.db.prepare("UPDATE st_orders SET value_json=json_set(value_json,'$.confirmation',json(?)) WHERE id=?").bind(JSON.stringify({status:'uncertain',at:new Date(Date.now()-600000).toISOString(),unanswered:true}),order.id).run()
+ const mark=page.locator('#orders tbody').getByText('Confirmation email may not have arrived',{exact:true}),question=page.getByRole('heading',{name:'Did this email go out?',exact:true})
+ for(const width of [1440,390]) {
+  await page.setViewportSize({width,height:1000})
+  await page.goto(ready.url+'/app#orders');await page.reload()
+  await page.locator('.st-tabs [aria-current]').filter({hasText:'Needs action'}).waitFor()
+  await mark.waitFor();await question.waitFor()
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
+  await page.getByRole('button',{name:'It was not sent: send it now',exact:true}).waitFor()
+ }
+ await capture('unclear-mail',page.locator('.st-order-panel'))
+ const sentBefore=h.messages.length
+ await page.getByRole('button',{name:'It was sent',exact:true}).click()
+ await question.waitFor({state:'detached'});await mark.waitFor({state:'detached'})
+ await page.locator('.st-tabs').getByRole('button',{name:/^All/}).click();await page.getByText('found the confirmation email among the sent messages',{exact:false}).waitFor()
+ assert.equal(await mark.count()+h.messages.length,sentBefore)
+
  let as=member
  await context.route('**/api/stall/**',async route=>{
   const incoming=route.request(),url=new URL(incoming.url())

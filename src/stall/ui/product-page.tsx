@@ -12,7 +12,7 @@ import { request, errorMessage, money } from './api'
 import { useBasket } from './basket'
 import { Empty, Notice, Section } from './primitives'
 import { FooterMenu } from './menus'
-import { CustomFields } from './product-details'
+import { CustomFields, Description } from './product-details'
 import { Personalization, type Answers } from './personalization-form'
 import type { Catalogue, Item } from './shop'
 import { Tooltip } from './tooltip'
@@ -70,7 +70,7 @@ function ProductDetailsPage({ handle, reviews, preview }: { handle: string; revi
     </div>
     <div className="st-stack st-pdp-info"><p className="st-eyebrow">{product.categories?.join(' · ')}</p><h1>{product.name}</h1>
       <p className="st-pdp-price" aria-live="polite">{item ? <><strong>{money(unit)}</strong>{item.compareAtCents && <s><span className="st-sr-only">Was </span>{money(item.compareAtCents)}</s>}</> : options.length ? <span>Choose {options.map(option => option.name.toLowerCase()).join(' and ')} to see the price.</span> : null}</p>
-      <p>{product.description}</p>
+      <Description text={product.description} />
       {options.map(option => <fieldset className="st-options" key={option.name}><legend>{option.name}</legend><div className="st-option-values">{option.values.map(value => {
         const offered = stocked.some(entry => entry.variant?.options[option.name] === value && Object.entries(picked).every(([name, chosen]) => name === option.name || entry.variant!.options[name] === chosen))
         return <button type="button" key={value} className="st-option" aria-pressed={picked[option.name] === value} disabled={!offered} onClick={() => { setPicked(current => ({ ...(current ?? linkedOptions), [option.name]: value })); setAdded('') }}>{value}{!offered && <span className="st-sr-only"> unavailable</span>}</button>

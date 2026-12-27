@@ -93,7 +93,14 @@ async function save(env:Bindings,ctx:CartContext,p:any,storefrontOnly=false) {
  if(JSON.stringify(value).length>40000)fail('INPUT','This cart holds too much text. Shorten the notes or the personalization.',400)
  const own=ownership(ctx)
  if(!previous) {
-  const guards=storefrontOnly?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM (${storefrontCart(own.sql)}) WHERE checkout_key IS NULL) THEN 0 ELSE 1 END`).bind(own.value)]:[]
+  // A stale tab must not replace an editable basket or hide an unresolved Stripe checkout.
+  // An already placed manual transfer order has its own instructions and lifecycle.
+  const guards=storefrontOnly?[env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(
+   SELECT 1 FROM (${storefrontCart(own.sql)}) c WHERE checkout_key IS NULL OR NOT EXISTS(
+    SELECT 1 FROM st_orders o WHERE o.id=c.order_id AND
+     (json_type(o.value_json,'$.payment')='object' OR json_extract(o.value_json,'$.bankTransfer')=1)
+   )
+  ) THEN 0 ELSE 1 END`).bind(own.value)]:[]
   return cartPublic(await cartCreate(env,ctx,value,guards,reminder))
  }
  const revision=crypto.randomUUID()
@@ -185,8 +192,9 @@ async function buy(env:Bindings,ctx:CartContext,p:any) {
   const key=crypto.randomUUID();intent={...quoted.intent,expectedTotalCents:quoted.review.totalCents,idempotencyKey:key}
   await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET checkout_key=?,checkout_intent=? WHERE id=? AND revision=? AND review_digest=? AND checkout_key IS NULL AND ${own.sql}`).bind(key,JSON.stringify(intent),row.id,row.revision,quoted.digest,own.value),changed(env.DB)])
  } else {if(!row.checkout_intent)fail('CART_LOCKED','Recover the existing checkout before continuing.');intent=JSON.parse(row.checkout_intent)}
- const locked=(await cartRead(env,ctx,row.id))!
- const guard=()=>env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_shop_carts WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}) THEN 1 ELSE 0 END`).bind(row.id,row.revision,locked.checkout_key,own.value)
+ // A concurrent expiry and fresh review may already have replaced this lock.
+ const key=intent.idempotencyKey
+ const guard=()=>env.DB.prepare(`INSERT INTO st_guard(value) SELECT CASE WHEN EXISTS(SELECT 1 FROM st_shop_carts WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}) THEN 1 ELSE 0 END`).bind(row.id,row.revision,key,own.value)
  let result:Awaited<ReturnType<typeof checkout>>
  try {
   result=await checkout(env,intent,{channel,...(value.paymentMethod==='bank_transfer'&&!channel?{allowBankTransfer:true as const}:{}),check:async()=>{await cartRead(env,ctx,row.id)},statements:()=>[guard(),...(ctx.actor?[customerSessionGuard(env.DB,ctx.actor)]:[])]},ctx.actor?undefined:ctx.client,ctx.actor?.email.toLowerCase(),ctx.analytics)
@@ -194,14 +202,15 @@ async function buy(env:Bindings,ctx:CartContext,p:any) {
   // Stripe can only be called after the order commits. The order insert also
   // checks this cart lock, so a concurrent retry cannot spend after it clears.
   // An order whose payment page has ended can no longer be paid either.
-  const checkoutKey=await digest(intent.idempotencyKey)
-  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET revision=?,review_digest=NULL,checkout_key=NULL,checkout_intent=NULL
+  const checkoutKey=await digest(key)
+  await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET revision=?,review_digest=NULL,checkout_key=NULL,checkout_intent=NULL,order_id=NULL
    WHERE id=? AND revision=? AND checkout_key=? AND ${own.sql}
-   AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=? AND json_extract(value_json,'$.checkoutExpiredAt') IS NULL)`)
-   .bind(crypto.randomUUID(),row.id,row.revision,locked.checkout_key,own.value,checkoutKey)])
+   AND NOT EXISTS(SELECT 1 FROM st_orders WHERE json_extract(value_json,'$.checkoutKey')=?
+    AND (json_extract(value_json,'$.checkoutExpiredAt') IS NULL OR json_extract(value_json,'$.payment') IS NOT NULL))`)
+   .bind(crypto.randomUUID(),row.id,row.revision,key,own.value,checkoutKey)])
   throw error
  }
- await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET order_id=? WHERE id=? AND checkout_key=? AND ${own.sql}`).bind(result.orderId,row.id,locked.checkout_key,own.value)])
+ await cartWrite(env,ctx,[env.DB.prepare(`UPDATE st_shop_carts SET order_id=? WHERE id=? AND checkout_key=? AND ${own.sql}`).bind(result.orderId,row.id,key,own.value)])
  return result
 }
 async function claim(env:Bindings,ctx:CartContext,p:any,storefrontOnly=false) {

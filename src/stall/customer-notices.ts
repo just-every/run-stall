@@ -86,8 +86,8 @@ async function change(env: Bindings, order: Order, id: string, from: CustomerNot
   if (current?.status !== from) break
   // The shop this order was copied from may have sent it. What happens after the copy is told as usual.
   if (from !== 'uncertain' && (current.restored || order.erasedAt || !order.customerEmail)) break
-  const customerNotices = order.customerNotices!.map(({ refusal, off, ...notice }) => notice.id === id ? { ...notice, ...to, at: new Date().toISOString() }
-   : { ...notice, ...(refusal ? { refusal } : {}), ...(off ? { off } : {}) })
+  const { refusal, off, unanswered, ...kept } = current, next = { ...kept, ...to, at: new Date().toISOString() }
+  const customerNotices = order.customerNotices!.map(notice => notice === current ? next : notice)
   try { return { order: await saveOrder(env, { ...order, customerNotices }, `customer-mail.${to.status}`, actor, 'mail'), changed: true } }
   catch (error) {
    order = await orderAfterMailConflict(env, order, from, error)
@@ -104,8 +104,9 @@ export async function sendNotice(env: Bindings, order: Order, id: string, from: 
  order = claim.order
  if (!claim.changed) return order
  let result: Awaited<ReturnType<typeof deliver>>
- try { result = await deliver(env, order, await message(env, order, order.customerNotices!.find(notice => notice.id === id)!)) } catch { return order }
- if (result.status === 'uncertain') return order
+ const unanswered = () => change(env, order, id, 'uncertain', { status: 'uncertain', unanswered: true }).then(saved => saved.order, () => order)
+ try { result = await deliver(env, order, await message(env, order, order.customerNotices!.find(notice => notice.id === id)!)) } catch { return unanswered() }
+ if (result.status === 'uncertain') return unanswered()
  return (await change(env, order, id, 'uncertain', result.status === 'accepted' ? { status: 'submitted' }
   : result.status === 'development' ? { status: 'suppressed', off: true } : { status: 'failed', ...(result.refusal ? { refusal: result.refusal } : {}) })).order
 }

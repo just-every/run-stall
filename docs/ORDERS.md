@@ -1,6 +1,8 @@
 # Orders, shipping and refunds
 
-Open **Shop desk → Orders** as an owner or administrator. **Needs action** lists the orders waiting on a person (a stock shortfall, a shipping or refund draft to approve, a payment to reconcile); **All** lists every order. Select an order: its panel shows the customer's details, purchased lines, exact total with its currency, payment and current state, with the next step and its approval. Approvals apply to the saved revision you reviewed. If the order changes during review, refresh and review it again.
+Open **Shop desk → Orders** as an owner or administrator. **Needs action** lists the orders waiting on a person (a stock shortfall, a shipping or refund draft to approve, a payment to reconcile, or an email to the customer that [may not have arrived or did not go](#when-it-is-not-clear-whether-a-mail-went-out)); **All** lists every order. Select an order: its panel shows the customer's details, purchased lines, exact total with its currency, payment and current state, with the next step and its approval. Approvals apply to the saved revision you reviewed. If the order changes during review, refresh and review it again.
+
+While agents are paused, on **Agents** or in your Business, the Orders page says so and how many paid orders wait to be sent. The shop goes on selling, and you can send each order here yourself. A question that an agent had asked you ends with the pause. The agent has to ask it again.
 
 Order, payment, approval and shipment times show their time-zone abbreviation. The Orders page names the shop's saved business time zone (initially the one given at setup, or America/Chicago), so a Pier warehouse using another zone can show a different local time for the same moment.
 
@@ -12,11 +14,15 @@ Customers select products at `/shop`, enter their email, select **Review order**
 | --- | --- |
 | **checkout pending** or **awaiting payment** | Payment is not confirmed. The order shows until when its goods are held. Use **Reconcile** to check the existing Stripe operation. |
 | **paid** | Payment has been verified. Reconcile to complete or check the Pier reservation. |
-| **shortfall** | Payment arrived, but stock could not be fully reserved. Approve the refund Stall drafted, receive or reallocate stock in Pier and reconcile, or review a replacement offer when zero units were reserved. Without a draft, [cancel the order](#cancel-an-order-you-cannot-send). |
+| **shortfall** | Payment arrived, but stock could not be fully reserved. Approve the refund Stall drafted, [set new goods aside in Pier](#when-the-goods-come-later) and reconcile, or review a replacement offer when zero units were reserved. Without a draft, [cancel the order](#cancel-an-order-you-cannot-send). |
 | **reserved** | The paid order's stock is reserved in Pier. Pick, pack and dispatch in Pier, or arrange delivery and prepare shipping in Stall. |
 | **shipped** | Pier has confirmed dispatch. Review shipping or prepare a partial refund. |
 
 Stall checks the verified payment's session, amount and currency before recording money and reserving stock. If Pier does not answer then, Stall keeps the pieces back from other buyers and asks Pier again every minute. Keep working on the same order when resolving a shortfall.
+
+A paid card can still have an open invoice in Pantry. [Match the payment and
+each refund to Stripe's payouts](agents.md#carry-a-card-payout-to-a-bookkeeping-tool).
+Never collect again, use **Record paid sale** or mark the invoice paid by hand.
 
 ### While a customer pays
 
@@ -30,7 +36,17 @@ An older Pier cannot do this. Stall then keeps its own hold, Pier's screens show
 
 An order to be paid by bank transfer holds nothing until you record the money.
 
-A piece can still go another way, for example when the message about a payment comes after the hold is over, or when pieces are damaged. The customer who paid then gets a **shortfall**. Stall drafts the whole refund, tells you by email and puts the order first for your agent. No money goes back until you approve it. Restock in Pier and choose **Reconcile** instead, and the draft goes away.
+A piece can still go another way, for example when the message about a payment comes after the hold is over, or when pieces are damaged. The customer who paid then gets a **shortfall**. Stall drafts the whole refund, tells you by email and puts the order first for your agent. No money goes back until you approve it.
+
+### When the goods come later
+
+New stock does not go to a waiting order by itself. Until you set it aside, the shop offers it to everybody. So do these right after another:
+
+1. Enter the goods in Pier.
+2. In Pier, open the order under **Sales orders** and choose **Reserve newly available stock**.
+3. In Stall, open the order and choose **Reconcile**. It turns to **reserved**, and a refund that Stall drafted for the shortage goes away.
+
+**Reconcile** alone only reads what Pier has set aside.
 
 ### When the parcel goes to another address than you priced
 
@@ -91,7 +107,10 @@ If you refund a payment in Stripe's own dashboard, Stall notices within a few mi
 2. Enter the **Reason for the refund** and select **Record the refund from Stripe**. Only an owner or administrator can. No money and no stock moves: goods that come back need a return, or a count in Pier.
 3. Stall reads the payment's refunds from Stripe and records those the order does not have. A refund you had prepared but not approved is dropped, so look again at what is still owed. If nothing was sent and the whole payment went back, the order closes as **canceled** and Pier gets its stock back, as in step 3 above.
 
-Reports, exports and the sales tools subtract the refund from the moment Stall sees it. Each minute Stall reads the newest 100 refunds of your Stripe account, and 100 older ones in turn, back to 90 days. For one it has not seen, open **More actions → Record a refund made in Stripe**.
+Reports and `stall.sales.reconcile` count a Stripe refund when Stall sees it.
+[The sales export](agents.md#carry-sales-to-a-bookkeeping-tool) lists it under
+`leftOut` until you record it. Read the refund days again and check each part
+against its own Stripe refund ID, even when the whole payment went back. Each minute Stall reads the newest 100 refunds of your Stripe account, and 100 older ones in turn, back to 90 days. For one it has not seen, open **More actions → Record a refund made in Stripe**.
 
 Stripe's own refund leaves recorded sales tax alone. When you record the refund, Stall has Stripe Tax [take back its share](SALES-TAX.md#refunds-and-changes). Until then the tax reports still count the whole tax of that sale.
 
@@ -133,7 +152,16 @@ A refund changes money only. Handle a physical return and any restock separately
 
 ## When it is not clear whether a mail went out
 
-Stall saves each order mail before it sends it. If the mail service's answer is lost, or its result cannot be saved, the order says that the mail may have been sent, or that its outcome is unconfirmed. Stall does not send it again. Look at the order and at the sent messages in your mail service before you write to the customer yourself.
+Stall saves each order mail before it sends it. If the mail service's answer is lost, or its result cannot be saved, nobody knows whether the customer has it. Stall does not send it again by itself. For thirty days **Needs action** lists the order with, for example, **Confirmation email may not have arrived**, and your agent has it as a step for you.
+
+Open the order and look for the customer among the sent messages in your mail service. Then answer **Did this email go out?**:
+
+- **It was sent** closes the question. Nothing is mailed. The order keeps who found the mail, and when.
+- **It was not sent: send it now** sends the mail once more. If that result is lost as well, the same question comes back.
+
+If you cannot tell, leave the question open. Only a person can answer, never an agent. An order whose customer was erased asks nothing.
+
+A mail that the mail service certainly did not take, for example because it was too busy, is different: nothing reached the customer. **Needs action** lists the order with **Confirmation email not sent**, and **Send** on the order sends it once. If the relay gives a reason for refusing mail, follow the instruction on the order and respect any stop.
 
 ## Mail about refunds, cancellations and returns
 

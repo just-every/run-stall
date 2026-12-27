@@ -37,7 +37,7 @@ try {
     await page.setViewportSize(viewport)
   }
   const payload = {
-    sku: 'TEE', name: 'Linen tee', description: 'A linen tee', unitCents: 2500, active: true,
+    sku: 'TEE', name: 'Linen tee', description: 'A linen tee\nWashed: 40 °C\n\n\nMade in Porto', unitCents: 2500, active: true,
     details: {
       handle: 'linen-tee', options: [{ name: 'Size', values: ['S', 'M'] }],
       variants: [{ sku: 'TEE-S', options: { Size: 'S' } }, { sku: 'TEE-M', options: { Size: 'M' }, unitCents: 2700 }],
@@ -61,6 +61,7 @@ try {
 
   const guest = await shopper(390)
   await guest.page.goto(h.origin + '/shop')
+  await expect(guest.page.getByText('A linen tee')).toHaveJSProperty('innerText', 'A linen tee\nWashed: 40 °C\n\nMade in Porto')
   await addShopItem(guest.page, 'Ceramic mug', 2)
   const stored = await guest.context.cookies(h.origin)
   assert.equal(stored.find(cookie => cookie.name === 'stall_cart')?.httpOnly, true)
@@ -109,6 +110,7 @@ try {
 
   const { context, page } = await shopper(1440)
   await page.goto(h.origin + '/shop/linen-tee')
+  await expect(page.getByText('A linen tee')).toHaveJSProperty('innerText', 'A linen tee\nWashed: 40 °C\n\nMade in Porto')
   await page.getByRole('button', { name: 'S', exact: true }).click()
   await page.getByRole('button', { name: /^Add to basket/ }).click()
   await page.getByRole('link', { name: 'Review your basket and check out' }).waitFor()

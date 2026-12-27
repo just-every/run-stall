@@ -8,7 +8,7 @@ import type { Approval, Order, Run } from './types'
 import { money as inCurrency } from './api'
 import { Badge, RecordDetail } from './primitives'
 import { humanLabel, placeLine, shortId, useBusinessTime, usePerson, When } from './presentation'
-import { checkoutClosed, draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund, wholePaymentBack, wholeRefundDue } from './order-status'
+import { checkoutClosed, draftOf, needs, pendingWork, shortBy, statusLine, unresolvedRefund, wholePaymentBack, wholeRefundDue, workNeeds } from './order-status'
 import { OpenOrderTax } from './tax-open'
 import { CancelForm, parcelQuantity, RecoverForm, remainingQuantity, ShipForm, StripeRefundForm } from './order-forms'
 import { addressUndecided } from '../address-change'
@@ -29,7 +29,7 @@ import { pickupLabels, pickupSummary } from '../pickup'
 import { PickupPlace } from './pickup'
 import { deliveryEstimateLabel } from './shipping-options'
 import { ParcelClaims } from './parcel-claims'
-import { RefundMail, UnsentMail } from './order-mail'
+import { RefundMail, UnclearMail, UnsentMail } from './order-mail'
 import { DeskSubstitution } from './substitution'
 import { SameTracking } from './same-tracking'
 
@@ -113,7 +113,7 @@ function NextStep({ order, orders, busy, run, canApprove, editing, edit }: { ord
       editButton.current?.focus()
     }
   }, [editing])
-  const money = moneyOf(order), person = usePerson(), need = needs(order), outside = !!unrecordedCents(order), draft = outside ? null : draftOf(order)
+  const money = moneyOf(order), person = usePerson(), need = workNeeds(order), outside = !!unrecordedCents(order), draft = outside ? null : draftOf(order)
   const shipment = draft?.kind === 'shipment' ? order.shipment : undefined, refund = draft?.kind === 'refund' ? draft.refund : undefined
   const approve = editing ? null : shipment && canApprove && can('shipment.approve') ? <button disabled={busy} onClick={() => void run('shipment.approve', { orderId: order.id, revision: order.revision })}>Approve shipping · revision {shortId(order.revision)}</button>
     : refund && canApprove && can('refund.approve') ? <button disabled={busy} onClick={() => void run('refund.approve', { orderId: order.id, revision: order.revision, refundId: refund.id })}>Approve {money(refund.amountCents)} refund · revision {shortId(order.revision)}</button> : null
@@ -123,7 +123,7 @@ function NextStep({ order, orders, busy, run, canApprove, editing, edit }: { ord
     {need && <div className="st-note"><Icon name="spark" /><div>
       <h3>{draft?.by.startsWith('agent:') ? 'Agent note' : 'Needs you'}</h3>
       {shipment ? <><p>Shipping prepared by {person(shipment.preparedBy)}: {shipment.reference}. Approving tells Pier to dispatch the quantities shown for this parcel.</p><ParcelContents order={order} lines={shipment.lines} />{!editing && <SameTracking orders={orders} orderId={order.id} reference={shipment.reference} tracking={shipment.tracking} />}</>
-        : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">{refund.kind==='cancellation'?'From an accepted cancellation':'From a return inspection'}</a></>}{order.movedFrom&&<> <strong>Refund {order.movedFrom.recordId} in {order.movedFrom.system} first. Approving here only records it.</strong></>}{shortageDraft(refund)&&<> If you can still get the goods, restock in Pier and reconcile instead: that removes this draft.</>}</p>
+        : refund ? <p>Refund {money(refund.amountCents)} prepared by {person(refund.preparedBy)}: {refundDescription(refund, order)}. {refund.reason}{refund.returnCaseId&&<> · <a href="#requests">{refund.kind==='cancellation'?'From an accepted cancellation':'From a return inspection'}</a></>}{order.movedFrom&&<> <strong>Refund {order.movedFrom.recordId} in {order.movedFrom.system} first. Approving here only records it.</strong></>}{shortageDraft(refund)&&<> If you can still get the goods, enter them in Pier, choose Reserve newly available stock on its order there, and reconcile here instead: that removes this draft.</>}</p>
         : (outside || !retry && order.shipment?.status !== 'pending') && <p>{statusLine(order)}</p>}
       {!!lost && <p>Someone refunded {money(lost)} in Stripe itself and Stripe says it failed, so the customer does not have it. Prepare a refund if it is still owed. Then clear this note.</p>}
       {(outside && disputeOf(order) !== 'open' || !!lost) && canApprove && can('refund.record') && <StripeRefundForm order={order} busy={busy} run={run} />}
@@ -204,14 +204,15 @@ function OrderDetails({ order, orders, staff, busy, run, canApprove, owner, agen
   return <>
     <div className="st-panel-customer"><div><h3>{name ?? order.customerEmail ?? 'Customer details erased'}</h3><p>{placeLine(address) || (order.customerEmail ?? 'Customer details erased')}</p></div><div className="st-ordered"><span>Ordered {shortTime(order.createdAt)}</span><small>{name && order.customerEmail ? order.customerEmail : `revision ${shortId(order.revision)}`}</small></div></div>
     <NextStep order={order} orders={orders} busy={busy} run={run} canApprove={canApprove} editing={editing} edit={setEditing} />
+    <UnclearMail order={order} busy={busy} run={run} canApprove={canApprove} />
     <OpenOrderTax order={order} run={run} owner={owner} />
     <section className="st-panel-block"><h3>Items ({order.lines.reduce((sum, line) => sum + line.quantity, 0)})</h3>
       <ul className="st-items">{order.lines.map(line => { const gap = line.itemId ? short[line.itemId] : undefined; return <li key={line.sku}><div><span>{line.name}</span><small>{line.sku}{line.digitalFile && ' · Digital download'}</small>{line.description && <small>{line.description}</small>}{line.variant && <small>{Object.entries(line.variant).map(([name, value]) => `${name}: ${value}`).join(', ')}</small>}{line.personalization?.map(answer => <small key={answer.key}>{answer.label}: {answer.fileId ? <a href={`/api/stall/uploads/${answer.fileId}`} target="_blank" rel="noreferrer">{answer.value}</a> : answer.value}{answer.addOnCents ? ` (+${money(answer.addOnCents)} each)` : ''}</small>)}</div><span className="st-num">{money(line.unitCents)}</span><span className="st-qty">× {line.quantity}</span><span className="st-num">{money(line.quantity * line.unitCents)}</span>{gap && <p className="st-short">Short in Pier ({gap.reserved} of {gap.quantity} reserved)</p>}</li> })}</ul>
     </section>
-    <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : order.confirmation.refusal ? '' : order.confirmation.code ? `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. ` : `Confirmation email may have been sent (${shortTime(order.confirmation.at)}). Look at the sent messages in your mail service before you write to the customer again. `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
+    <p className="st-small">{order.payment && order.confirmation && (order.confirmation.status === 'sent' ? `Confirmation email sent ${shortTime(order.confirmation.at)}. ` : order.confirmation.code === 'mail_off' ? `Confirmation email was not sent: outbound mail is off (mail_off). ` : order.confirmation.refusal ? '' : order.confirmation.code ? `Confirmation email was not sent (${shortTime(order.confirmation.at)}); check Settings → mail. ` : `Confirmation email may have been sent (${shortTime(order.confirmation.at)}). `)}{hasPhysical&&can('shipment.prepare')&&<a href={`/api/stall/packing-slip?orderId=${encodeURIComponent(order.id)}`} target="_blank" rel="noreferrer">Open packing slip<span className="st-sr-only"> for order {shortId(order.id)} (new tab)</span></a>}</p>
     <UnsentMail order={order} busy={busy} run={run} canApprove={canApprove} agentMail={!!agentMail} />
     <section className="st-panel-block st-sums">
-      <p><span>Shipping charged{order.shipping ? ` · ${order.shipping.service.name}` : ''}</span><span className="st-money">{money(sums.shippingCents)}</span></p>
+      <p><span>Shipping charged{order.shipping && order.shipping.service.name !== 'Shipping' ? ` ·${order.shipping.service.name}` : ''}</span><span className="st-money">{money(sums.shippingCents)}</span></p>
       {!!sums.discountCents && <p><span>Discount</span><span className="st-money">−{money(sums.discountCents)}</span></p>}
       {order.shipping?.estimate && <p className="st-small">Estimated delivery at checkout {deliveryEstimateLabel(order.shipping.estimate)}</p>}
       {order.shipping && <p className="st-small">{[order.shipping.postalCode && `Quoted for ${placeName(order.shipping.country ?? 'US', order.shipping.postalCode)}`, !!order.shipping.profiles.length && `Profiles: ${order.shipping.profiles.map(profile => `${profile.name} (revision ${shortId(profile.revision)})`).join(', ')}`, order.shipping.place?.address && `Pickup: ${order.shipping.place.name}, ${order.shipping.place.address}`].filter(Boolean).join(' · ')}</p>}

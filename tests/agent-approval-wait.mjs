@@ -148,7 +148,10 @@ export async function checkApprovalWait({ shop, stock, edge, secret, sku, contex
  const fresh = await dispatch('paused')
  await policy(rules, { paused: true })
  outcomes['Business pause'] = await fresh.approve()
+ const desk = async () => (await shop.api('/api/stall/state')).agentsPaused
+ outcomes['the desk says that agents are paused'] = await desk()
  await policy(rules)
+ outcomes['and no longer after the pause'] = await desk()
  outcomes['yes after the pause ended'] = await fresh.approve()
  const stopped = await dispatch('stopped')
  await shop.db.prepare('UPDATE bs_settings SET stopped=1 WHERE singleton=1').run()
@@ -198,6 +201,8 @@ export async function checkApprovalWait({ shop, stock, edge, secret, sku, contex
   '31 days: yes': 'approval_expired',
   '31 days: later key': 'approval_expired',
   'Business pause': 'refused:approval_authority_lost',
+  'the desk says that agents are paused': true,
+  'and no longer after the pause': false,
   'yes after the pause ended': 'refused:approval_authority_lost',
   'Stop': 'refused:sponsor_unavailable',
   'yes after Stop': 'refused:sponsor_unavailable',

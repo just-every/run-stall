@@ -54,7 +54,7 @@ try {
   await page.getByRole('button',{name:'Pay $66.00 with Stripe',exact:true}).click();await page.waitForURL(url=>url.hostname==='checkout.stripe.com');assert.equal(checkoutReceipts.length,beforeCheckout+1);const paid=checkoutReceipts.at(-1);assert.notEqual(paid.orderId,first.orderId)
   const session=[...edge.sessions.values()].find(s=>s.client_reference_id===paid.orderId);await deliverWebhook(h,secret,edge.pay(session.id))
   assert.deepEqual((await h.api('/api/stall/state')).orders.find(o=>o.id===first.orderId),original)
-  await page.goto(ready.url+'/order');await page.getByRole('article',{name:'Order '+paid.orderId,exact:true}).waitFor();await capture(`new-order-${width}`)
+  await page.goto(ready.url+'/order');await page.getByRole('article',{name:'Order '+paid.orderId,exact:true}).getByText('paid, being prepared').waitFor();await capture(`new-order-${width}`)
   await page.getByRole('article',{name:'Order '+withFile.orderId,exact:true}).getByRole('button',{name:/^Reorder/}).click()
   await page.getByText('Items left out',{exact:true}).waitFor();assert.match(await page.locator('main').innerText(),/Upload the personalization file again/)
   assert.equal(await page.getByRole('button',{name:'Review current total',exact:true}).count(),0);await capture(`fresh-upload-required-${width}`)

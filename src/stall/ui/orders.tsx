@@ -8,7 +8,7 @@ import type { Order, Run, State } from './types'
 import { money } from './api'
 import { Badge, Empty, Notice } from './primitives'
 import { placeLine, shortId, useBusinessTime, When } from './presentation'
-import { agentDrafted, carrierOf, fulfilmentPill, itemCount, matches, needs, orderTabs, paymentPill, type OrderTab } from './order-status'
+import { agentDrafted, carrierOf, fulfilmentPill, itemCount, mailNeeds, matches, needs, orderTabs, paymentPill, type OrderTab } from './order-status'
 import { DraftOrders, ManualOrder } from './manual-order'
 import { staffPaymentLabel } from '../payment-labels'
 import { OrderPanel } from './order-panel'
@@ -28,7 +28,7 @@ const EmailLines = ({ email }: { email: string }) => { const at = email.indexOf(
 
 function OrderRow({ order, selected, now, onSelect, batch }: { order: Order; selected: boolean; now: number; onSelect: () => void; batch?: { checked: boolean; disabled: boolean; toggle: () => void } }) {
   const { businessTime, timeZoneLabel, whenLabel } = useBusinessTime()
-  const [payment, paymentTone] = paymentPill(order), [fulfilment, fulfilmentTone] = fulfilmentPill(order), flagged = needs(order) !== null
+  const [payment, paymentTone] = paymentPill(order), [fulfilment, fulfilmentTone] = fulfilmentPill(order), flagged = needs(order) !== null, mail = mailNeeds(order)
   const pickupPlace = order.shipping?.service.kind === 'pickup' ? order.shipping.place?.name : undefined
   return <tr className={selected ? 'is-selected' : undefined} onClick={onSelect}>
     <td data-label="Order">{batch && <input className="st-order-select" type="checkbox" aria-label={`Pack order ${shortId(order.id)}`}
@@ -39,7 +39,7 @@ function OrderRow({ order, selected, now, onSelect, batch }: { order: Order; sel
     <td data-label="Items" className="st-muted-cell">{itemCount(order)}</td>
     <td data-label="Total" className="st-num st-money">{money(order.totalCents, order.currency)}</td>
     <td data-label="Payment"><Badge value={payment} tone={paymentTone}>{payment}</Badge></td>
-    <td data-label="Fulfillment">{fulfilment === '—' ? '—' : <Badge value={fulfilment} tone={fulfilmentTone}>{fulfilment}</Badge>}</td>
+    <td data-label="Fulfillment">{fulfilment === '—' ? '—' : <Badge value={fulfilment} tone={fulfilmentTone}>{fulfilment}</Badge>}{mail && <small className="st-mail-need">{mail}</small>}</td>
     <td data-label="Shipping" className={`st-ship-cell${order.shipment || pickupPlace ? '' : ' is-empty'}`} title={order.shipment?.reference}>{pickupPlace ?? (order.shipment ? carrierOf(order.shipment.reference) : '—')}</td>
   </tr>
 }
@@ -75,11 +75,13 @@ export function OrdersView({ state, focus, query, busy, run, canApprove, refresh
   const weekAgo = now - 7 * 86400000
   const agentOrders = new Set(audit.filter(event => event.actor.startsWith('agent:') && Date.parse(event.at) >= weekAgo && orders.some(order => order.id === event.subject)).map(event => event.subject)).size
   const waiting = orders.filter(order => needs(order)).length
+  const unsent = orders.filter(orderTabs.find(item => item.id === 'unfulfilled')!.keep).length
   return <div className={`st-orders-layout${selected || !orders.length ? '' : ' is-single'}`} id="orders">
     <HydrationUnit><section className="st-orders" aria-labelledby="orders-title">
       <div className="st-view-head"><h1 id="orders-title">Orders</h1><div className="st-actions">{canApprove&&can('order.manual')&&<button className="st-secondary" disabled={busy} onClick={()=>setEntry(entry==='manual'?null:'manual')}>Record paid sale</button>}{canApprove&&can('order.draft.save')&&<button className="st-secondary" disabled={busy} aria-expanded={entry==='drafts'} onClick={()=>setEntry(entry==='drafts'?null:'drafts')}>Draft orders</button>}{canPack&&orders.length>0&&<button className="st-secondary" disabled={busy} aria-expanded={batchIds !== null} onClick={() => { setBatchIds(batchIds ? null : []); setBatchLocked(false) }}>{batchIds ? 'Close batch packing' : 'Batch packing'}</button>}<button className="st-secondary" disabled={busy} onClick={refresh}>Refresh shop</button></div></div>
       <p className="st-small">Times: {timeZone}. {state.shipmentSync?.checkedAt && <>Shipping checked with Pier <When at={state.shipmentSync.checkedAt} />.</>}</p>
       {state.shipmentSync?.error && <Notice error>Shipping could not be refreshed: {state.shipmentSync.error} Showing the last recorded shipment state.</Notice>}
+      {state.agentsPaused && <Notice>Agents are paused, so no agent sends a parcel or answers here. {unsent ? `${unsent} paid order${unsent === 1 ? ' waits' : 's wait'} to be sent.` : 'No paid order waits to be sent.'} The shop goes on selling. {unsent > 0 && <>Send {unsent === 1 ? 'it' : 'them'} yourself here, or look under </>}{!unsent && 'Look under '}<a href="/agents">Agents</a> to let agents go on. What an agent had asked you before the pause has ended: it has to ask again.</Notice>}
       {entry==='manual'&&canApprove&&can('order.manual')&&<ManualOrder busy={busy} run={run} close={()=>{setEntry(null);setTab('all')}} />}
       {entry==='drafts'&&canApprove&&can('order.draft.save')&&<DraftOrders state={state} busy={busy} run={run} />}
       {canPack && batchIds && <BatchPacking orderIds={batchIds} orders={orders} busy={busy} lockSelection={setBatchLocked} refresh={refresh} />}

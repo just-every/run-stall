@@ -90,7 +90,7 @@ export async function eraseCustomer(env: Bindings, actor: Actor, payload: any) {
     'id',json_extract(note.value,'$.id'),'by',json_extract(note.value,'$.by'),
     'at',json_extract(note.value,'$.at'),'text','Erased with customer contact'))
     FROM json_each(st_orders.value_json,'$.notes') note))),
-   '$.shopper','$.shippingDetails','$.taxBillingAddress','$.tags','$.manualPayment.reference','$.movedFrom.recordId','$.shipping.postalCode','$.shipping.quote','$.hold.pier.shipTo'),revision=lower(hex(randomblob(16)))
+   '$.shopper','$.shippingDetails','$.taxBillingAddress','$.tags','$.manualPayment.reference','$.movedFrom.recordId','$.shipping.postalCode','$.shipping.quote','$.hold.pier.shipTo','$.mailChecked','$.pickup.ready.mailedAt'),revision=lower(hex(randomblob(16)))
    WHERE json_extract(value_json,'$.customerEmail')=?`).bind(erasedAt, address),
   audit(env.DB, actor, crypto.randomUUID(), 'customer.email-erased'),
  ])

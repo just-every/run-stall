@@ -8,7 +8,7 @@ import { previewHref, type StorefrontTheme } from '../theme'
 import { ThemedStorefront } from './storefront-theme'
 import { BuyLink } from './buy-link'
 import type { CustomField } from '../product-details'
-import { CustomFields } from './product-details'
+import { CustomFields, Description } from './product-details'
 import { useEffect, useState } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import { request, errorMessage, money } from './api'
@@ -138,7 +138,7 @@ function ShopBrowse({ theme, preview }: { theme: StorefrontTheme; preview?: stri
           const canAdd = !preview && !!basket.state && !basket.busy && !basket.state.cart?.locked && Number.isSafeInteger(count) && count >= 1 && count <= remaining
           return <div className={`st-product st-stack${image ? ' has-image' : ''}`} key={product.sku}>
             {image && <a className="st-product-image" href={previewHref(productPath(product.handle), preview)}><img src={image.url} alt={image.alt} loading="lazy" /></a>}
-            <div><small>{product.sku}</small><h3><a href={previewHref(productPath(product.handle), preview)}>{product.name}</a></h3></div><p>{product.description}</p><CustomFields fields={product.customFields} />
+            <div><small>{product.sku}</small><h3><a href={previewHref(productPath(product.handle), preview)}>{product.name}</a></h3></div><Description text={product.description} /><CustomFields fields={product.customFields} />
             {simple ? <><div className="st-row"><strong>{money(first.unitCents)}</strong>{first.compareAtCents && <s><span className="st-sr-only">Was </span>{money(first.compareAtCents)}</s>}<span>{first.digital ? 'Digital download' : stockLabel(first)}</span></div>
               {first.held && Number(first.available) <= 0 && <p className="st-small">{heldMessage(first.held)}</p>}
               <form className="st-stack" onSubmit={event => { event.preventDefault(); if (canAdd) void add(first, count) }}>

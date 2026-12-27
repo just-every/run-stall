@@ -105,13 +105,15 @@ export async function sendConfirmation(env: Bindings, order: Order): Promise<Ord
  const claimed: Confirmation = { status: 'uncertain', at: now() }, claim = await saveConfirmation(env, order, confirmationDue, claimed)
  order = claim.order
  if (!claim.saved) return order
+ const mine = ({ confirmation }: Order) => confirmation?.status === 'uncertain' && confirmation.at === claimed.at
+ const unanswered = async () => (await saveConfirmation(env, order, mine, { ...claimed, unanswered: true })).order
  let result: Awaited<ReturnType<typeof deliver>>
  try {
   const text = `${confirmationText(order)}\n\n${helpText(env, order)}`
   result = await deliver(env, order, { deliveryId: `stall-confirmation-${order.id}`, subject: shopName === 'Stall' ? 'Your order is confirmed' : `Your ${shopName} order is confirmed`, text, html: plainHtml(text) })
- } catch { return order }
- if (result.status === 'uncertain') return order
- return (await saveConfirmation(env, order, ({ confirmation }) => confirmation?.status === 'uncertain' && confirmation.at === claimed.at, result.status === 'accepted' ? { status: 'sent', at: now() }
+ } catch { return unanswered() }
+ if (result.status === 'uncertain') return unanswered()
+ return (await saveConfirmation(env, order, mine, result.status === 'accepted' ? { status: 'sent', at: now() }
   : { status: 'failed', at: now(), ...(result.refusal ? { refusal: result.refusal } : { code: result.status === 'development' ? 'mail_off' : 'not_sent' }) })).order
 }
 
@@ -206,8 +208,9 @@ export async function sendTracking(env: Bindings, order: Order, dispatchId: stri
  if (!claim.changed) return order
  const current = order.shipment!.dispatches!.find(record => record.id === dispatchId)!
  let result: Awaited<ReturnType<typeof deliver>> & { providerMessageId?: string | null }
- try { result = await deliver(env, order, { deliveryId, ...trackingMessage(env, current, order) }) } catch { return order }
- if (result.status === 'uncertain') return order
+ const unanswered = () => changeTrackingNotice(env, order, dispatchId, 'uncertain', { status: 'uncertain', at: new Date().toISOString(), unanswered: true }).then(saved => saved.order, () => order)
+ try { result = await deliver(env, order, { deliveryId, ...trackingMessage(env, current, order) }) } catch { return unanswered() }
+ if (result.status === 'uncertain') return unanswered()
  const status = result.status === 'accepted' ? 'submitted' : result.status === 'development' ? 'suppressed' : 'failed'
  const notice = { status, at: new Date().toISOString(), ...(result.providerMessageId ? { providerMessageId: result.providerMessageId } : {}), ...(result.refusal ? { refusal: result.refusal } : {}) } as const
  // The result belongs to the already-authorized attempt, even if its operator has since signed out.

@@ -7,12 +7,13 @@ import { deliverWebhook, publish, purchase, stripeEdge } from './network.mjs'
 import { checkAddressCorrection } from './order-address.mjs'
 import { checkOrderLinkMail } from './order-link-mail.mjs'
 import { stopsJourney } from './stops.mjs'
+import { checkUnclearMail } from './unclear-mail.mjs'
 import { volumeStock } from './volume-stock.mjs'
 
 test('MAIL-001 the managed relay carries a contact message, and each refusal keeps its own reason and next step', { timeout: 300_000 }, async () => {
  const stock = volumeStock(['MUG-BLUE']), edge = stripeEdge({ forward: stock.forward }), secret = randomBytes(32).toString('hex')
  let refusal
- const h = await installation({ outboundService: edge.handle, mailResponse: () => refusal && Response.json(refusal, { status: refusal.lost ? 503 : 403 }), bindings: {
+ const h = await installation({ outboundService: edge.handle, mailResponse: () => refusal && Response.json(refusal, { status: refusal.lost ? 503 : refusal.busy ? 429 : 403 }), bindings: {
   PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: 'test-network-edge', STRIPE_WEBHOOK_SECRET: secret,
   MAIL_PROVIDER: 'rer', MAIL_RELAY_URL: 'https://mail-relay.example.test/send' } })
  try {
@@ -68,6 +69,16 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   const address = await buy('address@example.test', { code: 'business_mail_reply_address_forbidden' })
   refusal = undefined
   assert.equal((await send(address)).confirmation.status, 'sent')
+
+  // A service that is too busy took nothing, so a person can send that mail, once.
+  refusal = { busy: true }
+  const crowded = await purchase(h, edge, { email: 'busy@example.test', skus: ['MUG-BLUE'], quantities: [1] })
+  await deliverWebhook(h, secret, edge.pay(crowded.session.id))
+  refusal = undefined
+  const turned = await order(crowded.orderId), copies = () => h.messages.filter(message => message.to === 'busy@example.test').length, tried = copies()
+  assert.deepEqual([turned.confirmation.status, turned.confirmation.code], ['failed', 'not_sent'])
+  const pressed = await Promise.all([1, 2].map(() => h.request('/api/stall/commands', { method: 'POST', body: { type: 'order.mail.send', payload: { orderId: turned.id, revision: turned.revision, notice: 'confirmation' } } })))
+  assert.deepEqual([pressed.map(response => response.status).sort(), copies() - tried, (await order(turned.id)).confirmation.status], [[200, 409], 1, 'sent'])
 
   // A person who never asked for order mail gets none, on this order or the next. One who only wants no letters paid for
   // the order: an earlier refusal holds back neither its mail nor that of the next one.
@@ -173,6 +184,7 @@ test('MAIL-001 the managed relay carries a contact message, and each refusal kee
   assert.equal((await send(unknown, { status: 409 })).error.code, 'MAIL_NOT_WAITING')
   refusal = undefined
 
+  await checkUnclearMail({ h, order, buy, cancel, refuse: answer => { refusal = answer } })
   await checkOrderLinkMail({ h, edge, secret, refuse: answer => { refusal = answer } })
   await checkAddressCorrection({ h, edge, secret })
  } finally { await h.close() }

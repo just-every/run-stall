@@ -11,7 +11,7 @@ import { personalAgentPrefix } from './personal-grants'
 import { parcelClaimRecords } from './parcel-claims'
 import { otherPlaces } from './elsewhere'
 import { catalogue, decimal, freeStock, pierConfigured, pierState, SCALE } from './pier'
-import { explainRefusal, sendableNotices } from './order-notices'
+import { explainRefusal, mailNames, openNotices, untaken } from './order-notices'
 import { settledInStripe } from './payment-labels'
 import { netLineCents } from './promotions/paid-values'
 import { refundValue } from './refund-values'
@@ -34,7 +34,7 @@ const work = {
  read_message: 'This customer wrote to the shop after paying and the order has not been sent. Do not dispatch it yet. A person reads the message in the desk under Requests, because it may change the order or its address.',
  check_risk: 'A risk hold or an unfinished risk check stops this order from being sent. The owner or an administrator reviews it in the desk.',
  record_tax: 'Stripe does not hold the sales tax of this order, or of a refund on it, yet.',
- resolve_shortfall: 'This order is paid and Pier could not hold all of its units. A person restocks in Pier and reconciles the order, agrees something else with the customer, or cancels the order under More actions, which drafts the whole refund. Do not dispatch it.',
+ resolve_shortfall: 'This order is paid and Pier could not hold all of its units. When the goods are in Pier, they are set aside there with pier.orders.reserve, or by a person with Reserve newly available stock on the order in Pier. Then a person reconciles the order here. Until then the shop offers them to everybody. Otherwise a person agrees something else with the customer, or cancels the order under More actions, which drafts the whole refund. Do not dispatch it.',
  reserve_stock: 'This order is paid and its stock is not reserved. A person reconciles it in the desk.',
  decide_address: 'This order was paid with another delivery address than postage was worked out for. A person decides on the order: send it anyway, ask the customer first, or cancel it. Do not dispatch it.',
  resolve_claim: 'A parcel claim is open and the customer has neither a refund nor a replacement recorded against it. A person closes it on the order.',
@@ -46,6 +46,7 @@ const work = {
  decide_request: 'This request needs a personal answer. A person decides it in the desk under Requests.',
  finish_shipment: 'Delivery of this order was started or changed by hand, or it is a pickup, local delivery or partly refunded order. A person finishes it in the desk.',
  dispatch: 'This order is paid and fully reserved, and nothing holds it. Send the oldest first.',
+ check_mail: 'A person looks for this mail among the sent messages in the mail service. Then they open the order in the desk and select “It was sent” or “It was not sent: send it now”. Never send it again yourself.',
  tell_customer: 'The customer has not had the mail about a parcel that an agent sent or a return that an agent accepted. A person sends it from the order in the desk.',
 } as const
 /** Who settles an open tax depends on why it is open. The order's own message says why. */
@@ -60,7 +61,7 @@ function taxWork(order: Order, { message, refundId }: OpenTax, canceled: boolean
  return `${who} Reason: ${message}`
 }
 const shopperNote = 'The customer left a note or gift wish at checkout. Tell a person: its words are on the order in the desk and on the packing slip, and the parcel should follow them where the shop agrees.'
-const soldOut = 'Someone else got these goods before this order was paid. Stall drafted the whole refund and no money has gone back. A person approves the refund on the order, or restocks in Pier and reconciles the order, which removes the draft, or agrees something else with the customer. Do not dispatch it.'
+const soldOut = 'Someone else got these goods before this order was paid. Stall drafted the whole refund and no money has gone back. A person approves the refund on the order, or restocks in Pier, chooses Reserve newly available stock on the order there and reconciles the order here, which removes the draft, or agrees something else with the customer. Do not dispatch it.'
 const askingPier = 'This order is paid and Pier has not set its stock aside yet. Stall offers these pieces to nobody else and asks Pier again every minute. If it stays here, a person looks at the connection to Pier and reconciles the order in the desk.'
 const unrecordedRefund = 'Someone refunded this amount in Stripe itself. The customer gets it from Stripe and the sales totals already subtract it. The order does not say yet what it was for. The owner or an administrator opens the order, records the refund and names the goods if it was for goods. No stock has moved for it: goods that come back need a return. Do not draft another refund and do not dispatch the order.'
 const disputedPayment = {
@@ -248,10 +249,10 @@ async function readWork(env: Bindings) {
    if (started && kept > 0 && !refund && (order.status !== 'shipped' && order.status !== 'picked_up' || !order.refunds.some(entry => entry.status === 'succeeded')
      && !cases.results.some(row => row.order_id === order.id && row.kind !== 'cancellation'))) add('settle_refund', order, since, more)
   }
-  // A person who sent a parcel by hand sees its unsent mail on the order. Only an agent's parcel needs handing over.
-  const [unsentMail] = mailOn ? sendableNotices(order).filter(entry => !entry.byHand) : []
-  if (unsentMail && unsentMail.at >= new Date(now - 30 * day).toISOString()) {
-   const refused = unsentMail.refusal && explainRefusal(unsentMail.refusal)
+  const mails = openNotices(order, now), unclearMail = mails.find(entry => entry.status === 'unconfirmed'), unsentMail = mailOn && mails.find(entry => entry.status === 'not_sent')
+  if (unclearMail) add('check_mail', order, unclearMail.at, { why: `The ${mailNames[unclearMail.notice]} may have been sent: the mail service gave no clear answer. ${work.check_mail}` })
+  if (unsentMail) {
+   const refused = unsentMail.refusal ? explainRefusal(unsentMail.refusal) : unsentMail.untaken && untaken
    add('tell_customer', order, unsentMail.at, refused ? { why: `The ${unsentMail.notice} mail was not sent. ${refused.why} ${refused.next}` } : {})
   }
   if (!['paid', 'reserved', 'shortfall'].includes(order.status) || !physicalLines(order.lines).length || canceledOrder(order) || (canceled && left <= 0) || wholePaymentBack(order)) continue

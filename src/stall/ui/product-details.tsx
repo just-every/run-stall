@@ -72,6 +72,11 @@ export function ProductDetailsEditor({ input, busy }: { input: Inputs; busy: boo
   </fieldset></details>
 }
 
+/** A description as its writer laid it out: line breaks stay, several empty lines become one. */
+export function Description({ text }: { text?: string }) {
+  return <p style={{ whiteSpace: 'pre-line' }}>{text?.replace(/\n{3,}/g, '\n\n')}</p>
+}
+
 export function CustomFields({ fields }: { fields?: CustomField[] }) {
   if (!fields?.length) return null
   return <dl>{fields.map(field => <div key={field.key}><dt>{field.label}</dt><dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{customFieldValue(field)}</dd></div>)}</dl>

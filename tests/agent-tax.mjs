@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import surface from '../agent-surface.json' with { type: 'json' }
-import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
+import { accessToken, autonomousPolicy, policyEnvelope, seconds, signJws } from '../src/modules/agent-door/conformance/crypto.mjs'
 import { installation } from './api/harness.mjs'
 import { deliverWebhook, publish, stripeEdge } from './api/network.mjs'
 import { taxEdge } from './api/tax-edge.mjs'
@@ -15,12 +15,14 @@ const hold = { id: 'hold', class: 'external', do: 'approval', approver: ['sponso
 const held = { ...autonomousPolicy(), rules: [...autonomousPolicy().rules, hold] }
 
 /** A US shop paired with a Business whose policy asks the owner about every external action. */
-export async function agentTaxShop() {
- const secret = randomUUID(), tax = taxEdge({ key }), stock = volumeStock(['MUG-BLUE', 'TOWEL-NAT']), edge = stripeEdge({ forward: stock.forward, livemode: true })
+export async function agentTaxShop({ built = false, clock } = {}) {
+ const secret = randomUUID(), tax = taxEdge({ key }), stock = volumeStock(['MUG-BLUE', 'TOWEL-NAT'])
+ const edge = stripeEdge({ forward: stock.forward, livemode: true, clock: clock && (() => Date.parse(clock())) })
  const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify'])
  const kid = 'shop', keys = { [kid]: await crypto.subtle.exportKey('jwk', publicKey) }, issuer = 'https://business.example.test'
  const installationId = randomUUID(), business = randomUUID(), person = { email: 'owner@example.test', sub: randomUUID() }
  const shop = await installation({
+  built, clock,
   outboundService: request => /^\/v1\/(tax\/|account$)/.test(new URL(request.url).pathname) ? tax.handle(request) : edge.handle(request),
   bindings: origin => ({
    PIER_ORIGIN: 'https://stock.example.test', PIER_SESSION: 'test-stock-network-edge', PIER_CUSTOMER_ID: 'shop', STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: secret,
@@ -28,11 +30,11 @@ export async function agentTaxShop() {
    RER_BUSINESS_TRUST: JSON.stringify({ v: 1, issuer, audience: origin, subject: installationId, email: person.email, keys }),
   }),
  })
- const iat = Math.floor(Date.now() / 1000)
+ const iat = seconds(clock)
  const settings = await signJws(privateKey, kid, 'rer-business-settings+jwt', { v: 1, iss: issuer, aud: shop.origin, sub: installationId, business, email: person.email,
   owner_id: person.sub, jti: randomUUID(), iat, exp: iat + 300, rev: 1, values: {}, logo: null, team: null })
  await shop.api('/api/rer/business-settings', { settings }, { as: '' })
- const context = { signer: { privateKey, kid, issuer, installationId }, business, origin: shop.origin, person, surface, seq: 0, revision: 0, agentId: randomUUID(), consent: randomUUID() }
+ const context = { signer: { privateKey, kid, issuer, installationId }, business, origin: shop.origin, person, surface, now: clock, seq: 0, revision: 0, agentId: randomUUID(), consent: randomUUID() }
  await shop.api('/api/rer/agent-policy', { policy: (await policyEnvelope(context, held)).policy }, { as: '' })
  const rpc = async (method, params, scope) => {
   const response = await shop.request('/mcp', { method: 'POST', as: '', body: { jsonrpc: '2.0', id: 1, method, params },

@@ -9,10 +9,10 @@ import type { Bindings } from '../auth.server'
 import { digest,systemAudit } from './access'
 import { pierOrigin } from './pier'
 import { selectLines,priceSelection } from './order-selection'
-import { createCheckout,paymentsReady,validateSession } from './stripe'
+import { checkoutSession,createCheckout,paymentsReady,validateSession } from './stripe'
 import { readOrder,saveOrder } from './store'
-import { confirmFromStripe,paidCheckoutResult,paidSession,reservePaid } from './payments'
-import { closeCheckout,settleHold } from './checkout-end'
+import { confirmForBuyer,paidCheckoutResult,paidSession,reservePaid } from './payments'
+import { closeCheckout } from './checkout-end'
 import { claimStock,newHold } from './stock-holds'
 import { holdInPier,leavesOwnHolds,noteOldPier,releaseHold } from './pier-holds'
 import { sendConfirmation,sendTransferInstructions,tellOwner } from './order-mail'
@@ -25,9 +25,9 @@ import { purchasePromotion,reservePromotion } from './promotions/eligibility'
 import { rate } from './headless/auth'
 import { checkoutAnalyticsStatements } from './analytics/capture'
 import type { AnalyticsSnapshot } from './analytics/model'
-/** Only an order with a hold is closed this way. The buyer starts again and pays once. */
+/** A closed Stripe checkout needs a new review, even when there was no stock to hold. */
 function refuseClosed(order:Order) {
- if(order.hold&&!order.payment&&order.checkoutExpiredAt) fail('CHECKOUT_EXPIRED','The time to pay for this order ran out and no payment was taken. Review the basket and pay again.')
+ if(!order.bankTransfer&&!order.payment&&order.checkoutExpiredAt) fail('CHECKOUT_EXPIRED','The time to pay for this order ran out and no payment was taken. Review the basket and pay again.')
 }
 /** `client` keys an unverified caller: one whose checkout email no session proves. */
 export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,client?:string,verifiedCustomerEmail?:string,analytics?:AnalyticsSnapshot,credit?:CreditBalance&{actorId:string}) {
@@ -52,8 +52,8 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
  if(row) {
   order=await readOrder(env.DB,row.id)
   if(order.requestDigest!==requestDigest||order.erasedAt) fail('IDEMPOTENCY','This checkout key belongs to a different or erased purchase. Start a new checkout.')
-  // The time to pay has passed. Stripe knows whether the payment came through before its page closed.
-  if(order.hold&&!order.payment&&Date.parse(order.hold.until)<=Date.now()) order=await confirmFromStripe(env,order)
+  // A lost creation response needs a final search before an expired hold can be released.
+  if(!order.checkout&&order.hold&&!order.payment&&Date.parse(order.hold.until)<=Date.now()) order=await confirmForBuyer(env,order)
   refuseClosed(order)
  } else {
   if(client!==undefined)await rate(env,'checkout:'+client,30)
@@ -168,23 +168,30 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
  if(!order.payment&&(await publicTaxCommerce(env)).enabled&&!order.tax)fail('TAX_QUOTE_REQUIRED','Taxed sales were enabled after this order was prepared. Review a fresh address-level quote and checkout.')
  if(order.tax?.exemption&&verifiedCustomerEmail!==order.customerEmail)fail('TAX_IDENTITY','Sign in with the proven customer email to use this exemption.',403)
  if(order.payment) return paidCheckoutResult(order)
- if(!order.checkout) {
-  if(order.erasedAt||!order.customerEmail) fail('ERASED','This customer record was erased.')
-  const session=await createCheckout(env,order,allowCreate,authority?.check).catch(async error=>{
+ if(order.erasedAt||!order.customerEmail) fail('ERASED','This customer record was erased.')
+ // A saved link may already have been paid or closed, even while the hold is current.
+ const lookup=order.checkout
+  ? checkoutSession(env,order.checkout.id)
+  : createCheckout(env,order,allowCreate,authority?.check).catch(async error=>{
    // Nothing was sent to Stripe, so nobody can pay this order any more.
    if(error instanceof Problem&&['CHECKOUT_EXPIRED','TAX_CHANGED'].includes(error.code))await closeCheckout(env,order)
    throw error
   })
-  validateSession(order,session)
-  if(!allowCreate&&session.payment_status!=='paid') {order=await settleHold(env,order,session);refuseClosed(order)}
-  if(!allowCreate&&session.payment_status==='paid') {
-   order=await paidSession(env,order,session.id)
-   return paidCheckoutResult(order)
-  }
+ if(!allowCreate) {
+  order=await confirmForBuyer(env,order,lookup)
+  if(order.payment) return paidCheckoutResult(order)
+  refuseClosed(order)
+ }
+ const session=await lookup
+ if(allowCreate) validateSession(order,session)
+ else if(session.status!=='open'||session.payment_status!=='unpaid'||order.hold?.bank) fail('PAYMENT_PENDING','Stripe has not confirmed this payment yet. Do not pay again. Check back later.')
+ if(!order.checkout) {
   let link:URL;try { link=new URL(session.url) }catch { return fail('STRIPE_RESPONSE','Stripe did not return a hosted checkout link.',502) }
   if(link.protocol!=='https:'||link.hostname!=='checkout.stripe.com') fail('STRIPE_RESPONSE','Stripe returned an invalid checkout link.',502)
   order=await readOrder(env.DB,order.id)
   validateSession(order,session)
+  // An expiry webhook can arrive before the original creation response.
+  refuseClosed(order)
   if(!order.checkout) {
    try { order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),checkout:{id:session.id,url:link.href},status:order.status==='checkout_pending'?'awaiting_payment':order.status},'checkout.created',undefined,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]}) }
    catch(error) {

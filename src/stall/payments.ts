@@ -31,7 +31,9 @@ const addressFields=(address:any):NonNullable<Order['taxBillingAddress']>=>({
 })
 export async function paidSession(env:Bindings,order:Order,id:string,actor?:Actor) {
  if(actor) await live(env,actor)
- const session=await checkoutSession(env,id)
+ return recordPayment(env,order,await checkoutSession(env,id),actor)
+}
+async function recordPayment(env:Bindings,order:Order,session:any,actor?:Actor) {
  validateSession(order,session,true)
  await observedStripeWork(env.DB,`stall-checkout-${order.id}`,session.id)
  const first=!order.payment
@@ -143,7 +145,10 @@ export async function webhook(request:Request,env:Bindings) {
  await env.DB.prepare('INSERT OR IGNORE INTO st_events(id,digest,order_id) VALUES(?,?,?)').bind(event.id,hash,orderId).run()
  let order=await readOrder(env.DB,orderId)
  validateSession(order,session)
- if(session.payment_status!=='paid') {await settleHold(env,order,session);return {received:true,pending:true}}
+ if(session.payment_status!=='paid') {
+  if(session.status==='complete') await settleHold(env,order,session)
+  return {received:true,pending:true}
+ }
  order=await paidSession(env,order,session.id)
  await env.DB.prepare('UPDATE st_events SET completed_at=? WHERE id=? AND digest=?').bind(new Date().toISOString(),event.id,hash).run()
  return {received:true,status:order.status}
@@ -151,32 +156,72 @@ export async function webhook(request:Request,env:Bindings) {
 /** Stripe says a payment page ended without money. The message is only a hint: Stripe is asked about the page itself. */
 async function checkoutEnded(env:Bindings,said:any) {
  const id=said?.metadata?.stall_order_id
- if(typeof id!=='string'||typeof said.id!=='string'||!await env.DB.prepare("SELECT 1 FROM st_orders WHERE id=? AND json_extract(value_json,'$.hold') IS NOT NULL").bind(id).first()) return {received:true,ignored:true}
- const order=await readOrder(env.DB,id),session=await checkoutSession(env,said.id)
- validateSession(order,session)
- return {received:true,status:(session.payment_status==='paid'?await paidSession(env,order,session.id):await settleHold(env,order,session)).status}
+ if(typeof id!=='string'||typeof said.id!=='string'||!await env.DB.prepare("SELECT 1 FROM st_orders WHERE id=?").bind(id).first()) return {received:true,ignored:true}
+ const order=await readOrder(env.DB,id)
+ if(!order.hold&&order.shipping?.service.kind!=='digital') return {received:true,ignored:true}
+ if(order.payment||order.checkoutExpiredAt) return {received:true,status:order.status}
+ // A download with a lost creation response needs an unambiguous match.
+ const session=!order.checkout&&!order.hold?await originalCheckout(env,order):await checkoutSession(env,order.checkout?.id??said.id)
+ if(session?.id!==said.id) fail('PAYMENT_MISMATCH','Stripe session does not match this order.',400)
+ return {received:true,status:(await settleSession(env,order,session,()=>readOrder(env.DB,id))).status}
 }
 /** Ask Stripe how this order's Checkout Session stands: confirm a payment, or give the goods back once the page has ended.
  * A local shop's only confirmation besides Reconcile; an online shop's safety net. */
-export async function confirmFromStripe(env:Bindings,order:Order):Promise<Order> {
+export async function confirmFromStripe(env:Bindings,order:Order,current?:()=>Promise<Order>):Promise<Order> {
  const over=!!order.hold&&Date.parse(order.hold.until)<=Date.now()
- if(order.payment||order.hold&&order.checkoutExpiredAt||!order.checkout&&!over) return order
+ if(order.payment||order.checkoutExpiredAt||!order.checkout&&!over) return order
  // Stripe's answer to the first request may have been lost. After the last moment to open a page, none can still appear.
  const session=order.checkout?await checkoutSession(env,order.checkout.id):await originalCheckout(env,order,undefined,true)
- if(!session) return closeCheckout(env,order)
- validateSession(order,session)
- return session.payment_status==='paid'?paidSession(env,order,session.id):settleHold(env,order,session)
+ if(!order.checkout&&!session) return closeCheckout(env,order)
+ return settleSession(env,order,session,current)
 }
-/** The buyer came back from Stripe without paying: close the page, so the goods and the basket are free now.
- * Any other visitor learns only the status, and the page stays open for its buyer. */
+async function settleSession(env:Bindings,order:Order,session:any,current?:()=>Promise<Order>) {
+ const paid=session?.payment_status==='paid'
+ if(paid) {
+  validateSession(order,session)
+  session=await checkoutSession(env,session.id)
+ }
+ if(current) {
+  // A webhook or a consent withdrawal can change the order during either lookup.
+  order=await current()
+  if(order.payment||order.checkoutExpiredAt) return order
+ }
+ if(paid) return recordPayment(env,order,session)
+ validateSession(order,session)
+ return settleHold(env,order,session,current)
+}
+const checkoutStatus=(order:Order)=>order.payment?'paid':order.checkoutExpiredAt&&!order.bankTransfer?'closed':'awaiting_payment'
+
+/** Only the checkout browser or verified buyer may expire the page. A cart alone can check status. */
 export async function leaveCheckout(env:Bindings,orderId:string,buyer:(order:Order)=>Promise<boolean>) {
  let order=await readOrder(env.DB,orderId)
- if(order.hold&&order.checkout&&!order.payment&&!order.checkoutExpiredAt&&await buyer(order)) {
-  // Stripe refuses to close a page that has just been paid. Its own answer decides.
-  try {order=await settleHold(env,order,await expireCheckout(env,order))}
-  catch(error) {if(!(error instanceof Problem)) throw error;order=await confirmFromStripe(env,await readOrder(env.DB,orderId))}
+ if((order.hold||order.shipping?.service.kind==='digital')&&order.checkout&&!order.payment&&!order.checkoutExpiredAt&&!order.erasedAt&&await buyer(order)) {
+  // Stripe refuses expiry once a debit has started. Check the same session, and
+  // give a concurrent webhook precedence over either answer (including errors).
+  const id=order.checkout.id
+  const lookup=expireCheckout(env,order).catch(error=>{
+   if(!(error instanceof Problem)) throw error
+   return checkoutSession(env,id)
+  })
+  order=await confirmForBuyer(env,order,lookup)
  }
- return {status:order.payment?'paid':order.checkoutExpiredAt?'closed':'awaiting_payment'}
+ return {status:checkoutStatus(order)}
+}
+/** A recorded payment survives a failed Stripe lookup or a stock or tax problem awaiting Reconcile. */
+export async function confirmForBuyer(env:Bindings,order:Order,lookup?:Promise<unknown>) {
+ const current=async()=>{
+  const latest=await readOrder(env.DB,order.id)
+  if(latest.erasedAt||latest.checkoutKey!==order.checkoutKey||latest.requestDigest!==order.requestDigest) fail('NOT_FOUND','Order not found.',404)
+  return latest
+ }
+ try {
+  if(!lookup) return await confirmFromStripe(env,order,current)
+  return await settleSession(env,order,await lookup,current)
+ } catch(error) {
+  const latest=await current()
+  if(!latest.payment&&!latest.checkoutExpiredAt) throw error
+  return latest
+ }
 }
 type Visitor={customer:()=>Promise<Actor>;reads:(order:Order)=>Promise<boolean>;transferKey?:unknown}
 /** The customer's return from Stripe: confirm the payment by asking Stripe. Any browser that comes back learns
@@ -198,16 +243,10 @@ export async function confirmReturn(env:Bindings,orderId:string,visitor?:Visitor
    if(order.customerEmail!==actor.email.toLowerCase())fail('NOT_FOUND','Order not found.',404)
    await customerCommit(env,actor)
   }
-  try { order=await confirmFromStripe(env,order) }
-  catch(error) {
-   // Payment may be recorded while Pier is unreachable; the order then waits for Reconcile.
-   if(!(error instanceof Problem)) throw error
-   order=await readOrder(env.DB,orderId)
-   if(!order.payment) throw error
-  }
+  order=await confirmForBuyer(env,order)
  }
  if(order.erasedAt)fail('NOT_FOUND','Order not found.',404)
- const status=order.payment?'paid':'awaiting_payment'
+ const status=checkoutStatus(order)
  if(visitor&&!order.bankTransfer&&order.payment?.source!=='store_credit'&&!await visitor.reads(order))return {status}
  return {status,number:orderNumber(order),...(canceledOrder(order)?{canceled:true}:order.status==='shipped'?{shipped:true}:order.status==='shortfall'?{short:true}:addressUndecided(order)?{addressOpen:true}:{}),...(order.bankTransfer?{paymentMethod:'bank_transfer',...(!order.payment&&order.checkoutExpiredAt?{closed:true}:!order.payment?{bankTransfer:{instructions,reference:orderNumber(order)}}:{})}:{}),summary:{currency:order.currency,lines:order.lines.map(line=>({name:line.name,quantity:line.quantity,unitCents:line.unitCents,detail:lineDetail(line,order.currency),...(line.digitalFile?{digital:true}:{})})),...orderSums(order),...(order.tax?{taxCents:order.tax.taxCents}:{}),...(order.includedTax?{includedTax:includedTaxLine(order.includedTax,order.totalCents,cents=>money(cents,order.currency))}:{}),totalCents:order.totalCents,...(order.payment?.source==='store_credit'?{storeCredit:{appliedCents:order.totalCents,remainingCents:order.payment.remainingCreditCents}}:{}),pickup:pickupSummary(order)}}
 }

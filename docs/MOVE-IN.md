@@ -36,7 +36,10 @@ Keep each variable product and its variations in the same file, of at most
   SKU with spaces, and "any colour" sold under one SKU are named in the preview.
   Mend them in WooCommerce and export again.
 - A sale with dates is not a price: the product comes at its regular price and
-  the preview names it. Make the sale a promotion.
+  the preview names it. An automatic promotion with an end date takes the money
+  off in the basket, and the product page keeps the regular price. To show the
+  lower price there, lower the price, put the regular one under **Compare-at price**,
+  and set both back yourself on the day the sale ends.
 - **Copy photos** fetches each photo while the old site still answers. Do it
   before you apply.
 - Virtual, downloadable, grouped and external products do not move.
@@ -47,6 +50,8 @@ Keep each variable product and its variations in the same file, of at most
   collection here when the name matches. The file does not hold the old
   addresses, so compare the old sitemap with your product list. Import a redirect
   for each one that differs; the redirect file below takes any old path.
+  Only the path counts: a link with `?attribute_pa_size=…` opens the product with
+  no size chosen, and a short link such as `/?p=592` opens the front page.
 
 ### A shop with simple products only
 
@@ -110,22 +115,40 @@ the old shop took no tax.
 2. **Mend the source.** Give every product and variant its own SKU, of letters,
    digits, dot, underscore, colon and dash. The preview names each row that has
    none, or that shares one.
-3. **Prepare** the files. The totals must add up: paid money in the old orders
-   equals history, open orders, orders that finish in the old shop and orders
+3. **Prepare** the files. Exclude erased contacts from each import, including
+   late additions. Check that the old shop's payments add up across history,
+   open orders, orders that finish in the old shop and orders
    without an email address. If the old shop goes on selling, name each paid order
    that is not sent yet as one that finishes there. Its units then stay out of the
    opening stock below.
-4. **Stock.** Import the `pier-*.csv` files through Pier's reviewed import.
+4. **Prepare stock.** Bring items into Pier at zero through its reviewed import.
    Opening stock is what the old shop could still sell, plus the units in the
    paid orders that move. Those orders reserve their own share, so what can be
    sold stays the same. A count below zero opens at zero. Count by hand whatever
-   the old shop did not count.
+   the old shop did not count. Published products sell from the moment their
+   stock is in, including units promised to open orders. Keep the counted
+   quantities for step 7.
 5. **Products.** Upload the product file to **Shop desk → Move in**, preview,
    copy the photos while the old shop still answers, preview again and apply.
    Then the collections as a [native catalog file](#complete-native-catalog-files).
 6. **Rates, promotions, redirects.** One service per region under **Shipping**,
    each promotion by hand, then the [redirect file](#import-shopify-product-redirects).
-7. **People and past orders.** In **Shop desk → Move in → Bring in customers,
+7. **Change over.** Keep buyers out of the new shop while you set stock. If
+   the old shop stops selling, close its checkout, export once more and prepare
+   the final files. Import the counted stock in Pier from `pier-*.csv`, then
+   immediately open **Bring in paid orders still to be sent** in Stall. Check
+   the order numbers and total, move them and verify their reservations in
+   Pier before importing people or history. Send moved orders only from Stall.
+   Marking them sent in the old shop can send a second message. If stock arrives
+   later, [reserve it in Pier](ORDERS.md#when-the-goods-come-later) first.
+
+   If [both shops keep selling](#keep-both-shops-open), import only the stock
+   still available. Move no paid orders. Each shop sends and refunds its own.
+8. **Marketing.** Carry every stop. Keep `unsubscribed` for people who said
+   stop. It stops marketing across the company and cannot be taken back at
+   its mail relay. Change a no that may be an empty box to `unknown` before
+   import. A yes needs its date and place and the owner's confirmation.
+9. **People and past orders.** In **Shop desk → Move in → Bring in customers,
    marketing choices and past orders**, choose every `customers-N.json`,
    `consent-N.json` and `history-N.json` together. Type the name of the old shop
    system, and the same name each time. Compare the counts with `report.json`,
@@ -133,19 +156,6 @@ the old shop took no tax.
    page names it and continues from there. A customer is one email address,
    however it is written. An order is one old number, with or without its `#`:
    it comes in once, as history or as an open order, never as both.
-8. **Marketing.** Carry every no. The scripts write each no as `unsubscribed`,
-   which stops the letters of every tool of the company and cannot be taken back
-   at its mail relay. Keep that for people who said stop, and change a no that
-   may be a box left empty to `unknown` before you import the file. A yes needs
-   its date and place: the owner reads them on that page and confirms them.
-   Nobody is subscribed without.
-9. **Change over.** If the old shop stops selling, close its checkout. Export once
-   more, and prepare again from those files. If it goes on selling, move no paid
-   order. Each shop sends and refunds what was paid there: see
-   [Keep both shops open](#keep-both-shops-open). Otherwise open **Bring in paid
-   orders still to be sent**, check the order numbers and the total, and move
-   them. From then on send those orders only from Stall. Do not mark them sent in
-   the old shop: that sends the customer a second message.
 10. **Look for late orders**, once the old checkout is closed. Someone who had the
     payment page open can still pay after your last export. Note its newest order number, and look in the old
     shop again the same day and the next mornings. Export a higher number once
@@ -162,7 +172,7 @@ the old shop took no tax.
     the new address and save the new key in Stall. Register Stripe's webhook at
     the final address, and pair the business's agent only then: a pairing made at
     the trial address is refused at the new one. Pier itself needs its
-    final address before step 9: an order keeps the Pier it was reserved in, and
+    final address before step 7: an order keeps the Pier it was reserved in, and
     cannot be sent once that address changes.
 
 An open order keeps its old number, date, prices, discount, shipping, tax
@@ -173,8 +183,10 @@ When you type its parcel number yourself and that number is not a carrier's, the
 order shows **Mail not sent**: press **Send tracking email**.
 
 Its money stays with the old shop's payment provider. **Refund or cancel it
-there first**, then record that in Stall, which mails the customer once and moves
-no money.
+there first**, then record the result in Stall. This moves no money. Check the
+[order mail status](ORDERS.md#when-it-is-not-clear-whether-a-mail-went-out)
+before telling the customer. A moved order or paid history in the sales
+export's `leftOut` needs no second sale or collection.
 
 These finish in the old shop: orders to a country this shop does not deliver to,
 orders in another currency, unpaid orders even when already sent, partly sent or
@@ -237,8 +249,10 @@ cannot undo an invoice.
 3. If it balances, leave the money alone. **Never price an order you already entered.**
    An AUD 22 Etsy sale entered by hand and then priced in Pier became AUD 44.
    If a credit already covers the extra AUD 22, another would reduce the sale to zero.
-   Have your bookkeeper correct only the remaining difference. Never void an invoice
-   named by a credit. Check again after the next sync and any return.
+   Equal amounts can be two parcels. Match the manual references, Pier order,
+   dispatches, invoices and credits before assuming a duplicate. Never void an
+   invoice on amount alone or one named by a credit. Have your bookkeeper correct
+   only the difference. Check again after the next sync and any return.
 
 For outside sales with Pier's sales contract 1, open **Channels**, choose the
 Stall connection and select **Let Stall say what was paid** if you want Pier to
@@ -255,7 +269,8 @@ Have your agent [record the export](agents.md#carry-sales-to-a-bookkeeping-tool)
 in Pantry books kept in the sale's currency. Check that the sale arrived before recording
 refunds. Record the export again after each refund, including its day. Never enter the
 same money by hand or price it in Pier. If Pier still offers **Skip**, use it only
-after verifying the whole order in Pantry. If the books reject the currency or you cannot
+after verifying the whole order in Pantry. Check later parcels as they leave and
+skip their lines too if already covered. If the books reject the currency or you cannot
 confirm an entry, stop and ask your bookkeeper. Do not guess an exchange rate.
 
 If the amount is unknown, tell your agent what sold straight away to take it off the
@@ -263,6 +278,12 @@ shelf. The export names it under `leftOut`. Check Pantry first. If still unbooke
 confirm the amount, currency and postage from the original order and have an agent
 with `income:elsewhere` add them. Check the original day again. Never guess, enter
 zero or choose **Skip** because a price is missing.
+
+**Paid cards.** An open invoice can be waiting for its payout. Never collect again
+or mark it paid by hand. [Match each sale and each part of a refund](agents.md#carry-a-card-payout-to-a-bookkeeping-tool)
+using Stripe references. If Pantry already books Stripe payouts, reconcile the
+existing entries. For a partial or held call, [follow Pantry's continuation
+steps](agents.md#finish-a-pantry-call).
 
 ##### Pier enters each sale when its parcel leaves
 
@@ -291,8 +312,8 @@ If neither is safe, leave the order waiting for your bookkeeper.
   back: USD 20 in goods plus USD 5 postage less a USD 3 refund leaves USD 22 to account for.
 - **Cash and bank transfers** that you recorded in Stall stand in the books as owed.
   [Record the payment](agents.md#carry-sales-to-a-bookkeeping-tool) in Pantry once.
-- **A payout from Stripe** is recorded in [two steps](agents.md#when-pier-entered-the-sales) here:
-  first each refund, then one entry for the payout.
+- **A payout from Stripe** needs [separate handling for Pier entries](agents.md#when-pier-entered-the-sales).
+  Check first whether Pantry already books those payouts. Never record one twice.
 - What goods cost and your suppliers' bills stay at their US dollar figure in books of any currency.
 
 Record goods back in Pier and tell your agent separately how much money went back.
@@ -360,15 +381,25 @@ Keep the old shop, or your last export, for as long as cards are open.
 
 ### Going back after a move
 
-**To the old shop.** Take the products here off sale. If you closed the old
-checkout or moved its address, reopen the one and point the other back. Sales made
-here stay here: send and refund them from this desk. For each moved order, let one shop send it. If it left from here, mark
-it as sent in the old shop without telling the customer again. If it did not,
-send it there, and release its stock in Pier. Correct the old shop's counts from
-Pier. [Take your records along](BUSINESS-EXPORTS.md#leave-for-another-service):
-customers, orders and reviews leave as ordinary CSV files. Product imports can
-also be undone from their journal. Moved orders and imported history have no bulk
-undo, and importing them again adds nothing twice.
+**To the old shop.** Take the products here off sale. For shipped goods you can
+stop delivery under **Shipping → General → Edit** by making `Closed: 000` the
+only zone. Allow 35 minutes for buyers already paying. Check outstanding and late
+payments separately, including bank debits still in progress.
+
+While the old checkout is closed, check each moved order against Pier's
+dispatches. For a parcel sent here, mark it sent there without another message.
+If the old shop will send it instead, confirm it has not left here, release its
+reservation in Pier and keep those units aside for that order. Resolve uncertain
+dispatches before sending anything. Correct the old shop's available counts
+from Pier, allowing for all outstanding orders. Carry over stops and erasures.
+Only then reopen checkout and point the address back. Sales made in Stall
+stay here for shipping and refunds.
+
+[Take your records along](BUSINESS-EXPORTS.md#leave-for-another-service).
+Never bring erased contacts back from a prior export or backup. If Pier read
+these orders, its records still hold the email addresses and Pier cannot erase
+them yet. Tell customers who ask. Product imports can be undone from their
+journal. Moved orders and imported history have no bulk undo.
 
 **To an earlier version of Stall.** v0.1.23 runs on the same store and changes no
 data by itself. [Roll back with the store intact](agents.md#roll-back-with-the-store-intact)
@@ -401,8 +432,11 @@ writes them.
   or none: match order lines by `variation_id`, not by SKU.
 - **Stock** starts from WooCommerce's **Stock**. Count products that share one
   number between variations.
-- **Open orders** are those with status `processing`. Orders `on-hold` or
-  `pending` are not paid. Failed orders stay behind.
+- **Open orders.** Check `processing` orders against actual receipts, shipments
+  and refunds. Move only confirmed paid orders still to be sent that meet
+  [the cutover rules](#move-a-whole-shop). Keep `on-hold`, `pending` and
+  failed orders behind. Keep each WooCommerce number with its original payment
+  and every refund reference. [Reconcile new Stall sales separately](agents.md#move-from-woocommerce).
 - **History** takes one row for each finished order:
 
   | Row | From the WooCommerce order |

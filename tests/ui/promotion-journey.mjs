@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { expect } from '@playwright/test'
 import { addShopItem, fillShopAddress, routeStorefront, updateShopQuantity } from './storefront-kit.mjs'
 import { readFile } from 'node:fs/promises'
 import { pierInstallation } from '../api/pier.mjs'
@@ -124,6 +125,11 @@ try {
     const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/stall/promotions'&&r.request().method()==='POST')
     await form.getByRole('button',{name:'Save promotion',exact:true}).click();const saved=await response;assert.ok(saved.ok(),await saved.text());return saved.json()
   }
+  // An offer that the shop took back stays on its own page and is not named in anybody's basket.
+  const takenBack=page.getByRole('article',{name:'Promotion '+(await editor({method:'automatic',type:'order',amount:'2.00'})).id,exact:true})
+  page.once('dialog',dialog=>dialog.accept())
+  await takenBack.getByRole('button',{name:'Revoke promotion',exact:true}).click()
+  await takenBack.getByText('Revoked',{exact:false}).waitFor()
   await editor({method:'automatic',type:'order',amount:'1.00'})
   const product=await editor({method:'code',type:'product',code:'SYNTHETIC-STALL-4300',percent:'10'})
   const productCard=page.getByRole('article',{name:'Promotion '+product.id,exact:true})
@@ -141,7 +147,23 @@ try {
   await page.getByLabel('Email for your order',{exact:true}).fill('synthetic-stall-4301@example.test')
   await fillShopAddress(page)
   await page.getByText('Promotion discounts',{exact:true}).waitFor()
+  assert.doesNotMatch(await page.locator('.st-checkout').innerText(),/revoked|not applied/i)
   await page.getByRole('textbox',{name:'Promotion code',exact:true}).fill(downloadedCode)
+  await page.getByRole('button',{name:'Apply code',exact:true}).click()
+  await page.getByText('MUG-BLUE discount',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'Review order',exact:true}).click()
+  await page.getByRole('button',{name:'Pay $27.30 with Stripe',exact:true}).waitFor()
+  // The saved basket keeps the code. The page says why the order waits, and a removed code stays away.
+  await page.reload()
+  const savedCode=page.getByRole('textbox',{name:'Promotion code',exact:true})
+  await expect(savedCode).toHaveValue(downloadedCode)
+  await page.getByText('Apply this code again for the basket as it is now, or remove it, to review the order.',{exact:true}).waitFor()
+  await page.getByRole('button',{name:'Remove code',exact:true}).click()
+  await expect(page.getByRole('button',{name:'Review order',exact:true})).toBeEnabled()
+  await page.reload()
+  await page.getByText('Promotion discounts',{exact:true}).waitFor()
+  await expect(savedCode).toHaveValue('')
+  await savedCode.fill(downloadedCode)
   await page.getByRole('button',{name:'Apply code',exact:true}).click()
   await page.getByText('MUG-BLUE discount',{exact:true}).waitFor()
   await page.getByRole('button',{name:'Review order',exact:true}).click()

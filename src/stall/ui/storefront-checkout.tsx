@@ -5,6 +5,7 @@ import { money, request, errorMessage } from './api'
 import { cartReference, type useBasket } from './basket'
 import { CheckoutAnswers, useCheckoutAnswers } from './checkout-answers'
 import type { Cart, CartLine, CartShopper } from './customer-types'
+import { leaveCheckout, orderPage, UnconfirmedPayment } from './leave-checkout'
 import { Notice } from './primitives'
 import { PromotionCode, usePromotionCode } from './promotion-code'
 import { deliveryEstimateLabel, destination, ShippingChoice, useShippingQuote } from './shipping-options'
@@ -35,6 +36,7 @@ type Reminder = { email: string; policyVersion: string; pending: boolean }
 const signin = '/signin?returnTo=%2Fshop%23basket'
 
 export function StorefrontBasket({ basket, items, checkoutReady, bankTransferAvailable }: { basket: Basket; items: Item[]; checkoutReady: boolean; bankTransferAvailable?: boolean }) {
+  const [closedRevision, setClosedRevision] = useState<string>()
   const { state, busy, problem } = basket
   const cart = state?.cart
   const hasAccountItems = !!cart?.value.lines.length && !cart.locked
@@ -49,7 +51,8 @@ export function StorefrontBasket({ basket, items, checkoutReady, bankTransferAva
         ? <p>Finish or empty your account basket before moving the guest basket.</p>
         : <button type="button" disabled={busy} onClick={() => void basket.claim()}>Move guest basket to your account</button>}
     </Notice>}
-    {cart?.locked ? <LockedCheckout basket={basket} cart={cart} />
+    {cart && closedRevision === cart.revision && <Notice>The payment page closed without payment. You can edit this basket and review it again.</Notice>}
+    {cart?.locked ? <LockedCheckout key={cart.revision} basket={basket} cart={cart} onClosed={setClosedRevision} />
       : cart?.value.lines.length ? <Checkout key={cart.id} basket={basket} cart={cart} items={items} checkoutReady={checkoutReady} bankTransferAvailable={bankTransferAvailable} />
       : state && <p>Choose a product to start your basket. {!state.accountEmail && <a href={signin}>Sign in to your account</a>}</p>}
   </section>
@@ -232,7 +235,7 @@ function Checkout({ basket, cart, items, checkoutReady, bankTransferAvailable }:
       {served || digitalOnly ? <>
         <ShippingChoice state={delivery} zip={address.postal_code} country={address.country} busy={busy} />
         {delivery.unasked && shipping && <div className="st-row"><span>{delivery.chosen?.name}</span><strong>{money(delivery.chosen!.cents)}</strong></div>}
-        <PromotionCode state={promotion} busy={busy} changed={changed} />
+        <PromotionCode state={promotion} busy={busy} changed={changed} removed={() => { if (cart.value.promotionCode) void basket.save({ ...cart.value, promotionCode: undefined }) }} />
         <TaxCheckout state={tax} disabled={busy || !shipping || !email || (!digitalOnly && (!zip || !address.line1 || !address.city || !address.state)) || promotion.blocked} useDeliveryAddress={!digitalOnly} />
       </> : <Notice>This shop accepts payments for {adjectives(shipsTo, 'and')} addresses only. You can save your Canadian address and basket.</Notice>}
       {offerBankTransfer && (checkoutReady
@@ -274,7 +277,7 @@ function ReviewedOrder({ data, heading }: { data: Review['review']; heading: Rea
     <ul className="st-lines">{data.lines.map(line => <li key={line.sku}><span>{line.name} × {line.quantity}{line.digital && <small className="st-line-detail">Digital download</small>}</span><strong>{money(line.unitCents * line.quantity)}</strong></li>)}</ul>
     <div className="st-row"><span>Product subtotal</span><strong>{money(data.subtotalCents)}</strong></div>
     <div className="st-row"><span>Discount</span><strong>{data.discountCents > 0 ? '−' : ''}{money(data.discountCents)}</strong></div>
-    <div className="st-row"><span>Shipping · {data.shipping.service.name}</span><strong>{money(data.shippingCents)}</strong></div>
+    <div className="st-row"><span>{data.shipping.service.name === 'Shipping' ? 'Shipping' : `Shipping · ${data.shipping.service.name}`}</span><strong>{money(data.shippingCents)}</strong></div>
     {data.shipping.estimate && <p className="st-small">Estimated delivery {deliveryEstimateLabel(data.shipping.estimate)}</p>}
     {!data.includedTax && <div className="st-row"><span>Tax · {data.taxStatus === 'calculated' ? 'calculated' : 'no tax recorded'}</span><strong>{money(data.taxCents)}</strong></div>}
     <div className="st-total"><span>Total · {currencyCode}</span><strong>{money(data.payableCents)}</strong></div>
@@ -294,12 +297,15 @@ async function openPayment(cart: Cart, reviewToken: string) {
   location.assign(url.href)
 }
 
-function LockedCheckout({ basket, cart }: { basket: Basket; cart: Cart }) {
-  const [busy, setBusy] = useState(false), [problem, setProblem] = useState('')
+function LockedCheckout({ basket, cart, onClosed }: { basket: Basket; cart: Cart; onClosed: (revision: string) => void }) {
+  const [uncertain, setUncertain] = useState(false)
+  const [action, setAction] = useState<'resume' | 'leave'>()
+  const [problem, setProblem] = useState('')
+  const busy = !!action || basket.busy
   const token = basket.state?.resumeToken
   async function resume() {
     if (!token || busy) return
-    setBusy(true)
+    setAction('resume')
     setProblem('')
     try { await openPayment(cart, token) }
     catch (error) {
@@ -308,27 +314,37 @@ function LockedCheckout({ basket, cart }: { basket: Basket; cart: Cart }) {
       // Once the time to pay has run out, the basket is open again.
       const current = await basket.reload()
       if (!current?.cart?.locked) basket.setProblem(message)
-      setBusy(false)
+      setAction(undefined)
     }
   }
   async function startAgain() {
-    setBusy(true)
-    // The payment page still holds these items. Close it, so that this buyer does not wait for themselves.
-    if (cart.orderId && cart.value.paymentMethod !== 'bank_transfer') await request('/api/stall/checkout/leave', { orderId: cart.orderId }).catch(() => {})
-    await basket.start()
-    setBusy(false)
+    if (busy || !cart.orderId) return
+    if (cart.value.paymentMethod === 'bank_transfer') return basket.start()
+    setAction('leave')
+    setProblem('')
+    const status = await leaveCheckout(cart.orderId)
+    if (status === 'paid') return
+    if (status === 'closed') {
+      // Closure already unlocked this basket and retired its old review.
+      const current = await basket.reload()
+      if (current?.cart?.id === cart.id && !current.cart.locked) onClosed(current.cart.revision)
+    } else setUncertain(true)
+    setAction(undefined)
   }
   if (cart.orderId && cart.value.paymentMethod === 'store_credit') return <>
     <p>This basket has been paid with store credit.</p>
-    <a href={'/order?checkout=success&orderId=' + encodeURIComponent(cart.orderId)}>View receipt</a>
-    <button type="button" className="st-secondary" disabled={busy || basket.busy} onClick={() => void basket.start()}>Start a new basket</button>
+    <a href={orderPage(cart.orderId)}>View receipt</a>
+    <button type="button" className="st-secondary" disabled={busy} onClick={() => void basket.start()}>Start a new basket</button>
   </>
   return <>
     {problem && <Notice error>{problem}</Notice>}
     {token ? <>
-      <p>Checkout has already started for this basket.</p>
-      <button type="button" disabled={busy || basket.busy} onClick={() => void resume()}>{cart.value.paymentMethod === 'bank_transfer' ? 'Open bank transfer instructions' : busy ? 'Opening Stripe…' : 'Continue to Stripe'}</button>
-      {cart.orderId && <button type="button" className="st-secondary" disabled={busy || basket.busy} onClick={() => void startAgain()}>Start a new basket</button>}
+      {uncertain ? <UnconfirmedPayment orderId={cart.orderId} /> : <p>
+        Checkout has already started for this basket.{' '}
+        {cart.orderId && !cart.value.paymentMethod && <a href={orderPage(cart.orderId)}>Check original payment</a>}
+      </p>}
+      <button type="button" disabled={busy} onClick={() => void resume()}>{cart.value.paymentMethod === 'bank_transfer' ? 'Open bank transfer instructions' : action === 'resume' ? 'Opening Stripe…' : 'Continue to Stripe'}</button>
+      {cart.orderId && <button type="button" className="st-secondary" disabled={busy} onClick={() => void startAgain()}>{action === 'leave' ? 'Checking payment…' : 'Start a new basket'}</button>}
     </> : <>
       <p>This saved basket needs a fresh review before payment.</p>
       <button type="button" disabled={basket.busy} onClick={() => void basket.copy(cart)}>Copy items to a new basket</button>

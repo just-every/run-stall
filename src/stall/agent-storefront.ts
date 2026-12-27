@@ -19,8 +19,10 @@ const handle = { type: 'string', pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', minLength:
 const revision = { type: 'string', format: 'uuid' }
 const publishedId = { anyOf: [revision, { const: 'original' }] }
 const copy = { heroTitle: { type: 'string', minLength: 1, maxLength: 100 }, heroText: { type: 'string', maxLength: 300 } }
+// A collection saved here has a UUID. One that came in with a reviewed file has the SHA-256 of that change.
+const collectionRevision = { type: 'string', pattern: '^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{64})$' }
 const curated = {
- handle, revision, title: { type: 'string', minLength: 1, maxLength: 120 }, description: { type: 'string', maxLength: 1000 },
+ handle, revision: collectionRevision, title: { type: 'string', minLength: 1, maxLength: 120 }, description: { type: 'string', maxLength: 1000 },
  skus: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'string', minLength: 1, maxLength: 100 } },
 }
 const shippingCents = { type: 'integer', minimum: 0, maximum: 99999999 }
@@ -108,7 +110,7 @@ export function storefrontTools(env: Bindings, door: BusinessDoor) {
    ...collection, classes: ['external'], classify: publish,
    target: args => ({ kind: 'collection', id: String(args.handle) }),
    inputSchema: { type: 'object', additionalProperties: false, required: ['handle', 'title', 'description', 'skus'], properties: curated },
-   outputSchema: { type: 'object', additionalProperties: false, required: ['handle', 'revision'], properties: { handle, revision } },
+   outputSchema: { type: 'object', additionalProperties: false, required: ['handle', 'revision'], properties: { handle, revision: collectionRevision } },
    summary: (args, { db }) => collectionSummary(db, args),
    async run(args, ctx) {
     const actor = await businessActor(door, ctx, collection)

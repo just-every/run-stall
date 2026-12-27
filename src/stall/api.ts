@@ -56,9 +56,10 @@ import { reconcileOrder } from './orders'
 import { checkout } from './checkout'
 import { uploadMedia,mediaResponse } from './media'
 import { copyMedia } from './media-copy'
-import { sendOrderMail } from './order-mail-command'
+import { checkOrderMail,sendOrderMail } from './order-mail-command'
 import { sendWaitingNotices } from './customer-notices'
 import { configureAgentMail,mailsForAgents } from './customer-mail-rule'
+import { agentsPaused } from './agents-paused'
 import { uploadDigitalFile } from './digital-files'
 import { downloadResponse } from './downloads'
 import { checkoutReceiptCookies,readsCheckout } from './checkout-receipt'
@@ -286,7 +287,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    const shipping=await refreshShipments(env,actor,history)
    const historyChanged=shipping.orders.some((order,index)=>order.revision!==history[index].revision)
    const events=historyChanged?(await env.DB.prepare('SELECT * FROM st_audit ORDER BY rowid DESC LIMIT 200').all()).results:logs.results
-   return json({...(actor.agent?{untrusted:customerWords}:{}),bankTransferAvailable:await bankTransferAvailable(env),...(actor.role==='owner'&&!actor.agent?{bankTransferSettings:await bankTransferSettings(env.DB)}:{}),timeZone:await businessTimeZone(env.DB),agentMail:await mailsForAgents(env.DB),staff:Object.fromEntries(people.results.filter(person=>person.status==='active').map(person=>[person.id,person.name||person.email])),people:Object.fromEntries(people.results.map(person=>[person.id,person.name||person.email])),actor,products:selected,merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)},shippingCents:await generalFlatCents(env.DB),shipping:await shippingState(env.DB),...shipping,orders:actor.agent?shipping.orders.map(agentRecord):shipping.orders,...(!actor.agent?{orderDrafts:await orderDrafts(env,actor)}:{}),audit:events,connections:{pier:pierConfigured(env),stripe:Boolean(env.STRIPE_SECRET_KEY),webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)||(localShop(env)&&Boolean(env.STRIPE_SECRET_KEY))},connectionDetails:await connectionDetails(base,env)})
+   return json({...(actor.agent?{untrusted:customerWords}:{}),bankTransferAvailable:await bankTransferAvailable(env),...(actor.role==='owner'&&!actor.agent?{bankTransferSettings:await bankTransferSettings(env.DB)}:{}),timeZone:await businessTimeZone(env.DB),agentMail:await mailsForAgents(env.DB),agentsPaused:await agentsPaused(env.DB),staff:Object.fromEntries(people.results.filter(person=>person.status==='active').map(person=>[person.id,person.name||person.email])),people:Object.fromEntries(people.results.map(person=>[person.id,person.name||person.email])),actor,products:selected,merchandising:{collections:await collections(env.DB),config:await merchandising(env.DB)},shippingCents:await generalFlatCents(env.DB),shipping:await shippingState(env.DB),...shipping,orders:actor.agent?shipping.orders.map(agentRecord):shipping.orders,...(!actor.agent?{orderDrafts:await orderDrafts(env,actor)}:{}),audit:events,connections:{pier:pierConfigured(env),stripe:Boolean(env.STRIPE_SECRET_KEY),webhook:Boolean(env.STRIPE_WEBHOOK_SECRET)||(localShop(env)&&Boolean(env.STRIPE_SECRET_KEY))},connectionDetails:await connectionDetails(base,env)})
   }
   if(path==='/api/stall/orders'&&request.method==='GET') { authorize(actor,'orders');requirePerson(actor);const found=await searchOrders(env.DB,new URL(request.url).searchParams);return json({...found,orders:found.orders.map(record=>privateOrder(actor,record))}) }
   if(path==='/api/stall/orders/parcel-claims'&&request.method==='GET') return json(await parcelClaimDesk(env,actor,text(new URL(request.url).searchParams.get('orderId'),'Order')))
@@ -324,6 +325,7 @@ export async function stallResponse(request:Request,original:Bindings):Promise<R
    else if(type==='shipment.batch.review') result=await reviewBatch(env,actor,payload.orders)
    else if(type==='shipment.batch.approve') result=await approveBatch(env,actor,text(payload.id,'Packing batch'),text(payload.revision,'Batch revision'))
    else if(type==='order.mail.send') result=await sendOrderMail(env,actor,payload)
+   else if(type==='order.mail.check') result=await checkOrderMail(env,actor,payload)
    else if(type==='order.mail.rule') result=await configureAgentMail(env,actor,payload)
    else if(type==='pickup.ready'||type==='pickup.collect') result=await pickupCommand(env,actor,type,payload)
    else if(['substitution.propose','substitution.approve'].includes(type)) result=await substitutionCommand(env,actor,type,payload)
