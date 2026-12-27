@@ -244,7 +244,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "d1b2737da5007ba57ac06e99ee0f89c4211a01f4e395003782d96f5e810cf548",
+      "sha256": "4405e748baa0e58f46af3f91271aa870fa55c7c80f1d3ec6a953d05bce47505d",
       "executable": false
     },
     "docs/BACKUP-RESTORE.md": {
@@ -1052,7 +1052,7 @@
       "executable": false
     },
     "scripts/agent-docs.mjs": {
-      "sha256": "7a90443fe2b02d5419760687c03f8f0d3a714d7c047aabc53115c851fd02700c",
+      "sha256": "ad9649d3d5be01d892147c36a3ef0397f2df847c02d9c1b7d2a1e2778bfdf132",
       "executable": false
     },
     "scripts/build-deployment-spec.mjs": {

@@ -1112,7 +1112,18 @@ Keep older orders and subsequent refunds on their original route. Stop for the
 bookkeeper on mixed days, uncertain matches or currency mismatches. Reading the
 export is safe. Recording it over Pier or manual entries can duplicate income.
 
-1. On the export route request \`sales:record\` in Pantry 0.3.41. Record sales first
+**Check split refunds before recording a page.** Stall 0.1.26 now exports the
+address-change balance that older exports listed only under \`leftOut\`. Read the
+refund days again. For USD 6.00 and USD 17.82 returned on a USD 23.82 sale,
+look for both credits in Pantry and [check the payout](#carry-a-card-payout-to-a-bookkeeping-tool).
+
+- If someone entered a credit by hand or you cannot tell, stop. Have the
+  bookkeeper reconcile it before recording the corrected page or it can count twice.
+- If the second credit is missing, hold the whole payout until both credits
+  are verified. For an unbooked payout on the export route, follow the steps
+  below. If already booked, leave the existing entry to the bookkeeper.
+
+1. On the export route request \`sales:record\` in Pantry 0.3.42. Record sales first
    in matching currency books. Give \`pantry.sales.record\` each whole page unchanged.
    Never enter the same money by hand, price it in Pier, round or convert it.
    If the owner confirms no sales tax applies, set Pantry's \`taxCodes.other\` to
@@ -1153,9 +1164,8 @@ recorded twice can be recognized.
   Stripe took back, null until Stripe has confirmed it, and 0 when the refund was a gift.
   If part of a payment already went back before an address change refund, the balance
   appears as one \`other\` line with unknown tax when the allocation is missing.
-  For example, USD 6.00 and a USD 17.82 address-change balance on a USD 23.82
-  sale are two refunds. Keep both IDs and both \`re_\` references against the same
-  \`saleId\`. A zero net sale can still have a refund waiting to be matched.
+  Keep both refund IDs and both \`re_\` references against the same \`saleId\`.
+  A zero net sale can still have a refund waiting to be matched.
 
 \`leftOut\` gives the ID and reason of each record in the period that is not in the
 figures. Test payments, store credit, orders paid in another shop and paid imported
@@ -1173,7 +1183,7 @@ that failed at once, are not listed.
 
 ### Finish a Pantry call
 
-Pantry 0.3.41 grants \`sales:record\` and \`payouts:record\` separately. Save the
+Pantry 0.3.42 grants \`sales:record\` and \`payouts:record\` separately. Save the
 whole call and its \`idempotency_key\`. Pantry can finish one page or payout
 over several calls.
 
@@ -1231,20 +1241,30 @@ confirm who books payouts and which route recorded the sales. For
 entries or mixed routes, stop and have the bookkeeper reconcile the payout.
 Never record the export over existing entries to get a match.
 
+- **Pantry 0.3.42** (\`946fdfb7\`) leaves an unmatched refund waiting for the
+  bookkeeper if it has a Stripe ID or came from a shop import. Never settle
+  it with an account alone or substitute another credit.
+- **Pantry 0.3.41 warning.** When the right credit was missing, Pantry could
+  close another credit of the same amount on the same sale. Updating leaves
+  that posting in place. Leave document numbers and offsets unchanged.
+  Never replay the payout or post an offset to correct an earlier entry.
+
 1. Read [all sales and refunds](#carry-sales-to-a-bookkeeping-tool), including
    earlier shop days. A paid card sale can still look open. Never charge the
    buyer again, enter a manual receipt or mark it paid by hand.
-2. Match each Stripe sale's \`payment.reference\` (\`pi_\`) to the charge's
-   \`source.payment_intent\`. Match each refund's \`payment.reference\` (\`re_\`) to
-   \`source.id\` and follow \`saleId\` to the original sale's \`pi_\`. Check any refund
-   intent against it. Check currency and gross before fees, with refunds negative.
-   A charge ID alone cannot identify a payment intent.
+2. Check the seller, Stripe account and full Stall order ID against the shop
+   and Stripe records. Match the sale's \`payment.reference\` (\`pi_\`) to the
+   charge's \`source.payment_intent\`. A charge ID alone cannot identify it.
+   Match each refund's \`payment.reference\` (\`re_\`) to \`source.id\` and follow
+   \`saleId\` to the original sale's \`pi_\`. Check any refund intent against it.
+   Check currency and gross before fees, with refunds negative. Compare the
+   cumulative refunds on that payment across payouts with Stripe and Stall.
 3. **Before booking on the export route**, record and verify the sales and refunds
-   with permission. Use each export \`number\` to find its Pantry invoice or credit ID in
-   \`recorded\` or \`existing\`. **Hold the whole payout** if any link is missing,
+   with permission. Use each export \`number\` to find its Pantry invoice or credit
+   ID in \`recorded\` or \`existing\`. Check each credit's parent invoice against
+   the refund's full \`saleId\` and \`saleNumber\`. Compare the credits with the
+   cumulative refund amount. **Hold the whole payout** if any link is missing,
    ambiguous or conflicting. Check all pages, refund days, \`leftOut\` and \`refused\`.
-   Pantry 0.3.41 can use another credit of the same amount on the same sale
-   when the right one is missing.
 4. Only if authorized to book an unrecorded payout on this route, request
    \`payouts:record\` separately in Pantry. Give \`pantry.payout.record\` the whole
    \`stall.payout.read\` answer unchanged as \`stripe\`. [Finish the call](#finish-a-pantry-call).
@@ -1256,12 +1276,16 @@ Never record the export over existing entries to get a match.
    or an account alone. Only retry other waiting lines on your own authorized export
    route after verifying the missing evidence. Use the same whole payout, a new key
    and any required approval.
-6. **Check past payouts too.** Even with zero waiting, find each charge and refund
-   by transaction ID. Check the line's \`record.invoiceId\` against the original invoice.
-   For each \`re_\`, verify that \`record.refundId\` used the expected \`record.creditId\`.
-   If the wrong credit closed, stop. Importing the missing credit and replaying
-   the payout won't change that match. Give both credit IDs and balances to the
-   bookkeeper to reconcile the original entry. Never pay the refund again.
+6. **Check every payout, including the first and any booked before the update.**
+   Even with zero waiting lines and a zero clearing balance, repeat the checks
+   in steps 1–3 against Stripe and Stall without recording anything.
+   Find each charge and refund by transaction ID. Check \`record.invoiceId\`
+   against the original invoice. For each \`re_\`, verify that \`record.refundId\`
+   used the expected \`record.creditId\` and that the credit belongs to that
+   invoice. If the wrong credit closed, stop.
+   Importing the missing credit won't change the match. Give the bookkeeper the
+   refund references, credit IDs and balances to reconcile the original entry.
+   Never pay the refund again.
 7. Report both sides separately. List each paid sale and each refund without a
    matching paid payout line, and each payout line still unexplained. Include
    order and refund IDs, Stripe references, payout and transaction IDs where
