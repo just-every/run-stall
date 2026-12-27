@@ -1,5 +1,32 @@
 # Changes
 
+## 0.1.26 — 2026-12-27
+
+The sales export now lists every part of a split refund, and an order whose email has an unclear result tells a person what to do next.
+
+**Check your books once.** When part of a payment had already gone back and the rest was refunded after an address change, the export left out the rest and only named it under what was left out. For an order of USD 23.82 with USD 6.00 and USD 17.82 returned, the books could miss the 17.82. Both parts are now separate refunds of the same sale, each with its own Stripe reference. When the tax inside the rest is not known, the export says so. Read the export again for the days with such refunds. If somebody already entered the missing credit by hand, have your bookkeeper settle that before you record the page, or it counts twice.
+
+**When it is not clear whether an email went out.** **Needs action** now lists the order and asks **Did this email go out?** Look among the sent messages in your mail service. Then choose **It was sent**, which mails nothing, or **It was not sent: send it now**. If you cannot tell, leave the question open. An email that the mail service refused or did not take is a different case: it says **not sent**, gives the reason when there is one, and shows a button only when the email may be sent. Your agent gets the first as `check_mail` and the second as `tell_customer`. It can neither answer nor send.
+
+Also mended:
+
+- A buyer who comes back from Stripe reads that no payment was taken only once Stripe has confirmed that the payment page closed. Before, a buyer who had paid could read it. When the result is not known, the shop says so and asks the buyer not to pay again.
+- When a bank payment for a download fails, the basket opens again. Before, it stayed locked.
+- While agents are paused, **Orders** says so and how many paid orders wait to be sent.
+- For an order with a shortfall the desk now says to reserve the new goods in Pier first and then reconcile. Until then the shop offers them to everybody.
+- An agent can save a collection that came in with a reviewed file.
+- The guides cover a move from WooCommerce, and how to follow a card sale and each refund to its payout with Pantry 0.1.41.
+
+What you still do by hand:
+
+- A paid card sale can look open in Pantry until its payout is recorded. Never collect again and never mark it paid by hand.
+- A payout line without the payment's own reference cannot be matched to a sale. An equal amount is no proof. Leave both open and give them to your bookkeeper.
+- Record every refund of a sale before its payout. Pantry 0.1.41 can close the wrong credit when one is missing, and recording it later does not correct that.
+
+Limits. All tests used invented orders, with stand-ins for Stripe, Pier and the mail service. No real payout, bank or mailbox was used. A buyer with two baskets or two devices can still buy twice. The known faults listed under 0.1.24 remain.
+
+There is no migration, setting or new permission. To go back, run 0.1.25 on the same store. Orders, payments, refunds and your answers about emails stay. Going back does not take back an email that was sent, a refund that was paid or an entry in Pantry. The older version again leaves the rest of such a split refund out of the export, keeps the basket of a failed bank payment for a download locked, and can tell a buyer who paid that no payment was taken. It has no buttons for an unclear email, so answer those questions first.
+
 ## 0.1.25 — 2026-12-25
 
 An order confirmation whose result is unclear is never sent a second time. Before, when the mail service took the mail but its answer was lost, each repeat of the payment message sent the customer another copy.
