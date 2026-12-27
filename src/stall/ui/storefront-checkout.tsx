@@ -43,7 +43,9 @@ export function StorefrontBasket({ basket, items, checkoutReady, bankTransferAva
   return <section id="basket" className="st-checkout st-stack" aria-labelledby="basket-title">
     <h3 id="basket-title">Your basket</h3>
     {problem && <Notice error>{problem}</Notice>}
-    {!state && (problem ? <button type="button" className="st-secondary" onClick={() => void basket.reload()}>Reload basket</button> : <p role="status">Loading your basket…</p>)}
+    {/* Keep the server-rendered status mounted even if the basket arrives during hydration. */}
+    <p role="status" hidden={!!state || !!problem}>Loading your basket…</p>
+    {!state && problem && <button type="button" className="st-secondary" onClick={() => void basket.reload()}>Reload basket</button>}
     {state?.accountEmail && <p className="st-small">Signed in as {state.accountEmail}</p>}
     {state?.guest && <Notice>
       <p>A guest basket on this browser matches your verified email.</p>

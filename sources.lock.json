@@ -5328,7 +5328,7 @@
       "executable": false
     },
     "src/stall/ui/storefront-checkout.tsx": {
-      "sha256": "e7b402e51abfe853753c13598b4571e9ab206cfd93488241d3e13e290c1e834d",
+      "sha256": "c2d59957ea9122daa1a58a04a1047c3be868ad853a3c0694fe3267e28c3b8cd3",
       "executable": false
     },
     "src/stall/ui/storefront-theme.tsx": {
