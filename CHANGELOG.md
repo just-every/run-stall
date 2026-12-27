@@ -1,5 +1,22 @@
 # Changes
 
+## 0.1.27 — 2026-12-27
+
+**Check both credits on a split refund.** The guide now covers Pantry 0.3.42. Stall 0.1.26 already exports both parts when you refund part of an order and return the balance after an address change. For a USD 23.82 sale with USD 6.00 and USD 17.82 returned, look for two credits on the original invoice, even though the sale nets to zero.
+
+- Read the export again for each refund day. Check all pages, omissions and refusals. Match the shop, Stripe account, full order ID, payment (`pi_`) and each refund (`re_`). Check the currency and total refunded across payouts. An equal amount alone proves nothing.
+- If someone entered a credit by hand or you are unsure, stop before recording the page. Have the bookkeeper reconcile it or the refund can count twice. If a credit is missing, hold the whole payout. If you use the export, record and verify both credits against the original invoice before booking a new payout. Never record the export over sales entered by Pier.
+- Pantry 0.3.42 leaves an unmatched refund with a Stripe ID or from a shop import for the bookkeeper. Never substitute another credit or settle it with an account alone. Pantry 0.3.41 could close the wrong credit of the same amount on that sale. Updating does not correct it.
+- **Reconcile every payout**, including earlier ones, even with zero waiting lines and a zero clearing balance. Check the bank deposit and trace each transaction to its invoice and each refund to the exact credit used. If a match is wrong or unclear, give the bookkeeper the references, credit IDs and balances. Leave existing entries alone. Never replay a booked payout, post an offset or pay the refund again. A paid card sale can still look open. Never collect again, enter a manual receipt or mark it paid by hand.
+
+**Order email still needs a person.** For **Did this email go out?**, check the mail service's sent messages. Choose **It was sent** only if confirmed. Choose **It was not sent: send it now** only if sure it did not go out. Otherwise leave the question open and do not resend. A sent message does not prove delivery to the buyer.
+
+**At the shop.** The shop keeps “Loading your basket…” in place as the page becomes interactive and hides it when the basket arrives or an error appears. No shopper loss has been established. The automated checks on each push now include the existing tests for resuming checkout. The same checkout rules apply. If the payment result is unclear, check the original payment in Stripe and ask the buyer not to pay again.
+
+The Pantry changes are guidance only. Local checks used invented data and stand-ins for payment and stock services. They did not test Stall and Pantry together or a live shop. The limits in 0.1.26 still apply.
+
+**Going back.** No migration, setting or permission changes. Have the owner answer waiting requests, pause agents, stop callers and the app, and back up again. Run signed v0.1.26 on the same store. Keep the current data. Both refund lines, the email controls and your answers remain. This does not undo payments, refunds, sent mail or book entries. Keep these Pantry checks handy. The older guide covers 0.3.41. The loading message can be removed while the page becomes interactive, and the push checks omit the checkout resume tests.
+
 ## 0.1.26 — 2026-12-27
 
 The sales export now lists every part of a split refund, and an order whose email has an unclear result tells a person what to do next.
