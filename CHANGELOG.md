@@ -15,13 +15,13 @@ Also mended:
 - While agents are paused, **Orders** says so and how many paid orders wait to be sent.
 - For an order with a shortfall the desk now says to reserve the new goods in Pier first and then reconcile. Until then the shop offers them to everybody.
 - An agent can save a collection that came in with a reviewed file.
-- The guides cover a move from WooCommerce, and how to follow a card sale and each refund to its payout with Pantry 0.1.41.
+- The guides cover a move from WooCommerce, and how to follow a card sale and each refund to its payout with Pantry 0.3.41.
 
 What you still do by hand:
 
 - A paid card sale can look open in Pantry until its payout is recorded. Never collect again and never mark it paid by hand.
-- A payout line without the payment's own reference cannot be matched to a sale. An equal amount is no proof. Leave both open and give them to your bookkeeper.
-- Record every refund of a sale before its payout. Pantry 0.1.41 can close the wrong credit when one is missing, and recording it later does not correct that.
+- A payout line without the payment's own reference cannot be matched to a sale. An equal amount is no proof. Leave both open and give them to your bookkeeper. When two paid sales cannot be paired with a payout line, keep both open and never collect again.
+- Record every refund of a sale before its payout. Pantry 0.3.41 can close the wrong credit when one is missing, and recording it later does not correct that. A refund without a matching credit that has a processor ID or came from the shop waits for your bookkeeper.
 
 Limits. All tests used invented orders, with stand-ins for Stripe, Pier and the mail service. No real payout, bank or mailbox was used. A buyer with two baskets or two devices can still buy twice. The known faults listed under 0.1.24 remain.
 

@@ -735,6 +735,30 @@ replacement, change revisions to retry or count a refused call as reviewed.
 
 ### Roll back with the store intact
 
+Going back from v0.1.26 to v0.1.25 changes no data by itself, and there is no migration. Run signed
+v0.1.25 on the same store. Orders, payments, refunds and answers about emails stay. Before you go back:
+
+- Have the owner answer every request that waits. Pause agents and stop callers.
+- Have a person answer each **Did this email go out?** on the orders. They look among the sent
+  messages in the mail service, then choose **It was sent** or **It was not sent: send it now**.
+  The older version has no buttons for this and no \`check_mail\` step. If they cannot tell, leave the
+  question open, note the order and do not send that email again.
+- Read the export for days with split refunds and keep both refund IDs and both \`re_\` references.
+
+**Do not close the books on the older version's refund totals.** It leaves the second part of a split
+refund out of the export and names it only under \`leftOut\`. For USD 6.00 and USD 17.82 returned on a
+USD 23.82 sale, the 17.82 is missing from the totals. After coming forward read those days again. If
+somebody entered the missing credit by hand meanwhile, have the bookkeeper settle that before you
+record the page, or it counts twice.
+
+When a bank payment for a download fails, the older version keeps the basket locked until you come
+forward. It can also tell a buyer who paid that no payment was taken, or send them to a payment page
+that is closed or already paid. Check the original payment in Stripe first, and never collect a paid
+one again. Erasing a customer there leaves the staff ID and times of an email check on the order.
+
+Going back does not take back an email that was sent, a refund that was paid, a payment that was
+collected or an entry in Pantry.
+
 Going back from v0.1.25 to v0.1.24 changes no data by itself, and there is no migration. The older
 version shows an order confirmation with an unclear result as not sent, and sends it again when its
 payment message repeats. It can also say that no parcel was sent when one may have left.
@@ -1088,7 +1112,7 @@ Keep older orders and subsequent refunds on their original route. Stop for the
 bookkeeper on mixed days, uncertain matches or currency mismatches. Reading the
 export is safe. Recording it over Pier or manual entries can duplicate income.
 
-1. On the export route request \`sales:record\` in Pantry 0.1.41. Record sales first
+1. On the export route request \`sales:record\` in Pantry 0.3.41. Record sales first
    in matching currency books. Give \`pantry.sales.record\` each whole page unchanged.
    Never enter the same money by hand, price it in Pier, round or convert it.
    If the owner confirms no sales tax applies, set Pantry's \`taxCodes.other\` to
@@ -1149,7 +1173,7 @@ that failed at once, are not listed.
 
 ### Finish a Pantry call
 
-Pantry 0.1.41 grants \`sales:record\` and \`payouts:record\` separately. Save the
+Pantry 0.3.41 grants \`sales:record\` and \`payouts:record\` separately. Save the
 whole call and its \`idempotency_key\`. Pantry can finish one page or payout
 over several calls.
 
@@ -1219,7 +1243,7 @@ Never record the export over existing entries to get a match.
    with permission. Use each export \`number\` to find its Pantry invoice or credit ID in
    \`recorded\` or \`existing\`. **Hold the whole payout** if any link is missing,
    ambiguous or conflicting. Check all pages, refund days, \`leftOut\` and \`refused\`.
-   Pantry 0.1.41 can use another credit of the same amount on the same sale
+   Pantry 0.3.41 can use another credit of the same amount on the same sale
    when the right one is missing.
 4. Only if authorized to book an unrecorded payout on this route, request
    \`payouts:record\` separately in Pantry. Give \`pantry.payout.record\` the whole
@@ -1227,8 +1251,10 @@ Never record the export over existing entries to get a match.
 5. **Both \`booked-with-lines-waiting\` and \`booked\` mean the transfer is in the books.**
    Never enter another transfer, even if \`bankMatch\` is null. Check the statement,
    fees and open balances. Read each waiting line's \`reason\`. Treat \`sameAmount\`
-   only as a lead. Only retry waiting lines on your own authorized export route
-   after verifying the missing evidence. Use the same whole payout, a new key
+   only as a lead. **Leave an unmatched refund that has a processor ID or came
+   from the shop waiting for the bookkeeper.** Never settle it with another credit
+   or an account alone. Only retry other waiting lines on your own authorized export
+   route after verifying the missing evidence. Use the same whole payout, a new key
    and any required approval.
 6. **Check past payouts too.** Even with zero waiting, find each charge and refund
    by transaction ID. Check the line's \`record.invoiceId\` against the original invoice.
@@ -1243,7 +1269,9 @@ Never record the export over existing entries to get a match.
    and later paid payouts. Leave payouts in transit open. The account may serve
    other channels. Missing \`stall_order_id\`, equal amounts, dates or row order
    cannot settle a match. Send unresolved differences to the bookkeeper. Never
-   enter another sale or payment to clear one.
+   enter another sale or payment to clear one. For example, one of two paid USD 12.00
+   sales has a payout line with only a \`ch_\` ID, and the other has no paid payout
+   line. Keep both sales open and never collect either again.
 
 - Amounts are Stripe's own whole numbers in the smallest unit of \`currency\`. Sum
   \`net\` across all lines, including separate fees. Do not deduct \`fee\` again. If the
