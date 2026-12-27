@@ -20,9 +20,12 @@ export async function startJourney({ name, skus, stock, installationFactory, cap
   await mkdir(resolve(screenshots), { recursive: true }); await mkdir(rerHome)
   let cleaning
   const cleanup = () => cleaning ??= (async () => {
-    await kit.browser?.close()
+    const failures = []
+    // Closing Chromium doesn't wait for context routes still using the commerce Worker.
+    try { await kit.context?.unrouteAll({ behavior: 'wait' }) } catch (error) { failures.push(error) }
+    try { await kit.browser?.close() } catch (error) { failures.push(error) }
     const results = await Promise.allSettled([kit.h?.close(), kit.dev?.stop(), kit.stock?.close?.()].filter(Boolean))
-    const failures = results.filter(result => result.status === 'rejected').map(result => result.reason)
+    for (const result of results) if (result.status === 'rejected') failures.push(result.reason)
     if (failures.length) throw new AggregateError(failures, `Owned ${name} journey cleanup failed`)
     await rm(scratch, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
   })()

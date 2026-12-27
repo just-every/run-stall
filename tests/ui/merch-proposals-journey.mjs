@@ -126,10 +126,17 @@ try {
   await page.getByRole('button', { name: 'Add to basket · $54.00', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Clear variant selection', exact: true }).click()
   await page.getByRole('button', { name: 'Copper', exact: true }).click()
-  await page.getByRole('button', { name: 'Large', exact: true }).click()
+  // The price can render while the new variant's delivery quote is still checking stock.
+  const [quote] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/stall/shipping/quote'
+      && response.request().method() === 'POST' && response.request().postDataJSON().lines[0].sku === newVariant),
+    page.getByRole('button', { name: 'Large', exact: true }).click()
+  ])
+  assert.equal(quote.status(), 200)
+  assert.ok((await quote.json()).services.length > 0, 'The selected variant has a shipping option')
   await page.getByRole('button', { name: 'Add to basket · $65.00', exact: true }).waitFor()
-  assert.deepEqual(journey.errors, [])
   await journey.dev.assertRunning()
-  console.log('AI-005 and CHANNEL-001 merchandising journey passed: cited approval, stale source refusal, feed exclusions, XML download and variant landing')
 } catch (error) { journeyError = error; throw error }
 finally { await journey?.finish(journeyError) }
+assert.deepEqual(journey.errors, [])
+console.log('AI-005 and CHANNEL-001 merchandising journey passed: cited approval, stale source refusal, feed exclusions, XML download and variant landing')

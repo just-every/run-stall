@@ -5824,7 +5824,7 @@
       "executable": false
     },
     "tests/ui/journey-kit.mjs": {
-      "sha256": "892b4a1cb9c2ea58a3dbe9e011d5003144ed6dee4087592103ed33ef4d6011b5",
+      "sha256": "7c45ed0c1c633f7c60a380b116897faac4b231fb10d648fb04b96067ca6c9ed9",
       "executable": false
     },
     "tests/ui/journey.mjs": {
@@ -5832,7 +5832,7 @@
       "executable": false
     },
     "tests/ui/merch-proposals-journey.mjs": {
-      "sha256": "06d22c36b53ccdc0340a66e4eda375b3d330ef5577dc06e868ad15948dd10279",
+      "sha256": "8f9b3785f6b546543912b36f3f9b193b894cb14c2d4ae1ab79a7e00bd92351be",
       "executable": false
     },
     "tests/ui/merch-seo-journey.mjs": {
