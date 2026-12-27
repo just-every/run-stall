@@ -104,6 +104,26 @@ export async function requirePayableTax(env:Bindings,tax:TaxSnapshot) {
  const [accountId,mode,config]=await Promise.all([stripeAccount(env),taxCommerceState(env),readTaxConfiguration(env)])
  if(accountId!==tax.accountId||!mode.enabled||mode.revision!==tax.commerceRevision||config.revision!==tax.configRevision||payableUntil(tax)<=Date.now()/1000)fail('TAX_CHANGED','The shop’s tax settings or the quote changed. Review a fresh quote before payment.')
 }
+/** Settings or exemption evidence can change during the account lookup. Check the
+ * claimed quote and open order in the same UPDATE that permits the first send. */
+export function taxPaymentGuard(order:Order) {
+ const tax=order.tax
+ if(!tax)return
+ const exemption=tax.exemption
+ return {
+  sql:`?>unixepoch() AND EXISTS(
+   SELECT 1 FROM st_tax_quotes q JOIN st_orders o ON o.id=q.order_id
+   JOIN st_tax_commerce m ON m.id=1 AND m.revision=q.commerce_revision
+   JOIN st_tax_configuration c ON c.id=1 AND c.revision=q.config_revision
+   WHERE q.id=? AND q.order_id=? AND q.status='observed' AND q.restored=0 AND m.enabled=1 AND m.restored=0
+    AND json_extract(o.value_json,'$.checkoutExpiredAt') IS NULL AND json_extract(o.value_json,'$.payment') IS NULL
+  ) AND (? IS NULL OR EXISTS(
+   SELECT 1 FROM st_tax_exemptions WHERE id=? AND revision=? AND customer_email=? AND state=?
+    AND restored=0 AND revoked=0 AND expires_on>=date('now')
+  ))`,
+  values:[payableUntil(tax),tax.quoteId,order.id,exemption?.id??null,exemption?.id??null,exemption?.revision??null,order.customerEmail,tax.destination.state],
+ }
+}
 /** Added to the order INSERT batch so a calculation can fund only one payment. */
 export function claimTaxQuote(env:Bindings,order:Order) {
  const credit=order.payment?.source==='store_credit',tax=order.tax,db=env.DB

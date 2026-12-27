@@ -614,14 +614,33 @@ test('TAX-001: address-level Stripe previews preserve categories and discounted 
  }finally {await restored?.close();await h.close()}
 })
 
-test('TAX-001: uncertain Stripe calculations recover only original intent after restart and archive restore',async()=>{
+test('TAX-001 owner previews refuse unpriced tax and recover the original calculation after a lost reply',async()=>{
  const {taxEdge}=await import('./tax-edge.mjs'),{randomUUID}=await import('node:crypto'),edge=taxEdge()
  const h=await installation({bindings:{STRIPE_SECRET_KEY:'synthetic-stall-806'},outboundService:edge.handle});let destination
  try {
   const boundary=await h.api('/api/stall/tax/boundary'),address={line1:'synthetic-stall-address',city:'Austin',state:'TX',postal_code:'78702',country:'US'}
   const input={id:randomUUID(),consent:boundary.consent,destination:address,shipFrom:address,lines:[{reference:'synthetic-stall-item',unitCents:1000,quantity:1,taxCode:'txcd_99999999'}],shippingCents:0}
+  const preview=(overrides={},opts={})=>h.api('/api/stall/tax/preview',{...input,id:randomUUID(),...overrides},opts)
+  const authorizedReads=edge.calls.length
+  const member=await h.signIn('synthetic-stall-member@example.test'),admin=await h.signIn('synthetic-stall-admin@example.test','admin'),agent=await h.api('/api/stall/agent-token',{})
+  for(const opts of [{as:'',status:401},{as:member,status:403},{as:admin,status:403},{headers:{authorization:'Bearer '+agent.token},status:403}]) {
+   await preview({},opts);await h.api('/api/stall/tax/previews',undefined,opts);await h.api('/api/stall/tax/readiness',undefined,opts)
+  }
+  await preview({},{headers:{origin:'https://synthetic-stall-outside.test'},status:403})
+  assert.equal(edge.calls.length,authorizedReads,'denied callers send no data to Stripe')
+  assert.equal((await preview({consent:undefined},{status:400})).error.code,'TAX_CONSENT')
+  assert.equal((await preview({destination:{...address,line1:''}},{status:400})).error.code,'INPUT')
+  edge.ready=false;assert.equal((await preview({},{status:503})).error.code,'TAX_CONFIGURATION');edge.ready=true
+  edge.registered=false;assert.equal((await preview({},{status:503})).error.code,'TAX_CONFIGURATION');edge.registered=true
+  assert.equal((await preview({destination:{...address,state:'NY'}},{status:503})).error.code,'TAX_CONFIGURATION')
+  edge.fault='offline';assert.equal((await preview({},{status:503})).error.code,'TAX_UNAVAILABLE');edge.fault=null
+  edge.fault='credential';assert.equal((await preview({},{status:503})).error.code,'TAX_CREDENTIAL');edge.fault=null
+  assert.equal((await h.api('/api/stall/tax/previews')).total,0,'configuration refusals never prepare a provider write')
+
+  // Once configured, the first calculation succeeds at Stripe but its answer never arrives.
   edge.fault='lost';assert.equal((await h.api('/api/stall/tax/preview',input,{status:503})).error.code,'TAX_UNAVAILABLE')
   assert.equal(edge.calculations.size,1)
+  await h.restart()
   assert.equal((await h.api('/api/stall/tax/preview',input,{status:409})).error.code,'TAX_RECOVERY')
   const receipt=[...edge.calculations.keys()][0],history=await h.api('/api/stall/tax/previews')
   assert.equal(history.previews[0].status,'uncertain');assert.equal(history.previews[0].attempts,1)
@@ -649,38 +668,20 @@ test('TAX-001: uncertain Stripe calculations recover only original intent after 
   assert.ok(raced.every(response=>[200,409].includes(response.status)))
   assert.equal(edge.calls.filter(c=>c.method==='POST').length,before+1,'concurrent native requests claim one provider attempt')
   assert.equal((await h.api('/api/stall/tax/preview',racedInput)).previewOnly,true)
+
+  // A later malformed total stays uncertain with its own recoverable reference.
+  const malformedId=randomUUID()
+  edge.malformed=true;assert.equal((await preview({id:malformedId},{status:502})).error.code,'TAX_RESPONSE');edge.malformed=false
+  const malformed=(await h.api('/api/stall/tax/previews')).previews.find(p=>p.id===malformedId)
+  assert.equal(malformed.status,'uncertain');assert.equal(malformed.result,null)
+  assert.ok(malformed.provider_id,'a readable original reference survives a malformed total')
+  assert.notEqual(malformed.provider_id,receipt)
  }finally {await destination?.close();await h.close()}
 })
 
-test('TAX-001: preview authority, consent, incomplete configuration and provider failures refuse unpriced tax',async()=>{
- const {taxEdge}=await import('./tax-edge.mjs'),{randomUUID}=await import('node:crypto'),edge=taxEdge()
- const h=await installation({bindings:{STRIPE_SECRET_KEY:'synthetic-stall-806'},outboundService:edge.handle})
- try {
-  const boundary=await h.api('/api/stall/tax/boundary'),address={line1:'synthetic-stall-address',city:'Austin',state:'TX',postal_code:'78702',country:'US'}
-  const input={consent:boundary.consent,destination:address,shipFrom:address,lines:[{reference:'synthetic-stall-item',unitCents:1000,quantity:1,taxCode:'txcd_99999999'}],shippingCents:0},preview=(overrides={},opts={})=>h.api('/api/stall/tax/preview',{...input,id:randomUUID(),...overrides},opts)
-  const authorizedReads=edge.calls.length
-  const member=await h.signIn('synthetic-stall-member@example.test'),admin=await h.signIn('synthetic-stall-admin@example.test','admin'),agent=await h.api('/api/stall/agent-token',{})
-  for(const opts of [{as:'',status:401},{as:member,status:403},{as:admin,status:403},{headers:{authorization:'Bearer '+agent.token},status:403}]) {
-   await preview({},opts);await h.api('/api/stall/tax/previews',undefined,opts);await h.api('/api/stall/tax/readiness',undefined,opts)
-  }
-  await preview({},{headers:{origin:'https://synthetic-stall-outside.test'},status:403})
-  assert.equal(edge.calls.length,authorizedReads,'denied callers send no data to Stripe')
-  assert.equal((await preview({consent:undefined},{status:400})).error.code,'TAX_CONSENT')
-  assert.equal((await preview({destination:{...address,line1:''}},{status:400})).error.code,'INPUT')
-  edge.ready=false;assert.equal((await preview({},{status:503})).error.code,'TAX_CONFIGURATION');edge.ready=true
-  edge.registered=false;assert.equal((await preview({},{status:503})).error.code,'TAX_CONFIGURATION');edge.registered=true
-  assert.equal((await preview({destination:{...address,state:'NY'}},{status:503})).error.code,'TAX_CONFIGURATION')
-  edge.fault='offline';assert.equal((await preview({},{status:503})).error.code,'TAX_UNAVAILABLE');edge.fault=null
-  edge.fault='credential';assert.equal((await preview({},{status:503})).error.code,'TAX_CREDENTIAL');edge.fault=null
-  assert.equal((await h.api('/api/stall/tax/previews')).total,0,'configuration refusals never prepare a provider write')
-  edge.malformed=true;assert.equal((await preview({},{status:502})).error.code,'TAX_RESPONSE');edge.malformed=false
-  const history=await h.api('/api/stall/tax/previews');assert.equal(history.previews[0].status,'uncertain');assert.equal(history.previews[0].result,null)
-  assert.ok(history.previews[0].provider_id,'a readable original reference survives a malformed total')
- }finally {await h.close()}
-})
-
-test('tax settings save exact local ship-from, SKU categories and nexus thresholds behind current owner authority',async()=>{
+test('the owner transfers tax settings and keeps revoked exemptions as history',async()=>{
  const h=await installation({outboundService:()=>{assert.fail('Local tax configuration must not call a provider')}})
+ let restored
  try {
   const path='/api/stall/tax/configuration',initial=await h.api(path)
   const value={shipFrom:{line1:'1200 Cedar Avenue',line2:'Unit 4',city:'Austin',state:'TX',postal_code:'78702',country:'US'},categories:[{sku:'LINEN-TEE',taxCode:'txcd_99999999'},{sku:'GIFT-PAPER',taxCode:'txcd_00000000'}],thresholds:[{state:'TX',salesCents:10000000,transactions:200,warningPercent:80}]}
@@ -695,33 +696,30 @@ test('tax settings save exact local ship-from, SKU categories and nexus threshol
   await h.api(path,{revision:saved.revision,value:{...value,categories:[{sku:'LINEN-TEE',taxCode:'unclassified'}]}},{status:400})
   assert.deepEqual(await h.api(path),saved)
   assert.ok((await h.api('/api/stall/state')).audit.some(event=>event.action==='tax.configuration-saved'))
-  let restored
-  try {restored=await installation();await restore(restored,await archive(h));assert.deepEqual(await restored.api(path),saved)}finally{await restored?.close()}
- }finally{await h.close()}
-})
 
-test('customer tax exemption evidence keeps exact owner review, optimistic revisions and inert portable custody',async()=>{
- const h=await installation();let restored
- try {
-  const path='/api/stall/tax/exemptions',input={customerEmail:'SYNTHETIC-STALL-TAX@example.test',state:'tx',evidenceReference:'Customer exemption certificate 2026-17',expiresOn:'2035-12-31'}
-  const admin=await h.signIn('synthetic-stall-tax-reviewer@example.test','admin')
-  await h.api(path,input,{as:admin,status:403});await h.api(path,undefined,{as:'',status:401})
-  const saved=await h.api(path,input)
-  assert.equal(saved.customerEmail,input.customerEmail.toLowerCase());assert.equal(saved.state,'TX');assert.equal(saved.restored,false);assert.ok(saved.reviewedBy&&saved.reviewedAt)
-  const revoked=await h.api(path,{...input,id:saved.id,revision:saved.revision,revoked:true})
-  await h.api(path,{...input,id:saved.id,revision:saved.revision,revoked:false},{status:409})
-  assert.equal((await h.api(path)).exemptions[0].revoked,true)
-  await h.api(path,{...input,expiresOn:'2035-02-31'},{status:400})
-  const lines=await archive(h)
-  restored=await installation();await restore(restored,lines)
-  const portable=(await restored.api(path)).exemptions[0]
+  // Review then revoke an exemption in the configured state before transferring the shop.
+  const exemptions='/api/stall/tax/exemptions',input={customerEmail:'SYNTHETIC-STALL-TAX@example.test',state:'tx',evidenceReference:'Customer exemption certificate 2026-17',expiresOn:'2035-12-31'}
+  const reviewer=await h.signIn('synthetic-stall-tax-reviewer@example.test','admin')
+  await h.api(exemptions,input,{as:reviewer,status:403});await h.api(exemptions,undefined,{as:'',status:401})
+  const certificate=await h.api(exemptions,input)
+  assert.equal(certificate.customerEmail,input.customerEmail.toLowerCase());assert.equal(certificate.state,'TX');assert.equal(certificate.restored,false);assert.ok(certificate.reviewedBy&&certificate.reviewedAt)
+  const revoked=await h.api(exemptions,{...input,id:certificate.id,revision:certificate.revision,revoked:true})
+  await h.api(exemptions,{...input,id:certificate.id,revision:certificate.revision,revoked:false},{status:409})
+  assert.equal((await h.api(exemptions)).exemptions[0].revoked,true)
+  await h.api(exemptions,{...input,expiresOn:'2035-02-31'},{status:400})
+
+  restored=await installation()
+  await restore(restored,await archive(h))
+  assert.deepEqual(await restored.api(path),saved)
+  const portable=(await restored.api(exemptions)).exemptions[0]
   assert.equal(portable.id,revoked.id);assert.equal(portable.evidenceReference,input.evidenceReference);assert.equal(portable.restored,true);assert.equal(portable.revoked,true)
   await h.command('customer.erase',{email:input.customerEmail,confirm:'ERASE'})
-  assert.equal((await h.api(path)).total,0)
+  assert.equal((await h.api(exemptions)).total,0)
+  assert.deepEqual(await h.api(path),saved,'erasing the customer preserves shop tax settings')
  }finally{await restored?.close();await h.close()}
 })
 
-test('taxed checkout binds address-level tax to exact payment and original paid-order references',async()=>{
+test('taxed checkout records only the matching sale and refunds a payment for a different address in full',async()=>{
  const {taxCommerceInstallation,taxAddress}=await import('./tax-commerce.mjs'),{randomUUID}=await import('node:crypto'),kit=await taxCommerceInstallation(),{h,tax,stripe}=kit
  try {
   const quoted=await kit.quote(),otherStreet=await kit.quote({destination:{...taxAddress,line1:'2 synthetic-stall-street'}}),california=await kit.quote({destination:{...taxAddress,line1:'400 Spring Street',state:'CA',city:'Los Angeles',postal_code:'90013'}})
@@ -739,6 +737,8 @@ test('taxed checkout binds address-level tax to exact payment and original paid-
   assert.equal(paid.order.tax.calculationId,quoted.result.calculationId);assert.ok(paid.order.tax.transactionId)
   assert.equal(paid.order.tax.lines.find(l=>l.taxCode==='txcd_00000000').taxCents,0)
   assert.ok(!JSON.stringify(paid.order.tax).includes(taxAddress.line1),'tax custody stays minimized; normal shipping records carry delivery addresses')
+  await checkChangedTaxAddress(kit,paid.order.id,quoted.input.destination)
+
   const member=await h.signIn(quoted.input.customerEmail),reordered=await h.api('/api/stall/cart/reorder',{orderId:paid.order.id},{as:member})
   await h.api('/api/stall/cart/review',{cartId:reordered.cart.id,revision:reordered.cart.revision},{as:member,status:409})
   const currentTax=await kit.quote({as:member})
@@ -764,13 +764,100 @@ test('taxed checkout binds address-level tax to exact payment and original paid-
   await h.api('/api/stall/checkout',unpriced,{as:'',status:503})
   assert.equal(stripe.sessions.size,sessions,'provider refusal blocks payment even for an earlier quote')
   tax.fault=null
-  await h.api('/api/stall/checkout',unpriced,{as:''})
+  const resumed=await h.api('/api/stall/checkout',unpriced,{as:''})
   assert.equal(stripe.sessions.size,sessions+1,'a demonstrably unsent original checkout can resume after provider recovery')
+  // This page actually opened. Its expiry stays an expiry, including on replay.
+  const session=[...stripe.sessions.values()].find(s=>s.client_reference_id===resumed.orderId)
+  stripe.expire(session.id)
+  const retry=async()=>(await h.api('/api/stall/checkout',unpriced,{as:'',status:409})).error.code
+  assert.equal(await retry(),'CHECKOUT_EXPIRED','Stripe confirmed the unpaid page expired')
+  assert.equal(await retry(),'CHECKOUT_EXPIRED','the saved closure still reports expiry')
+  assert.equal(stripe.sessions.size,sessions+1)
   await h.api('/api/stall/checkout',{...otherStreet.input,idempotencyKey:randomUUID(),expectedTotalCents:otherStreet.result.totalCents,taxQuoteId:otherStreet.result.quoteId,lines:[{sku:'MUG-BLUE',quantity:1}]},{as:'',status:409})
   assert.equal(stripe.sessions.size,sessions+1,'changed purchase cannot open payment on stale tax')
+
+  // With the reviewed lines restored, one retry opens the page but loses the response.
+  // The slower account check disagrees. It can only recover the page that exists.
+  const corrected={...otherStreet.input,idempotencyKey:randomUUID(),expectedTotalCents:otherStreet.result.totalCents,taxQuoteId:otherStreet.result.quoteId}
+  const answer=tax.handle
+  let lost
+  tax.handle=async request=>{
+   if(!request.url.endsWith('/v1/account'))return answer(request)
+   tax.handle=answer
+   stripe.loseNextCheckoutResponse()
+   lost=await h.api('/api/stall/checkout',corrected,{as:'',status:503})
+   return Response.json({id:'acct_OtherFixture'})
+  }
+  const recovered=await h.api('/api/stall/checkout',corrected,{as:''})
+  assert.equal(lost.error.code,'STRIPE_UNAVAILABLE')
+  assert.deepEqual(await h.api('/api/stall/checkout',corrected,{as:''}),recovered)
+  assert.equal(stripe.sessions.size,sessions+2,'only one page opened for the corrected order')
+  const work=await h.db.prepare("SELECT status,attempts,error_code FROM st_stripe_work WHERE order_id=? AND kind='checkout'").bind(recovered.orderId).first()
+  assert.deepEqual(work,{status:'response_observed',attempts:1,error_code:null})
+  await checkConcurrentTaxRefusals(kit)
   const anonymous=await h.api('/api/stall/tax/commerce',undefined,{as:'',status:401});assert.ok(anonymous.error)
  }finally{await kit.close()}
 })
+
+async function checkConcurrentTaxRefusals({h,tax,stripe,quote}) {
+ const towel='TOWEL-NAT'
+ const free=async()=>(await h.api('/api/stall/catalogue',undefined,{as:''})).items.find(item=>item.sku===towel).available
+ const paymentEffects=()=>({
+  creates:stripe.calls.filter(c=>c.method==='POST'&&c.path==='/v1/checkout/sessions').length,
+  sessions:stripe.sessions.size,transactions:tax.transactions.size,
+ })
+ const beforeChange=paymentEffects(),before=await free()
+ const reviseTax=async()=>{
+  const {revision,...value}=await h.api('/api/stall/tax/configuration')
+  await h.api('/api/stall/tax/configuration',{revision,value:value.value??value})
+ }
+
+ // While one request waits on the account lookup, another has already released the goods.
+ // The delayed request and later replays must preserve the reason the checkout ended.
+ const duringAccountCheck=async change=>{
+  const fresh=await quote({lines:[{sku:towel,quantity:1}]}),answer=tax.handle
+  const racing={...fresh.input,idempotencyKey:crypto.randomUUID(),expectedTotalCents:fresh.result.totalCents,taxQuoteId:fresh.result.quoteId}
+  const retry=async()=>(await h.api('/api/stall/checkout',racing,{as:'',status:409})).error.code
+  let first
+  tax.handle=async request=>{
+   if(request.url.endsWith('/v1/account')) {
+    tax.handle=answer
+    await change(racing.taxQuoteId)
+    first=await retry()
+   }
+   return answer(request)
+  }
+  const delayed=await retry()
+  const replay=await retry()
+  assert.deepEqual(paymentEffects(),beforeChange,'the earlier request cannot open a page after the refusal')
+  assert.equal(await free(),before)
+  return [first,delayed,replay]
+ }
+ assert.deepEqual(await duringAccountCheck(reviseTax),['TAX_CHANGED','TAX_CHANGED','TAX_CHANGED'])
+ const expireHold=async quoteId=>{
+  await h.db.prepare(`UPDATE st_orders SET value_json=json_set(value_json,'$.hold.until',?)
+   WHERE id=(SELECT order_id FROM st_tax_quotes WHERE id=?)`).bind(new Date(Date.now()-60000).toISOString(),quoteId).run()
+ }
+ assert.deepEqual(await duringAccountCheck(expireHold),['CHECKOUT_EXPIRED','CHECKOUT_EXPIRED','CHECKOUT_EXPIRED'])
+}
+
+// The remedy applies only to a different destination. The matching sale remains the only one reported.
+async function checkChangedTaxAddress(kit,reviewedId,taxAddress) {
+ const {h,stripe,tax}=kit
+ const matching=await kit.order(reviewedId);assert.equal((await h.command('refund.prepare',{orderId:matching.id,revision:matching.revision,kind:'address_change',reason:'No remedy applies'},{status:409})).error.code,'REFUND_KIND')
+ const quoted=await kit.quote(),paid=await kit.buy(quoted,{pay:false});stripe.pay(paid.session.id,{...taxAddress,line1:'9 synthetic-stall-elsewhere',postal_code:'78703'})
+ const webhook=await deliverWebhook(h,kit.secret,paid.session);assert.equal(webhook.response.status,409);assert.equal(webhook.value.error.code,'TAX_DESTINATION_CHANGED')
+ let order=await kit.order(paid.started.orderId);assert.equal(order.status,'paid');assert.equal(order.reservation,undefined);assert.equal(order.tax.transactionId,undefined)
+ const prepared=await h.command('refund.prepare',{orderId:order.id,revision:order.revision,kind:'address_change',reason:'Customer paid for another address'}),draft=prepared.refunds.at(-1)
+ assert.equal(draft.amountCents,quoted.result.totalCents);assert.equal(draft.taxTreatment,'sale_never_recorded')
+ const approved=await h.command('refund.approve',{orderId:order.id,revision:prepared.revision});assert.equal(approved.refunds.at(-1).status,'succeeded')
+ assert.equal([...stripe.refunds.values()].find(r=>r.amount===quoted.result.totalCents).status,'succeeded')
+ await h.command('refund.prepare',{orderId:order.id,revision:approved.revision,kind:'address_change',reason:'Again'},{status:409})
+ assert.equal(tax.transactions.size,1,'no tax transaction exists for the refunded payment (only the earlier reviewed sale)')
+ const replay=await deliverWebhook(h,kit.secret,paid.session);assert.equal(replay.response.status,200,'the refunded payment is no longer retried')
+ order=await kit.order(order.id);assert.equal(order.reservation,undefined);assert.equal(order.shipment?.status,undefined)
+ const report=await h.api('/api/stall/tax/liability?from=2000-01-01&to=2100-01-01');assert.equal(report.transactions.length,1);assert.equal(report.transactions[0].orderId,reviewedId)
+}
 
 test('tax exemptions require current evidence and an independently proven customer identity at quote and payment',async()=>{
  const {taxCommerceInstallation}=await import('./tax-commerce.mjs'),kit=await taxCommerceInstallation(),{h}=kit
@@ -791,8 +878,23 @@ test('tax exemptions require current evidence and an independently proven custom
   const revokedRecord=await h.api('/api/stall/tax/exemptions',{...record,revoked:true})
   assert.equal((await h.api('/api/stall/checkout',again,{as:native,status:409})).error.code,'TAX_CHANGED');assert.equal(kit.stripe.sessions.size,opened)
   const revoked=await kit.quote({customerEmail,as:native});assert.ok(revoked.result.taxCents>0);assert.equal(revoked.result.exempt,false)
-  await h.api('/api/stall/tax/exemptions',{...revokedRecord,revoked:false,expiresOn:'2000-01-01'})
+  const lapsed=await h.api('/api/stall/tax/exemptions',{...revokedRecord,revoked:false,expiresOn:'2000-01-01'})
   const expired=await kit.quote({customerEmail,as:native});assert.ok(expired.result.taxCents>0);assert.equal(expired.result.exempt,false)
+
+  // A renewed certificate can also be revoked while the final account check is in flight.
+  const renewed=await h.api('/api/stall/tax/exemptions',{...lapsed,expiresOn:'2035-12-31'})
+  const last=await kit.quote({customerEmail,as:native})
+  assert.equal(last.result.exempt,true)
+  kit.tax.handle=async request=>{
+   if(request.url.endsWith('/v1/account')) {
+    kit.tax.handle=answer
+    await h.api('/api/stall/tax/exemptions',{...renewed,revoked:true})
+   }
+   return answer(request)
+  }
+  const pending={...last.input,idempotencyKey:crypto.randomUUID(),expectedTotalCents:last.result.totalCents,taxQuoteId:last.result.quoteId}
+  assert.equal((await h.api('/api/stall/checkout',pending,{as:native,status:409})).error.code,'TAX_CHANGED')
+  assert.equal(kit.stripe.sessions.size,opened)
  }finally{await kit.close()}
 })
 
@@ -853,26 +955,6 @@ test('tax refunds post in their own shop-zone filing period and liability CSVs a
   for(const entry of tx.order.tax.shippingJurisdictions)assert.equal(shippingRows.reduce((n,r)=>n+(r.taxAllocation.shippingJurisdictions.find(j=>j.name===entry.name&&j.level===entry.level)?.amountCents??0),0),entry.amountCents,'the last partial shipping return clears every jurisdiction exactly')
   await h.api('/api/stall/tax/liability?from=2026-02-01&to=2026-01-01',undefined,{status:400})
   await h.api('/api/stall/tax/liability?from=2026-01-01&to=2026-03-01',undefined,{as:'',status:401})
- }finally{await kit.close()}
-})
-
-test('a payment to a different address than the reviewed tax address is refunded in full with no tax recorded and never fulfilled',async()=>{
- const {taxCommerceInstallation,taxAddress}=await import('./tax-commerce.mjs'),{deliverWebhook}=await import('./network.mjs'),kit=await taxCommerceInstallation(),{h,stripe,tax}=kit
- try {
-  const reviewed=await kit.buy(await kit.quote())
-  const matching=await kit.order(reviewed.order.id);assert.equal((await h.command('refund.prepare',{orderId:matching.id,revision:matching.revision,kind:'address_change',reason:'No remedy applies'},{status:409})).error.code,'REFUND_KIND')
-  const quoted=await kit.quote(),paid=await kit.buy(quoted,{pay:false});stripe.pay(paid.session.id,{...taxAddress,line1:'9 synthetic-stall-elsewhere',postal_code:'78703'})
-  const webhook=await deliverWebhook(h,kit.secret,paid.session);assert.equal(webhook.response.status,409);assert.equal(webhook.value.error.code,'TAX_DESTINATION_CHANGED')
-  let order=await kit.order(paid.started.orderId);assert.equal(order.status,'paid');assert.equal(order.reservation,undefined);assert.equal(order.tax.transactionId,undefined)
-  const prepared=await h.command('refund.prepare',{orderId:order.id,revision:order.revision,kind:'address_change',reason:'Customer paid for another address'}),draft=prepared.refunds.at(-1)
-  assert.equal(draft.amountCents,quoted.result.totalCents);assert.equal(draft.taxTreatment,'sale_never_recorded')
-  const approved=await h.command('refund.approve',{orderId:order.id,revision:prepared.revision});assert.equal(approved.refunds.at(-1).status,'succeeded')
-  assert.equal([...stripe.refunds.values()].find(r=>r.amount===quoted.result.totalCents).status,'succeeded')
-  await h.command('refund.prepare',{orderId:order.id,revision:approved.revision,kind:'address_change',reason:'Again'},{status:409})
-  assert.equal(tax.transactions.size,1,'no tax transaction exists for the refunded payment (only the earlier reviewed sale)')
-  const replay=await deliverWebhook(h,kit.secret,paid.session);assert.equal(replay.response.status,200,'the refunded payment is no longer retried')
-  order=await kit.order(order.id);assert.equal(order.reservation,undefined);assert.equal(order.shipment?.status,undefined)
-  const report=await h.api('/api/stall/tax/liability?from=2000-01-01&to=2100-01-01');assert.equal(report.transactions.length,1);assert.equal(report.transactions[0].orderId,reviewed.order.id)
  }finally{await kit.close()}
 })
 

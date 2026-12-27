@@ -128,6 +128,11 @@ async function meetsStock({kit,destination,lines,pay,unpaid,later,orderNow}) {
  assert.equal(h.messages.filter(message=>message.subject==='Your order is confirmed'&&message.text.includes(order.id.slice(0,8))).length,1)
 
  // The tax settings change while Stripe is silent, so this quote can never be paid. Its goods are for sale again at once.
+ const paymentEffects=()=>({
+  creates:stripe.calls.filter(c=>c.method==='POST'&&c.path==='/v1/checkout/sessions').length,
+  sessions:stripe.sessions.size,transactions:tax.transactions.size,
+ })
+ const beforeChange=paymentEffects()
  const before=await free(towel),stuck=await kit.quote({destination,lines:[{sku:towel,quantity:1}]})
  const payload={idempotencyKey:crypto.randomUUID(),customerEmail:stuck.input.customerEmail,lines:stuck.input.lines,shipping:stuck.input.shipping,expectedTotalCents:stuck.result.totalCents,taxQuoteId:stuck.result.quoteId}
  tax.fault='offline';await h.api('/api/stall/checkout',payload,{as:'',status:503});tax.fault=null
@@ -135,6 +140,12 @@ async function meetsStock({kit,destination,lines,pay,unpaid,later,orderNow}) {
  const config=await h.api('/api/stall/tax/configuration'),{revision,...value}=config
  await h.api('/api/stall/tax/configuration',{revision,value:value.value??value})
  assert.equal((await h.api('/api/stall/checkout',payload,{as:'',status:409})).error.code,'TAX_CHANGED')
+ assert.equal(await free(towel),before)
+ // A lost refusal still needs a fresh quote after restart, even with a new checkout key.
+ await h.restart()
+ assert.equal((await h.api('/api/stall/checkout',payload,{as:'',status:409})).error.code,'TAX_CHANGED')
+ assert.equal((await h.api('/api/stall/checkout',{...payload,idempotencyKey:crypto.randomUUID()},{as:'',status:409})).error.code,'TAX_QUOTE_REQUIRED')
+ assert.deepEqual(paymentEffects(),beforeChange,'stale tax never opens a payment page or records a sale')
  assert.equal(await free(towel),before)
 
  // The towels sell elsewhere while a buyer pays, and Stripe's answer about the tax is lost. The minute's job records the tax once,

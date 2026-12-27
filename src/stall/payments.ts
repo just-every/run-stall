@@ -219,7 +219,9 @@ export async function confirmForBuyer(env:Bindings,order:Order,lookup?:Promise<u
   return await settleSession(env,order,await lookup,current)
  } catch(error) {
   const latest=await current()
-  if(!latest.payment&&!latest.checkoutExpiredAt) throw error
+  if(latest.payment) return latest
+  // A tax refusal itself closes an unsent checkout. Keep that reason for the buyer.
+  if(!latest.checkoutExpiredAt||error instanceof Problem&&error.code==='TAX_CHANGED') throw error
   return latest
  }
 }

@@ -13,6 +13,7 @@ import { checkoutSession,createCheckout,paymentsReady,validateSession } from './
 import { readOrder,saveOrder } from './store'
 import { confirmForBuyer,paidCheckoutResult,paidSession,reservePaid } from './payments'
 import { closeCheckout } from './checkout-end'
+import { refuseCheckout,refusedCheckoutTax } from './integration-work'
 import { claimStock,newHold } from './stock-holds'
 import { holdInPier,leavesOwnHolds,noteOldPier,releaseHold } from './pier-holds'
 import { sendConfirmation,sendTransferInstructions,tellOwner } from './order-mail'
@@ -26,8 +27,11 @@ import { rate } from './headless/auth'
 import { checkoutAnalyticsStatements } from './analytics/capture'
 import type { AnalyticsSnapshot } from './analytics/model'
 /** A closed Stripe checkout needs a new review, even when there was no stock to hold. */
-function refuseClosed(order:Order) {
- if(!order.bankTransfer&&!order.payment&&order.checkoutExpiredAt) fail('CHECKOUT_EXPIRED','The time to pay for this order ran out and no payment was taken. Review the basket and pay again.')
+async function refuseClosed(env:Bindings,order:Order) {
+ if(order.bankTransfer||order.payment||!order.checkoutExpiredAt) return
+ // A retry may have lost the tax refusal itself. Only an unsent creation can have closed this way.
+ const changed=order.tax&&!order.checkout&&await refusedCheckoutTax(env.DB,order.id)
+ refuseCheckout(changed?'TAX_CHANGED':'CHECKOUT_EXPIRED')
 }
 /** `client` keys an unverified caller: one whose checkout email no session proves. */
 export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,client?:string,verifiedCustomerEmail?:string,analytics?:AnalyticsSnapshot,credit?:CreditBalance&{actorId:string}) {
@@ -54,7 +58,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   if(order.requestDigest!==requestDigest||order.erasedAt) fail('IDEMPOTENCY','This checkout key belongs to a different or erased purchase. Start a new checkout.')
   // A lost creation response needs a final search before an expired hold can be released.
   if(!order.checkout&&order.hold&&!order.payment&&Date.parse(order.hold.until)<=Date.now()) order=await confirmForBuyer(env,order)
-  refuseClosed(order)
+  await refuseClosed(env,order)
  } else {
   if(client!==undefined)await rate(env,'checkout:'+client,30)
   const shopper=await shopperDetails(env.DB,p.shopper)
@@ -180,7 +184,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
  if(!allowCreate) {
   order=await confirmForBuyer(env,order,lookup)
   if(order.payment) return paidCheckoutResult(order)
-  refuseClosed(order)
+  await refuseClosed(env,order)
  }
  const session=await lookup
  if(allowCreate) validateSession(order,session)
@@ -191,7 +195,7 @@ export async function checkout(env:Bindings,p:any,authority?:CommerceAuthority,c
   order=await readOrder(env.DB,order.id)
   validateSession(order,session)
   // An expiry webhook can arrive before the original creation response.
-  refuseClosed(order)
+  await refuseClosed(env,order)
   if(!order.checkout) {
    try { order=await saveOrder(env,{...order,...(session.livemode===false?{analyticsExcluded:'test' as const}:{}),checkout:{id:session.id,url:link.href},status:order.status==='checkout_pending'?'awaiting_payment':order.status},'checkout.created',undefined,'stripe',{before:session.livemode===false?analyticsTestSession(env.DB,order):[]}) }
    catch(error) {

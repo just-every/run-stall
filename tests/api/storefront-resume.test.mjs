@@ -35,8 +35,12 @@ async function shop(t) {
   notify: (session, options) => deliverWebhook(h, secret, session, options) }
 }
 
-async function start(buyer, status = 200) {
+async function start(buyer) {
  const { cart } = await buyer.call(basket, { lines, customerEmail: 'buyer@example.test', shopper: { address } })
+ return reviewAndPay(buyer, cart)
+}
+
+async function reviewAndPay(buyer, cart, status = 200) {
  const ref = { cartId: cart.id, revision: cart.revision }
  const { reviewToken } = await buyer.call('/api/stall/cart/review', ref)
  return buyer.call(checkout, { ...ref, reviewToken }, { status })
@@ -55,31 +59,61 @@ async function returnToShop(h, original) {
  return { buyer, intent, resume: (status = 200) => buyer.call(checkout, intent, { status }) }
 }
 
-test('a lost Stripe response resumes the original open page and a late confirmation fulfils one order', async t => {
- const { h, stripe, stock, orders, effects, available, notify, report } = await shop(t)
+test('only confirmed expiry frees a basket for fresh review, then a lost checkout reply resumes and fulfils one order', async t => {
+ const { h, stripe, stock, orders, effects, available, offline, notify, report } = await shop(t)
  const first = visitor(h)
  await first.consent()
  await first.event('visit', '/shop?utm_source=flyer')
+ await start(first) // The shop returned a redirect, but the shopper never opened it.
+ const previous = await returnToShop(h, first)
+ const [expired] = stripe.sessions.values()
+ assert.equal((await previous.resume()).url, expired.url)
+ offline(true)
+ assert.equal((await previous.resume(503)).error.code, 'STRIPE_UNAVAILABLE')
+ assert.equal((await previous.buyer.call(basket)).cart.locked, true)
+ assert.equal(await available(), '3')
+ offline(false)
+ expired.amount_total++
+ assert.equal((await previous.resume(400)).error.code, 'PAYMENT_MISMATCH')
+ expired.amount_total--
+ stripe.expire(expired.id)
+ assert.equal((await previous.resume(409)).error.code, 'CHECKOUT_EXPIRED')
+ const { cart } = await previous.buyer.call(basket)
+ assert.equal(cart.locked, false)
+ assert.equal(cart.id, previous.intent.cartId)
+ assert.notEqual(cart.revision, previous.intent.revision)
+ assert.equal(await available(), '4')
+ assert.equal((await notify(expired, { type: 'checkout.session.expired' })).response.status, 200)
+ assert.ok((await orders())[0].checkoutExpiredAt)
+ const sales = await report()
+ assert.deepEqual([sales.funnel.checkouts, sales.funnel.payments, sales.totals.paidOrders], [1, 0, 0])
+ assert.deepEqual(effects(), { creates: 1, sessions: 1, paid: 0, reservations: 0, payments: 0, shipments: 0 })
+
+ // Review that same basket again. Only the new page may resume after a lost reply.
+ assert.equal((await previous.resume(409)).error.code, 'REVIEW_CHANGED')
  stripe.loseNextCheckoutResponse()
- await start(first, 503)
+ await reviewAndPay(first, cart, 503)
  const { buyer, resume, intent } = await returnToShop(h, first)
  assert.equal((await visitor(h).call(basket)).cart, null)
  await visitor(h).call(checkout, intent, { status: 404 })
  const opened = await resume()
- const [session] = stripe.sessions.values()
+ const session = [...stripe.sessions.values()].find(s => s.client_reference_id === opened.orderId)
+ assert.notEqual(opened.orderId, expired.client_reference_id)
  assert.equal(opened.url, session.url)
  assert.deepEqual(await resume(), opened)
  assert.equal(await available(), '3')
- const [pending] = await orders()
+ const pending = (await orders()).find(o => o.id === opened.orderId)
  assert.equal(pending.status, 'awaiting_payment')
  await h.command('shipment.prepare', { orderId: pending.id, revision: pending.revision, reference: 'Too soon' }, { status: 409 })
- assert.deepEqual(effects(), { creates: 1, sessions: 1, paid: 0, reservations: 0, payments: 0, shipments: 0 })
+ assert.deepEqual(effects(), { creates: 2, sessions: 2, paid: 0, reservations: 0, payments: 0, shipments: 0 })
  assert.equal((await report()).totals.paidOrders, 0)
 
  const event = await notify(stripe.pay(session.id))
  assert.equal(event.value.status, 'reserved')
  const { orderId } = opened
- const [order] = await orders()
+ const paid = (await orders()).filter(o => o.payment)
+ assert.equal(paid.length, 1)
+ const [order] = paid
  assert.equal(order.id, orderId)
  assert.equal(order.reservation.id, [...stock.orders.keys()][0])
  assert.equal(order.payment.intentId, session.payment_intent)
@@ -90,7 +124,8 @@ test('a lost Stripe response resumes the original open page and a late confirmat
  assert.equal((await resume()).status, 'shipped')
  assert.equal((await buyer.call(confirm, { orderId })).shipped, true)
  assert.equal([...stock.orders.values()][0].lines[0].dispatched, '1')
- assert.deepEqual(effects(), { creates: 1, sessions: 1, paid: 1, reservations: 1, payments: 1, shipments: 1 })
+ assert.deepEqual(effects(), { creates: 2, sessions: 2, paid: 1, reservations: 1, payments: 1, shipments: 1 })
+ assert.equal(expired.payment_status, 'unpaid')
  assert.equal((await report()).orders[0].analytics.source, 'flyer')
 })
 
@@ -133,34 +168,6 @@ test('explicit resume after payment goes to the receipt before the webhook, pres
  assert.equal((await notify(stripe.pay(second.id))).value.status, 'reserved')
  assert.deepEqual(effects(), { creates: 2, sessions: 2, paid: 2, reservations: 2, payments: 2, shipments: 0 })
  assert.deepEqual((await report()).traffic.source.map(s => [s.value, s.paidOrders]), [['flyer', 1], ['return', 1]])
-})
-
-test('resume keeps an uncertain payment locked and releases a confirmed expired checkout', async t => {
- const { h, stripe, available, orders, effects, offline, report, notify } = await shop(t)
- const first = visitor(h)
- await first.consent()
- await first.event('visit', '/shop?utm_source=flyer')
- await start(first) // The shop returned a redirect, but the shopper never opened it.
- const { buyer, resume } = await returnToShop(h, first)
- const [session] = stripe.sessions.values()
- assert.equal((await resume()).url, session.url)
- offline(true)
- assert.equal((await resume(503)).error.code, 'STRIPE_UNAVAILABLE')
- assert.equal((await buyer.call(basket)).cart.locked, true)
- assert.equal(await available(), '3')
- offline(false)
- session.amount_total++
- assert.equal((await resume(400)).error.code, 'PAYMENT_MISMATCH')
- session.amount_total--
- stripe.expire(session.id)
- assert.equal((await resume(409)).error.code, 'CHECKOUT_EXPIRED')
- assert.equal((await buyer.call(basket)).cart.locked, false)
- assert.equal(await available(), '4')
- assert.equal((await notify(session, { type: 'checkout.session.expired' })).response.status, 200)
- assert.ok((await orders())[0].checkoutExpiredAt)
- const sales = await report()
- assert.deepEqual([sales.funnel.checkouts, sales.funnel.payments, sales.totals.paidOrders], [1, 0, 0])
- assert.deepEqual(effects(), { creates: 1, sessions: 1, paid: 0, reservations: 0, payments: 0, shipments: 0 })
 })
 
 test('a processing debit stays held and payment can be confirmed while stock is offline', async t => {

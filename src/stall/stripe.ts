@@ -1,12 +1,12 @@
 import { netLineCents } from './promotions/paid-values'
-import { requirePayableTax } from './tax/commerce-quote'
+import { requirePayableTax,taxPaymentGuard } from './tax/commerce-quote'
 import type { Bindings } from '../auth.server'
 import { cityLine,flatShippingName,placeName,postalName } from './market'
 import { canOpenPayment } from './stock-holds'
 import { fail,Problem,type Order,type Refund } from './model'
 import { demoEffect } from '../modules/demo/index.mjs'
 import { demoStripe } from './demo/providers'
-import { stripeWrite } from './integration-work'
+import { refuseCheckout,stripeWrite } from './integration-work'
 import { originalCheckout,originalRefund } from './stripe-recovery'
 // A shop on the owner's computer cannot receive Stripe's webhooks (Stripe reaches only
 // public addresses), so it confirms each payment by asking Stripe instead
@@ -62,8 +62,8 @@ export async function createCheckout(env:Bindings,o:Order,allowCreate=false,befo
   form.set('shipping_options[0][shipping_rate_data][fixed_amount][currency]',o.currency)
   form.set('shipping_options[0][shipping_rate_data][display_name]',o.shipping?.service.name??flatShippingName)
  }
- return stripeWrite(env,{id:`stall-checkout-${o.id}`,orderId:o.id,kind:'checkout',value:{lines:o.lines,totalCents:o.totalCents,shippingCents:o.shippingCents??0,currency:o.currency,...(o.tax?{taxCalculationId:o.tax.calculationId,taxCents:o.tax.taxCents}:{})}},()=>stripe(env,'/checkout/sessions',form,`stall-checkout-${o.id}`),id=>originalCheckout(env,o,id),allowCreate,async()=>{await beforeEffect?.();if(o.tax)await requirePayableTax(env,o.tax)
-writeWindow(o.createdAt);if(!canOpenPayment(o))fail('CHECKOUT_EXPIRED','The time to pay for this order ran out and no payment was taken. Review the basket and pay again.');if(!env.STRIPE_SECRET_KEY)fail('STRIPE_UNAVAILABLE','Connect Stripe before sending this saved operation.',503)})
+ return stripeWrite(env,{id:`stall-checkout-${o.id}`,orderId:o.id,kind:'checkout',taxGuard:taxPaymentGuard(o),value:{lines:o.lines,totalCents:o.totalCents,shippingCents:o.shippingCents??0,currency:o.currency,...(o.tax?{taxCalculationId:o.tax.calculationId,taxCents:o.tax.taxCents}:{})}},()=>stripe(env,'/checkout/sessions',form,`stall-checkout-${o.id}`),id=>originalCheckout(env,o,id),allowCreate,async()=>{await beforeEffect?.();if(o.tax)await requirePayableTax(env,o.tax)
+writeWindow(o.createdAt);if(!canOpenPayment(o))refuseCheckout('CHECKOUT_EXPIRED');if(!env.STRIPE_SECRET_KEY)fail('STRIPE_UNAVAILABLE','Connect Stripe before sending this saved operation.',503)})
 }
 /** Closes a payment page the buyer has left. Stripe refuses when the page is no longer open. */
 export const expireCheckout=(env:Bindings,o:Order)=>stripe(env,`/checkout/sessions/${encodeURIComponent(o.checkout!.id)}/expire`,new URLSearchParams(),`stall-expire-${o.id}`)
