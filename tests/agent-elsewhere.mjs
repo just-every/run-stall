@@ -5,12 +5,18 @@ import { deliverWebhook, purchase } from './api/network.mjs'
 
 const write = args => ({ ...args, idempotency_key: randomUUID() })
 
+function definiteRefusal({ result }) {
+ const error = result._meta['com.runeditrun/error']
+ assert.equal(error.uncertain, undefined)
+ return error.code
+}
+
 export async function checkSoldElsewhere({ shop, stock, edge, secret, sku, product, invoke, run, token }) {
  await run('catalog.publish', write(await run('catalog.prepare', product)))
  const agent = await token('stock:elsewhere work:read')
  const sale = (reference, more = {}) => ({ place: 'Etsy', reference, items: [{ sku, quantity: 1 }], ...more })
  const tell = async (...given) => run('sale.elsewhere', write(sale(...given)), agent)
- const refused = async (...given) => (await invoke('sale.elsewhere', write(sale(...given)), agent)).result._meta['com.runeditrun/error']?.code
+ const refused = async (...given) => definiteRefusal(await invoke('sale.elsewhere', write(sale(...given)), agent))
  const row = async id => (await shop.api('/api/stall/orders')).orders.find(order => order.id === id)
  const minute = async () => assert.equal((await (await shop.mf.getWorker()).scheduled({ scheduledTime: new Date(), cron: '* * * * *' })).outcome, 'ok')
  const one = { skus: [sku], quantities: [1] }
@@ -51,17 +57,16 @@ export async function checkSoldElsewhere({ shop, stock, edge, secret, sku, produ
  assert.equal((await tell('1001')).status, 'set_aside')
  stock.orders.get('desk').lines[0].cancelled = '1'
  assert.equal((await tell('9988776655')).alreadyRecorded, false)
- await checkIncome({ stock, sku, run, invoke, token })
+ await checkIncome({ stock, edge, sku, run, invoke, token })
 }
 
 /** What the buyer paid there reaches Pier with the order and the books through the export, once. Nobody guesses a missing amount. */
-async function checkIncome({ stock, sku, run, invoke, token }) {
+async function checkIncome({ stock, edge, sku, run, invoke, token }) {
  stock.setAvailable(sku, '50')
  const agent = await token('stock:elsewhere income:elsewhere'), shelf = await token('stock:elsewhere'), money = await token('income:elsewhere'), books = await token('sales:export')
  const sale = (reference, item, more) => write({ place: 'Etsy', reference, items: [{ sku, quantity: 1, ...item }], ...more })
  const tell = (reference, item = {}, more = {}, key = agent) => run('sale.elsewhere', sale(reference, item, more), key)
- const code = answer => answer.result._meta['com.runeditrun/error']?.code
- const refused = async (...given) => code(await invoke('sale.elsewhere', sale(...given), agent))
+ const refused = async (...given) => definiteRefusal(await invoke('sale.elsewhere', sale(...given), agent))
  const say = (reference, more) => write({ place: 'Etsy', reference, ...more }), state = (...given) => run('sale.income', say(...given), money)
  const read = async () => {
   const { sales, refunds, leftOut } = await run('sales.export', {}, books), about = reference => leftOut.filter(entry => entry.reason.startsWith(`Etsy ${reference}: `))
@@ -97,11 +102,11 @@ async function checkIncome({ stock, sku, run, invoke, token }) {
  assert.deepEqual([now.of('70010003'), now.about('70010003').map(entry => entry.kind)], [[], ['sale']])
  // The grant that takes goods off the shelf neither states nor reads money, and goes on without it. The other one moves no goods.
  for (const amounts of [{ shippingCents: 450 }, { refundedCents: 100 }, { currency: 'AUD' }, { items: [{ sku, quantity: 1, paidCents: 2200 }] }])
-  assert.equal(code(await invoke('sale.elsewhere', sale('70010003', {}, amounts), shelf)), 'insufficient_scope')
+  assert.equal(definiteRefusal(await invoke('sale.elsewhere', sale('70010003', {}, amounts), shelf)), 'insufficient_scope')
  for (const [name, args, key] of [['sale.income', say('70010003', { refundedCents: 0 }), shelf], ['sale.elsewhere', sale('70010003'), money]]) await invoke(name, args, key, 403)
  const orders = stock.orders.size
- assert.equal(code(await invoke('sale.income', say('70010099', { items: [{ sku, paidCents: 1 }] }), money)), 'elsewhere_unknown')
- for (const items of [[{ sku: 'NO-SUCH', paidCents: 1 }], [{ sku, paidCents: 1 }, { sku, paidCents: 1 }]]) assert.equal(code(await invoke('sale.income', say('70010003', { items }), money)), 'elsewhere_different')
+ assert.equal(definiteRefusal(await invoke('sale.income', say('70010099', { items: [{ sku, paidCents: 1 }] }), money)), 'elsewhere_unknown')
+ for (const items of [[{ sku: 'NO-SUCH', paidCents: 1 }], [{ sku, paidCents: 1 }, { sku, paidCents: 1 }]]) assert.equal(definiteRefusal(await invoke('sale.income', say('70010003', { items }), money)), 'elsewhere_different')
  const late = await state('70010003', { items: [{ sku, paidCents: 2200 }] })
  assert.deepEqual([late.income.recorded, late.income.goodsCents, late.income.date, stock.orders.size], [true, 2200, bare.income.date, orders])
  const seen = (await tell('70010003', {}, {}, shelf)).income
@@ -136,11 +141,17 @@ async function checkIncome({ stock, sku, run, invoke, token }) {
 
  // Pier's answer is lost. It is asked again for the same order, with the amount or without it as at first.
  for (const [reference, before, after, price] of [['70010004', {}, { paidCents: 2100 }, undefined], ['70010005', { paidCents: 2600 }, {}, '26.00']]) {
-  const orders = stock.orders.size
+  const orders = stock.orders.size, commands = edge.pierCalls.length
   stock.loseNext = true
-  assert.notEqual(await refused(reference, before), undefined)
+  const { result } = await invoke('sale.elsewhere', sale(reference, before), agent)
+  assert.equal(result.isError, true)
+  const error = result._meta['com.runeditrun/error']
+  assert.deepEqual(JSON.parse(result.content[0].text), { ...error, message: 'Pier returned HTTP 503. Check this order in Pier before reconciling.' })
+  assert.deepEqual([error.code, error.uncertain], ['pier_refused', true])
+  assert.match(error.next, /Do not resubmit.*original sale in Pier.*place and order number.*stall\.sales\.export.*leftOut/)
   assert.equal(stock.orders.size, orders + 1)
   assert.match((await read()).about(reference)[0].reason, /Pier has not confirmed this sale/)
+  assert.equal(edge.pierCalls.length, commands + 1)
   const again = await tell(reference, after)
   assert.deepEqual([again.income.goodsCents, stock.orders.size, inPier()], [after.paidCents ?? before.paidCents, orders + 1, [['1', price]]])
  }

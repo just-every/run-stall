@@ -1124,7 +1124,7 @@ test('Delegated dispatch reconciles only its exact Pier receipt after a lost rep
   assert.equal(shop.messages.length, 0)
  }
  await mismatch({ reference: 'Another parcel' }, pending)
- assert.equal(refusal(await invoke(name, write({ orderId, revision: pending.revision }))), 'pier_response')
+ assert.deepEqual(read(await invoke(name, write({ orderId, revision: pending.revision }))), ['pier_response', true])
  const short = { lines: [{ ...receipt.lines[0], quantity: '1' }] }
  await mismatch(short, pending)
  stock.shipments.set(receipt.id, receipt)

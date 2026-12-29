@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { digest } from './access'
 import { checkBack, completeIncome, incomeAnswer, pricedLines, sameAmounts, savedIncome, saveIncome, toldAmounts, type SoldLine, type ToldAmounts } from './elsewhere-income'
-import { enterSale, keepsSales, saleOrder, tellAmounts, tellRefunds, type OutsideSale } from './elsewhere-pier'
+import { enterSale, keepsSales, saleCommandFailure, saleOrder, tellAmounts, tellRefunds, type OutsideSale } from './elsewhere-pier'
 import { elsewherePrefix, fail, integer, Problem, text, type Actor } from './model'
 import { decimal, freeStock, pierCommand, pierOrigin, pierState, SCALE, stockLookup } from './pier'
 import { elsewhereWork, intentHash, pierWrite } from './pier-work'
@@ -90,7 +90,19 @@ export async function sellElsewhere(env: Bindings, actor: Actor, input: Elsewher
  const told = toldAmounts(input.items, input, itemNames(state)), before = await amountsBefore(env.DB, sale, told, input.refundedCents)
  let income = before
  const save = async () => { if (told) income ??= await saveIncome(env.DB, actor, id, { place, reference }, told) }
- const send = async (command: Parameters<typeof pierWrite>[2], as?: () => Promise<PierOrder>) => pierWrite(env, { orderId: label, pierOrigin: pierOrigin(env), pierCustomerId: env.PIER_CUSTOMER_ID!, providerCorrelation: label }, command, async original => as ? as() : (await pierCommand(env, original)).result, () => pierState(env))
+ const send = async (command: Parameters<typeof pierWrite>[2], as?: () => Promise<PierOrder>) => {
+  // The state read before an attempt can fail with the same code as a lost command reply.
+  let attempted = false
+  try {
+   return await pierWrite(env, { orderId: label, pierOrigin: pierOrigin(env), pierCustomerId: env.PIER_CUSTOMER_ID!, providerCorrelation: label }, command, async original => {
+    attempted = true
+    return as ? as() : (await pierCommand(env, original)).result
+   }, () => pierState(env))
+  } catch (error) {
+   if (attempted) saleCommandFailure(error)
+   throw error
+  }
+ }
  const different = () => fail('ELSEWHERE_DIFFERENT', `${label} is already recorded with other pieces or quantities. Nothing was changed. Compare the order at ${place} with this order in Pier.`)
  let order: PierOrder | undefined = work?.providerId ? state.orders?.find((entry: PierOrder) => entry.id === work.providerId) : undefined
  const samePieces = (order: PierOrder) => {

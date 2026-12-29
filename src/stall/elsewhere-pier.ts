@@ -18,6 +18,15 @@ export type PaidIncome = { currency: string; items: { sku: string; cents: number
 export type Refusal = 'SALE_REFUNDED' | 'SALE_POSTED' | 'SALE_PRICED_IN_PIER' | 'SALE_PERMISSION' | 'REFUND_CONFLICT' | 'REFUND_AMOUNT' | 'SALE_AMOUNT_UNKNOWN' | 'STALL_KEY'
 const refusals: string[] = ['SALE_REFUNDED', 'SALE_POSTED', 'SALE_PRICED_IN_PIER', 'SALE_PERMISSION', 'REFUND_CONFLICT', 'REFUND_AMOUNT', 'SALE_AMOUNT_UNKNOWN', 'STALL_KEY'] satisfies Refusal[]
 
+/** Only after a command was attempted. Pier's own refusals carry its code. */
+export class UnconfirmedSale extends Problem {}
+export function saleCommandFailure(error: unknown): never {
+ if (error instanceof Problem && !error.pier && error.status >= 500 &&
+  ['PIER_UNAVAILABLE', 'PIER_RESPONSE', 'PIER_REFUSED'].includes(error.code))
+  throw new UnconfirmedSale(error.code, error.message, error.status)
+ throw error
+}
+
 /** One id for the sale here, in Pier and in the books. The books show its first eighteen characters, so they come from the digest and not from the prefix. */
 export const saleId = (id: string) => `E-${id.slice(elsewherePrefix.length, elsewherePrefix.length + 32)}`
 export const keepsSales = (state: any) => state?.sales?.contract === 1
@@ -71,7 +80,7 @@ async function settled(state: any, order: SaleOrder, command: Parameters<typeof 
  try { return { order: (await pierCommand(env, command)).result } }
  catch (error) {
   if (error instanceof Problem && refusals.includes(error.pier?.code ?? '')) return { order, refused: error.pier!.code as Refusal }
-  throw error
+  saleCommandFailure(error)
  }
 }
 

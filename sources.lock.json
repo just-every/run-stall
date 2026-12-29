@@ -3968,7 +3968,7 @@
       "executable": false
     },
     "src/stall/agent-elsewhere.ts": {
-      "sha256": "dd3ee0ef8a828c25b77916f11d9c41569529467b81f4038e31a449f4b257faf2",
+      "sha256": "c91302c80c2a661792949b1041fbf9cd11262faa45fa151198e090a23b01ee76",
       "executable": false
     },
     "src/stall/agent-operations.ts": {
@@ -4236,11 +4236,11 @@
       "executable": false
     },
     "src/stall/elsewhere-pier.ts": {
-      "sha256": "08d8ceb6a4f77195021c6e8d0406344b9f0267e2db3940c9f10af950cb05b3be",
+      "sha256": "f75d6224df56bdac1fbdb97ceb6b641fa1a7aab218e198e2551dd5f8c872508b",
       "executable": false
     },
     "src/stall/elsewhere.ts": {
-      "sha256": "bb833c622eaebc81baa136c6014c543634ae9e11f20486623ad36c7be9251558",
+      "sha256": "19490075bca9862df29278e799242f34bcd68ba915105599fb6c5f2d603b137f",
       "executable": false
     },
     "src/stall/erasure.ts": {
@@ -5456,7 +5456,7 @@
       "executable": false
     },
     "tests/agent-elsewhere.mjs": {
-      "sha256": "700144ed1ee8dd7a3e48c81cb4e9bb751a3aed38a02eb8e5f413c95abd98800c",
+      "sha256": "681aea2b9963525579a4c8d63aaedef310cb75e337aabc6558e4acd7490984b5",
       "executable": false
     },
     "tests/agent-fixture.mjs": {
@@ -5476,7 +5476,7 @@
       "executable": false
     },
     "tests/agent-sales.test.mjs": {
-      "sha256": "df1a6286112eb81944d4b9dec2e161a3eedcb764e715d9f2270b81171bf10694",
+      "sha256": "68b1422a98fbf6067ea3085c94ee75729cfab8d6d338e29e82ba7ea72fea4dfe",
       "executable": false
     },
     "tests/agent-scopes.mjs": {

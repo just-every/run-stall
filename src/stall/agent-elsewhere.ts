@@ -6,6 +6,7 @@ import { sum } from './agent-summary'
 import { withConnections } from './connections'
 import { sellElsewhere, stateIncome, type ElsewhereAmounts, type ElsewhereSale } from './elsewhere'
 import { incomeScope, placeCurrencies } from './elsewhere-income'
+import { UnconfirmedSale } from './elsewhere-pier'
 import { sellables } from './listing'
 import { authorizeCommand } from './permissions'
 import { products } from './store'
@@ -44,6 +45,11 @@ const forTheBooks = 'These amounts go to your books as the income of this sale. 
 const door = (env: Bindings) => env.RER_DEMO === '1' ? env : withConnections(env)
 const parts: Pick<ToolDefinition, 'classes' | 'target'> = { classes: ['standard'], target: args => ({ kind: 'sale', id: `${args.place} ${args.reference}` }) }
 
+const checkSale = 'Do not resubmit. Ask the owner to check the original sale in Pier by place and order number, including any parcels and refunds. With sales:export, read stall.sales.export for the sale and refund days and check leftOut.'
+function saleRefusal(error: unknown): never {
+ return commerceRefusal(error, error instanceof UnconfirmedSale ? { uncertain: true, next: checkSale } : undefined)
+}
+
 export function elsewhereTool(env: Bindings, business: BusinessDoor) {
  const tool = surface.tools.find(entry => entry.name === 'stall.sale.elsewhere')!
  return defineTool({
@@ -66,7 +72,7 @@ export function elsewhereTool(env: Bindings, business: BusinessDoor) {
    authorizeCommand(actor, 'shipment.approve')
    try {
     return { result: await sellElsewhere(await door(env), actor, { ...args as unknown as ElsewhereSale, sent: args.sent === true }, ctx.scopes.includes(incomeScope)) }
-   } catch (error) { commerceRefusal(error) }
+   } catch (error) { saleRefusal(error) }
   },
  })
 }
@@ -84,7 +90,7 @@ export function elsewhereIncomeTool(env: Bindings, business: BusinessDoor) {
    authorizeCommand(actor, 'refund.prepare')
    try {
     return { result: await stateIncome(await door(env), actor, args as unknown as ElsewhereAmounts) }
-   } catch (error) { commerceRefusal(error) }
+   } catch (error) { saleRefusal(error) }
   },
  })
 }
