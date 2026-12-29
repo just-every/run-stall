@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { digest } from './access'
 import { checkBack, completeIncome, incomeAnswer, pricedLines, sameAmounts, savedIncome, saveIncome, toldAmounts, type SoldLine, type ToldAmounts } from './elsewhere-income'
-import { enterSale, keepsSales, saleCommandFailure, saleOrder, tellAmounts, tellRefunds, type OutsideSale } from './elsewhere-pier'
+import { checkOriginalSale, enterSale, keepsSales, saleCommandFailure, saleOrder, tellAmounts, tellRefunds, type OutsideSale } from './elsewhere-pier'
 import { elsewherePrefix, fail, integer, Problem, text, type Actor } from './model'
 import { decimal, freeStock, pierCommand, pierOrigin, pierState, SCALE, stockLookup } from './pier'
 import { elsewhereWork, intentHash, pierWrite } from './pier-work'
@@ -51,7 +51,7 @@ async function amountsBefore(db: D1Database, { id, label, place, reference }: Aw
 /** What the buyer paid or got back for a sale that is recorded already. It moves no goods. A Pier that keeps these sales gets the amounts too. */
 export async function stateIncome(env: Bindings, actor: Actor, input: ElsewhereAmounts) {
  const sale = await theSale(env.DB, input), { id, work, label, place, reference } = sale
- if (!work?.providerId) return fail('ELSEWHERE_UNKNOWN', work ? `Pier has not confirmed ${label}. Repeat its stall.sale.elsewhere call first. Nothing was recorded.`
+ if (!work?.providerId) return fail('ELSEWHERE_UNKNOWN', work ? `Pier has not confirmed ${label}. This call recorded no income. ${checkOriginalSale} Check stall.sales.export and leftOut for the sale and refund days.`
   : `No sale ${label} was recorded with stall.sale.elsewhere. Check the place and its order number, or record the sale there first. Nothing was recorded.`, 404)
  const state = await pierState(env), order: PierOrder = state.orders?.find((entry: PierOrder) => entry.id === work.providerId) ?? fail('ELSEWHERE_UNKNOWN', `Pier no longer shows the order for ${label}. Nothing was recorded.`, 404)
  const pieces = new Map<string, bigint>()

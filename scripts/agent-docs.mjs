@@ -225,6 +225,16 @@ leave the amounts out: the goods come off the shelf all the same.
 {"name":"stall.sale.elsewhere","arguments":{"place":"Etsy","reference":"3344556677","items":[{"sku":"MUG-BLUE","quantity":1,"paidCents":3000}],"shippingCents":450,"idempotency_key":"<fresh UUID>"}}
 \`\`\`
 
+**If a reply is lost, stop.** For \`stall.sale.elsewhere\` and \`stall.sale.income\`,
+read \`uncertain\` and \`next\`. The same \`pier_refused\` code can follow a failed stock
+check or a command that Pier saved. With \`uncertain: true\` or no answer, keep the
+request and result. Never resubmit. Ask the owner to check the original sale in
+Pier by place and order number, including holds, parcels, amounts and refunds.
+With \`sales:export\`, read all pages of \`stall.sales.export\` for the sale and refund
+days, including \`leftOut\`. A missing line does not rule out a recorded sale.
+Compare receipts, invoices and credits before acting. Leave any mismatch with
+the owner. Use these checks for lost replies on earlier versions too.
+
 - \`reference\` is the order number in that place. A market has none: use its date, and
   add a word for a second list of the same day. If the owner cannot look a number up now,
   use the day and the piece, such as \`2027-01-12 blue mug\`, and keep to that for this sale
@@ -235,8 +245,9 @@ leave the amounts out: the goods come off the shelf all the same.
   out sales tax that the place collects and pays itself. If you do not know the amounts, do
   not guess. Record the goods and check Pantry with the owner before adding amounts.
   See [Income of a sale made in another place](#income-of-a-sale-made-in-another-place).
-- Place and number identify the sale. If the owner tells you twice, call again: the answer
-  says \`alreadyRecorded\` and nothing changes. Capital letters make no difference.
+- Place and number identify the sale. Capital letters make no difference. If the
+  owner tells you twice, check the original result first. \`alreadyRecorded\` means
+  Stall already knew the sale.
 - Once a week, ask for that place's list of orders or its statement and look for numbers you
   have not recorded. Leave out orders cancelled there and those from before the shelf was
   counted for the move. Ask the owner what was in each of the others. If you recorded that
@@ -796,8 +807,8 @@ Before you go back:
 - Only for days covered by the [export route](#carry-sales-to-a-bookkeeping-tool), carry
   \`stall.sales.export\` to the books up to today. The older version leaves the sales made in
   other places out of it without a word.
-- If Pier's answer to a call with amounts was lost, repeat that call first. The older version
-  can refuse it as different.
+- If Pier's answer to a call with amounts was lost, [check the original sale](#record-a-sale-made-in-another-place)
+  before going back. Keep unresolved work paused. Never repeat the call to find out.
 - Have a person send in Pier what is left of an order that went out in part. The older version
   answers the same call without sending the second parcel.
 

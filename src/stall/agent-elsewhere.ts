@@ -6,7 +6,7 @@ import { sum } from './agent-summary'
 import { withConnections } from './connections'
 import { sellElsewhere, stateIncome, type ElsewhereAmounts, type ElsewhereSale } from './elsewhere'
 import { incomeScope, placeCurrencies } from './elsewhere-income'
-import { UnconfirmedSale } from './elsewhere-pier'
+import { checkOriginalSale, UnconfirmedSale } from './elsewhere-pier'
 import { sellables } from './listing'
 import { authorizeCommand } from './permissions'
 import { products } from './store'
@@ -45,7 +45,7 @@ const forTheBooks = 'These amounts go to your books as the income of this sale. 
 const door = (env: Bindings) => env.RER_DEMO === '1' ? env : withConnections(env)
 const parts: Pick<ToolDefinition, 'classes' | 'target'> = { classes: ['standard'], target: args => ({ kind: 'sale', id: `${args.place} ${args.reference}` }) }
 
-const checkSale = 'Do not resubmit. Ask the owner to check the original sale in Pier by place and order number, including any parcels and refunds. With sales:export, read stall.sales.export for the sale and refund days and check leftOut.'
+const checkSale = `${checkOriginalSale} With sales:export, read stall.sales.export for the sale and refund days and check leftOut.`
 function saleRefusal(error: unknown): never {
  return commerceRefusal(error, error instanceof UnconfirmedSale ? { uncertain: true, next: checkSale } : undefined)
 }

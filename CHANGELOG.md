@@ -1,5 +1,15 @@
 # Changes
 
+## 0.1.28 — 2026-12-29
+
+**A lost reply can hide a recorded sale.** Pier can save an outside order, a parcel, an amount or a refund even if Stall never gets the answer. In 0.1.27 an agent could see `pier_refused` after Pier had recorded the sale. Now `stall.sale.elsewhere` and `stall.sale.income` return `uncertain: true` when they cannot confirm the result of a Pier command. A failed stock check before the command and a definite rejection keep their existing errors.
+
+**Do not repeat an uncertain call.** Keep the original request and result. Ask the owner to find the sale in Pier by place and order number. Compare the goods, holds, parcels, amounts and refunds with the original receipt. With `sales:export`, read every page of `stall.sales.export` for the sale and refund days, including `leftOut`. An omission does not prove the sale failed. Check existing invoices and credits before acting. Leave discrepancies with the owner. Never enter the sale twice or send another parcel or refund to find out.
+
+Check earlier lost replies the same way. Updating leaves past answers and records intact. The checks used fictional sales with a simulated Pier. No migration, setting or permission change is required.
+
+**Going back.** Have the owner resolve waiting requests, pause agents, stop callers and the app, and back up again. Run signed v0.1.27 on the same store with current data. Keep sales, holds, credits and original outcomes intact. Leave affected work paused until reconciled. The older version can again report a refusal after a successful write. Never follow its suggestion to resubmit an unconfirmed sale.
+
 ## 0.1.27 — 2026-12-27
 
 **Check both credits on a split refund.** The guide now covers Pantry 0.3.42. Stall 0.1.26 already exports both parts when you refund part of an order and return the balance after an address change. For a USD 23.82 sale with USD 6.00 and USD 17.82 returned, look for two credits on the original invoice, even though the sale nets to zero.

@@ -1,7 +1,7 @@
 import type { Bindings } from '../auth.server'
 import { commit } from './access'
 import { withConnections } from './connections'
-import { booksAnswer, currencyWait, enteredBy, keepsSales, piecesBack, saleId, type OutsideSale, type Refusal } from './elsewhere-pier'
+import { booksAnswer, checkOriginalSale, currencyWait, enteredBy, keepsSales, piecesBack, saleId, type OutsideSale, type Refusal } from './elsewhere-pier'
 import { sum as exact } from './agent-summary'
 import { currencyCode, plainMoney } from './market'
 import { fail, integer, Problem, type Actor } from './model'
@@ -174,7 +174,7 @@ export async function elsewhereEntries(env: Bindings, dayOf: (at: string) => str
   const id = saleId(command), name = income ? label(income) : work!.orderId
   const at = income?.at ?? order?.createdAt ?? work?.observedAt ?? work?.attemptedAt ?? income!.toldAt, date = dayOf(at)
   const leftOut = (kind: 'sale' | 'refund', reason: string, on = at, part = ''): ElsewhereEntry => ({ key: `${dayOf(on)}_${id}${part}`, at: on, leftOut: { kind, id, reason: `${name}: ${reason}` } })
-  if (!income?.at && !work?.providerId) return [leftOut('sale', 'Pier has not confirmed this sale. If it was made, repeat the same stall.sale.elsewhere call, then read this period again.')]
+  if (!income?.at && !work?.providerId) return [leftOut('sale', `Pier has not confirmed this sale. ${checkOriginalSale} Leave it out of the books until reconciled.`)]
   if (!income) return [leftOut('sale', order?.cancelledAt && !order.lines.some(line => decimal(line.cancelled) < decimal(line.quantity))
    ? 'Canceled in Pier. Confirm payment and refund with the owner. Search Pantry by the first 18 characters of the Pier order ID and check all invoices and credits before entry or Skip.'
    : 'Nobody has said what the buyer paid. Check Pantry for the first 18 characters of the Pier order ID, hand entries and credits across all parcels before entry or Skip. If unbooked, confirm payment with the owner, state it with stall.sale.income and read this day again.')]

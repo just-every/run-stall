@@ -18,6 +18,8 @@ export type PaidIncome = { currency: string; items: { sku: string; cents: number
 export type Refusal = 'SALE_REFUNDED' | 'SALE_POSTED' | 'SALE_PRICED_IN_PIER' | 'SALE_PERMISSION' | 'REFUND_CONFLICT' | 'REFUND_AMOUNT' | 'SALE_AMOUNT_UNKNOWN' | 'STALL_KEY'
 const refusals: string[] = ['SALE_REFUNDED', 'SALE_POSTED', 'SALE_PRICED_IN_PIER', 'SALE_PERMISSION', 'REFUND_CONFLICT', 'REFUND_AMOUNT', 'SALE_AMOUNT_UNKNOWN', 'STALL_KEY'] satisfies Refusal[]
 
+export const checkOriginalSale = 'Do not resubmit. Ask the owner to check the original sale in Pier by place and order number, including any parcels and refunds.'
+
 /** Only after a command was attempted. Pier's own refusals carry its code. */
 export class UnconfirmedSale extends Problem {}
 export function saleCommandFailure(error: unknown): never {
@@ -77,8 +79,11 @@ type Told = { order: SaleOrder; refused?: Refusal }
 /** What Pier says no to for good is an answer for the owner. Anything else is an error, and the same call goes on from there. */
 async function settled(state: any, order: SaleOrder, command: Parameters<typeof pierCommand>[1], env: Bindings): Promise<Told> {
  if (!maySayMoney(state)) return { order, refused: 'SALE_PERMISSION' }
- try { return { order: (await pierCommand(env, command)).result } }
- catch (error) {
+ try {
+  const { result } = await pierCommand(env, command)
+  if (result?.id !== order.id) fail('PIER_RESPONSE', 'Pier did not confirm the original order for this sale.', 502)
+  return { order: result }
+ } catch (error) {
   if (error instanceof Problem && refusals.includes(error.pier?.code ?? '')) return { order, refused: error.pier!.code as Refusal }
   saleCommandFailure(error)
  }
